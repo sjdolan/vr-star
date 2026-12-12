@@ -76,7 +76,7 @@ export const CONFIG = {
     // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
     // Outside the cone (or with no lock) they fire straight ahead and you lead by hand.
     gimbal: { enabled: true, coneDeg: 6 },
-    reticleAngleDeg: 1.8,   // apparent size of the crosshair ring
+    reticleAngleDeg: 1.0,   // apparent size of the crosshair ring (was 1.8)
   },
 
   // --- Target drones (practice targets: they fly around but do not shoot) ---

@@ -149,7 +149,7 @@ export function createTargeting(ship) {
       }
 
       // --- HUD ---
-      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; return; }
+      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null; return; }
       local.copy(selected.position); ship.worldToLocal(local);
       const range = local.length();
       local.normalize();
@@ -170,7 +170,7 @@ export function createTargeting(ship) {
       }
 
       // Lead pip + gimbal
-      pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false;
+      pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null;
       if (T.leadIndicator && selected.velocity) {
         const W = CONFIG.weapons, fl = ctx.flight.state;
         shipVel.copy(fl.forward).multiplyScalar(fl.speed);
@@ -185,6 +185,7 @@ export function createTargeting(ship) {
             // Gimbal "on": the lead point is inside the cone, so the cannons auto-aim at it.
             const on = W.gimbal.enabled && off <= W.gimbal.coneDeg;
             ctx.gimbalOn = on;
+            ctx.gimbalAim = on ? pipDir : null; // ship-space direction the cannons are aimed (the crosshair follows it)
             pipMat.color.copy(on ? onColor : offColor);
             pip.scale.setScalar(pipSize * (on ? 1.25 : 1));
           }
