@@ -100,13 +100,13 @@ export function createLasers(scene, ship, warmMeshes = []) {
         seg.copy(b.mesh.position).sub(b.prev);
         const len2 = seg.lengthSq();
         for (const t of ctx.targets) {
-          if (t.dead) continue;
+          if (t.dead || (t.team && t.team === ctx.player.team)) continue; // bolts pass through your wingman
           toC.copy(t.position).sub(b.prev);
           const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
           closest.copy(b.prev).addScaledVector(seg, u);
           if (closest.distanceToSquared(t.position) <= t.radius * t.radius) {
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
-            t.hit(W.damage, closest);
+            t.hit(W.damage, closest, { source: ctx.player });
             ctx.entities.emit('hit', { target: t, point: closest.clone() });
             hit = true;
             break;

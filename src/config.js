@@ -189,6 +189,54 @@ export const CONFIG = {
     markerSizeDeg: 2.2,
   },
 
+  // --- Game modes (picked on the launch screen) ---
+  // slot: 'ally' = your wingman, 0 / 1 / 2 = the three hostile ships (each has its own colour, see foeColors).
+  // team: ships on the same team never hurt each other. 'player' is YOUR team.
+  modes: {
+    default: 'duel',
+    list: {
+      duel: {
+        label: '1v1 DUEL', blurb: 'You against one Talon.',
+        roster: [{ slot: 0, team: 'red', name: 'TALON' }],
+      },
+      team: {
+        label: '2v2 TEAM', blurb: 'You and your wingman Sabre against two Talons.',
+        roster: [
+          { slot: 'ally', team: 'player', name: 'SABRE' },
+          { slot: 0, team: 'red', name: 'TALON 1' },
+          { slot: 1, team: 'red', name: 'TALON 2' },
+        ],
+      },
+      ffa: {
+        label: 'FREE-FOR-ALL', blurb: 'Four ships, every pilot for themselves. Three Talons hunt whoever is nearest.',
+        roster: [
+          { slot: 0, team: 'ffa1', name: 'TALON 1' },
+          { slot: 1, team: 'ffa2', name: 'TALON 2' },
+          { slot: 2, team: 'ffa3', name: 'TALON 3' },
+        ],
+      },
+    },
+  },
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0], // light and bolt colour of hostile 1, 2, 3: violet, orange, pink
+
+  // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
+  ally: {
+    hudColor: '#3affb0',    // bracket and squad-panel colour for friends
+    boltColor: 0x3affb0,    // its shots are green so you can tell them from yours (red) and the Talons'
+    spawnMin: 120,          // it appears this far from you...
+    spawnMax: 220,
+    spawnConeDeg: 70,       // ...inside this cone around your nose
+    formationX: 45, formationY: 8, formationZ: 30, // when nothing is left to fight it flies here (right, up, ahead of you)
+  },
+
+  // --- How AI ships choose a target (all AI ships, friend and foe) ---
+  ai: {
+    retargetTime: 2,        // seconds between re-thinking who to attack
+    stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
+    retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
+    separation: 70,         // metres: it steers away from other ships (not its target) closer than this
+  },
+
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears

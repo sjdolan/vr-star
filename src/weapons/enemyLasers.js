@@ -2,7 +2,8 @@
 // enemyLasers.js - bolts fired by the enemy fighter.
 //
 // Same idea as the player's lasers (a straight line, checked from last position
-// to this one so fast bolts cannot skip through), but these look for ctx.player.
+// to this one so fast bolts cannot skip through), but these look for any ship (ctx.ships)
+// that is NOT on the firing ship's team. Your own side is never hurt.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 
@@ -34,8 +35,8 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
       live.push(b);
     },
     clear() { for (const b of live) scene.remove(b.mesh); free.push(...live); live.length = 0; },
-    update(dt, ctx) {
-      const p = ctx.player;
+    // owner = the ship these bolts belong to (its team decides who they can hurt).
+    update(dt, ctx, owner) {
       for (let i = live.length - 1; i >= 0; i--) {
         const b = live[i];
         b.life -= dt;
@@ -44,16 +45,18 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
         let hit = false;
         // Rocks block bolts.
         const rockU = ctx.solids ? ctx.solids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position, null) : -1;
-        if (p && !p.dead) {
-          // The player ship moves too, so test against where it is now.
-          seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);
-          const len2 = seg.lengthSq();
+        // Ships move too, so test against where each one is now.
+        seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);
+        const len2 = seg.lengthSq();
+        for (const p of ctx.ships) {
+          if (p.dead || p === owner || p.team === owner.team) continue;
           toC.set(p.position.x - prevX, p.position.y - prevY, p.position.z - prevZ);
           const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
           closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
           if (closest.distanceToSquared(p.position) <= p.radius * p.radius && !(rockU >= 0 && rockU < u)) {
-            p.hit(opts.damage, closest);
+            p.hit(opts.damage, closest, { source: owner });
             hit = true;
+            break;
           }
         }
         if (!hit && rockU >= 0) {

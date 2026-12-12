@@ -107,11 +107,11 @@ export function createTargeting(ship) {
   let wasDown = false;
   const local = new THREE.Vector3();
 
-  // Alive targets, sorted by angle from the nose (closest to the crosshair first).
+  // Alive opponents (never your wingman), sorted by angle from the nose (closest to the crosshair first).
   function sortedTargets(ctx) {
     const list = [];
     for (const t of ctx.targets) {
-      if (t.dead) continue;
+      if (t.dead || (t.team && t.team === ctx.player.team)) continue; // only opponents can be locked
       local.copy(t.position); ship.worldToLocal(local).normalize();
       list.push({ t, angle: Math.acos(Math.max(-1, Math.min(1, -local.z))) });
     }

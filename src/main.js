@@ -14,6 +14,7 @@ import { createLasers } from './weapons/lasers.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
+import { createModes } from './modes.js';
 import { createCollisions } from './world/collisions.js';
 import { createHulks } from './world/hulks.js';
 import { createDebris } from './world/debris.js';
@@ -55,7 +56,7 @@ rig.add(camera);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false };
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0 };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -91,7 +92,14 @@ ctx.warmMeshes = [];                            // meshes to pre-compile at star
 entities.add(createLasers(scene, ship, ctx.warmMeshes));
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
-entities.add(createFighter(scene, ctx));        // the enemy
+// AI fighters: one wingman and three hostiles, built once and switched on per game mode (see modes.js).
+// Hostiles have their own light colour so you can tell them apart in free-for-all.
+const ally = createFighter(scene, ctx, { kind: 'ally' });
+const foes = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));
+ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, ...foes].map((x) => x.enemy) };
+ctx.enemy = ctx.fighters.foes[0];
+for (const x of [ally, ...foes]) entities.add(x);
+const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
@@ -119,12 +127,13 @@ entities.on('droneDestroyed', () => {
 });
 
 entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
-entities.on('enemyFire', ({ distance }) => audio.enemyLaser(Math.max(0, 1 - distance / 900)));
-entities.on('enemyDestroyed', () => {
+entities.on('enemyFire', ({ distance, ally }) => audio.enemyLaser(Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1)));
+// A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
+entities.on('enemyDestroyed', ({ byPlayer, distance }) => {
   audio.explosion();
-  xrInput.pulse('right', 1.0, 150);
-  desktopInput.rumble(0.8, 0.6, 250);
+  if (byPlayer || distance < 400) { xrInput.pulse('right', 1.0, 150); desktopInput.rumble(0.8, 0.6, 250); }
 });
+entities.on('allyDestroyed', () => audio.explosion());
 // You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
 entities.on('playerHit', (e) => {
   if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
@@ -156,7 +165,7 @@ const perf = createPerf(renderer);
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
-  ship, camera, element: renderer.domElement, ctx, audio,
+  ship, camera, element: renderer.domElement, ctx, audio, modes,
   onLaunch() { // a fresh sortie: ship back at the start, at rest
     ship.position.set(0, 0, 0);
     ship.quaternion.identity();

@@ -11,7 +11,11 @@ export function createPlayer(ship, ctx) {
   const defenses = createDefenses();
   const player = {
     name: 'PLAYER',
+    team: 'player',                                       // your wingman shares it; everyone else is hostile
     position: ship.position,
+    quaternion: ship.quaternion,
+    get velocity() { return ctx.flight.state.velocity; }, // (the AI reads these to lead its shots)
+    get speed() { return ctx.flight.state.speed; },
     radius: 5,
     defenses,
     dead: false,

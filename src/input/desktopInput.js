@@ -74,6 +74,7 @@ export function createDesktopInput(element) {
       controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad ? pad.rx : 0));
       controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
       controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
+      controls.menuNav = pad ? (pad.lookX || pad.rollBtn || pad.lx) : 0;   // launch screen: choose the mode left / right
       controls.lookYaw = pad ? pad.lookX : 0;     // -1 left .. 1 right
       controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
