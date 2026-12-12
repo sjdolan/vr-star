@@ -15,7 +15,7 @@ import { solveLead } from './lead.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
-export function createLasers(scene, ship) {
+export function createLasers(scene, ship, warmMeshes = []) {
   const W = CONFIG.weapons;
   const interval = 1 / W.fireRate;
 
@@ -34,6 +34,7 @@ export function createLasers(scene, ship) {
     return { mesh: m, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0 };
   }
 
+  warmMeshes.push([coreGeo, coreMat], [glowGeo, glowMat]); // (start-up shader warm-up, see main.js)
   let cooldown = 0;
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();

@@ -8,12 +8,13 @@ import * as THREE from 'three';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
-export function createEnemyLasers(scene, opts) {
+export function createEnemyLasers(scene, opts, warmMeshes = []) {
   const coreGeo = new THREE.BoxGeometry(0.1, 0.1, 7);
   const glowGeo = new THREE.BoxGeometry(0.4, 0.4, 7.7);
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const glowMat = new THREE.MeshBasicMaterial({
     color: opts.boltColor, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  warmMeshes.push([coreGeo, coreMat], [glowGeo, glowMat]);
   const free = [], live = [];
   const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
 

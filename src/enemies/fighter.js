@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
+import { solveLead } from '../weapons/lead.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
@@ -53,7 +54,7 @@ function buildModel() {
 
 export function createFighter(scene, ctx) {
   const defenses = createDefenses();
-  const lasers = createEnemyLasers(scene, E);
+  const lasers = createEnemyLasers(scene, E, ctx.warmMeshes);
   const { root, body, hullMats } = buildModel();
   scene.add(root);
 
@@ -103,7 +104,8 @@ export function createFighter(scene, ctx) {
   const desired = new THREE.Vector3(), extendDir = new THREE.Vector3();
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const fwd = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3(), playerVel = new THREE.Vector3();
-  const aim = new THREE.Vector3();
+  const aim = new THREE.Vector3(), leadV = new THREE.Vector3();
+  const coverC = new THREE.Vector3(), coverP = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), qTarget = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -149,9 +151,10 @@ export function createFighter(scene, ctx) {
     const flightS = ctx.flight.state;
     playerVel.copy(flightS.forward).multiplyScalar(flightS.speed);
 
-    // Lead the shot: where will the player be when a bolt arrives?
-    const tHit = dist / (E.boltSpeed + f.speed);
-    aim.copy(p).addScaledVector(playerVel, tHit * E.leadAccuracy);
+    // Lead the shot: which way must the bolt point to meet the player? (leadAccuracy < 1 = a lazier lead)
+    const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, E.leadAccuracy);
+    if (tHit > 0) aim.copy(root.position).add(leadV);
+    else aim.copy(p).addScaledVector(playerVel, (dist / (E.boltSpeed + f.speed)) * E.leadAccuracy); // too far for a bolt: just aim ahead of you
     // Imperfect aim: a wobble that changes every half second.
     errNext -= dt;
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }

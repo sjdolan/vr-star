@@ -21,6 +21,7 @@ import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createAudio } from './audio.js';
+import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
 import { createXRInput } from './input/xrInput.js';
@@ -83,7 +84,8 @@ const explosions = createExplosions(scene);
 ctx.explosions = explosions;
 entities.add(reticle);
 entities.add(explosions);
-entities.add(createLasers(scene, ship));
+ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
+entities.add(createLasers(scene, ship, ctx.warmMeshes));
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
 entities.add(createFighter(scene, ctx));        // the enemy
@@ -147,6 +149,21 @@ entities.on('playerDestroyed', () => {
   desktopInput.rumble(1.0, 1.0, 600);
 });
 
+const perf = createPerf(renderer);
+
+// --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
+// first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
+// A first-time shader build can freeze a PC for a noticeable moment.
+function warmUp() {
+  const saved = [];
+  scene.traverse((o) => { saved.push([o, o.visible]); o.visible = true; });
+  const extras = [];
+  for (const [geo, mat] of ctx.warmMeshes) { const m = new THREE.Mesh(geo, mat); scene.add(m); extras.push(m); }
+  renderer.compile(scene, camera);
+  for (const m of extras) scene.remove(m);
+  for (const [o, v] of saved) o.visible = v;
+}
+
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
@@ -169,6 +186,7 @@ const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now();
 renderer.setAnimationLoop(() => {
   const now = performance.now();
+  perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
   ctx.elapsed += dt;
@@ -198,6 +216,8 @@ renderer.setAnimationLoop(() => {
   }
   renderer.render(scene, camera);
 });
+
+warmUp();
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;

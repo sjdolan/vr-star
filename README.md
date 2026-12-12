@@ -71,6 +71,8 @@ One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hul
 - The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
 - All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
 
+**Frame-rate readout (PC):** press **P** to show FPS, average and worst frame time, the number of frames over 50 ms in the last 10 s, draw calls and triangles (or add `?perf` to the address). Quote these when reporting stutter.
+
 ## Publishing
 
 Every push to the `main` branch is built and published automatically to GitHub Pages by `.github/workflows/pages.yml`. One-time setup: in the GitHub repository go to **Settings > Pages** and set **Source** to **GitHub Actions**.
