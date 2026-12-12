@@ -1,0 +1,76 @@
+// ---------------------------------------------------------------------------
+// sphereField.js - a wrapping field of solid spheres (asteroids, debris).
+//
+// The field repeats in every direction, so the nearest copy of each sphere is
+// always around whoever is asking. A "solid" provider has this shape, so the
+// collision code (world/solids.js) can treat spheres and hulks the same way:
+//   segmentHit(a, b, normalOut)  -> 0..1 along the line a->b of the first contact, or -1
+//   blocked(point, margin)       -> is this point inside / near a solid?
+//   contact(pos, radius, out)    -> deepest overlap of a sphere with a solid (fills out.depth, out.normal), or false
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+
+export function createSphereField(list, fieldSize, damageScale = 1) {
+  const half = fieldSize / 2;
+  const wrap = (v) => ((((v + half) % fieldSize) + fieldSize) % fieldSize) - half;
+  const c = new THREE.Vector3(), d = new THREE.Vector3();
+
+  const field = {
+    list,
+    damageScale,
+    // The copy of sphere i that is closest to `point`.
+    near(i, point, out) {
+      const r = list[i];
+      return out.set(point.x + wrap(r.pos.x - point.x), point.y + wrap(r.pos.y - point.y), point.z + wrap(r.pos.z - point.z));
+    },
+    blocked(point, margin = 0) {
+      for (let i = 0; i < list.length; i++) {
+        field.near(i, point, c);
+        const rr = list[i].radius + margin;
+        if (c.distanceToSquared(point) < rr * rr) return true;
+      }
+      return false;
+    },
+    segmentHit(a, b, normalOut) {
+      d.subVectors(b, a);
+      const len2 = d.lengthSq();
+      if (len2 < 1e-9) return -1;
+      let best = -1;
+      for (let i = 0; i < list.length; i++) {
+        field.near(i, a, c);
+        c.sub(a);                                   // centre relative to the start
+        const r = list[i].radius;
+        const u0 = Math.max(0, Math.min(1, c.dot(d) / len2));
+        const dx = d.x * u0 - c.x, dy = d.y * u0 - c.y, dz = d.z * u0 - c.z;
+        if (dx * dx + dy * dy + dz * dz > r * r) continue; // misses
+        const B = c.dot(d) / len2, C = (c.lengthSq() - r * r) / len2;
+        const u = C <= 0 ? 0 : B - Math.sqrt(Math.max(0, B * B - C)); // entry point
+        if (best < 0 || u < best) {
+          best = u;
+          if (normalOut) normalOut.copy(d).multiplyScalar(u).sub(c).normalize(); // from the centre out to the hit point
+        }
+      }
+      return best;
+    },
+    contact(pos, radius, out) {
+      let bestDepth = 0;
+      for (let i = 0; i < list.length; i++) {
+        field.near(i, pos, c);
+        const reach = list[i].radius + radius;
+        const d2 = c.distanceToSquared(pos);
+        if (d2 >= reach * reach) continue;
+        const depth = reach - Math.sqrt(d2);
+        if (depth > bestDepth) {
+          bestDepth = depth;
+          out.normal.copy(pos).sub(c);
+          if (out.normal.lengthSq() < 1e-6) out.normal.set(0, 1, 0);
+          out.normal.normalize();
+        }
+      }
+      if (bestDepth <= 0) return false;
+      out.depth = bestDepth; out.damageScale = damageScale;
+      return true;
+    },
+  };
+  return field;
+}

@@ -12,8 +12,16 @@ import { createReticle } from './ship/reticle.js';
 import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
 import { createDrones } from './enemies/drones.js';
+import { createFighter } from './enemies/fighter.js';
+import { createPlayer } from './ship/player.js';
+import { createCollisions } from './world/collisions.js';
+import { createHulks } from './world/hulks.js';
+import { createDebris } from './world/debris.js';
+import { createSolids } from './world/solids.js';
+import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createAudio } from './audio.js';
+import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
 import { createXRInput } from './input/xrInput.js';
@@ -58,7 +66,15 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
 entities.add(createStars(scene));
 entities.add(createDust(scene));
-entities.add(createSpace(scene));
+const space = createSpace(scene);
+ctx.asteroids = space.asteroids;
+entities.add(space);
+const hulks = createHulks(scene);
+const debris = createDebris(scene);
+entities.add(hulks);
+entities.add(debris);
+ctx.hulks = hulks.solid;
+ctx.solids = createSolids([space.asteroids, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
 
 // --- Weapons, targets, effects ---
@@ -68,8 +84,13 @@ const explosions = createExplosions(scene);
 ctx.explosions = explosions;
 entities.add(reticle);
 entities.add(explosions);
-entities.add(createLasers(scene, ship));
+ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
+entities.add(createLasers(scene, ship, ctx.warmMeshes));
 entities.add(createDrones(scene, ctx));
+entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
+entities.add(createFighter(scene, ctx));        // the enemy
+entities.add(createCollisions(ctx));            // solid asteroids
+entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
 ctx.targeting = targeting;
 entities.add(targeting);
@@ -94,6 +115,55 @@ entities.on('droneDestroyed', () => {
   desktopInput.rumble(0.8, 0.6, 250);
 });
 
+entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
+entities.on('enemyFire', ({ distance }) => audio.enemyLaser(Math.max(0, 1 - distance / 900)));
+entities.on('enemyDestroyed', () => {
+  audio.explosion();
+  xrInput.pulse('right', 1.0, 150);
+  desktopInput.rumble(0.8, 0.6, 250);
+});
+// You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
+entities.on('playerHit', (e) => {
+  if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
+  if (e.hullHit) {
+    audio.hullHit();
+    xrInput.pulse('right', 1.0, 200); xrInput.pulse('left', 1.0, 200);
+    desktopInput.rumble(1.0, 0.8, 300);
+  } else {
+    audio.shieldHit();
+    xrInput.pulse('right', 0.45, 80); xrInput.pulse('left', 0.45, 80);
+    desktopInput.rumble(0.3, 0.7, 120);
+  }
+  if (e.shieldBroke) audio.shieldDown();
+});
+// Crashing into an asteroid: crunch and rumble scaled by how hard you hit.
+entities.on('asteroidBump', ({ impact }) => {
+  const k = Math.max(0.25, Math.min(1, impact / 200));
+  audio.crash(k);
+  xrInput.pulse('right', k, 60 + 200 * k); xrInput.pulse('left', k, 60 + 200 * k);
+  desktopInput.rumble(k, k * 0.8, 100 + 300 * k);
+});
+entities.on('playerDestroyed', () => {
+  audio.explosion();
+  xrInput.pulse('right', 1.0, 500); xrInput.pulse('left', 1.0, 500);
+  desktopInput.rumble(1.0, 1.0, 600);
+});
+
+const perf = createPerf(renderer);
+
+// --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
+// first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
+// A first-time shader build can freeze a PC for a noticeable moment.
+function warmUp() {
+  const saved = [];
+  scene.traverse((o) => { saved.push([o, o.visible]); o.visible = true; });
+  const extras = [];
+  for (const [geo, mat] of ctx.warmMeshes) { const m = new THREE.Mesh(geo, mat); scene.add(m); extras.push(m); }
+  renderer.compile(scene, camera);
+  for (const m of extras) scene.remove(m);
+  for (const [o, v] of saved) o.visible = v;
+}
+
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
@@ -116,6 +186,7 @@ const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now();
 renderer.setAnimationLoop(() => {
   const now = performance.now();
+  perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
   ctx.elapsed += dt;
@@ -129,9 +200,12 @@ renderer.setAnimationLoop(() => {
     const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
     look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
     look.pitch += (controls.lookPitch * CONFIG.desktop.lookMaxPitch - look.pitch) * k;
-    camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+    // Hits rattle the view (desktop only: shaking the view in VR is nauseating).
+    const sh = ctx.player ? ctx.player.shake : 0;
+    camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
   }
 
+  if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship cannot shoot
   flight.update(dt, controls);
   audio.engine(flight.state.speedFraction, flight.state.boosting);
   entities.update(dt, ctx);
@@ -142,6 +216,8 @@ renderer.setAnimationLoop(() => {
   }
   renderer.render(scene, camera);
 });
+
+warmUp();
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;

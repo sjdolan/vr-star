@@ -1,6 +1,6 @@
 # VR Star
 
-An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 2 adds laser cannons, a crosshair and target drones to shoot. Enemies that fight back come later.
+An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 3 adds a **Talon** enemy fighter to duel, with shields and hull for both of you.
 
 ## How to play on the Quest 3
 
@@ -51,11 +51,27 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 
 Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound (engine hum and laser zaps) starts after your first click or key press on the page.
 
-Shoot the red-bracketed drones. Each takes 3 hits, explodes, and a new one appears. The green crosshair turns red when you hit.
+### The duel (milestone 3)
 
-The locked drone gets a yellow bracket, a readout under the crosshair shows its distance and hits left, and a yellow arrow beside the crosshair points toward it when it is off to the side (red and blinking when it is behind you). When you destroy it, the lock jumps to the drone nearest your crosshair.
+One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hull (10), same top speed, similar turn rate, and cannons that do the same damage as yours. Its shots are violet and a bit slower than yours, so you can dodge them.
 
-Other commands: `npm run build` (make the final site in `dist/`), `npm run preview` (try the built site), `npm test` (checks the controller mapping with pretend controllers).
+- **Shields** (blue) soak damage first and recharge slowly (after 5 s without being hit). **Hull** (orange) never recharges. At zero hull the ship is destroyed.
+- Your shield/hull bars are on the HUD, low-left of the crosshair. The locked enemy's bars are in the readout under the crosshair. The enemy is locked automatically; the yellow arrow points to it when it is off to the side.
+- When you are hit: a coloured flash at the edge of the view (blue = shields, red = hull), a sound, controller rumble, and (PC only) a shake. VR has no camera shake on purpose.
+- The Talon chases you and fires in bursts with imperfect aim. When you sit on its tail it breaks away and weaves. After a close pass it flies off and comes back.
+- Destroy it: shields refill and 3 hull is repaired, and a fresh Talon appears after 3 s. Get destroyed: after 3 s you respawn with full shields and hull and a fresh Talon. (Score and a proper game loop come in milestone 4.)
+- **Asteroids are solid and block lasers** (yours and the Talon's, with a small spark and tick; the Talon holds fire when a rock is in the way) (milestone 3b). Crash into one and you take damage (shields first, then hull) scaled by how fast you hit it: full throttle head-on costs about 8 of your 20 points, a gentle scrape under 15 m/s costs nothing, and afterburner head-on can destroy you. You also lose most of your speed, get shoved back from the rock and your nose is knocked away, with a flash, a crunch and rumble. The Talon follows the same rules and steers around rocks. Tuning is under `asteroids` in `src/config.js`.
+- **Lead pip:** on the locked target a small ring-and-dot shows where it will be when your bolts arrive (from its speed, yours and the bolt speed). Put the crosshair on the pip and fire: it turns green when you are on it. It hides when the target is far off to the side, behind you, or too far for a bolt to reach. Settings under `targeting` in `src/config.js`.
+- **Gimbal (auto-lead):** your cannons swing up to 6 degrees off your nose to aim at the lead pip of the locked target. A faint green ring around the crosshair shows that 6 degree reach. When the pip is inside it, the pip turns green and the crosshair turns cyan and slides onto the pip, showing where the cannons are really aimed (a tiny dot stays at the nose for reference): fire and the bolts go to the lead point on their own. Outside the ring (or with no lock) the cannons fire straight ahead and you lead by hand. The Talon has the same 6 degree gimbal, but its lead is deliberately imperfect. Ship turning is about 20% quicker for both of you. See `weapons.gimbal`, `flight`, and `enemy` in `src/config.js`.
+- **Wrecks and debris** (milestone 3c): nine large derelict starship hulks of three original designs are scattered around (a few near the start so you can see them straight away):
+  - **Frigate** wreck: exposed ribs 20 m apart, a breach in its side you can fly into, an engine block and a torn-off bow.
+  - **Truss** skeleton: four long beams and open square frames, so you can fly down the middle or out between the frames.
+  - **Hangar** section: a hollow tube with a breach in the roof and a door at the back, so you can fly through it.
+  They collide the way they look (compound boxes, not one big bubble) so skimming close is fair, hit them hard and you take 20% more damage than from a rock, and they block lasers. About 340 plates, beams and chunks of debris drift and tumble around you; they hurt about half as much as rocks and also block lasers. The Talon steers around all of it (it feels ahead with five feelers), holds fire when something is in the way, and when you get on its tail it breaks toward the far side of a nearby wreck. Counts and sizes: `hulks` and `debris` in `src/config.js`. Cost: about a dozen extra draw calls (each wreck is one merged mesh, debris is three instanced meshes).
+- The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
+- All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
+
+**Frame-rate readout (PC):** press **P** to show FPS, average and worst frame time, the number of frames over 50 ms in the last 10 s, draw calls and triangles (or add `?perf` to the address). Quote these when reporting stutter.
 
 ## Publishing
 
@@ -83,12 +99,12 @@ src/main.js          starts everything, runs the game loop
 src/config.js       all the tunable numbers
 src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
 src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
-src/ship/            targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
-src/weapons/         lasers.js (cannons, bolts, hit detection)
-src/enemies/         drones.js (target drones)
+src/ship/            defenses.js (shields + hull), player.js (your ship can be shot), hud.js (your bars, hit flash, messages), targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
+src/weapons/         lasers.js (your cannons + gimbal), lead.js (where to aim at a moving target), enemyLasers.js (enemy bolts)
+src/enemies/         fighter.js (the Talon and its AI), drones.js (practice drones)
 src/effects/         explosions.js
 src/audio.js         synthesised sound effects
-src/world/           stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
+src/world/           collisions.js (crash rules), solids.js (one "is it solid" lookup), sphereField.js, hulks.js (wrecks), debris.js, stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
 scripts/             test for the controller mapping
 ```
 

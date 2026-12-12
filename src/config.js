@@ -26,9 +26,9 @@ export const CONFIG = {
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
     throttleEase: 2.0,      // how quickly the throttle catches up with the target
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
-    maxPitchRate: 90,       // degrees per second at full stick
-    maxRollRate: 90,
-    maxYawRate: 45,
+    maxPitchRate: 110,      // degrees per second at full stick (was 90)
+    maxRollRate: 110,       // (was 90)
+    maxYawRate: 55,         // (was 45)
   },
 
   // --- VR controllers ---
@@ -73,12 +73,16 @@ export const CONFIG = {
     boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
-    reticleAngleDeg: 1.8,   // apparent size of the crosshair ring
+    // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
+    // Outside the cone (or with no lock) they fire straight ahead and you lead by hand.
+    gimbal: { enabled: true, coneDeg: 6 },
+    reticleAngleDeg: 1.0,   // apparent size of the crosshair ring (was 1.8)
   },
 
-  // --- Target drones (practice targets: they fly around but do not shoot yet) ---
+  // --- Target drones (practice targets: they fly around but do not shoot) ---
+  // Off by default now that there is a real enemy. Set count to 3 for target practice.
   drones: {
-    count: 3,               // how many are alive at once
+    count: 0,               // how many are alive at once
     health: 3,              // laser hits to destroy one
     hitRadius: 7,           // forgiving hit sphere (metres)
     minSpeed: 55,
@@ -91,8 +95,103 @@ export const CONFIG = {
     markerSizeDeg: 2.2,     // size of the red target bracket
   },
 
+  // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
+  hulks: {
+    count: 9,               // how many wrecks are in the (wrapping) field around you
+    fieldSize: 3000,        // the field repeats every this many metres
+    scaleMin: 1.0,          // each wreck is built at a random size between these
+    scaleMax: 1.5,
+    damageScale: 1.2,       // crash damage multiplier (hard metal)
+  },
+
+  // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
+  debris: {
+    plates: 120,
+    beams: 100,
+    chunks: 120,
+    fieldSize: 1400,        // wraps around you; smaller = denser
+    driftMax: 5,            // slow drift speed (m/s)
+    spinMax: 0.5,           // tumble speed (radians per second)
+    damageScale: 0.5,       // crash damage multiplier (small pieces hurt less)
+  },
+
+  // --- Solid asteroids (the player and the Talon both crash and bounce) ---
+  asteroids: {
+    damageScale: 1,         // crash damage multiplier for rocks
+    solidRadius: 0.9,       // collision sphere = rock size x this (the rocks are lumpy, so ~90% of the visible size)
+    shipRadius: 6,          // how big your ship counts as
+    minImpactSpeed: 15,     // m/s into the rock below which it is only a harmless scrape
+    damagePer100: 4,        // damage per 100 m/s of impact speed (full throttle head-on is about 9; afterburner kills)
+    bounceSpeed: 1.0,       // rebound push, as a fraction of the impact speed (it fades out over about a second)
+    speedLoss: 0.7,         // you lose this fraction of your speed on impact
+    bounceTurnDeg: 90,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    grace: 0.8,             // seconds after one impact before another can hurt
+    avoidSeconds: 2.0,      // the Talon looks this many seconds ahead for rocks and steers around them
+    avoidMargin: 25,        // ...and tries to miss them by this many metres
+  },
+
+  // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
+  // Damage hits the shields first. Shields recharge slowly once you have not been hit for a while.
+  // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
+  defenses: {
+    maxShield: 10,          // laser hits the shields soak up
+    maxHull: 10,            // laser hits the hull takes once the shields are gone
+    rechargeDelay: 5,       // seconds without being hit before shields start recharging
+    rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
+  },
+
+  // --- The enemy fighter: the "Talon" ---
+  enemy: {
+    name: 'TALON',
+    hitRadius: 6,           // size of its hit sphere (metres)
+    turnRate: 105,          // degrees per second it can turn (was 85; the player manages about the same)
+    cruiseSpeed: 150,       // normal speed
+    maxSpeed: 260,          // same as the player's top speed without afterburner
+    boostMultiplier: 1.6,   // it uses its afterburner when it is far behind you
+    boostRange: 900,        // ...farther than this many metres away
+    // Weapons: same bolts as yours (1 damage), a little slower so you can dodge them.
+    fireRate: 5,            // shots per second while firing
+    boltSpeed: 560,
+    boltLife: 2.0,
+    boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
+    damage: 1,
+    fireRange: 600,         // only fires when closer than this
+    gimbalDeg: 6,           // its cannons swing up to this far off the nose to lead you (same as yours)
+    fireConeDeg: 5,         // ...it only fires when its nose is this close to where it is aiming (keep <= gimbalDeg)
+    burstTime: 1.3,         // fires in bursts: this many seconds on...
+    burstPause: 0.7,        // ...then this many seconds off
+    // Aiming: it leads your ship but is never perfect.
+    leadAccuracy: 0.8,      // 1 = perfect lead, 0 = shoots where you are right now
+    aimErrorDeg: 2.5,       // random aiming error (bigger = worse shot)
+    // Defence: when YOU are on ITS tail it throws the ship around.
+    tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
+    tailRange: 800,         // ...and closer than this
+    tailTime: 0.7,          // ...for this many seconds in a row
+    evadeTime: 2.2,         // how long one evasive break lasts
+    evadeCooldown: 2.5,     // minimum calm time between breaks
+    extendDistance: 60,     // after flying this close it breaks away for a moment, then turns back
+    extendTime: 1.8,
+    spawnMin: 700,          // appears this far away
+    spawnMax: 1000,
+    spawnConeDeg: 35,       // inside this cone around your nose
+    leaveDistance: 2400,    // if you fly this far away it is brought back to ~900 m
+    markerSizeDeg: 2.2,
+  },
+
+  // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
+  duel: {
+    enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
+    playerRespawnDelay: 3,  // seconds after you die before you are back with full shields and hull
+    killRepair: { shield: 10, hull: 3 }, // reward for a kill: shields refilled, this much hull repaired
+  },
+
   // --- Targeting HUD ---
   targeting: {
+    leadIndicator: true,    // show the lead pip on the locked target
+    leadColor: 0xffd21a,    // pip colour normally
+    leadOnColor: 0x7dff6b,  // pip colour when your crosshair is on it (shoot now!)
+    leadHideDeg: 40,        // pip hides when it is farther than this from your nose (off screen)
+    autoLock: true,         // lock the first target automatically (handy with one enemy)
     arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
     arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose
     color: 0xffd21a,

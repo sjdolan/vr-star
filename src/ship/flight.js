@@ -20,6 +20,7 @@ export function createFlight(ship) {
     boosting: false,
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
+    impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
   };
   // Smoothed stick values, so abrupt input does not jerk the ship.
   const smooth = { pitch: 0, yaw: 0, roll: 0 };
@@ -52,6 +53,8 @@ export function createFlight(ship) {
       // Always move along the nose.
       state.forward.set(0, 0, -1).applyQuaternion(ship.quaternion);
       ship.position.addScaledVector(state.forward, state.speed * dt);
+      ship.position.addScaledVector(state.impulse, dt);
+      state.impulse.multiplyScalar(Math.exp(-2.5 * dt));
     },
   };
 }

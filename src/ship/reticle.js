@@ -14,8 +14,13 @@ export function createReticle(ship) {
   const mat = new THREE.MeshBasicMaterial({
     color: 0x7dff6b, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
 
-  const g = new THREE.Group();
+  const g = new THREE.Group();       // the crosshair itself: slides to where the cannons are aimed
   g.position.set(0, 0, -dist);
+  // A tiny fixed dot at the nose for reference (where the cannons point when the gimbal is off).
+  const nose = new THREE.Mesh(new THREE.CircleGeometry(r * 0.1, 10), new THREE.MeshBasicMaterial({
+    color: 0x7dff6b, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+  nose.position.set(0, 0, -dist); nose.renderOrder = 999;
+  ship.add(nose);
   const parts = [
     new THREE.Mesh(new THREE.RingGeometry(r * 0.93, r, 48), mat),
     new THREE.Mesh(new THREE.CircleGeometry(r * 0.06, 12), mat),
@@ -30,14 +35,20 @@ export function createReticle(ship) {
   for (const p of parts) { p.renderOrder = 1000; g.add(p); }
   ship.add(g);
 
-  const normal = new THREE.Color(0x7dff6b), hitColor = new THREE.Color(0xff3a2a);
+  const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a);
   let flash = 0;
+  const goal = new THREE.Vector3();
   return {
     object: g,
     hitFlash() { flash = 0.15; },
-    update(dt) {
+    update(dt, ctx) {
       flash = Math.max(0, flash - dt);
-      mat.color.copy(flash > 0 ? hitColor : normal);
+      // Slide smoothly toward the gimbal aim point (or back to the nose when the gimbal is off).
+      const aim = ctx && ctx.gimbalAim;
+      if (aim) goal.copy(aim).multiplyScalar(dist); else goal.set(0, 0, -dist);
+      g.position.lerp(goal, 1 - Math.exp(-dt * 18));
+      // Cyan crosshair = gimbal on (cannons are auto-leading the locked target).
+      mat.color.copy(flash > 0 ? hitColor : ctx && ctx.gimbalOn ? gimbalColor : normal);
       g.scale.setScalar(flash > 0 ? 1.25 : 1);
     },
   };

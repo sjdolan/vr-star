@@ -138,5 +138,99 @@ export function createAudio() {
       src.connect(f).connect(g).connect(master);
       src.start(t); src.stop(t + 1.0);
     },
+    // Enemy cannon: a lower, softer "pew". `closeness` 0..1 (louder when the enemy is near).
+    enemyLaser(closeness = 1) {
+      if (!ready() || closeness <= 0.02) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+      o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 2500;
+      o.frequency.setValueAtTime(900, t);
+      o.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.28 * closeness, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(f).connect(g).connect(master);
+      o.start(t); o.stop(t + 0.22);
+    },
+    // You were hit and the shields held: an electric zap.
+    shieldHit() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1500, t);
+      o.frequency.exponentialRampToValueAtTime(380, t + 0.25);
+      lfo.frequency.value = 55; lg.gain.value = 300; lfo.connect(lg).connect(o.frequency);
+      g.gain.setValueAtTime(0.4, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.32); lfo.start(t); lfo.stop(t + 0.32);
+    },
+    // You were hit on the hull: a heavy crunch (low thump plus noise) and a warning beep.
+    hullHit() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(130, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+      g.gain.setValueAtTime(0.7, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.37);
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
+      src.buffer = noise; f.type = 'lowpass'; f.frequency.value = 1400;
+      ng.gain.setValueAtTime(0.7, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(f).connect(ng).connect(master);
+      src.start(t); src.stop(t + 0.32);
+      const b = ac.createOscillator(), bg = ac.createGain();
+      b.type = 'square'; b.frequency.value = 1000;
+      bg.gain.setValueAtTime(0.0001, t + 0.05); bg.gain.exponentialRampToValueAtTime(0.15, t + 0.06);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      b.connect(bg).connect(master); b.start(t + 0.05); b.stop(t + 0.22);
+    },
+    // Shields just failed: a falling "power down" sweep.
+    shieldDown() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(900, t);
+      o.frequency.exponentialRampToValueAtTime(70, t + 0.6);
+      g.gain.setValueAtTime(0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.7);
+    },
+    // Crashing into rock: a deep thud and a grinding crunch. `k` 0..1 = how hard.
+    crash(k = 1) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(28, t + 0.45);
+      g.gain.setValueAtTime(0.9 * k, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.52);
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
+      src.buffer = noise; f.type = 'lowpass';
+      f.frequency.setValueAtTime(2200, t);
+      f.frequency.exponentialRampToValueAtTime(200, t + 0.5);
+      ng.gain.setValueAtTime(0.9 * k, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      src.connect(f).connect(ng).connect(master);
+      src.start(t, Math.random() * 0.4); src.stop(t + 0.6);
+    },
+    // Quiet little "tck" when a bolt splats on a rock. `vol` 0..1 (fainter when far away).
+    rockHit(vol = 1) {
+      if (!ready() || vol <= 0.03) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.18 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      src.connect(f).connect(g).connect(master);
+      src.start(t, Math.random() * 0.5); src.stop(t + 0.1);
+    },
   };
 }

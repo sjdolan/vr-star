@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { createSphereField } from './sphereField.js';
 
 const W = CONFIG.world;
 const SUN_DIR = new THREE.Vector3(-0.5, 0.35, -0.75).normalize();
@@ -84,11 +85,13 @@ export function createSpace(scene) {
     rock.push({
       pos,
       scale: 6 + Math.pow(Math.random(), 3) * 90,
+      radius: 0, // filled in below
       quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
     });
     rocks.setColorAt(i, col.setHSL(0.07, 0.15, 0.25 + Math.random() * 0.25));
   }
   scene.add(rocks);
+  for (const r of rock) r.radius = r.scale * CONFIG.asteroids.solidRadius;
 
   // Gates: glowing rings in a winding line ahead of the start, easy to see and fly through.
   const ringGeo = new THREE.TorusGeometry(40, 1.4, 8, 48);
@@ -104,7 +107,11 @@ export function createSpace(scene) {
   const half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
 
+  // Solid-rock info for collisions, shared with lasers, the AI and the collision system.
+  const asteroids = createSphereField(rock, field, CONFIG.asteroids.damageScale);
+
   return {
+    asteroids,
     update(dt, ctx) {
       const s = ctx.ship.position;
       sky.position.copy(s);

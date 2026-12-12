@@ -9,11 +9,13 @@
 //
 // HUD (fixed to the ship, so it works in VR too):
 //   - the locked target gets a yellow bracket (drawn by the target itself)
+//   - a lead pip shows where to aim; once it is inside the gimbal ring the cannons auto-lead it (pip turns green)
 //   - an arrow beside the crosshair points toward the target when it is off to the side
-//   - a readout under the crosshair shows its name, distance and hits left
+//   - a readout under the crosshair shows its name, distance and shield/hull (or hits left)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { solveLead } from '../weapons/lead.js';
 
 const DEG = Math.PI / 180;
 
@@ -36,33 +38,72 @@ export function createTargeting(ship) {
   arrow.visible = false;
   hud.add(arrow);
 
+  // Lead pip: a ring with a dot, drawn where the target WILL be when a bolt gets there.
+  // Put the crosshair on it and your shots land. (Same crosshair-distance trick as the arrow.)
+  const pipCanvas = document.createElement('canvas');
+  pipCanvas.width = pipCanvas.height = 64;
+  const pg = pipCanvas.getContext('2d');
+  pg.strokeStyle = '#fff'; pg.fillStyle = '#fff'; pg.lineWidth = 6;
+  pg.beginPath(); pg.arc(32, 32, 22, 0, Math.PI * 2); pg.stroke();
+  pg.beginPath(); pg.arc(32, 32, 4.5, 0, Math.PI * 2); pg.fill();
+  const pipMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(pipCanvas), color: T.leadColor, ...hudMat });
+  const pip = new THREE.Sprite(pipMat);
+  pip.renderOrder = 1002;
+  pip.visible = false;
+  hud.add(pip);
+  const pipSize = dist * Math.tan(2.4 * DEG);
+  const onColor = new THREE.Color(T.leadOnColor), offColor = new THREE.Color(T.leadColor);
+  const pipDir = new THREE.Vector3(), leadV = new THREE.Vector3(), shipVel = new THREE.Vector3(), invQ = new THREE.Quaternion();
+
+  // Faint ring showing how far the gimbal can swing the cannons off your nose.
+  const coneR = dist * Math.tan(CONFIG.weapons.gimbal.coneDeg * DEG);
+  const coneRing = new THREE.Mesh(new THREE.RingGeometry(coneR * 0.985, coneR, 64),
+    new THREE.MeshBasicMaterial({ color: T.leadOnColor, opacity: 0.22, ...hudMat }));
+  coneRing.renderOrder = 1000;
+  coneRing.visible = false;
+  hud.add(coneRing);
+
   // Readout: text drawn onto a canvas, shown on a sprite below the crosshair.
   const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 96;
+  canvas.width = 512; canvas.height = 128;
   const g2 = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   const readout = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, ...hudMat }));
   const rw = dist * Math.tan(15 * DEG);
-  readout.scale.set(rw, rw * (96 / 512), 1);
-  readout.position.set(0, -dist * Math.tan(8.5 * DEG), 0);
+  readout.scale.set(rw, rw * (128 / 512), 1);
+  readout.position.set(0, -dist * Math.tan(9.5 * DEG), 0);
   readout.renderOrder = 1001;
   readout.visible = false;
   hud.add(readout);
-  let lastText = '';
-  function drawText(text) {
-    if (text === lastText) return;
-    lastText = text;
-    g2.clearRect(0, 0, 512, 96);
-    g2.fillStyle = 'rgba(0,10,20,0.45)'; g2.fillRect(0, 0, 512, 96);
-    g2.strokeStyle = '#ffd21a'; g2.lineWidth = 3; g2.strokeRect(2, 2, 508, 92);
-    g2.fillStyle = '#ffd21a'; g2.font = 'bold 44px system-ui, sans-serif';
+  let lastKey = '';
+  // Line 1: name and distance. Line 2: the target's shield and hull bars (or "hits left" for drones).
+  function draw(key, name, range, t) {
+    if (key === lastKey) return;
+    lastKey = key;
+    g2.clearRect(0, 0, 512, 128);
+    g2.fillStyle = 'rgba(0,10,20,0.45)'; g2.fillRect(0, 0, 512, 128);
+    g2.strokeStyle = '#ffd21a'; g2.lineWidth = 3; g2.strokeRect(2, 2, 508, 124);
+    g2.fillStyle = '#ffd21a'; g2.font = 'bold 40px system-ui, sans-serif';
     g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    g2.fillText(text, 256, 50);
+    g2.fillText(`${name}  ${range} m`, 256, 36);
+    if (t.maxShield) {
+      const bar = (x, label, v, max, col) => {
+        g2.font = 'bold 26px system-ui, sans-serif'; g2.textAlign = 'left'; g2.fillStyle = col;
+        g2.fillText(label, x, 94);
+        g2.strokeStyle = col; g2.lineWidth = 2; g2.strokeRect(x + 62, 78, 150, 32);
+        g2.fillRect(x + 64, 80, Math.max(0, 146 * v / max), 28);
+      };
+      bar(24, 'SH', t.shield, t.maxShield, '#4fc8ff');
+      bar(268, 'HULL', t.hull, t.maxHull, t.hull / t.maxHull < 0.35 ? '#ff4a3a' : '#ffa31a');
+    } else if (t.maxHealth) {
+      g2.font = 'bold 34px system-ui, sans-serif'; g2.textAlign = 'center';
+      g2.fillText(`HITS ${Math.max(0, Math.ceil(t.health))}/${t.maxHealth}`, 256, 94);
+    }
     tex.needsUpdate = true;
   }
 
   let selected = null;
-  let want = false;        // true while we are waiting to lock a replacement
+  let want = CONFIG.targeting.autoLock; // true while we are waiting to lock a (replacement) target
   let wasDown = false;
   const local = new THREE.Vector3();
 
@@ -86,6 +127,7 @@ export function createTargeting(ship) {
 
   return {
     get selected() { return selected; },
+    get pip() { return pip; }, // the lead pip sprite (position is in ship space; used by tests)
     update(dt, ctx) {
       // Button press (edge): lock the first / cycle to the next.
       const down = ctx.controls.targetNext;
@@ -107,7 +149,7 @@ export function createTargeting(ship) {
       }
 
       // --- HUD ---
-      if (!selected) { arrow.visible = false; readout.visible = false; return; }
+      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null; return; }
       local.copy(selected.position); ship.worldToLocal(local);
       const range = local.length();
       local.normalize();
@@ -127,8 +169,33 @@ export function createTargeting(ship) {
         arrowMat.opacity = behind ? (Math.sin(ctx.elapsed * 14) > 0 ? 1 : 0.35) : 1;
       }
 
-      const hits = selected.maxHealth ? `   HITS ${Math.max(0, Math.ceil(selected.health))}/${selected.maxHealth}` : '';
-      drawText(`${selected.name || 'TARGET'}  ${Math.round(range / 5) * 5} m${hits}`);
+      // Lead pip + gimbal
+      pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null;
+      if (T.leadIndicator && selected.velocity) {
+        const W = CONFIG.weapons, fl = ctx.flight.state;
+        shipVel.copy(fl.forward).multiplyScalar(fl.speed);
+        const tHit = solveLead(leadV, ship.position, shipVel, selected.position, selected.velocity, W.boltSpeed, W.boltLife);
+        if (tHit > 0) {                                                       // else out of range: bolts fizzle first
+          invQ.copy(ship.quaternion).invert();
+          pipDir.copy(leadV).applyQuaternion(invQ).normalize();               // direction to fire, in ship space
+          const off = Math.acos(Math.max(-1, Math.min(1, -pipDir.z))) / DEG;  // degrees from the nose
+          if (pipDir.z < 0 && off < T.leadHideDeg) {
+            pip.visible = true;
+            pip.position.copy(pipDir).multiplyScalar(dist);
+            // Gimbal "on": the lead point is inside the cone, so the cannons auto-aim at it.
+            const on = W.gimbal.enabled && off <= W.gimbal.coneDeg;
+            ctx.gimbalOn = on;
+            ctx.gimbalAim = on ? pipDir : null; // ship-space direction the cannons are aimed (the crosshair follows it)
+            pipMat.color.copy(on ? onColor : offColor);
+            pip.scale.setScalar(pipSize * (on ? 1.25 : 1));
+          }
+          coneRing.visible = W.gimbal.enabled;
+        }
+      }
+
+      const r5 = Math.round(range / 5) * 5;
+      const key = [selected.name, r5, Math.ceil(selected.shield || 0), Math.ceil(selected.hull || selected.health || 0)].join('|');
+      draw(key, selected.name || 'TARGET', r5, selected);
       readout.visible = true;
     },
   };
