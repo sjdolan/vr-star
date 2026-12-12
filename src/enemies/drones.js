@@ -12,7 +12,7 @@ const D = CONFIG.drones;
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
 
-function markerTexture(color = '#ff3a2a', selected = false) {
+export function markerTexture(color = '#ff3a2a', selected = false) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');

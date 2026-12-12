@@ -1,6 +1,6 @@
 # VR Star
 
-An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 2 adds laser cannons, a crosshair and target drones to shoot. Enemies that fight back come later.
+An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 3 adds a **Talon** enemy fighter to duel, with shields and hull for both of you.
 
 ## How to play on the Quest 3
 
@@ -51,11 +51,17 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 
 Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound (engine hum and laser zaps) starts after your first click or key press on the page.
 
-Shoot the red-bracketed drones. Each takes 3 hits, explodes, and a new one appears. The green crosshair turns red when you hit.
+### The duel (milestone 3)
 
-The locked drone gets a yellow bracket, a readout under the crosshair shows its distance and hits left, and a yellow arrow beside the crosshair points toward it when it is off to the side (red and blinking when it is behind you). When you destroy it, the lock jumps to the drone nearest your crosshair.
+One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hull (10), same top speed, similar turn rate, and cannons that do the same damage as yours. Its shots are violet and a bit slower than yours, so you can dodge them.
 
-Other commands: `npm run build` (make the final site in `dist/`), `npm run preview` (try the built site), `npm test` (checks the controller mapping with pretend controllers).
+- **Shields** (blue) soak damage first and recharge slowly (after 5 s without being hit). **Hull** (orange) never recharges. At zero hull the ship is destroyed.
+- Your shield/hull bars are on the HUD, low-left of the crosshair. The locked enemy's bars are in the readout under the crosshair. The enemy is locked automatically; the yellow arrow points to it when it is off to the side.
+- When you are hit: a coloured flash at the edge of the view (blue = shields, red = hull), a sound, controller rumble, and (PC only) a shake. VR has no camera shake on purpose.
+- The Talon chases you and fires in bursts with imperfect aim. When you sit on its tail it breaks away and weaves. After a close pass it flies off and comes back.
+- Destroy it: shields refill and 3 hull is repaired, and a fresh Talon appears after 3 s. Get destroyed: after 3 s you respawn with full shields and hull and a fresh Talon. (Score and a proper game loop come in milestone 4.)
+- The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
+- All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
 
 ## Publishing
 
@@ -83,9 +89,9 @@ src/main.js          starts everything, runs the game loop
 src/config.js       all the tunable numbers
 src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
 src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
-src/ship/            targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
-src/weapons/         lasers.js (cannons, bolts, hit detection)
-src/enemies/         drones.js (target drones)
+src/ship/            defenses.js (shields + hull), player.js (your ship can be shot), hud.js (your bars, hit flash, messages), targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
+src/weapons/         lasers.js (your cannons), enemyLasers.js (enemy bolts)
+src/enemies/         fighter.js (the Talon and its AI), drones.js (practice drones)
 src/effects/         explosions.js
 src/audio.js         synthesised sound effects
 src/world/           stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)

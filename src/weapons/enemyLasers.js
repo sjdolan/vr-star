@@ -1,0 +1,65 @@
+// ---------------------------------------------------------------------------
+// enemyLasers.js - bolts fired by the enemy fighter.
+//
+// Same idea as the player's lasers (a straight line, checked from last position
+// to this one so fast bolts cannot skip through), but these look for ctx.player.
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+
+const FORWARD = new THREE.Vector3(0, 0, -1);
+
+export function createEnemyLasers(scene, opts) {
+  const coreGeo = new THREE.BoxGeometry(0.1, 0.1, 7);
+  const glowGeo = new THREE.BoxGeometry(0.4, 0.4, 7.7);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: opts.boltColor, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const free = [], live = [];
+  const seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
+
+  return {
+    // origin/dir in world space, inherit = the firing ship's velocity.
+    fire(origin, dir, inherit) {
+      const b = free.pop() || (() => {
+        const m = new THREE.Group();
+        m.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
+        return { mesh: m, vel: new THREE.Vector3(), life: 0 };
+      })();
+      b.mesh.position.copy(origin);
+      b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
+      b.vel.copy(dir).multiplyScalar(opts.boltSpeed).add(inherit);
+      b.life = opts.boltLife;
+      scene.add(b.mesh);
+      live.push(b);
+    },
+    clear() { for (const b of live) scene.remove(b.mesh); free.push(...live); live.length = 0; },
+    update(dt, ctx) {
+      const p = ctx.player;
+      for (let i = live.length - 1; i >= 0; i--) {
+        const b = live[i];
+        b.life -= dt;
+        const prevX = b.mesh.position.x, prevY = b.mesh.position.y, prevZ = b.mesh.position.z;
+        b.mesh.position.addScaledVector(b.vel, dt);
+        let hit = false;
+        if (p && !p.dead) {
+          // The player ship moves too, so test against where it is now.
+          seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);
+          const len2 = seg.lengthSq();
+          toC.set(p.position.x - prevX, p.position.y - prevY, p.position.z - prevZ);
+          const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
+          closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
+          if (closest.distanceToSquared(p.position) <= p.radius * p.radius) {
+            p.hit(opts.damage, closest);
+            hit = true;
+          }
+        }
+        if (hit || b.life <= 0) {
+          scene.remove(b.mesh);
+          free.push(b);
+          live[i] = live[live.length - 1];
+          live.pop();
+        }
+      }
+    },
+  };
+}

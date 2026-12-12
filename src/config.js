@@ -76,9 +76,10 @@ export const CONFIG = {
     reticleAngleDeg: 1.8,   // apparent size of the crosshair ring
   },
 
-  // --- Target drones (practice targets: they fly around but do not shoot yet) ---
+  // --- Target drones (practice targets: they fly around but do not shoot) ---
+  // Off by default now that there is a real enemy. Set count to 3 for target practice.
   drones: {
-    count: 3,               // how many are alive at once
+    count: 0,               // how many are alive at once
     health: 3,              // laser hits to destroy one
     hitRadius: 7,           // forgiving hit sphere (metres)
     minSpeed: 55,
@@ -91,8 +92,63 @@ export const CONFIG = {
     markerSizeDeg: 2.2,     // size of the red target bracket
   },
 
+  // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
+  // Damage hits the shields first. Shields recharge slowly once you have not been hit for a while.
+  // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
+  defenses: {
+    maxShield: 10,          // laser hits the shields soak up
+    maxHull: 10,            // laser hits the hull takes once the shields are gone
+    rechargeDelay: 5,       // seconds without being hit before shields start recharging
+    rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
+  },
+
+  // --- The enemy fighter: the "Talon" ---
+  enemy: {
+    name: 'TALON',
+    hitRadius: 6,           // size of its hit sphere (metres)
+    turnRate: 85,           // degrees per second it can turn (the player manages about the same)
+    cruiseSpeed: 150,       // normal speed
+    maxSpeed: 260,          // same as the player's top speed without afterburner
+    boostMultiplier: 1.6,   // it uses its afterburner when it is far behind you
+    boostRange: 900,        // ...farther than this many metres away
+    // Weapons: same bolts as yours (1 damage), a little slower so you can dodge them.
+    fireRate: 5,            // shots per second while firing
+    boltSpeed: 560,
+    boltLife: 2.0,
+    boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
+    damage: 1,
+    fireRange: 600,         // only fires when closer than this
+    fireConeDeg: 3.5,       // ...and its nose is pointing this close to where it is aiming
+    burstTime: 1.3,         // fires in bursts: this many seconds on...
+    burstPause: 0.7,        // ...then this many seconds off
+    // Aiming: it leads your ship but is never perfect.
+    leadAccuracy: 0.8,      // 1 = perfect lead, 0 = shoots where you are right now
+    aimErrorDeg: 2.2,       // random aiming error (bigger = worse shot)
+    // Defence: when YOU are on ITS tail it throws the ship around.
+    tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
+    tailRange: 800,         // ...and closer than this
+    tailTime: 0.7,          // ...for this many seconds in a row
+    evadeTime: 2.2,         // how long one evasive break lasts
+    evadeCooldown: 2.5,     // minimum calm time between breaks
+    extendDistance: 60,     // after flying this close it breaks away for a moment, then turns back
+    extendTime: 1.8,
+    spawnMin: 700,          // appears this far away
+    spawnMax: 1000,
+    spawnConeDeg: 35,       // inside this cone around your nose
+    leaveDistance: 2400,    // if you fly this far away it is brought back to ~900 m
+    markerSizeDeg: 2.2,
+  },
+
+  // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
+  duel: {
+    enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
+    playerRespawnDelay: 3,  // seconds after you die before you are back with full shields and hull
+    killRepair: { shield: 10, hull: 3 }, // reward for a kill: shields refilled, this much hull repaired
+  },
+
   // --- Targeting HUD ---
   targeting: {
+    autoLock: true,         // lock the first target automatically (handy with one enemy)
     arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
     arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose
     color: 0xffd21a,
