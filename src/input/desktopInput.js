@@ -4,6 +4,7 @@
 //   Arrow keys   pitch and yaw           Q / E       roll left / right
 //   Mouse drag   pitch and yaw (like a virtual stick)
 //   Gamepad (Xbox): right stick pitch/yaw, left stick up/down throttle,
+//                   D-pad looks around the cockpit (springs back to centre)
 //                   LB / RB (or left stick left/right) roll, A or right trigger boost
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
@@ -42,7 +43,8 @@ export function createDesktopInput(element) {
     return {
       lx: dz(pad.axes[0] || 0), ly: dz(pad.axes[1] || 0),
       rx: dz(pad.axes[2] || 0), ry: dz(pad.axes[3] || 0),
-      rollBtn: b(5) - b(4), boost: b(0) > 0.5 || b(7) > 0.3,
+      rollBtn: b(5) - b(4),
+      lookX: b(15) - b(14), lookY: b(12) - b(13), // d-pad right/left, up/down boost: b(0) > 0.5 || b(7) > 0.3,
     };
   }
 
@@ -56,6 +58,8 @@ export function createDesktopInput(element) {
       controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad ? pad.rx : 0));
       controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
       controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
+      controls.lookYaw = pad ? pad.lookX : 0;     // -1 left .. 1 right
+      controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
     },
   };
