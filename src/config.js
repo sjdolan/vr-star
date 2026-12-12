@@ -57,6 +57,9 @@ export const CONFIG = {
     invertPitch: false,     // false: Up arrow / drag mouse up = nose DOWN (flight-stick style)
     mouseDragRange: 160,    // pixels of mouse drag for full stick
     throttleRate: 0.5,      // W/S throttle change per second
+    lookMaxYaw: 1.9,        // d-pad look left/right limit (radians, ~110 degrees)
+    lookMaxPitch: 1.0,      // d-pad look up/down limit (radians, ~57 degrees)
+    lookSmoothing: 8,       // how quickly the view turns and springs back
   },
 
   // --- The world ---

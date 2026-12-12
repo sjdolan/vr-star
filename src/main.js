@@ -39,7 +39,7 @@ rig.add(camera);
 // --- Systems ---
 const entities = createEntities();
 const flight = createFlight(ship);
-const controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, recenterSeat: false };
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, recenterSeat: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -60,6 +60,7 @@ const speedEl = document.getElementById('speed');
 renderer.xr.addEventListener('sessionstart', () => { overlay.style.display = 'none'; seat.restart(); });
 renderer.xr.addEventListener('sessionend', () => {
   overlay.style.display = '';
+  camera.rotation.set(0, 0, 0);
   camera.position.set(0, 0, 0); // back to the desktop view
   rig.position.set(0, 0, 0);
 });
@@ -71,6 +72,7 @@ window.addEventListener('resize', () => {
 });
 
 // --- Game loop ---
+const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now();
 renderer.setAnimationLoop(() => {
   const now = performance.now();
@@ -81,6 +83,14 @@ renderer.setAnimationLoop(() => {
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
+
+  // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
+  if (!inVR) {
+    const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
+    look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
+    look.pitch += (controls.lookPitch * CONFIG.desktop.lookMaxPitch - look.pitch) * k;
+    camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+  }
 
   flight.update(dt, controls);
   entities.update(dt, ctx);
