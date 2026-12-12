@@ -21,6 +21,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Right grip button (squeeze)** | Re-centre the stick: whatever way you hold the controller right now becomes "no steering" |
 | **Left thumbstick forward / back** | Throttle up / down (it stays where you leave it) |
 | **Left trigger** | Afterburner boost while held |
+| **Left X or Y button** | Drift mode on / off (engine off, keep your momentum, turn freely) |
 | **Right trigger** | Fire the laser cannons (hold for continuous fire; the controller buzzes) |
 | **Right A or B button** | Lock a target / cycle to the next |
 | **Left grip button (squeeze)** | Re-centre your seat position (use if your head is not in the cockpit) |
@@ -44,12 +45,13 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 |---|---|
 | W / S | Throttle up / down |
 | Space | Boost |
+| V | Drift mode on / off |
 | Arrow keys, or drag the mouse | Pitch and yaw |
 | Q / E | Roll left / right |
 | F, Ctrl, Enter or right mouse button | Fire lasers |
 | T | Lock the drone closest to your crosshair; press again for the next one |
 
-Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound (engine hum and laser zaps) starts after your first click or key press on the page.
+Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, **B toggles drift mode**, LB / RB roll, D-pad looks around. Sound (engine hum and laser zaps) starts after your first click or key press on the page.
 
 ### The duel (milestone 3)
 
@@ -109,3 +111,7 @@ scripts/             test for the controller mapping
 ```
 
 All art is made from code: there are no model or image files, and all names and designs are original.
+
+## Drift mode
+
+Press **V** (Xbox **B**, Quest **left X or Y**) to cut the engine. The ship keeps flying exactly the way it was going while you turn freely, so you can spin round and shoot back along your path. A cyan **DRIFT** label shows under the crosshair and a ring-with-wings marker shows where you are really travelling (it pins to the edge of the view and blinks when it is behind you). Engine hum drops to a faint rumble and the afterburner is off. Press the button again to relight: the travel direction swings round to your nose over a second or two (it shows REALIGNING). Bumps off rocks still bounce you, and the bounce sticks in drift. Tunables are under `drift` in `src/config.js` (`realignRate`, `drag`, marker size).

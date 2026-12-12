@@ -149,7 +149,7 @@ export function createFighter(scene, ctx) {
   function think(dt, dist, toP, p) {
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     const flightS = ctx.flight.state;
-    playerVel.copy(flightS.forward).multiplyScalar(flightS.speed);
+    playerVel.copy(flightS.velocity);
 
     // Lead the shot: which way must the bolt point to meet the player? (leadAccuracy < 1 = a lazier lead)
     const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, E.leadAccuracy);

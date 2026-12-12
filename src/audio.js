@@ -55,9 +55,18 @@ export function createAudio() {
     start,
     // Engine hum follows the flight state: call every frame.
     //   speedFraction 0..1 of top boosted speed, boosting = afterburner on.
-    engine(speedFraction, boosting) {
+    engine(speedFraction, boosting, cut) {
       if (!engine || !ready()) return;
       const t = ac.currentTime;
+      if (cut) { // drift mode: engine off, just a faint low rumble
+        engine.o1.frequency.setTargetAtTime(30, t, 0.25);
+        engine.o2.frequency.setTargetAtTime(30.3, t, 0.25);
+        engine.filter.frequency.setTargetAtTime(110, t, 0.25);
+        engine.out.gain.setTargetAtTime(0.025, t, 0.3);
+        engine.nf.frequency.setTargetAtTime(150, t, 0.25);
+        engine.ng.gain.setTargetAtTime(0.01, t, 0.3);
+        return;
+      }
       const f = Math.max(0, Math.min(1, speedFraction));
       const lift = boosting ? 1 : 0;
       const base = 48 + f * 70 + lift * 22;          // pitch (Hz)
@@ -111,6 +120,20 @@ export function createAudio() {
       o.start(t); o.stop(t + 0.12);
     },
     // Soft double beep when a target is selected.
+    // Drift on: pitch falls as the engine cuts. Drift off: rising whine as it relights.
+    drift(on) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(on ? 300 : 70, t);
+      o.frequency.exponentialRampToValueAtTime(on ? 60 : 320, t + 0.5);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.6);
+    },
     select() {
       if (!ready()) return;
       const t = ac.currentTime;

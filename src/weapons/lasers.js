@@ -52,7 +52,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     const t = ctx.targeting && ctx.targeting.selected;
     if (W.gimbal.enabled && t && !t.dead && t.velocity) {
       const fl = ctx.flight.state;
-      shipVel.copy(fl.forward).multiplyScalar(fl.speed);
+      shipVel.copy(fl.velocity);
       if (solveLead(lead, gun, shipVel, t.position, t.velocity, W.boltSpeed, W.boltLife) > 0) {
         nose.set(0, 0, -1).applyQuaternion(ship.quaternion);
         if (nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize();
@@ -61,7 +61,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.mesh.position.copy(gun);
     b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
     // Bolt speed is added to the ship's own speed so bolts always outrun you.
-    b.vel.copy(dir).multiplyScalar(W.boltSpeed).addScaledVector(ctx.flight.state.forward, ctx.flight.state.speed);
+    b.vel.copy(dir).multiplyScalar(W.boltSpeed).add(ctx.flight.state.velocity);
     b.prev.copy(gun);
     b.life = W.boltLife;
     scene.add(b.mesh);

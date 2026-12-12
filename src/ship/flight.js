@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // flight.js - the arcade flight model.
-// The ship (a THREE.Group) always flies forward along its nose. The player's
-// stick input turns it, the throttle sets how fast. Nothing here touches the
+// Normally the ship flies along its nose: stick turns it, throttle sets how fast.
+// DRIFT mode (toggle) cuts the engine: the velocity vector is frozen while the nose
+// turns freely, so you can swing round and shoot back along your path. Nothing here touches the
 // camera: the camera is just a passenger inside the ship, which keeps VR comfy.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -12,8 +13,9 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
-export function createFlight(ship) {
-  const f = CONFIG.flight;
+export function createFlight(ship, onToggle) {
+  const f = CONFIG.flight, D = CONFIG.drift;
+  const ctx_emit = onToggle;
   const state = {
     speed: f.minSpeed,    // metres per second right now
     throttle: 0,          // actual throttle 0..1 (eases toward controls.throttle)
@@ -21,11 +23,20 @@ export function createFlight(ship) {
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
     impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
+    drift: false,         // true = engine off, momentum preserved
+    realigning: false,    // true while the travel direction swings back to the nose after drift
+    vel: new THREE.Vector3(0, 0, -f.minSpeed), // the ship's own velocity (world space), without rebound pushes
+    velocity: new THREE.Vector3(0, 0, -f.minSpeed), // total world velocity (vel + rebound push): use this for aiming and physics
+    velDir: new THREE.Vector3(0, 0, -1),            // unit direction of travel
+    velSpeed: f.minSpeed,                           // length of velocity
   };
+  let lastToggle = false;
+  const target = new THREE.Vector3();
   // Smoothed stick values, so abrupt input does not jerk the ship.
   const smooth = { pitch: 0, yaw: 0, roll: 0 };
   const dq = new THREE.Quaternion();
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+  const EPS_ALIGN = 1.0 * DEG;
 
   return {
     state,
@@ -42,19 +53,55 @@ export function createFlight(ship) {
       dq.setFromAxisAngle(Z, -smooth.roll * f.maxRollRate * DEG * dt); ship.quaternion.multiply(dq);
       ship.quaternion.normalize();
 
-      // Speed: the throttle eases to its target, then speed eases to the throttle's speed.
-      state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
-      state.boosting = !!controls.boost;
-      let target = f.minSpeed + (f.maxSpeed - f.minSpeed) * state.throttle;
-      if (state.boosting) target *= f.boostMultiplier;
-      state.speed += (target - state.speed) * ease(f.speedEase, dt);
-      state.speedFraction = state.speed / (f.maxSpeed * f.boostMultiplier);
+      // Drift toggle (edge-triggered: one press = one switch).
+      const pressed = !!controls.driftToggle;
+      if (pressed && !lastToggle) {
+        state.drift = !state.drift;
+        if (state.drift) {
+          if (!state.realigning) state.vel.copy(state.forward).multiplyScalar(state.speed);
+          state.realigning = false;
+        } else {
+          state.realigning = true;
+          state.speed = state.vel.length(); // engine relights from the current speed
+        }
+        state.driftChanged = (state.driftChanged || 0) + 1;
+        if (ctx_emit) ctx_emit(state.drift);
+      }
+      lastToggle = pressed;
 
-      // Always move along the nose.
       state.forward.set(0, 0, -1).applyQuaternion(ship.quaternion);
-      ship.position.addScaledVector(state.forward, state.speed * dt);
+      state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
+      state.boosting = !!controls.boost && !state.drift; // no afterburner with the engine cut
+
+      if (state.drift) {
+        // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.
+        state.vel.add(state.impulse); state.impulse.set(0, 0, 0);
+        if (D.drag > 0) state.vel.multiplyScalar(Math.exp(-D.drag * dt));
+        state.speed = state.vel.length();
+      } else {
+        // Speed: the throttle eases to its target, then speed eases to the throttle's speed.
+        let tgt = f.minSpeed + (f.maxSpeed - f.minSpeed) * state.throttle;
+        if (state.boosting) tgt *= f.boostMultiplier;
+        state.speed += (tgt - state.speed) * ease(f.speedEase, dt);
+        target.copy(state.forward).multiplyScalar(state.speed);
+        if (state.realigning) {
+          // Swing the travel direction round to the nose, not an instant snap.
+          const k2 = ease(D.realignRate, dt), len = state.vel.length() + (state.speed - state.vel.length()) * k2;
+          state.vel.lerp(target, k2);
+          if (state.vel.lengthSq() > 1e-6) state.vel.setLength(len); // keep speed steady while the direction swings round
+          if (state.vel.angleTo(target) < EPS_ALIGN && Math.abs(state.vel.length() - state.speed) < 3) state.realigning = false;
+        } else {
+          state.vel.copy(target); // normal flight: you go exactly where the nose points
+        }
+      }
+      state.speedFraction = (state.drift ? state.speed : Math.max(state.speed, state.vel.length())) / (f.maxSpeed * f.boostMultiplier);
+
+      ship.position.addScaledVector(state.vel, dt);
       ship.position.addScaledVector(state.impulse, dt);
       state.impulse.multiplyScalar(Math.exp(-2.5 * dt));
+      state.velocity.copy(state.vel).add(state.impulse);
+      state.velSpeed = state.velocity.length();
+      if (state.velSpeed > 0.01) state.velDir.copy(state.velocity).divideScalar(state.velSpeed);
     },
   };
 }

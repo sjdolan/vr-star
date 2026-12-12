@@ -12,7 +12,7 @@
 //       'thumbstick' mode (see config.js): right thumbstick = pitch/yaw,
 //                      left thumbstick left/right = roll.
 //   LEFT controller  = throttle: thumbstick forward/back changes the throttle
-//                      target; left trigger = boost; left grip = recentre seat.
+//                      target; left trigger = boost; left X or Y = drift mode on/off; left grip = recentre seat.
 //
 // Controllers can connect late, disconnect, or be hand-tracking (no gamepad),
 // so every read below is null-checked.
@@ -115,13 +115,14 @@ export function createXRInput(xr, rig) {
 
   function updateLeft(controls, dt) {
     const left = byHand('left');
-    if (!left) { controls.boost = false; return; }
+    if (!left) { controls.boost = false; controls.driftToggle = false; return; }
     const gp = left.userData.inputSource.gamepad;
     const stick = readStick(gp);
     // Push forward (y < 0) raises the throttle target; pull back lowers it.
     const t = shapeAxis(-stick.y, cfg.thumbDeadZone, cfg.thumbCurve);
     controls.throttle = Math.max(0, Math.min(1, controls.throttle + t * cfg.throttleRate * dt));
     controls.boost = readButton(gp, 0);
+    controls.driftToggle = readButton(gp, 4) || readButton(gp, 5); // left X or Y: drift mode on/off
     const grip = readButton(gp, 1);
     if (grip && !leftGripWasDown) controls.recenterSeat = true;
     leftGripWasDown = grip;

@@ -59,12 +59,13 @@ export function createCollisions(ctx) {
     ship.position.addScaledVector(n, hit.depth + 0.2);
 
     // How fast were we going into it? (flight direction + any rebound push)
-    v.copy(fl.forward).multiplyScalar(fl.speed).add(fl.impulse);
+    v.copy(fl.velocity);
     const into = -v.dot(n);
     if (into <= 1) return; // already moving away: nothing more to do
 
     // Rebound: lose speed, get pushed away, nose knocked away from the rock.
     fl.speed *= 1 - A.speedLoss;
+    fl.vel.multiplyScalar(1 - A.speedLoss); // (matters in drift mode, where vel is the real velocity)
     fl.impulse.addScaledVector(n, into * A.bounceSpeed);
     r.copy(v).addScaledVector(n, 2 * into).normalize();      // mirror direction of travel
     f.copy(fl.forward);
