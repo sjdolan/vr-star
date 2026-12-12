@@ -18,11 +18,11 @@ export function createPlayer(ship, ctx) {
     defenses,
     dead: false,
     shake: 0, // 0..1, used by main.js to rattle the desktop camera
-    hit(damage, point) {
+    hit(damage, point, extra = {}) {
       if (player.dead) return;
       const r = defenses.damage(damage);
-      player.shake = Math.min(1, player.shake + (r.hullHit ? 0.8 : 0.35));
-      ctx.entities.emit('playerHit', { ...r, point });
+      player.shake = Math.min(1, player.shake + (extra.shake !== undefined ? extra.shake : r.hullHit ? 0.8 : 0.35));
+      ctx.entities.emit('playerHit', { ...r, point, ...extra });
       if (r.destroyed) {
         player.dead = true;
         respawnIn = CONFIG.duel.playerRespawnDelay;

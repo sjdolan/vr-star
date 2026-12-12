@@ -92,6 +92,20 @@ export const CONFIG = {
     markerSizeDeg: 2.2,     // size of the red target bracket
   },
 
+  // --- Solid asteroids (the player and the Talon both crash and bounce) ---
+  asteroids: {
+    solidRadius: 0.9,       // collision sphere = rock size x this (the rocks are lumpy, so ~90% of the visible size)
+    shipRadius: 6,          // how big your ship counts as
+    minImpactSpeed: 15,     // m/s into the rock below which it is only a harmless scrape
+    damagePer100: 4,        // damage per 100 m/s of impact speed (full throttle head-on is about 9; afterburner kills)
+    bounceSpeed: 1.0,       // rebound push, as a fraction of the impact speed (it fades out over about a second)
+    speedLoss: 0.7,         // you lose this fraction of your speed on impact
+    bounceTurnDeg: 90,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    grace: 0.8,             // seconds after one impact before another can hurt
+    avoidSeconds: 2.0,      // the Talon looks this many seconds ahead for rocks and steers around them
+    avoidMargin: 25,        // ...and tries to miss them by this many metres
+  },
+
   // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
   // Damage hits the shields first. Shields recharge slowly once you have not been hit for a while.
   // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').

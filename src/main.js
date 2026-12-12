@@ -14,6 +14,7 @@ import { createLasers } from './weapons/lasers.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
+import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createAudio } from './audio.js';
@@ -61,7 +62,9 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
 entities.add(createStars(scene));
 entities.add(createDust(scene));
-entities.add(createSpace(scene));
+const space = createSpace(scene);
+ctx.asteroids = space.asteroids;
+entities.add(space);
 entities.add(cockpit);
 
 // --- Weapons, targets, effects ---
@@ -75,6 +78,7 @@ entities.add(createLasers(scene, ship));
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
 entities.add(createFighter(scene, ctx));        // the enemy
+entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
 ctx.targeting = targeting;
@@ -108,6 +112,7 @@ entities.on('enemyDestroyed', () => {
 });
 // You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
 entities.on('playerHit', (e) => {
+  if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
   if (e.hullHit) {
     audio.hullHit();
     xrInput.pulse('right', 1.0, 200); xrInput.pulse('left', 1.0, 200);
@@ -118,6 +123,13 @@ entities.on('playerHit', (e) => {
     desktopInput.rumble(0.3, 0.7, 120);
   }
   if (e.shieldBroke) audio.shieldDown();
+});
+// Crashing into an asteroid: crunch and rumble scaled by how hard you hit.
+entities.on('asteroidBump', ({ impact }) => {
+  const k = Math.max(0.25, Math.min(1, impact / 200));
+  audio.crash(k);
+  xrInput.pulse('right', k, 60 + 200 * k); xrInput.pulse('left', k, 60 + 200 * k);
+  desktopInput.rumble(k, k * 0.8, 100 + 300 * k);
 });
 entities.on('playerDestroyed', () => {
   audio.explosion();

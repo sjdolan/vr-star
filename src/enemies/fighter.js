@@ -71,7 +71,7 @@ export function createFighter(scene, ctx) {
 
   const f = {
     name: E.name,
-    position: root.position, radius: E.hitRadius, dead: true,
+    position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
     get shield() { return defenses.shield; }, get maxShield() { return defenses.maxShield; },
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },
@@ -86,6 +86,7 @@ export function createFighter(scene, ctx) {
     },
   };
   ctx.targets.push(f);
+  ctx.enemy = f; // (the collision system looks the enemy up here)
 
   // --- internal state ---
   let respawnIn = 1.5;
@@ -106,10 +107,13 @@ export function createFighter(scene, ctx) {
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
   function place(distMin, distMax) {
-    const ang = rand(0, E.spawnConeDeg * DEG), spin = rand(0, Math.PI * 2);
-    v1.set(Math.sin(ang) * Math.cos(spin), Math.sin(ang) * Math.sin(spin), -Math.cos(ang))
-      .multiplyScalar(rand(distMin, distMax)).applyQuaternion(ctx.ship.quaternion);
-    root.position.copy(ctx.ship.position).add(v1);
+    for (let tries = 0; tries < 20; tries++) { // pick a spot that is not inside (or right next to) a rock
+      const ang = rand(0, E.spawnConeDeg * DEG), spin = rand(0, Math.PI * 2);
+      v1.set(Math.sin(ang) * Math.cos(spin), Math.sin(ang) * Math.sin(spin), -Math.cos(ang))
+        .multiplyScalar(rand(distMin, distMax)).applyQuaternion(ctx.ship.quaternion);
+      root.position.copy(ctx.ship.position).add(v1);
+      if (!ctx.asteroids || !ctx.asteroids.blocked(root.position, 40)) break;
+    }
     // Face roughly toward the player so the fight starts with a merge.
     v2.copy(ctx.ship.position).sub(root.position).normalize();
     v2.add(v3.set(rand(-0.4, 0.4), rand(-0.4, 0.4), rand(-0.4, 0.4))).normalize();
@@ -192,6 +196,38 @@ export function createFighter(scene, ctx) {
     }
   }
 
+  // Look ahead along the flight path; if a rock is in the way, bend `desired` around it.
+  // The closer the rock, the harder it overrides the chase.
+  const rel = new THREE.Vector3(), side = new THREE.Vector3();
+  function avoidRocks() {
+    if (!ctx.asteroids) return;
+    const A = CONFIG.asteroids;
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    const look = f.speed * A.avoidSeconds;
+    let worst = 0;
+    const list = ctx.asteroids.list;
+    for (let i = 0; i < list.length; i++) {
+      ctx.asteroids.near(i, root.position, rel);
+      rel.sub(root.position);
+      const reach = list[i].radius + E.hitRadius + A.avoidMargin;
+      const t = rel.dot(fwd);
+      if (t < -reach || t > look + reach) continue;
+      side.copy(rel).addScaledVector(fwd, -t);       // sideways offset of the rock from our path
+      const miss = side.length();
+      if (miss > reach) continue;
+      const urgency = 1 - clamp(Math.max(t, 0) / (look + reach), 0, 1);
+      if (urgency <= worst) continue;
+      worst = urgency;
+      // Steer away from the rock's centre (up, if it is dead ahead).
+      if (miss < 1e-3) side.set(0, 1, 0).applyQuaternion(root.quaternion); else side.negate().normalize();
+      v3.copy(side);
+    }
+    if (worst > 0) {
+      const w = Math.min(1, worst * 2.2);
+      desired.multiplyScalar(1 - w).addScaledVector(v3, w).addScaledVector(fwd, 0.3 * w).normalize();
+    }
+  }
+
   function steer(dt) {
     // Turn toward `desired`, no faster than the turn rate. Keeps its own "up" so it never flips.
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
@@ -245,6 +281,7 @@ export function createFighter(scene, ctx) {
       const toP = v1.copy(p).sub(root.position);
       const dist = toP.length();
       think(dt, dist, toP, p);
+      avoidRocks();
       steer(dt);
       f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);

@@ -84,11 +84,13 @@ export function createSpace(scene) {
     rock.push({
       pos,
       scale: 6 + Math.pow(Math.random(), 3) * 90,
+      radius: 0, // filled in below
       quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
     });
     rocks.setColorAt(i, col.setHSL(0.07, 0.15, 0.25 + Math.random() * 0.25));
   }
   scene.add(rocks);
+  for (const r of rock) r.radius = r.scale * CONFIG.asteroids.solidRadius;
 
   // Gates: glowing rings in a winding line ahead of the start, easy to see and fly through.
   const ringGeo = new THREE.TorusGeometry(40, 1.4, 8, 48);
@@ -104,7 +106,28 @@ export function createSpace(scene) {
   const half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
 
+  // Solid-rock info for collisions. The field wraps, so near() gives the copy of rock i
+  // that is closest to a given point.
+  const asteroids = {
+    list: rock,
+    near(i, point, out) {
+      const r = rock[i];
+      return out.set(point.x + wrap(r.pos.x - point.x), point.y + wrap(r.pos.y - point.y), point.z + wrap(r.pos.z - point.z));
+    },
+    // Is this point inside (or within `margin` of) any rock?
+    blocked(point, margin = 0) {
+      const c = new THREE.Vector3();
+      for (let i = 0; i < rock.length; i++) {
+        asteroids.near(i, point, c);
+        const rr = rock[i].radius + margin;
+        if (c.distanceToSquared(point) < rr * rr) return true;
+      }
+      return false;
+    },
+  };
+
   return {
+    asteroids,
     update(dt, ctx) {
       const s = ctx.ship.position;
       sky.position.copy(s);

@@ -60,6 +60,7 @@ One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hul
 - When you are hit: a coloured flash at the edge of the view (blue = shields, red = hull), a sound, controller rumble, and (PC only) a shake. VR has no camera shake on purpose.
 - The Talon chases you and fires in bursts with imperfect aim. When you sit on its tail it breaks away and weaves. After a close pass it flies off and comes back.
 - Destroy it: shields refill and 3 hull is repaired, and a fresh Talon appears after 3 s. Get destroyed: after 3 s you respawn with full shields and hull and a fresh Talon. (Score and a proper game loop come in milestone 4.)
+- **Asteroids are solid** (milestone 3b). Crash into one and you take damage (shields first, then hull) scaled by how fast you hit it: full throttle head-on costs about 8 of your 20 points, a gentle scrape under 15 m/s costs nothing, and afterburner head-on can destroy you. You also lose most of your speed, get shoved back from the rock and your nose is knocked away, with a flash, a crunch and rumble. The Talon follows the same rules and steers around rocks. Laser bolts still pass through rocks. Tuning is under `asteroids` in `src/config.js`.
 - The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
 - All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
 
@@ -94,7 +95,7 @@ src/weapons/         lasers.js (your cannons), enemyLasers.js (enemy bolts)
 src/enemies/         fighter.js (the Talon and its AI), drones.js (practice drones)
 src/effects/         explosions.js
 src/audio.js         synthesised sound effects
-src/world/           stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
+src/world/           collisions.js (solid asteroids), stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
 scripts/             test for the controller mapping
 ```
 

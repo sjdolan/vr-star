@@ -202,5 +202,25 @@ export function createAudio() {
       o.connect(g).connect(master);
       o.start(t); o.stop(t + 0.7);
     },
+    // Crashing into rock: a deep thud and a grinding crunch. `k` 0..1 = how hard.
+    crash(k = 1) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(28, t + 0.45);
+      g.gain.setValueAtTime(0.9 * k, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.52);
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
+      src.buffer = noise; f.type = 'lowpass';
+      f.frequency.setValueAtTime(2200, t);
+      f.frequency.exponentialRampToValueAtTime(200, t + 0.5);
+      ng.gain.setValueAtTime(0.9 * k, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      src.connect(f).connect(ng).connect(master);
+      src.start(t, Math.random() * 0.4); src.stop(t + 0.6);
+    },
   };
 }
