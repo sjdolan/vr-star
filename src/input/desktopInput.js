@@ -3,6 +3,8 @@
 //   W / S        throttle up / down      Space       boost
 //   Arrow keys   pitch and yaw           Q / E       roll left / right
 //   Mouse drag   pitch and yaw (like a virtual stick)
+//   Gamepad (Xbox): right stick pitch/yaw, left stick up/down throttle,
+//                   LB / RB (or left stick left/right) roll, A or right trigger boost
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -30,16 +32,31 @@ export function createDesktopInput(element) {
 
   const axis = (neg, pos) => (keys.has(pos) ? 1 : 0) - (keys.has(neg) ? 1 : 0);
 
+  // Reads the first connected gamepad (Xbox "standard" layout). Returns null if none.
+  const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
+  function readPad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = Array.from(pads).find((p) => p && p.connected);
+    if (!pad) return null;
+    const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
+    return {
+      lx: dz(pad.axes[0] || 0), ly: dz(pad.axes[1] || 0),
+      rx: dz(pad.axes[2] || 0), ry: dz(pad.axes[3] || 0),
+      rollBtn: b(5) - b(4), boost: b(0) > 0.5 || b(7) > 0.3,
+    };
+  }
+
   return {
     update(controls, dt) {
+      const pad = readPad();
       // "Down" on the stick (arrow down / mouse down) pulls back = nose up.
       const invert = CONFIG.desktop.invertPitch ? -1 : 1;
-      const pitchDown = axis('ArrowUp', 'ArrowDown') + mouse.y; // + = stick pulled back
+      const pitchDown = axis('ArrowUp', 'ArrowDown') + mouse.y + (pad ? pad.ry : 0); // + = stick pulled back
       controls.pitch = clamp(pitchDown * invert);
-      controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x);
-      controls.roll = axis('KeyQ', 'KeyE');
-      controls.throttle = clamp01(controls.throttle + axis('KeyS', 'KeyW') * CONFIG.desktop.throttleRate * dt);
-      controls.boost = keys.has('Space');
+      controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad ? pad.rx : 0));
+      controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
+      controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
+      controls.boost = keys.has('Space') || (pad ? pad.boost : false);
     },
   };
 }
