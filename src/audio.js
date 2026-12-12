@@ -1,0 +1,142 @@
+// ---------------------------------------------------------------------------
+// audio.js - tiny synthesised sound effects (no sound files needed).
+// Browsers only allow sound after the player has interacted with the page, so
+// the audio context is created on the first click / key press / VR entry.
+// ---------------------------------------------------------------------------
+import { CONFIG } from './config.js';
+
+export function createAudio() {
+  let ac = null, master = null, noise = null;
+
+  function start() {
+    if (!CONFIG.audio.enabled) return;
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = CONFIG.audio.volume;
+      master.connect(ac.destination);
+      // One second of white noise, reused for explosions.
+      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (!engine) buildEngine();
+  }
+
+  // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
+  // all through a low-pass filter. update() raises pitch, brightness and volume with speed.
+  let engine = null;
+  function buildEngine() {
+    const out = ac.createGain(); out.gain.value = 0;
+    const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = 2;
+    const o1 = ac.createOscillator(); o1.type = 'sawtooth';
+    const o2 = ac.createOscillator(); o2.type = 'square';
+    const g2 = ac.createGain(); g2.gain.value = 0.5;
+    const wob = ac.createOscillator(), wobGain = ac.createGain(); // slow throb so the hum feels alive
+    wob.frequency.value = 5.5; wobGain.gain.value = 0.6;
+    wob.connect(wobGain); wobGain.connect(o1.detune); wobGain.connect(o2.detune);
+    o1.connect(filter); o2.connect(g2).connect(filter);
+    const n = ac.createBufferSource(); n.buffer = noise; n.loop = true;
+    const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 0.6;
+    const ng = ac.createGain(); ng.gain.value = 0;
+    n.connect(nf).connect(ng).connect(out);
+    filter.connect(out); out.connect(master);
+    for (const node of [o1, o2, wob, n]) node.start();
+    engine = { out, filter, o1, o2, nf, ng };
+  }
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start);
+
+  const ready = () => ac && ac.state === 'running';
+
+  return {
+    start,
+    // Engine hum follows the flight state: call every frame.
+    //   speedFraction 0..1 of top boosted speed, boosting = afterburner on.
+    engine(speedFraction, boosting) {
+      if (!engine || !ready()) return;
+      const t = ac.currentTime;
+      const f = Math.max(0, Math.min(1, speedFraction));
+      const lift = boosting ? 1 : 0;
+      const base = 48 + f * 70 + lift * 22;          // pitch (Hz)
+      engine.o1.frequency.setTargetAtTime(base, t, 0.15);
+      engine.o2.frequency.setTargetAtTime(base * 1.01, t, 0.15);
+      engine.filter.frequency.setTargetAtTime(220 + f * 700 + lift * 900, t, 0.15);
+      engine.out.gain.setTargetAtTime(0.16 + f * 0.2 + lift * 0.12, t, 0.2);
+      engine.nf.frequency.setTargetAtTime(350 + f * 800 + lift * 1500, t, 0.15);
+      engine.ng.gain.setTargetAtTime(0.1 + f * 0.25 + lift * 0.7, t, 0.12); // whoosh swells on boost
+    },
+    // Classic "pew": a bright snap on the front, then a fast pitch drop.
+    // Two layers (saw + square an octave down) give it body; a short noise click gives punch.
+    laser() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const v = 1 + (Math.random() - 0.5) * 0.08; // tiny variation so it is not robotic
+      const f = ac.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(6000, t);
+      f.frequency.exponentialRampToValueAtTime(900, t + 0.18);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      f.connect(g).connect(master);
+      for (const [type, f0, f1, vol] of [['sawtooth', 2200, 260, 1], ['square', 1100, 130, 0.6]]) {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = type; og.gain.value = vol;
+        o.frequency.setValueAtTime(f0 * v, t);
+        o.frequency.exponentialRampToValueAtTime(f1 * v, t + 0.16);
+        o.connect(og).connect(f);
+        o.start(t); o.stop(t + 0.22);
+      }
+      const click = ac.createBufferSource(), cg = ac.createGain();
+      click.buffer = noise;
+      cg.gain.setValueAtTime(0.35, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      click.connect(cg).connect(master);
+      click.start(t); click.stop(t + 0.04);
+    },
+    // Small "tick" when a bolt hits a drone.
+    hit() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(420, t);
+      o.frequency.exponentialRampToValueAtTime(120, t + 0.08);
+      g.gain.setValueAtTime(0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.12);
+    },
+    // Soft double beep when a target is selected.
+    select() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      for (const [i, f] of [[0, 880], [1, 1320]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + i * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.06 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.08);
+        o.connect(g).connect(master);
+        o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.1);
+      }
+    },
+    // Rumbling boom: filtered noise fading out.
+    explosion() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise;
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(1800, t);
+      f.frequency.exponentialRampToValueAtTime(120, t + 0.9);
+      g.gain.setValueAtTime(1.0, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+      src.connect(f).connect(g).connect(master);
+      src.start(t); src.stop(t + 1.0);
+    },
+  };
+}

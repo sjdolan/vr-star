@@ -62,6 +62,45 @@ export const CONFIG = {
     lookSmoothing: 8,       // how quickly the view turns and springs back
   },
 
+  // --- Weapons: twin laser cannons ---
+  weapons: {
+    fireRate: 6,            // shots per second (cannons alternate left / right)
+    pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
+    gunOffset: { x: 0.85, y: -0.5, z: -0.9 }, // where the cannons sit on the ship (+/- x for left / right)
+    convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
+    boltSpeed: 650,         // bolt speed on top of the ship's own speed
+    boltLife: 1.6,          // seconds before a bolt fizzles out
+    boltLength: 7,
+    boltColor: 0xff3a2a,
+    damage: 1,
+    reticleAngleDeg: 1.8,   // apparent size of the crosshair ring
+  },
+
+  // --- Target drones (practice targets: they fly around but do not shoot yet) ---
+  drones: {
+    count: 3,               // how many are alive at once
+    health: 3,              // laser hits to destroy one
+    hitRadius: 7,           // forgiving hit sphere (metres)
+    minSpeed: 55,
+    maxSpeed: 95,
+    spawnMin: 350,          // new drones appear this far ahead of you...
+    spawnMax: 750,          // ...to this far
+    spawnConeDeg: 40,       // ...inside this cone around your nose
+    leaveDistance: 1500,    // a drone this far away is brought back near you
+    respawnDelay: 1.5,      // seconds after one is destroyed before a replacement appears
+    markerSizeDeg: 2.2,     // size of the red target bracket
+  },
+
+  // --- Targeting HUD ---
+  targeting: {
+    arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
+    arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose
+    color: 0xffd21a,
+  },
+
+  // --- Sound ---
+  audio: { enabled: true, volume: 0.35 },
+
   // --- The world ---
   world: {
     starCount: 4000,
