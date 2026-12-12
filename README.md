@@ -1,0 +1,81 @@
+# VR Star
+
+An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. This is milestone 1: flying only. Shooting and enemies come later.
+
+## How to play on the Quest 3
+
+1. Put on the headset and open the **Meta Quest Browser**.
+2. Go to **https://sjdolan.github.io/vr-star/**
+3. Wait for the page to load, then press the **Enter VR** button at the bottom of the page.
+4. Sit comfortably and look straight ahead. After a moment the game places you in the pilot seat.
+
+Tip: bookmark the page so you can open it again quickly.
+
+## Controls (Quest)
+
+| Control | What it does |
+|---|---|
+| **Right controller, tilt up / down** | Pitch: nose up / down |
+| **Right controller, point left / right** | Yaw: turn left / right |
+| **Right controller, twist your wrist** | Roll: bank left / right |
+| **Right grip button (squeeze)** | Re-centre the stick: whatever way you hold the controller right now becomes "no steering" |
+| **Left thumbstick forward / back** | Throttle up / down (it stays where you leave it) |
+| **Left trigger** | Afterburner boost while held |
+| **Left grip button (squeeze)** | Re-centre your seat position (use if your head is not in the cockpit) |
+
+Hold the right controller like a joystick, pointing forward. The game remembers that pose a moment after you enter VR, and small movements around it are ignored so the ship flies straight.
+
+Prefer thumbsticks? Open `src/config.js` and change `rightStickMode` to `'thumbstick'`. Then: right thumbstick = pitch and yaw, left thumbstick left/right = roll. (Throttle stays on the left stick forward/back.)
+
+## Test on a PC (no headset)
+
+You need [Node.js](https://nodejs.org) (version 22 or newer).
+
+```
+npm install
+npm run dev
+```
+
+Open the address it prints (usually http://localhost:5173). The VR button will say "VR not supported" on a normal PC, but you can fly with the keyboard:
+
+| Key | Action |
+|---|---|
+| W / S | Throttle up / down |
+| Space | Boost |
+| Arrow keys, or drag the mouse | Pitch and yaw |
+| Q / E | Roll left / right |
+
+Other commands: `npm run build` (make the final site in `dist/`), `npm run preview` (try the built site), `npm test` (checks the controller mapping with pretend controllers).
+
+## Publishing
+
+Every push to the `main` branch is built and published automatically to GitHub Pages by `.github/workflows/pages.yml`. One-time setup: in the GitHub repository go to **Settings > Pages** and set **Source** to **GitHub Actions**.
+
+## Changing how the ship feels
+
+Everything adjustable (speeds, turn rates, dead zones, graphics quality, number of stars and asteroids) is in one file: `src/config.js`. Each setting has a plain-English comment.
+
+## Troubleshooting
+
+- **No "Enter VR" button / it says VR not supported:** WebXR needs a secure (**https**) page. The GitHub Pages address is https, so use that. On a PC, `localhost` is also allowed. A plain `http://192.168...` address will not work in the headset.
+- **Button still missing on the Quest:** update the headset and the Meta Quest Browser (Settings > System > Software Update, and the browser's about page). Old versions lack WebXR features.
+- **Controllers do nothing / hands show instead:** put the controllers in your hands and wake them (press a button). If the Quest is in hand-tracking mode, pick up the controllers so it switches back.
+- **Stick feels off-centre:** squeeze the right grip while holding the controller in a relaxed pose to re-centre it.
+- **Cockpit seems too high or too low:** sit how you like, then squeeze the left grip to re-seat.
+- **Choppy frame rate:** lower `xrFramebufferScale` (for example 0.8) or `asteroidCount` / `starCount` in `src/config.js`.
+- **Page looks old after an update:** reload it (the Quest browser caches pages).
+
+## Project layout
+
+```
+index.html           the page (and the PC help overlay)
+src/main.js          starts everything, runs the game loop
+src/config.js       all the tunable numbers
+src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
+src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
+src/ship/            flight.js (flight model), cockpit.js (cockpit, hands, seat)
+src/world/           stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
+scripts/             test for the controller mapping
+```
+
+All art is made from code: there are no model or image files, and all names and designs are original.

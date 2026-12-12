@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VR Star</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+    canvas { display: block; }
+    #help {
+      position: fixed; top: 12px; left: 12px; padding: 10px 14px; max-width: 320px;
+      color: #cfe8ff; background: rgba(0, 10, 25, 0.65); border: 1px solid #35e0ff55;
+      border-radius: 8px; font-size: 13px; line-height: 1.5; pointer-events: none;
+    }
+    #help b { color: #fff; }
+    #speed { font-size: 16px; color: #35e0ff; font-weight: bold; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div id="help">
+    <div id="speed">0 m/s</div>
+    <b>PC test controls</b><br />
+    W / S &ndash; throttle up / down<br />
+    Space &ndash; boost<br />
+    Arrow keys or drag mouse &ndash; pitch / yaw<br />
+    Q / E &ndash; roll left / right<br />
+    <i>With a Quest, press "Enter VR".</i>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

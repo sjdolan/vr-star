@@ -1,0 +1,96 @@
+// ---------------------------------------------------------------------------
+// main.js - starts everything and runs the game loop.
+// Order each frame: read input -> fly the ship -> update everything else -> draw.
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { CONFIG } from './config.js';
+import { createEntities } from './entities.js';
+import { createFlight } from './ship/flight.js';
+import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createStars, createDust } from './world/stars.js';
+import { createSpace } from './world/space.js';
+import { createXRInput } from './input/xrInput.js';
+import { createDesktopInput } from './input/desktopInput.js';
+
+// --- Renderer (light settings for the Quest 3) ---
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDesktopPixelRatio));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale);
+renderer.xr.setFoveation(CONFIG.render.xrFoveation);
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+// --- Scene graph: ship > rig > camera + controllers ---
+//   ship: moves and turns through space (the flight model drives this)
+//   rig:  the player's play-space inside the ship (nudged so your head sits in the seat)
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(CONFIG.render.desktopFov, window.innerWidth / window.innerHeight, CONFIG.render.near, CONFIG.render.far);
+const ship = new THREE.Group();
+const rig = new THREE.Group();
+scene.add(ship);
+ship.add(rig);
+rig.add(camera);
+
+// --- Systems ---
+const entities = createEntities();
+const flight = createFlight(ship);
+const controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, recenterSeat: false };
+const xrInput = createXRInput(renderer.xr, rig);
+const desktopInput = createDesktopInput(renderer.domElement);
+const seat = createSeatCalibration(rig, camera);
+const cockpit = createCockpit(ship);
+addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)].map((g) => { rig.add(g); return g; }));
+
+// ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
+// can read the ship, controls and flight state from here.
+const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0 };
+entities.add(createStars(scene));
+entities.add(createDust(scene));
+entities.add(createSpace(scene));
+entities.add(cockpit);
+
+// --- Help overlay (PC only) ---
+const overlay = document.getElementById('help');
+const speedEl = document.getElementById('speed');
+renderer.xr.addEventListener('sessionstart', () => { overlay.style.display = 'none'; seat.restart(); });
+renderer.xr.addEventListener('sessionend', () => {
+  overlay.style.display = '';
+  camera.position.set(0, 0, 0); // back to the desktop view
+  rig.position.set(0, 0, 0);
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Game loop ---
+let last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
+  last = now;
+  ctx.elapsed += dt;
+
+  const inVR = renderer.xr.isPresenting;
+  if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
+
+  flight.update(dt, controls);
+  entities.update(dt, ctx);
+
+  if (!inVR) {
+    const s = flight.state;
+    speedEl.textContent = `${Math.round(s.speed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}`;
+  }
+  renderer.render(scene, camera);
+});
+
+// Handy for testing in the browser console (and for automated checks).
+window.__vrstar = ctx;
