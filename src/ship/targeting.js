@@ -9,6 +9,7 @@
 //
 // HUD (fixed to the ship, so it works in VR too):
 //   - the locked target gets a yellow bracket (drawn by the target itself)
+//   - a lead pip shows where to aim: put the crosshair on it and your bolts hit a moving target
 //   - an arrow beside the crosshair points toward the target when it is off to the side
 //   - a readout under the crosshair shows its name, distance and shield/hull (or hits left)
 // ---------------------------------------------------------------------------
@@ -35,6 +36,35 @@ export function createTargeting(ship) {
   arrow.renderOrder = 1001;
   arrow.visible = false;
   hud.add(arrow);
+
+  // Lead pip: a ring with a dot, drawn where the target WILL be when a bolt gets there.
+  // Put the crosshair on it and your shots land. (Same crosshair-distance trick as the arrow.)
+  const pipCanvas = document.createElement('canvas');
+  pipCanvas.width = pipCanvas.height = 64;
+  const pg = pipCanvas.getContext('2d');
+  pg.strokeStyle = '#fff'; pg.fillStyle = '#fff'; pg.lineWidth = 6;
+  pg.beginPath(); pg.arc(32, 32, 22, 0, Math.PI * 2); pg.stroke();
+  pg.beginPath(); pg.arc(32, 32, 4.5, 0, Math.PI * 2); pg.fill();
+  const pipMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(pipCanvas), color: T.leadColor, ...hudMat });
+  const pip = new THREE.Sprite(pipMat);
+  pip.renderOrder = 1002;
+  pip.visible = false;
+  hud.add(pip);
+  const pipSize = dist * Math.tan(2.4 * DEG);
+  const onColor = new THREE.Color(T.leadOnColor), offColor = new THREE.Color(T.leadColor);
+  const pipDir = new THREE.Vector3(), rel = new THREE.Vector3(), relV = new THREE.Vector3(), aimW = new THREE.Vector3();
+
+  // Time for a bolt to reach a target moving at relV from relative position rel (both relative to us).
+  // Bolts leave at boltSpeed relative to the ship, so we solve |rel + relV*t| = boltSpeed*t. Returns -1 if impossible.
+  function interceptTime(rel, relV, bs) {
+    const a = relV.dot(relV) - bs * bs, b = 2 * rel.dot(relV), c = rel.dot(rel);
+    if (Math.abs(a) < 1e-6) return b < 0 ? -c / b : -1;
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return -1;
+    const sq = Math.sqrt(disc), t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a);
+    const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+    return lo > 0 ? lo : hi > 0 ? hi : -1;
+  }
 
   // Readout: text drawn onto a canvas, shown on a sprite below the crosshair.
   const canvas = document.createElement('canvas');
@@ -100,6 +130,7 @@ export function createTargeting(ship) {
 
   return {
     get selected() { return selected; },
+    get pip() { return pip; }, // the lead pip sprite (position is in ship space; used by tests)
     update(dt, ctx) {
       // Button press (edge): lock the first / cycle to the next.
       const down = ctx.controls.targetNext;
@@ -121,7 +152,7 @@ export function createTargeting(ship) {
       }
 
       // --- HUD ---
-      if (!selected) { arrow.visible = false; readout.visible = false; return; }
+      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; return; }
       local.copy(selected.position); ship.worldToLocal(local);
       const range = local.length();
       local.normalize();
@@ -139,6 +170,27 @@ export function createTargeting(ship) {
         const behind = local.z > 0;
         arrowMat.color.set(behind ? 0xff3a2a : T.color);
         arrowMat.opacity = behind ? (Math.sin(ctx.elapsed * 14) > 0 ? 1 : 0.35) : 1;
+      }
+
+      // Lead pip
+      pip.visible = false;
+      if (T.leadIndicator && selected.velocity) {
+        const W = CONFIG.weapons, fl = ctx.flight.state;
+        rel.copy(selected.position).sub(ship.position);
+        relV.copy(selected.velocity).addScaledVector(fl.forward, -fl.speed); // target velocity as seen from our ship
+        const tHit = interceptTime(rel, relV, W.boltSpeed);
+        if (tHit > 0 && tHit <= W.boltLife) {                                // bolts fizzle after boltLife: out of range
+          aimW.copy(rel).addScaledVector(relV, tHit).add(ship.position);     // where the target will be, in world space
+          pipDir.copy(aimW); ship.worldToLocal(pipDir).normalize();
+          const off = Math.acos(Math.max(-1, Math.min(1, -pipDir.z))) / DEG;  // degrees from the nose
+          if (pipDir.z < 0 && off < T.leadHideDeg) {
+            pip.visible = true;
+            pip.position.copy(pipDir).multiplyScalar(dist);
+            const on = off < W.reticleAngleDeg;                               // crosshair ring is over the pip
+            pipMat.color.copy(on ? onColor : offColor);
+            pip.scale.setScalar(pipSize * (on ? 1.25 : 1));
+          }
+        }
       }
 
       const r5 = Math.round(range / 5) * 5;

@@ -162,6 +162,10 @@ export const CONFIG = {
 
   // --- Targeting HUD ---
   targeting: {
+    leadIndicator: true,    // show the lead pip on the locked target
+    leadColor: 0xffd21a,    // pip colour normally
+    leadOnColor: 0x7dff6b,  // pip colour when your crosshair is on it (shoot now!)
+    leadHideDeg: 40,        // pip hides when it is farther than this from your nose (off screen)
     autoLock: true,         // lock the first target automatically (handy with one enemy)
     arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
     arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose

@@ -73,6 +73,7 @@ export function createFighter(scene, ctx) {
     name: E.name,
     position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
+    velocity: new THREE.Vector3(), // world-space velocity (the lead indicator reads this)
     get shield() { return defenses.shield; }, get maxShield() { return defenses.maxShield; },
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },
     state: 'attack', speed: E.cruiseSpeed,
@@ -287,6 +288,7 @@ export function createFighter(scene, ctx) {
       f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       root.position.addScaledVector(fwd, f.speed * dt);
+      f.velocity.copy(fwd).multiplyScalar(f.speed);
       shoot(dt, dist);
 
       // Hit effects: hull flashes white, shield bubble flashes blue.

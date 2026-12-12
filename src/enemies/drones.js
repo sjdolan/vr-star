@@ -78,6 +78,7 @@ export function createDrones(scene, ctx) {
       // Called by the targeting system: the selected drone gets a yellow bracket.
       setSelected(on) { drone.selected = on; marker.material = on ? selectedMat : markerMat; },
       root, marker, hullMats, flash: 0, respawnIn: 0, // starts "dead" so it respawns straight away
+      velocity: new THREE.Vector3(), // metres per second, world space (the lead indicator reads this)
       heading: new THREE.Quaternion(), speed: 70, phase: Math.random() * 10, bank: 0,
       hit(damage, point) {
         if (drone.dead) return;
@@ -138,6 +139,7 @@ export function createDrones(scene, ctx) {
         d.heading.normalize();
         tmpV.set(0, 0, -1).applyQuaternion(d.heading);
         d.position.addScaledVector(tmpV, d.speed * dt);
+        d.velocity.copy(tmpV).multiplyScalar(d.speed);
 
         // Look: face the way it flies and bank into turns.
         d.bank += (yawRate * 1.2 - d.bank) * Math.min(1, dt * 3);
