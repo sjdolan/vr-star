@@ -13,7 +13,7 @@ function fakeGamepad() {
 const fakeXR = { pads: [new THREE.Group(), new THREE.Group()], getController(i) { return this.pads[i]; } };
 const rig = new THREE.Group();
 const input = createXRInput(fakeXR, rig);
-const controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, recenterSeat: false };
+const controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, recenterSeat: false };
 
 // 1. Nothing connected: must not crash, controls stay neutral.
 input.update(controls, 0.016);
@@ -66,6 +66,12 @@ check('right trigger = fire', controls.fire === true);
 rp.buttons[0].pressed = false;
 input.update(controls, 0.016);
 check('fire released', controls.fire === false);
+rp.buttons[4] = { pressed: true, value: 1 };
+input.update(controls, 0.016);
+check('right A button = select target', controls.targetNext === true);
+rp.buttons[4] = { pressed: false, value: 0 };
+input.update(controls, 0.016);
+check('select target released', controls.targetNext === false);
 input.pulse('right', 0.5, 20); // must not crash even with no haptics
 check('haptic pulse without actuator: no crash', true);
 

@@ -22,6 +22,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Left thumbstick forward / back** | Throttle up / down (it stays where you leave it) |
 | **Left trigger** | Afterburner boost while held |
 | **Right trigger** | Fire the laser cannons (hold for continuous fire; the controller buzzes) |
+| **Right A or B button** | Lock a target / cycle to the next |
 | **Left grip button (squeeze)** | Re-centre your seat position (use if your head is not in the cockpit) |
 
 Hold the right controller like a joystick, pointing forward. The game remembers that pose a moment after you enter VR, and small movements around it are ignored so the ship flies straight.
@@ -46,10 +47,13 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 | Arrow keys, or drag the mouse | Pitch and yaw |
 | Q / E | Roll left / right |
 | F, Ctrl, Enter or right mouse button | Fire lasers |
+| T | Lock the drone closest to your crosshair; press again for the next one |
 
-Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound starts after your first click or key press on the page.
+Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound starts after your first click or key press on the page.
 
 Shoot the red-bracketed drones. Each takes 3 hits, explodes, and a new one appears. The green crosshair turns red when you hit.
+
+The locked drone gets a yellow bracket, a readout under the crosshair shows its distance and hits left, and a yellow arrow beside the crosshair points toward it when it is off to the side (red and blinking when it is behind you). When you destroy it, the lock jumps to the drone nearest your crosshair.
 
 Other commands: `npm run build` (make the final site in `dist/`), `npm run preview` (try the built site), `npm test` (checks the controller mapping with pretend controllers).
 
@@ -79,7 +83,7 @@ src/main.js          starts everything, runs the game loop
 src/config.js       all the tunable numbers
 src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
 src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
-src/ship/            flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
+src/ship/            targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
 src/weapons/         lasers.js (cannons, bolts, hit detection)
 src/enemies/         drones.js (target drones)
 src/effects/         explosions.js

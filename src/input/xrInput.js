@@ -8,6 +8,7 @@
 //                      the game starts, and again whenever you squeeze the
 //                      RIGHT grip button (recentre your stick).
 //                      RIGHT trigger = fire the laser cannons.
+//                      RIGHT A or B button = select / cycle target.
 //       'thumbstick' mode (see config.js): right thumbstick = pitch/yaw,
 //                      left thumbstick left/right = roll.
 //   LEFT controller  = throttle: thumbstick forward/back changes the throttle
@@ -75,10 +76,11 @@ export function createXRInput(xr, rig) {
 
   function updateRight(controls, dt) {
     const right = byHand('right');
-    if (!right) { controls.pitch = controls.yaw = controls.roll = 0; controls.fire = false; lastRight = null; return; }
+    if (!right) { controls.pitch = controls.yaw = controls.roll = 0; controls.fire = false; controls.targetNext = false; lastRight = null; return; }
     const gp = right.userData.inputSource.gamepad;
     const stick = readStick(gp);
     controls.fire = readButton(gp, 0); // right trigger
+    controls.targetNext = readButton(gp, 4) || readButton(gp, 5); // A or B
 
     if (cfg.rightStickMode === 'thumbstick') {
       const p = shapeAxis(stick.y, cfg.thumbDeadZone, cfg.thumbCurve) * (cfg.invertThumbPitch ? -1 : 1);

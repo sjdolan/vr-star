@@ -56,6 +56,20 @@ export function createAudio() {
       o.connect(g).connect(master);
       o.start(t); o.stop(t + 0.12);
     },
+    // Soft double beep when a target is selected.
+    select() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      for (const [i, f] of [[0, 880], [1, 1320]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + i * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.06 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.08);
+        o.connect(g).connect(master);
+        o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.1);
+      }
+    },
     // Rumbling boom: filtered noise fading out.
     explosion() {
       if (!ready()) return;

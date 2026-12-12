@@ -9,6 +9,7 @@ import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
 import { createReticle } from './ship/reticle.js';
+import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
 import { createDrones } from './enemies/drones.js';
 import { createExplosions } from './effects/explosions.js';
@@ -44,7 +45,7 @@ rig.add(camera);
 // --- Systems ---
 const entities = createEntities();
 const flight = createFlight(ship);
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, recenterSeat: false };
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, recenterSeat: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -69,10 +70,18 @@ entities.add(reticle);
 entities.add(explosions);
 entities.add(createLasers(scene, ship));
 entities.add(createDrones(scene, ctx));
+const targeting = createTargeting(ship);
+ctx.targeting = targeting;
+entities.add(targeting);
 entities.on('fire', () => {
   audio.laser();
   xrInput.pulse('right', 0.25, 25);
   desktopInput.rumble(0.0, 0.25, 40);
+});
+entities.on('targetSelected', () => {
+  audio.select();
+  xrInput.pulse('right', 0.3, 30);
+  desktopInput.rumble(0.0, 0.3, 50);
 });
 entities.on('hit', () => {
   reticle.hitFlash();

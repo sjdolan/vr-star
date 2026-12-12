@@ -7,7 +7,7 @@
 //                   D-pad looks around the cockpit (springs back to centre)
 //                   LB / RB (or left stick left/right) roll, A or left trigger boost,
 //                   right trigger (or X) fire
-//   Fire: F, Ctrl, Enter or right mouse button
+//   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -56,7 +56,8 @@ export function createDesktopInput(element) {
       rollBtn: b(5) - b(4),
       lookX: b(15) - b(14), lookY: b(12) - b(13), // d-pad right/left, up/down
       boost: b(0) > 0.5 || b(6) > 0.3,            // A or left trigger
-      fire: b(7) > 0.3 || b(2) > 0.5,             // right trigger or X
+      fire: b(7) > 0.3 || b(2) > 0.5,
+      target: b(3) > 0.5,                         // Y             // right trigger or X
       pad,
     };
   }
@@ -74,6 +75,7 @@ export function createDesktopInput(element) {
       controls.lookYaw = pad ? pad.lookX : 0;     // -1 left .. 1 right
       controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
+      controls.targetNext = keys.has('KeyT') || (pad ? pad.target : false);
       controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')
         || keys.has('Enter') || (pad ? pad.fire : false);
     },

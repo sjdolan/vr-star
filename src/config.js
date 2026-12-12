@@ -91,6 +91,13 @@ export const CONFIG = {
     markerSizeDeg: 2.2,     // size of the red target bracket
   },
 
+  // --- Targeting HUD ---
+  targeting: {
+    arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
+    arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose
+    color: 0xffd21a,
+  },
+
   // --- Sound ---
   audio: { enabled: true, volume: 0.35 },
 

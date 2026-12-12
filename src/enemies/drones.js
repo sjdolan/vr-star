@@ -12,11 +12,14 @@ const D = CONFIG.drones;
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
 
-function markerTexture() {
+function markerTexture(color = '#ff3a2a', selected = false) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.strokeStyle = '#ff3a2a'; g.lineWidth = 8; g.lineCap = 'square';
+  g.strokeStyle = color; g.lineWidth = selected ? 11 : 8; g.lineCap = 'square';
+  if (selected) { // little diamond in the middle marks the locked target
+    g.beginPath(); g.moveTo(64, 54); g.lineTo(74, 64); g.lineTo(64, 74); g.lineTo(54, 64); g.closePath(); g.stroke();
+  }
   const a = 14, b = 44; // corner bracket arms
   for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     g.beginPath();
@@ -58,6 +61,8 @@ function buildDroneModel() {
 export function createDrones(scene, ctx) {
   const markerMat = new THREE.SpriteMaterial({
     map: markerTexture(), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const selectedMat = new THREE.SpriteMaterial({
+    map: markerTexture('#ffd21a', true), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), axisX = new THREE.Vector3(1, 0, 0),
     axisY = new THREE.Vector3(0, 1, 0), axisZ = new THREE.Vector3(0, 0, 1);
 
@@ -68,7 +73,10 @@ export function createDrones(scene, ctx) {
     root.add(marker);
     scene.add(root);
     const drone = {
+      name: 'WASP', maxHealth: D.health,
       position: root.position, radius: D.hitRadius, dead: true, health: 0,
+      // Called by the targeting system: the selected drone gets a yellow bracket.
+      setSelected(on) { drone.selected = on; marker.material = on ? selectedMat : markerMat; },
       root, marker, hullMats, flash: 0, respawnIn: 0, // starts "dead" so it respawns straight away
       heading: new THREE.Quaternion(), speed: 70, phase: Math.random() * 10, bank: 0,
       hit(damage, point) {
@@ -83,6 +91,7 @@ export function createDrones(scene, ctx) {
 
   function destroy(drone) {
     drone.dead = true;
+    drone.setSelected(false);
     drone.root.visible = false;
     drone.respawnIn = D.respawnDelay;
     ctx.explosions.spawn(drone.position, 1);
@@ -142,7 +151,7 @@ export function createDrones(scene, ctx) {
         // Bracket keeps the same apparent size on screen, hidden when very close.
         const dist = d.position.distanceTo(ctx.ship.position);
         d.marker.visible = dist > 40;
-        d.marker.scale.setScalar(dist * markerSize);
+        d.marker.scale.setScalar(dist * markerSize * (d.selected ? 1.25 : 1));
 
         // Too far away? Bring it back near the player.
         if (dist > D.leaveDistance) spawn(d);
