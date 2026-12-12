@@ -5,7 +5,9 @@
 //   Mouse drag   pitch and yaw (like a virtual stick)
 //   Gamepad (Xbox): right stick pitch/yaw, left stick up/down throttle,
 //                   D-pad looks around the cockpit (springs back to centre)
-//                   LB / RB (or left stick left/right) roll, A or right trigger boost
+//                   LB / RB (or left stick left/right) roll, A or left trigger boost,
+//                   right trigger (or X) fire
+//   Fire: F, Ctrl, Enter or right mouse button
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -22,8 +24,16 @@ export function createDesktopInput(element) {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
 
-  element.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
-  window.addEventListener('pointerup', () => { drag = null; mouse = { x: 0, y: 0 }; });
+  let mouseFire = false;
+  element.addEventListener('contextmenu', (e) => e.preventDefault());
+  element.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) { mouseFire = true; return; }
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 2) { mouseFire = false; return; }
+    drag = null; mouse = { x: 0, y: 0 };
+  });
   window.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const r = CONFIG.desktop.mouseDragRange;
@@ -44,7 +54,10 @@ export function createDesktopInput(element) {
       lx: dz(pad.axes[0] || 0), ly: dz(pad.axes[1] || 0),
       rx: dz(pad.axes[2] || 0), ry: dz(pad.axes[3] || 0),
       rollBtn: b(5) - b(4),
-      lookX: b(15) - b(14), lookY: b(12) - b(13), // d-pad right/left, up/down boost: b(0) > 0.5 || b(7) > 0.3,
+      lookX: b(15) - b(14), lookY: b(12) - b(13), // d-pad right/left, up/down
+      boost: b(0) > 0.5 || b(6) > 0.3,            // A or left trigger
+      fire: b(7) > 0.3 || b(2) > 0.5,             // right trigger or X
+      pad,
     };
   }
 
@@ -61,6 +74,17 @@ export function createDesktopInput(element) {
       controls.lookYaw = pad ? pad.lookX : 0;     // -1 left .. 1 right
       controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
+      controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')
+        || keys.has('Enter') || (pad ? pad.fire : false);
+    },
+    // Short buzz in the Xbox controller (ignored if there is none or it cannot rumble).
+    rumble(strong, weak, ms) {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = Array.from(pads).find((p) => p && p.connected);
+      const act = pad && pad.vibrationActuator;
+      if (act && act.playEffect) {
+        act.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+      }
     },
   };
 }

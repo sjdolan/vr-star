@@ -7,6 +7,7 @@
 //                      Measured against a "neutral pose" captured shortly after
 //                      the game starts, and again whenever you squeeze the
 //                      RIGHT grip button (recentre your stick).
+//                      RIGHT trigger = fire the laser cannons.
 //       'thumbstick' mode (see config.js): right thumbstick = pitch/yaw,
 //                      left thumbstick left/right = roll.
 //   LEFT controller  = throttle: thumbstick forward/back changes the throttle
@@ -74,9 +75,10 @@ export function createXRInput(xr, rig) {
 
   function updateRight(controls, dt) {
     const right = byHand('right');
-    if (!right) { controls.pitch = controls.yaw = controls.roll = 0; lastRight = null; return; }
+    if (!right) { controls.pitch = controls.yaw = controls.roll = 0; controls.fire = false; lastRight = null; return; }
     const gp = right.userData.inputSource.gamepad;
     const stick = readStick(gp);
+    controls.fire = readButton(gp, 0); // right trigger
 
     if (cfg.rightStickMode === 'thumbstick') {
       const p = shapeAxis(stick.y, cfg.thumbDeadZone, cfg.thumbCurve) * (cfg.invertThumbPitch ? -1 : 1);
@@ -123,8 +125,20 @@ export function createXRInput(xr, rig) {
     leftGripWasDown = grip;
   }
 
+  // Short buzz in a controller ('left' or 'right'). Safe if there is no haptics support.
+  function pulse(hand, intensity, ms) {
+    const c = byHand(hand);
+    const gp = c && c.userData.inputSource.gamepad;
+    const act = gp && ((gp.hapticActuators && gp.hapticActuators[0]) || gp.vibrationActuator);
+    try {
+      if (act && act.pulse) act.pulse(intensity, ms);
+      else if (act && act.playEffect) act.playEffect('dual-rumble', { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity });
+    } catch (e) { /* haptics are optional */ }
+  }
+
   return {
     controllers,
+    pulse,
     update(controls, dt) {
       updateRight(controls, dt);
       updateLeft(controls, dt);

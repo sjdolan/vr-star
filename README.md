@@ -1,6 +1,6 @@
 # VR Star
 
-An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. This is milestone 1: flying only. Shooting and enemies come later.
+An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 2 adds laser cannons, a crosshair and target drones to shoot. Enemies that fight back come later.
 
 ## How to play on the Quest 3
 
@@ -21,6 +21,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Right grip button (squeeze)** | Re-centre the stick: whatever way you hold the controller right now becomes "no steering" |
 | **Left thumbstick forward / back** | Throttle up / down (it stays where you leave it) |
 | **Left trigger** | Afterburner boost while held |
+| **Right trigger** | Fire the laser cannons (hold for continuous fire; the controller buzzes) |
 | **Left grip button (squeeze)** | Re-centre your seat position (use if your head is not in the cockpit) |
 
 Hold the right controller like a joystick, pointing forward. The game remembers that pose a moment after you enter VR, and small movements around it are ignored so the ship flies straight.
@@ -44,6 +45,11 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 | Space | Boost |
 | Arrow keys, or drag the mouse | Pitch and yaw |
 | Q / E | Roll left / right |
+| F, Ctrl, Enter or right mouse button | Fire lasers |
+
+Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound starts after your first click or key press on the page.
+
+Shoot the red-bracketed drones. Each takes 3 hits, explodes, and a new one appears. The green crosshair turns red when you hit.
 
 Other commands: `npm run build` (make the final site in `dist/`), `npm run preview` (try the built site), `npm test` (checks the controller mapping with pretend controllers).
 
@@ -73,7 +79,11 @@ src/main.js          starts everything, runs the game loop
 src/config.js       all the tunable numbers
 src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
 src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
-src/ship/            flight.js (flight model), cockpit.js (cockpit, hands, seat)
+src/ship/            flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
+src/weapons/         lasers.js (cannons, bolts, hit detection)
+src/enemies/         drones.js (target drones)
+src/effects/         explosions.js
+src/audio.js         synthesised sound effects
 src/world/           stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
 scripts/             test for the controller mapping
 ```

@@ -8,6 +8,11 @@ import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createReticle } from './ship/reticle.js';
+import { createLasers } from './weapons/lasers.js';
+import { createDrones } from './enemies/drones.js';
+import { createExplosions } from './effects/explosions.js';
+import { createAudio } from './audio.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
 import { createXRInput } from './input/xrInput.js';
@@ -39,7 +44,7 @@ rig.add(camera);
 // --- Systems ---
 const entities = createEntities();
 const flight = createFlight(ship);
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, recenterSeat: false };
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, recenterSeat: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -48,16 +53,42 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
-const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0 };
+// ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
+const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
 entities.add(createStars(scene));
 entities.add(createDust(scene));
 entities.add(createSpace(scene));
 entities.add(cockpit);
 
+// --- Weapons, targets, effects ---
+const audio = createAudio();
+const reticle = createReticle(ship);
+const explosions = createExplosions(scene);
+ctx.explosions = explosions;
+entities.add(reticle);
+entities.add(explosions);
+entities.add(createLasers(scene, ship));
+entities.add(createDrones(scene, ctx));
+entities.on('fire', () => {
+  audio.laser();
+  xrInput.pulse('right', 0.25, 25);
+  desktopInput.rumble(0.0, 0.25, 40);
+});
+entities.on('hit', () => {
+  reticle.hitFlash();
+  audio.hit();
+  xrInput.pulse('right', 0.5, 40);
+});
+entities.on('droneDestroyed', () => {
+  audio.explosion();
+  xrInput.pulse('right', 1.0, 150);
+  desktopInput.rumble(0.8, 0.6, 250);
+});
+
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
-renderer.xr.addEventListener('sessionstart', () => { overlay.style.display = 'none'; seat.restart(); });
+renderer.xr.addEventListener('sessionstart', () => { audio.start(); overlay.style.display = 'none'; seat.restart(); });
 renderer.xr.addEventListener('sessionend', () => {
   overlay.style.display = '';
   camera.rotation.set(0, 0, 0);
