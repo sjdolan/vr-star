@@ -31,6 +31,17 @@ export const CONFIG = {
     maxYawRate: 55,         // (was 45)
   },
 
+  // --- Drift mode (toggle it: V on keyboard, B on Xbox pad, left X/Y button on Quest) ---
+  // Engine cuts and the ship keeps its momentum while you turn freely (Newtonian, like real space).
+  // Switching back turns the engine on and the ship's travel direction swings round to the nose.
+  drift: {
+    realignRate: 1.4,       // how fast travel direction catches up with the nose after leaving drift (bigger = snappier)
+    drag: 0.0,              // slow-down per second while drifting (0 = true space, never slows; try 0.05 for a little friction)
+    showMarkerOffNoseDeg: 1.5, // in normal flight the travel marker only appears when you are sliding this far off the nose
+    markerSizeDeg: 2.6,     // size of the travel-direction marker
+    markerEdgeDeg: 38,      // when your travel direction is further than this from the nose, the marker pins to the edge of view
+  },
+
   // --- VR controllers ---
   xr: {
     // HOW THE RIGHT CONTROLLER STEERS. Change this one word to switch:

@@ -88,6 +88,69 @@ export function createHud(ship, entities) {
     msg.visible = true; msgTime = seconds; msgHold = seconds <= 0;
   }
 
+  // --- Drift mode: "DRIFT" label under the crosshair + a travel-direction marker ---
+  // The marker shows where you are really heading. Fly the nose onto it to be going "straight ahead" again.
+  const D = CONFIG.drift;
+  const lc = document.createElement('canvas');
+  lc.width = 256; lc.height = 96;
+  const lg = lc.getContext('2d');
+  const ltex = new THREE.CanvasTexture(lc);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: ltex, ...base }));
+  const lw = dist * Math.tan(9 * DEG);
+  label.scale.set(lw, lw * (96 / 256), 1);
+  label.position.set(0, -dist * Math.tan(5.5 * DEG), 0);
+  label.renderOrder = 1003;
+  label.visible = false;
+  hud.add(label);
+  let labelKey = '';
+  function drawLabel(speed, realigning) {
+    const key = `${realigning}|${Math.round(speed / 5)}`;
+    if (key === labelKey) return;
+    labelKey = key;
+    lg.clearRect(0, 0, 256, 96);
+    lg.textAlign = 'center'; lg.textBaseline = 'middle';
+    lg.fillStyle = realigning ? '#ffd34a' : '#58e6ff';
+    lg.font = 'bold 44px system-ui, sans-serif';
+    lg.fillText(realigning ? 'REALIGNING' : 'DRIFT', 128, 30);
+    if (!realigning) { lg.font = 'bold 28px system-ui, sans-serif'; lg.fillText(`ENGINE OFF  ${Math.round(speed)} m/s`, 128, 72); }
+    ltex.needsUpdate = true;
+  }
+  const mkc = document.createElement('canvas');
+  mkc.width = mkc.height = 128;
+  const mk = mkc.getContext('2d');
+  mk.strokeStyle = '#58e6ff'; mk.lineWidth = 7; mk.lineCap = 'round';
+  mk.beginPath(); mk.arc(64, 64, 24, 0, Math.PI * 2); mk.stroke();                 // ring
+  mk.beginPath(); mk.moveTo(64, 40); mk.lineTo(64, 18); mk.stroke();               // fin up
+  mk.beginPath(); mk.moveTo(40, 64); mk.lineTo(10, 64); mk.stroke();               // wing left
+  mk.beginPath(); mk.moveTo(88, 64); mk.lineTo(118, 64); mk.stroke();              // wing right
+  const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mkc), ...base }));
+  const ms = dist * Math.tan(D.markerSizeDeg * DEG);
+  marker.scale.set(ms, ms, 1);
+  marker.renderOrder = 1003;
+  marker.visible = false;
+  hud.add(marker);
+  const vdir = new THREE.Vector3(), invQ = new THREE.Quaternion();
+  function updateDrift(ctx) {
+    const s = ctx.flight.state;
+    invQ.copy(ctx.ship.quaternion).invert();
+    vdir.copy(s.velDir).applyQuaternion(invQ);                         // travel direction in ship space
+    const off = Math.acos(Math.max(-1, Math.min(1, -vdir.z))) / DEG;   // degrees off the nose
+    const show = s.drift || off > D.showMarkerOffNoseDeg;
+    marker.visible = show;
+    label.visible = s.drift || s.realigning;
+    if (label.visible) drawLabel(s.velSpeed, !s.drift);
+    if (!show) return;
+    let a = off, behind = vdir.z > 0;
+    const edge = D.markerEdgeDeg;
+    let ux = vdir.x, uy = vdir.y, ul = Math.hypot(ux, uy);
+    if (ul < 1e-4) { ux = 0; uy = 1; ul = 1; }                          // dead behind: pin to the top
+    const pinned = behind || a > edge;
+    if (pinned) a = edge;
+    const r = dist * Math.tan(a * DEG);
+    marker.position.set(ux / ul * r, uy / ul * r, 0);
+    marker.material.opacity = pinned ? (behind ? (Math.sin(ctx.elapsed * 10) > 0 ? 1 : 0.4) : 0.65) : 1;
+  }
+
   entities.on('playerHit', (e) => {
     flash = e.hullHit ? 0.5 : 0.3;
     vignetteMat.color.copy(e.hullHit ? red : blue);
@@ -100,6 +163,7 @@ export function createHud(ship, entities) {
   return {
     update(dt, ctx) {
       drawPanel(ctx.player.defenses, ctx.elapsed);
+      updateDrift(ctx);
       flash = Math.max(0, flash - dt);
       const peak = (vignetteMat.userData && vignetteMat.userData.peak) || 0.5;
       vignette.visible = flash > 0;

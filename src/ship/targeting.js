@@ -173,7 +173,7 @@ export function createTargeting(ship) {
       pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null;
       if (T.leadIndicator && selected.velocity) {
         const W = CONFIG.weapons, fl = ctx.flight.state;
-        shipVel.copy(fl.forward).multiplyScalar(fl.speed);
+        shipVel.copy(fl.velocity);
         const tHit = solveLead(leadV, ship.position, shipVel, selected.position, selected.velocity, W.boltSpeed, W.boltLife);
         if (tHit > 0) {                                                       // else out of range: bolts fizzle first
           invQ.copy(ship.quaternion).invert();

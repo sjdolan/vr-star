@@ -52,8 +52,9 @@ rig.add(camera);
 
 // --- Systems ---
 const entities = createEntities();
-const flight = createFlight(ship);
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, recenterSeat: false };
+let driftSound = () => {};
+const flight = createFlight(ship, (on) => driftSound(on));
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -79,6 +80,7 @@ entities.add(cockpit);
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
+driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopInput.rumble(0.0, 0.3, 60); };
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
 ctx.explosions = explosions;
@@ -207,12 +209,14 @@ renderer.setAnimationLoop(() => {
 
   if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship cannot shoot
   flight.update(dt, controls);
-  audio.engine(flight.state.speedFraction, flight.state.boosting);
+  audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   entities.update(dt, ctx);
 
   if (!inVR) {
     const s = flight.state;
-    speedEl.textContent = `${Math.round(s.speed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}`;
+    speedEl.textContent = s.drift
+      ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
+      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
   }
   renderer.render(scene, camera);
 });

@@ -62,8 +62,8 @@ export function createDust(scene) {
     object: lines,
     update(dt, ctx) {
       const p = ctx.ship.position;
-      const f = ctx.flight.state.forward;
-      const len = 0.15 + ctx.flight.state.speed * 0.012; // streak length grows with speed
+      const f = ctx.flight.state.velDir; // streaks show where you are really travelling
+      const len = 0.15 + ctx.flight.state.velSpeed * 0.012; // streak length grows with speed
       for (let i = 0; i < n; i++) {
         const x = p.x + wrap(base[i * 3] - p.x);
         const y = p.y + wrap(base[i * 3 + 1] - p.y);
