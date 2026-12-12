@@ -49,7 +49,7 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 | F, Ctrl, Enter or right mouse button | Fire lasers |
 | T | Lock the drone closest to your crosshair; press again for the next one |
 
-Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound starts after your first click or key press on the page.
+Xbox controller: right stick steers, left stick up/down is throttle, **right trigger (or X) fires**, **Y locks / cycles target**, **A or left trigger boosts**, LB / RB roll, D-pad looks around. Sound (engine hum and laser zaps) starts after your first click or key press on the page.
 
 Shoot the red-bracketed drones. Each takes 3 hits, explodes, and a new one appears. The green crosshair turns red when you hit.
 

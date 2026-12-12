@@ -133,6 +133,7 @@ renderer.setAnimationLoop(() => {
   }
 
   flight.update(dt, controls);
+  audio.engine(flight.state.speedFraction, flight.state.boosting);
   entities.update(dt, ctx);
 
   if (!inVR) {
