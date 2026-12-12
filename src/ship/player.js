@@ -3,14 +3,12 @@
 //
 // Registers ctx.player = { position, radius, defenses, dead, hit(damage, point) }.
 // Enemy bolts are checked against it. Emits: playerHit, playerDestroyed, playerRespawn.
-// When destroyed the controls are dead for a few seconds, then everything resets.
+// When destroyed the ship stays dead until the launch screen calls player.respawn().
 // ---------------------------------------------------------------------------
-import { CONFIG } from '../config.js';
 import { createDefenses } from './defenses.js';
 
 export function createPlayer(ship, ctx) {
   const defenses = createDefenses();
-  let respawnIn = 0;
   const player = {
     name: 'PLAYER',
     position: ship.position,
@@ -25,10 +23,16 @@ export function createPlayer(ship, ctx) {
       ctx.entities.emit('playerHit', { ...r, point, ...extra });
       if (r.destroyed) {
         player.dead = true;
-        respawnIn = CONFIG.duel.playerRespawnDelay;
         ctx.explosions.spawn(ship.position, 0.8);
         ctx.entities.emit('playerDestroyed', {});
       }
+    },
+    // Back in the fight with full shields and hull (called when you press Launch).
+    respawn() {
+      player.dead = false;
+      player.shake = 0;
+      defenses.reset();
+      ctx.entities.emit('playerRespawn', {});
     },
   };
   ctx.player = player;
@@ -36,15 +40,7 @@ export function createPlayer(ship, ctx) {
     player,
     update(dt) {
       player.shake = Math.max(0, player.shake - dt * 2.5);
-      if (player.dead) {
-        respawnIn -= dt;
-        if (respawnIn <= 0) {
-          player.dead = false;
-          defenses.reset();
-          ctx.entities.emit('playerRespawn', {});
-        }
-        return;
-      }
+      if (player.dead) return;
       defenses.update(dt);
     },
   };

@@ -24,6 +24,7 @@ import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
+import { createLaunchScreen } from './ui/launchScreen.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 
@@ -153,6 +154,18 @@ entities.on('playerDestroyed', () => {
 
 const perf = createPerf(renderer);
 
+// --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
+const launchScreen = createLaunchScreen({
+  ship, camera, element: renderer.domElement, ctx, audio,
+  onLaunch() { // a fresh sortie: ship back at the start, at rest
+    ship.position.set(0, 0, 0);
+    ship.quaternion.identity();
+    flight.reset();
+    controls.throttle = 0;
+    updateHelp();
+  },
+});
+
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
 // A first-time shader build can freeze a PC for a noticeable moment.
@@ -169,9 +182,12 @@ function warmUp() {
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
-renderer.xr.addEventListener('sessionstart', () => { audio.start(); overlay.style.display = 'none'; seat.restart(); });
+function updateHelp() { overlay.style.display = (ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
+entities.on('menuOpen', updateHelp);
+updateHelp();
+renderer.xr.addEventListener('sessionstart', () => { audio.start(); seat.restart(); updateHelp(); });
 renderer.xr.addEventListener('sessionend', () => {
-  overlay.style.display = '';
+  updateHelp();
   camera.rotation.set(0, 0, 0);
   camera.position.set(0, 0, 0); // back to the desktop view
   rig.position.set(0, 0, 0);
@@ -208,11 +224,15 @@ renderer.setAnimationLoop(() => {
   }
 
   if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship cannot shoot
-  flight.update(dt, controls);
-  audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
+  const inMenu = launchScreen.update(dt, inVR);              // true while the launch screen is up
+  if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
+  else {
+    flight.update(dt, controls);
+    audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
+  }
   entities.update(dt, ctx);
 
-  if (!inVR) {
+  if (!inVR && !inMenu) {
     const s = flight.state;
     speedEl.textContent = s.drift
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`

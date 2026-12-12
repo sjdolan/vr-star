@@ -192,8 +192,17 @@ export const CONFIG = {
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    playerRespawnDelay: 3,  // seconds after you die before you are back with full shields and hull
     killRepair: { shield: 10, hull: 3 }, // reward for a kill: shields refilled, this much hull repaired
+  },
+
+  // --- Launch screen (the title screen you start on and return to after being destroyed) ---
+  launch: {
+    title: 'NOVA STRIKER',        // working title: change it here
+    subtitle: 'ARCADE DOGFIGHT',
+    afterDeathDelay: 2.5,   // seconds you watch your ship blow up before the launch screen returns
+    armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
+    panelDistance: 2.2,     // metres in front of your eyes
+    panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
   },
 
   // --- Targeting HUD ---

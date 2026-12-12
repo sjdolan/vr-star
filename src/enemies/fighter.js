@@ -144,6 +144,10 @@ export function createFighter(scene, ctx) {
   root.visible = false;
   // After the player respawns, the fight restarts with a fresh enemy.
   ctx.entities.on('playerRespawn', () => spawn());
+  // The launch screen is up: stand the enemy down until the next launch.
+  ctx.entities.on('menuOpen', () => {
+    f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5;
+  });
 
   // Pick where to point the nose this frame (fills `desired`).
   function think(dt, dist, toP, p) {
@@ -288,6 +292,7 @@ export function createFighter(scene, ctx) {
     enemy: f,
     update(dt) {
       lasers.update(dt, ctx);
+      if (ctx.game && ctx.game.state === 'menu') return; // launch screen up: nothing fights
       if (f.dead) {
         respawnIn -= dt;
         if (respawnIn <= 0 && !ctx.player.dead) spawn();
