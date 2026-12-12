@@ -2,7 +2,7 @@
 // hud.js - the player's own status display, fixed to the ship (so it works in VR).
 //   - a panel low-left of the crosshair with your SHIELD and HULL bars
 //   - a coloured edge flash when you are hit (blue = shields took it, red = hull)
-//   - a big message in the middle ("SHIP DESTROYED", "ENEMY DESTROYED")
+//   - a big message in the middle ("Ship Destroyed", "Enemy Destroyed")
 // All drawn on top of the scene, like the crosshair.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -80,7 +80,9 @@ export function createHud(ship, entities) {
   let msgTime = 0, msgHold = false;
   function showMessage(text, color, seconds) {
     mg.clearRect(0, 0, 512, 128);
-    mg.font = 'bold 64px system-ui, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+    mg.textAlign = 'center'; mg.textBaseline = 'middle';
+    let px = 64; // shrink the text until it fits the sprite (long messages used to get cut off at the edges)
+    do { mg.font = `bold ${px}px system-ui, sans-serif`; px -= 2; } while (mg.measureText(text).width > 480 && px > 20);
     mg.fillStyle = color; mg.fillText(text, 256, 64);
     mtex.needsUpdate = true;
     msg.visible = true; msgTime = seconds; msgHold = seconds <= 0;
@@ -91,9 +93,9 @@ export function createHud(ship, entities) {
     vignetteMat.color.copy(e.hullHit ? red : blue);
     vignetteMat.userData = { peak: e.hullHit ? 0.7 : 0.4 };
   });
-  entities.on('playerDestroyed', () => showMessage('SHIP DESTROYED', '#ff4a3a', 0));
+  entities.on('playerDestroyed', () => showMessage('Ship Destroyed', '#ff4a3a', 0));
   entities.on('playerRespawn', () => { msg.visible = false; msgHold = false; });
-  entities.on('enemyDestroyed', () => showMessage('ENEMY DESTROYED', '#7dff6b', 2.2));
+  entities.on('enemyDestroyed', () => showMessage('Enemy Destroyed', '#7dff6b', 2.2));
 
   return {
     update(dt, ctx) {
