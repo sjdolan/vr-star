@@ -63,6 +63,11 @@ One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hul
 - **Asteroids are solid and block lasers** (yours and the Talon's, with a small spark and tick; the Talon holds fire when a rock is in the way) (milestone 3b). Crash into one and you take damage (shields first, then hull) scaled by how fast you hit it: full throttle head-on costs about 8 of your 20 points, a gentle scrape under 15 m/s costs nothing, and afterburner head-on can destroy you. You also lose most of your speed, get shoved back from the rock and your nose is knocked away, with a flash, a crunch and rumble. The Talon follows the same rules and steers around rocks. Tuning is under `asteroids` in `src/config.js`.
 - **Lead pip:** on the locked target a small ring-and-dot shows where it will be when your bolts arrive (from its speed, yours and the bolt speed). Put the crosshair on the pip and fire: it turns green when you are on it. It hides when the target is far off to the side, behind you, or too far for a bolt to reach. Settings under `targeting` in `src/config.js`.
 - **Gimbal (auto-lead):** your cannons swing up to 6 degrees off your nose to aim at the lead pip of the locked target. A faint green ring around the crosshair shows that 6 degree reach. When the pip is inside it, the pip turns green and the crosshair turns cyan and slides onto the pip, showing where the cannons are really aimed (a tiny dot stays at the nose for reference): fire and the bolts go to the lead point on their own. Outside the ring (or with no lock) the cannons fire straight ahead and you lead by hand. The Talon has the same 6 degree gimbal, but its lead is deliberately imperfect. Ship turning is about 20% quicker for both of you. See `weapons.gimbal`, `flight`, and `enemy` in `src/config.js`.
+- **Wrecks and debris** (milestone 3c): nine large derelict starship hulks of three original designs are scattered around (a few near the start so you can see them straight away):
+  - **Frigate** wreck: exposed ribs 20 m apart, a breach in its side you can fly into, an engine block and a torn-off bow.
+  - **Truss** skeleton: four long beams and open square frames, so you can fly down the middle or out between the frames.
+  - **Hangar** section: a hollow tube with a breach in the roof and a door at the back, so you can fly through it.
+  They collide the way they look (compound boxes, not one big bubble) so skimming close is fair, hit them hard and you take 20% more damage than from a rock, and they block lasers. About 340 plates, beams and chunks of debris drift and tumble around you; they hurt about half as much as rocks and also block lasers. The Talon steers around all of it (it feels ahead with five feelers), holds fire when something is in the way, and when you get on its tail it breaks toward the far side of a nearby wreck. Counts and sizes: `hulks` and `debris` in `src/config.js`. Cost: about a dozen extra draw calls (each wreck is one merged mesh, debris is three instanced meshes).
 - The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
 - All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
 
@@ -97,7 +102,7 @@ src/weapons/         lasers.js (your cannons + gimbal), lead.js (where to aim at
 src/enemies/         fighter.js (the Talon and its AI), drones.js (practice drones)
 src/effects/         explosions.js
 src/audio.js         synthesised sound effects
-src/world/           collisions.js (solid asteroids), stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
+src/world/           collisions.js (crash rules), solids.js (one "is it solid" lookup), sphereField.js, hulks.js (wrecks), debris.js, stars.js (star sphere + speed dust), space.js (planet, sun, asteroids, gates)
 scripts/             test for the controller mapping
 ```
 

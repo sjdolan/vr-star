@@ -95,8 +95,29 @@ export const CONFIG = {
     markerSizeDeg: 2.2,     // size of the red target bracket
   },
 
+  // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
+  hulks: {
+    count: 9,               // how many wrecks are in the (wrapping) field around you
+    fieldSize: 3000,        // the field repeats every this many metres
+    scaleMin: 1.0,          // each wreck is built at a random size between these
+    scaleMax: 1.5,
+    damageScale: 1.2,       // crash damage multiplier (hard metal)
+  },
+
+  // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
+  debris: {
+    plates: 120,
+    beams: 100,
+    chunks: 120,
+    fieldSize: 1400,        // wraps around you; smaller = denser
+    driftMax: 5,            // slow drift speed (m/s)
+    spinMax: 0.5,           // tumble speed (radians per second)
+    damageScale: 0.5,       // crash damage multiplier (small pieces hurt less)
+  },
+
   // --- Solid asteroids (the player and the Talon both crash and bounce) ---
   asteroids: {
+    damageScale: 1,         // crash damage multiplier for rocks
     solidRadius: 0.9,       // collision sphere = rock size x this (the rocks are lumpy, so ~90% of the visible size)
     shipRadius: 6,          // how big your ship counts as
     minImpactSpeed: 15,     // m/s into the rock below which it is only a harmless scrape

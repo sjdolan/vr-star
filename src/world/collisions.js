@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
-// collisions.js - asteroids are solid. Simple sphere against sphere.
+// collisions.js - rocks, debris and wrecks are solid (ctx.solids): sphere ship against them.
 //
-// When a ship touches a rock:
+// When a ship touches something solid:
 //   - it is pushed back out so it never sinks in or sticks
 //   - if it was moving INTO the rock hard enough, it takes damage (shields first,
 //     then hull) scaled by the impact speed
@@ -21,25 +21,13 @@ export function createCollisions(ctx) {
   let playerGrace = 0, enemyGrace = 0;
   let turn = { axis: new THREE.Vector3(0, 1, 0), left: 0 }; // player's pending nose knock (radians)
 
-  // Finds the rock the ship is touching (the deepest overlap), or null. Fills c (centre) and n (outward normal).
+  // Is the sphere at `pos` touching anything solid (rock, debris or wreck)? If so fills n (outward
+  // normal) and returns { depth, scale } (how far in, and the damage multiplier of that kind of solid).
+  const out = { depth: 0, normal: new THREE.Vector3(), damageScale: 1 };
   function touching(pos, shipRadius) {
-    let best = -1, bestDepth = 0;
-    const list = ctx.asteroids.list;
-    for (let i = 0; i < list.length; i++) {
-      ctx.asteroids.near(i, pos, c);
-      const reach = list[i].radius + shipRadius;
-      const d2 = c.distanceToSquared(pos);
-      if (d2 < reach * reach) {
-        const depth = reach - Math.sqrt(d2);
-        if (depth > bestDepth) { bestDepth = depth; best = i; }
-      }
-    }
-    if (best < 0) return null;
-    ctx.asteroids.near(best, pos, c);
-    n.copy(pos).sub(c);
-    if (n.lengthSq() < 1e-6) n.set(0, 1, 0);
-    n.normalize();
-    return { depth: bestDepth, radius: list[best].radius };
+    if (!ctx.solids.contact(pos, shipRadius, out)) return null;
+    n.copy(out.normal);
+    return { depth: out.depth, scale: out.damageScale };
   }
 
   // Axis to swing the nose from f toward r. Dead head-on, f and r are opposite, so any
@@ -50,7 +38,7 @@ export function createCollisions(ctx) {
     axis.normalize();
   }
 
-  const damageFor = (impact) => impact < A.minImpactSpeed ? 0 : (impact / 100) * A.damagePer100;
+  const damageFor = (impact, scale = 1) => impact < A.minImpactSpeed ? 0 : (impact / 100) * A.damagePer100 * scale;
 
   function updatePlayer(dt) {
     const player = ctx.player;
@@ -68,7 +56,7 @@ export function createCollisions(ctx) {
     if (!hit) return;
 
     // Always get out of the rock.
-    ship.position.copy(c).addScaledVector(n, hit.radius + A.shipRadius + 0.2);
+    ship.position.addScaledVector(n, hit.depth + 0.2);
 
     // How fast were we going into it? (flight direction + any rebound push)
     v.copy(fl.forward).multiplyScalar(fl.speed).add(fl.impulse);
@@ -88,7 +76,7 @@ export function createCollisions(ctx) {
     ctx.entities.emit('asteroidBump', { impact: into });
     if (playerGrace <= 0) {
       playerGrace = A.grace;
-      const dmg = damageFor(into);
+      const dmg = damageFor(into, hit.scale);
       if (dmg > 0) player.hit(dmg, ship.position, { asteroid: true, impact: into, shake: Math.min(1, 0.4 + into / 250) });
     }
   }
@@ -99,7 +87,7 @@ export function createCollisions(ctx) {
     enemyGrace -= dt;
     const hit = touching(e.position, e.radius * 0.8);
     if (!hit) return;
-    e.position.copy(c).addScaledVector(n, hit.radius + e.radius * 0.8 + 0.2);
+    e.position.addScaledVector(n, hit.depth + 0.2);
     f.set(0, 0, -1).applyQuaternion(e.quaternion);
     const into = -f.dot(n) * e.speed;
     if (into <= 1) return;
@@ -112,14 +100,14 @@ export function createCollisions(ctx) {
     ctx.explosions.spawn(e.position, 0.3);
     if (enemyGrace <= 0) {
       enemyGrace = A.grace;
-      const dmg = damageFor(into);
+      const dmg = damageFor(into, hit.scale);
       if (dmg > 0) e.hit(dmg);
     }
   }
 
   return {
     update(dt) {
-      if (!ctx.asteroids) return;
+      if (!ctx.solids) return;
       updatePlayer(dt);
       updateEnemy(dt);
     },

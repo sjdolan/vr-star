@@ -42,7 +42,7 @@ export function createEnemyLasers(scene, opts) {
         b.mesh.position.addScaledVector(b.vel, dt);
         let hit = false;
         // Rocks block bolts.
-        const rockU = ctx.asteroids ? ctx.asteroids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position) : -1;
+        const rockU = ctx.solids ? ctx.solids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position, null) : -1;
         if (p && !p.dead) {
           // The player ship moves too, so test against where it is now.
           seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);

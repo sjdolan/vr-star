@@ -113,7 +113,7 @@ export function createFighter(scene, ctx) {
       v1.set(Math.sin(ang) * Math.cos(spin), Math.sin(ang) * Math.sin(spin), -Math.cos(ang))
         .multiplyScalar(rand(distMin, distMax)).applyQuaternion(ctx.ship.quaternion);
       root.position.copy(ctx.ship.position).add(v1);
-      if (!ctx.asteroids || !ctx.asteroids.blocked(root.position, 40)) break;
+      if (!ctx.solids || !ctx.solids.blocked(root.position, 40)) break;
     }
     // Face roughly toward the player so the fight starts with a merge.
     v2.copy(ctx.ship.position).sub(root.position).normalize();
@@ -194,39 +194,49 @@ export function createFighter(scene, ctx) {
         .addScaledVector(up, Math.sin(evadeAngle))
         .addScaledVector(v1.copy(root.position).sub(p).normalize(), 0.4)
         .normalize();
+      // Cover: if a wreck is close, break toward the far side of it (from your point of view).
+      // The obstacle avoidance then makes it skim around the hull instead of through it.
+      if (ctx.hulks && ctx.hulks.cover(root.position, 1200, coverC)) {
+        coverP.copy(coverC).sub(p).normalize().multiplyScalar(60).add(coverC);
+        v2.copy(coverP).sub(root.position).normalize();
+        desired.multiplyScalar(0.45).addScaledVector(v2, 0.55).normalize();
+      }
     }
   }
 
-  // Look ahead along the flight path; if a rock is in the way, bend `desired` around it.
-  // The closer the rock, the harder it overrides the chase.
-  const rel = new THREE.Vector3(), side = new THREE.Vector3();
-  function avoidRocks() {
-    if (!ctx.asteroids) return;
+  // Look ahead along the flight path with five "feelers" (one straight ahead and four spread
+  // around the ship's width). If anything solid (rock, debris, wreck) is in the way, slide the
+  // desired heading along the surface it would hit, harder the closer it is.
+  const avoidN = new THREE.Vector3(), acc = new THREE.Vector3(), slide = new THREE.Vector3(), a0 = new THREE.Vector3(), b0 = new THREE.Vector3();
+  const OFFSETS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+  let sideSign = 1;
+  function avoidObstacles() {
+    if (!ctx.solids) return;
     const A = CONFIG.asteroids;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-    const look = f.speed * A.avoidSeconds;
+    right.set(1, 0, 0).applyQuaternion(root.quaternion);
+    up.set(0, 1, 0).applyQuaternion(root.quaternion);
+    const look = f.speed * A.avoidSeconds, w = E.hitRadius + A.avoidMargin;
     let worst = 0;
-    const list = ctx.asteroids.list;
-    for (let i = 0; i < list.length; i++) {
-      ctx.asteroids.near(i, root.position, rel);
-      rel.sub(root.position);
-      const reach = list[i].radius + E.hitRadius + A.avoidMargin;
-      const t = rel.dot(fwd);
-      if (t < -reach || t > look + reach) continue;
-      side.copy(rel).addScaledVector(fwd, -t);       // sideways offset of the rock from our path
-      const miss = side.length();
-      if (miss > reach) continue;
-      const urgency = 1 - clamp(Math.max(t, 0) / (look + reach), 0, 1);
-      if (urgency <= worst) continue;
-      worst = urgency;
-      // Steer away from the rock's centre (up, if it is dead ahead).
-      if (miss < 1e-3) side.set(0, 1, 0).applyQuaternion(root.quaternion); else side.negate().normalize();
-      v3.copy(side);
+    acc.set(0, 0, 0);
+    for (const [ox, oy] of OFFSETS) {
+      a0.copy(root.position).addScaledVector(right, ox * w).addScaledVector(up, oy * w);
+      b0.copy(a0).addScaledVector(fwd, look);
+      const u = ctx.solids.segmentHit(a0, b0, avoidN);
+      if (u < 0) continue;
+      const urgency = 1 - u;
+      worst = Math.max(worst, urgency);
+      acc.addScaledVector(avoidN, urgency);
     }
-    if (worst > 0) {
-      const w = Math.min(1, worst * 2.2);
-      desired.multiplyScalar(1 - w).addScaledVector(v3, w).addScaledVector(fwd, 0.3 * w).normalize();
-    }
+    if (worst <= 0) return;
+    acc.normalize();
+    // Slide along the surface: keep the part of the wanted heading that does not go into it.
+    slide.copy(desired).addScaledVector(acc, -desired.dot(acc));
+    if (slide.lengthSq() < 0.09) { slide.copy(right).multiplyScalar(sideSign); } // head-on: pick a side
+    else sideSign = Math.sign(slide.dot(right)) || sideSign;
+    slide.normalize().addScaledVector(acc, 0.4);
+    const k = Math.min(1, worst * 2.2);
+    desired.multiplyScalar(1 - k).addScaledVector(slide, k).addScaledVector(fwd, 0.15 * k).normalize();
   }
 
   function steer(dt) {
@@ -260,7 +270,7 @@ export function createFighter(scene, ctx) {
     v1.copy(aim).sub(root.position).normalize();
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
-    if (ctx.asteroids && ctx.asteroids.segmentHit(root.position, ctx.ship.position) >= 0) return; // a rock is in the way: hold fire
+    if (ctx.solids && ctx.solids.segmentHit(root.position, ctx.ship.position) >= 0) return; // something solid is in the way: hold fire
     fireCool = 1 / E.fireRate;
     v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;
@@ -285,7 +295,7 @@ export function createFighter(scene, ctx) {
       const toP = v1.copy(p).sub(root.position);
       const dist = toP.length();
       think(dt, dist, toP, p);
-      avoidRocks();
+      avoidObstacles();
       steer(dt);
       f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);

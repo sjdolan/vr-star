@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { createSphereField } from './sphereField.js';
 
 const W = CONFIG.world;
 const SUN_DIR = new THREE.Vector3(-0.5, 0.35, -0.75).normalize();
@@ -106,46 +107,8 @@ export function createSpace(scene) {
   const half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
 
-  // Solid-rock info for collisions. The field wraps, so near() gives the copy of rock i
-  // that is closest to a given point.
-  const asteroids = {
-    list: rock,
-    near(i, point, out) {
-      const r = rock[i];
-      return out.set(point.x + wrap(r.pos.x - point.x), point.y + wrap(r.pos.y - point.y), point.z + wrap(r.pos.z - point.z));
-    },
-    // Does the straight line a -> b pass through a rock? Returns how far along it (0..1) the first
-    // contact is, or -1 for a clear line. Used for laser bolts and for the Talon's line of fire.
-    segmentHit(a, b) {
-      const cc = new THREE.Vector3(), d = new THREE.Vector3().subVectors(b, a);
-      const len2 = d.lengthSq();
-      if (len2 < 1e-9) return -1;
-      let best = -1;
-      for (let i = 0; i < rock.length; i++) {
-        asteroids.near(i, a, cc);
-        cc.sub(a);                                   // rock centre relative to the start
-        const r = rock[i].radius;
-        const u0 = Math.max(0, Math.min(1, cc.dot(d) / len2));
-        const dx = d.x * u0 - cc.x, dy = d.y * u0 - cc.y, dz = d.z * u0 - cc.z;
-        if (dx * dx + dy * dy + dz * dz > r * r) continue; // misses
-        // Entry point: solve |d*u - cc|^2 = r^2 for the smaller u.
-        const B = cc.dot(d) / len2, C = (cc.lengthSq() - r * r) / len2;
-        const u = C <= 0 ? 0 : B - Math.sqrt(Math.max(0, B * B - C));
-        if (best < 0 || u < best) best = u;
-      }
-      return best;
-    },
-    // Is this point inside (or within `margin` of) any rock?
-    blocked(point, margin = 0) {
-      const c = new THREE.Vector3();
-      for (let i = 0; i < rock.length; i++) {
-        asteroids.near(i, point, c);
-        const rr = rock[i].radius + margin;
-        if (c.distanceToSquared(point) < rr * rr) return true;
-      }
-      return false;
-    },
-  };
+  // Solid-rock info for collisions, shared with lasers, the AI and the collision system.
+  const asteroids = createSphereField(rock, field, CONFIG.asteroids.damageScale);
 
   return {
     asteroids,

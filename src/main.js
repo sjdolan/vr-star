@@ -15,6 +15,9 @@ import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createCollisions } from './world/collisions.js';
+import { createHulks } from './world/hulks.js';
+import { createDebris } from './world/debris.js';
+import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createAudio } from './audio.js';
@@ -65,6 +68,12 @@ entities.add(createDust(scene));
 const space = createSpace(scene);
 ctx.asteroids = space.asteroids;
 entities.add(space);
+const hulks = createHulks(scene);
+const debris = createDebris(scene);
+entities.add(hulks);
+entities.add(debris);
+ctx.hulks = hulks.solid;
+ctx.solids = createSolids([space.asteroids, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
 
 // --- Weapons, targets, effects ---

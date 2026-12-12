@@ -7,7 +7,7 @@
 // through a target). A target is any object shaped like:
 //   { position: Vector3, radius: number, hit(damage, point) }
 // Drones register themselves there; future enemies can do the same.
-// Asteroids stop bolts too (ctx.asteroids.segmentHit).
+// Asteroids, debris and hulks stop bolts too (ctx.solids.segmentHit).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -37,7 +37,7 @@ export function createLasers(scene, ship) {
   let cooldown = 0;
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();
-  const shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
+  const hitN = new THREE.Vector3(), shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
   const events = { onFire: null, onHit: null };
 
   function spawnBolt(sx, ctx) {
@@ -95,7 +95,7 @@ export function createLasers(scene, ship) {
         b.mesh.position.addScaledVector(b.vel, dt);
         let hit = false;
         // Rocks block bolts: find where (if anywhere) this step runs into one.
-        const rockU = ctx.asteroids ? ctx.asteroids.segmentHit(b.prev, b.mesh.position) : -1;
+        const rockU = ctx.solids ? ctx.solids.segmentHit(b.prev, b.mesh.position, hitN) : -1;
         seg.copy(b.mesh.position).sub(b.prev);
         const len2 = seg.lengthSq();
         for (const t of ctx.targets) {
