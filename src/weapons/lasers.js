@@ -7,6 +7,7 @@
 // through a target). A target is any object shaped like:
 //   { position: Vector3, radius: number, hit(damage, point) }
 // Drones register themselves there; future enemies can do the same.
+// Asteroids stop bolts too (ctx.asteroids.segmentHit).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -82,6 +83,8 @@ export function createLasers(scene, ship) {
         b.prev.copy(b.mesh.position);
         b.mesh.position.addScaledVector(b.vel, dt);
         let hit = false;
+        // Rocks block bolts: find where (if anywhere) this step runs into one.
+        const rockU = ctx.asteroids ? ctx.asteroids.segmentHit(b.prev, b.mesh.position) : -1;
         seg.copy(b.mesh.position).sub(b.prev);
         const len2 = seg.lengthSq();
         for (const t of ctx.targets) {
@@ -90,11 +93,18 @@ export function createLasers(scene, ship) {
           const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
           closest.copy(b.prev).addScaledVector(seg, u);
           if (closest.distanceToSquared(t.position) <= t.radius * t.radius) {
+            if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(W.damage, closest);
             ctx.entities.emit('hit', { target: t, point: closest.clone() });
             hit = true;
             break;
           }
+        }
+        if (!hit && rockU >= 0) { // splat on the rock
+          closest.copy(b.prev).addScaledVector(seg, rockU);
+          ctx.explosions.spawn(closest, 0.12, 8, 0.35);
+          ctx.entities.emit('rockHit', { point: closest.clone() });
+          hit = true;
         }
         if (hit || b.life <= 0) retire(i);
       }

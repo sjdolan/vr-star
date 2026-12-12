@@ -222,5 +222,15 @@ export function createAudio() {
       src.connect(f).connect(ng).connect(master);
       src.start(t, Math.random() * 0.4); src.stop(t + 0.6);
     },
+    // Quiet little "tck" when a bolt splats on a rock. `vol` 0..1 (fainter when far away).
+    rockHit(vol = 1) {
+      if (!ready() || vol <= 0.03) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.18 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      src.connect(f).connect(g).connect(master);
+      src.start(t, Math.random() * 0.5); src.stop(t + 0.1);
+    },
   };
 }

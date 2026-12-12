@@ -15,7 +15,7 @@ export function createEnemyLasers(scene, opts) {
   const glowMat = new THREE.MeshBasicMaterial({
     color: opts.boltColor, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const free = [], live = [];
-  const seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
+  const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
 
   return {
     // origin/dir in world space, inherit = the firing ship's velocity.
@@ -41,6 +41,8 @@ export function createEnemyLasers(scene, opts) {
         const prevX = b.mesh.position.x, prevY = b.mesh.position.y, prevZ = b.mesh.position.z;
         b.mesh.position.addScaledVector(b.vel, dt);
         let hit = false;
+        // Rocks block bolts.
+        const rockU = ctx.asteroids ? ctx.asteroids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position) : -1;
         if (p && !p.dead) {
           // The player ship moves too, so test against where it is now.
           seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);
@@ -48,10 +50,16 @@ export function createEnemyLasers(scene, opts) {
           toC.set(p.position.x - prevX, p.position.y - prevY, p.position.z - prevZ);
           const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
           closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
-          if (closest.distanceToSquared(p.position) <= p.radius * p.radius) {
+          if (closest.distanceToSquared(p.position) <= p.radius * p.radius && !(rockU >= 0 && rockU < u)) {
             p.hit(opts.damage, closest);
             hit = true;
           }
+        }
+        if (!hit && rockU >= 0) {
+          closest.set(prevX, prevY, prevZ).addScaledVector(seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ), rockU);
+          ctx.explosions.spawn(closest, 0.12, 8, 0.35);
+          ctx.entities.emit('rockHit', { point: closest.clone() });
+          hit = true;
         }
         if (hit || b.life <= 0) {
           scene.remove(b.mesh);

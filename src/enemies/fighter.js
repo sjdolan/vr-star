@@ -259,6 +259,7 @@ export function createFighter(scene, ctx) {
     v1.copy(aim).sub(root.position).normalize();
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
+    if (ctx.asteroids && ctx.asteroids.segmentHit(root.position, ctx.ship.position) >= 0) return; // a rock is in the way: hold fire
     fireCool = 1 / E.fireRate;
     v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;

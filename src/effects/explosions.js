@@ -23,13 +23,14 @@ export function createExplosions(scene) {
   const LIFE = 1.3;
   const FLASH_LIFE = 0.4;
 
-  function spawn(position, size = 1) {
+  // count = number of sparks (a small puff uses few), life = seconds before it vanishes.
+  function spawn(position, size = 1, count = COUNT, life = LIFE) {
     // Sparks
-    const pos = new Float32Array(COUNT * 3);
-    const vel = new Float32Array(COUNT * 3);
-    const col = new Float32Array(COUNT * 3);
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
     const c = new THREE.Color();
-    for (let i = 0; i < COUNT; i++) {
+    for (let i = 0; i < count; i++) {
       pos.set([position.x, position.y, position.z], i * 3);
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize()
         .multiplyScalar((15 + Math.random() * 75) * size);
@@ -51,7 +52,7 @@ export function createExplosions(scene) {
       blending: THREE.AdditiveBlending, toneMapped: false }));
     flash.position.copy(position);
     scene.add(points, flash);
-    live.add({ points, flash, pos, vel, age: 0, size });
+    live.add({ points, flash, pos, vel, age: 0, size, count, life, small: count < COUNT });
   }
 
   return {
@@ -59,17 +60,17 @@ export function createExplosions(scene) {
     update(dt) {
       for (const e of live) {
         e.age += dt;
-        if (e.age > LIFE) {
+        if (e.age > e.life) {
           scene.remove(e.points, e.flash);
           e.points.geometry.dispose(); e.points.material.dispose(); e.flash.material.dispose();
           live.delete(e);
           continue;
         }
         const drag = Math.exp(-1.8 * dt);
-        for (let i = 0; i < COUNT * 3; i++) { e.pos[i] += e.vel[i] * dt; e.vel[i] *= drag; }
+        for (let i = 0; i < e.count * 3; i++) { e.pos[i] += e.vel[i] * dt; e.vel[i] *= drag; }
         e.points.geometry.attributes.position.needsUpdate = true;
-        e.points.material.opacity = 1 - e.age / LIFE;
-        const f = e.age / FLASH_LIFE;
+        e.points.material.opacity = 1 - e.age / e.life;
+        const f = e.age / (e.small ? 0.12 : FLASH_LIFE);
         e.flash.visible = f < 1;
         e.flash.scale.setScalar((20 + 70 * f) * e.size);
         e.flash.material.opacity = Math.max(0, 1 - f);

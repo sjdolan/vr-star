@@ -104,6 +104,7 @@ entities.on('droneDestroyed', () => {
   desktopInput.rumble(0.8, 0.6, 250);
 });
 
+entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
 entities.on('enemyFire', ({ distance }) => audio.enemyLaser(Math.max(0, 1 - distance / 900)));
 entities.on('enemyDestroyed', () => {
   audio.explosion();
