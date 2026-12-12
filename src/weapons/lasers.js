@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { solveLead } from './lead.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
@@ -36,7 +37,7 @@ export function createLasers(scene, ship) {
   let cooldown = 0;
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();
-  const seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
+  const shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
   const events = { onFire: null, onHit: null };
 
   function spawnBolt(sx, ctx) {
@@ -46,6 +47,16 @@ export function createLasers(scene, ship) {
     aim.set(0, 0, -W.convergence);
     ship.localToWorld(aim);
     dir.copy(aim).sub(gun).normalize(); // both cannons aim at the same point ahead
+    // Gimbal: if the locked target's lead point is inside the cone, swing the guns onto it.
+    const t = ctx.targeting && ctx.targeting.selected;
+    if (W.gimbal.enabled && t && !t.dead && t.velocity) {
+      const fl = ctx.flight.state;
+      shipVel.copy(fl.forward).multiplyScalar(fl.speed);
+      if (solveLead(lead, gun, shipVel, t.position, t.velocity, W.boltSpeed, W.boltLife) > 0) {
+        nose.set(0, 0, -1).applyQuaternion(ship.quaternion);
+        if (nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize();
+      }
+    }
     b.mesh.position.copy(gun);
     b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
     // Bolt speed is added to the ship's own speed so bolts always outrun you.

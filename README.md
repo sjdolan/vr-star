@@ -62,6 +62,7 @@ One enemy fighter, the **Talon**, is as strong as you: same shields (10) and hul
 - Destroy it: shields refill and 3 hull is repaired, and a fresh Talon appears after 3 s. Get destroyed: after 3 s you respawn with full shields and hull and a fresh Talon. (Score and a proper game loop come in milestone 4.)
 - **Asteroids are solid and block lasers** (yours and the Talon's, with a small spark and tick; the Talon holds fire when a rock is in the way) (milestone 3b). Crash into one and you take damage (shields first, then hull) scaled by how fast you hit it: full throttle head-on costs about 8 of your 20 points, a gentle scrape under 15 m/s costs nothing, and afterburner head-on can destroy you. You also lose most of your speed, get shoved back from the rock and your nose is knocked away, with a flash, a crunch and rumble. The Talon follows the same rules and steers around rocks. Tuning is under `asteroids` in `src/config.js`.
 - **Lead pip:** on the locked target a small ring-and-dot shows where it will be when your bolts arrive (from its speed, yours and the bolt speed). Put the crosshair on the pip and fire: it turns green when you are on it. It hides when the target is far off to the side, behind you, or too far for a bolt to reach. Settings under `targeting` in `src/config.js`.
+- **Gimbal (auto-lead):** your cannons swing up to 6 degrees off your nose to aim at the lead pip of the locked target. A faint green ring around the crosshair shows that 6 degree reach. When the pip is inside it, the pip turns green and the crosshair turns cyan: fire and the bolts go to the lead point on their own. Outside the ring (or with no lock) the cannons fire straight ahead and you lead by hand. The Talon has the same 6 degree gimbal, but its lead is deliberately imperfect. Ship turning is about 20% quicker for both of you. See `weapons.gimbal`, `flight`, and `enemy` in `src/config.js`.
 - The practice drones are off now (`drones.count: 0` in `src/config.js`; set it to 3 to bring them back).
 - All the numbers (`defenses`, `enemy`, `duel` in `src/config.js`) are easy to change, e.g. make the Talon tougher or the shields recharge faster.
 
@@ -92,7 +93,7 @@ src/config.js       all the tunable numbers
 src/entities.js     tiny list of "things updated every frame" (for future weapons/enemies)
 src/input/           xrInput.js (Quest controllers), desktopInput.js (keyboard/mouse)
 src/ship/            defenses.js (shields + hull), player.js (your ship can be shot), hud.js (your bars, hit flash, messages), targeting.js (target lock + HUD arrow/readout), flight.js (flight model), cockpit.js (cockpit, hands, seat), reticle.js (crosshair)
-src/weapons/         lasers.js (your cannons), enemyLasers.js (enemy bolts)
+src/weapons/         lasers.js (your cannons + gimbal), lead.js (where to aim at a moving target), enemyLasers.js (enemy bolts)
 src/enemies/         fighter.js (the Talon and its AI), drones.js (practice drones)
 src/effects/         explosions.js
 src/audio.js         synthesised sound effects

@@ -26,9 +26,9 @@ export const CONFIG = {
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
     throttleEase: 2.0,      // how quickly the throttle catches up with the target
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
-    maxPitchRate: 90,       // degrees per second at full stick
-    maxRollRate: 90,
-    maxYawRate: 45,
+    maxPitchRate: 110,      // degrees per second at full stick (was 90)
+    maxRollRate: 110,       // (was 90)
+    maxYawRate: 55,         // (was 45)
   },
 
   // --- VR controllers ---
@@ -73,6 +73,9 @@ export const CONFIG = {
     boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
+    // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
+    // Outside the cone (or with no lock) they fire straight ahead and you lead by hand.
+    gimbal: { enabled: true, coneDeg: 6 },
     reticleAngleDeg: 1.8,   // apparent size of the crosshair ring
   },
 
@@ -120,7 +123,7 @@ export const CONFIG = {
   enemy: {
     name: 'TALON',
     hitRadius: 6,           // size of its hit sphere (metres)
-    turnRate: 85,           // degrees per second it can turn (the player manages about the same)
+    turnRate: 105,          // degrees per second it can turn (was 85; the player manages about the same)
     cruiseSpeed: 150,       // normal speed
     maxSpeed: 260,          // same as the player's top speed without afterburner
     boostMultiplier: 1.6,   // it uses its afterburner when it is far behind you
@@ -132,12 +135,13 @@ export const CONFIG = {
     boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
     damage: 1,
     fireRange: 600,         // only fires when closer than this
-    fireConeDeg: 3.5,       // ...and its nose is pointing this close to where it is aiming
+    gimbalDeg: 6,           // its cannons swing up to this far off the nose to lead you (same as yours)
+    fireConeDeg: 5,         // ...it only fires when its nose is this close to where it is aiming (keep <= gimbalDeg)
     burstTime: 1.3,         // fires in bursts: this many seconds on...
     burstPause: 0.7,        // ...then this many seconds off
     // Aiming: it leads your ship but is never perfect.
     leadAccuracy: 0.8,      // 1 = perfect lead, 0 = shoots where you are right now
-    aimErrorDeg: 2.2,       // random aiming error (bigger = worse shot)
+    aimErrorDeg: 2.5,       // random aiming error (bigger = worse shot)
     // Defence: when YOU are on ITS tail it throws the ship around.
     tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
     tailRange: 800,         // ...and closer than this

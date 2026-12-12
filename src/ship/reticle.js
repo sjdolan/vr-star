@@ -30,14 +30,15 @@ export function createReticle(ship) {
   for (const p of parts) { p.renderOrder = 1000; g.add(p); }
   ship.add(g);
 
-  const normal = new THREE.Color(0x7dff6b), hitColor = new THREE.Color(0xff3a2a);
+  const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a);
   let flash = 0;
   return {
     object: g,
     hitFlash() { flash = 0.15; },
-    update(dt) {
+    update(dt, ctx) {
       flash = Math.max(0, flash - dt);
-      mat.color.copy(flash > 0 ? hitColor : normal);
+      // Cyan crosshair = gimbal on (cannons are auto-leading the locked target).
+      mat.color.copy(flash > 0 ? hitColor : ctx && ctx.gimbalOn ? gimbalColor : normal);
       g.scale.setScalar(flash > 0 ? 1.25 : 1);
     },
   };

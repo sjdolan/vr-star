@@ -265,7 +265,9 @@ export function createFighter(scene, ctx) {
     v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;
     v3.copy(fwd).multiplyScalar(f.speed);
-    lasers.fire(v2, fwd, v3);
+    // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
+    const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
+    lasers.fire(v2, onCone ? v1 : fwd, v3);
     ctx.entities.emit('enemyFire', { distance: dist });
   }
 

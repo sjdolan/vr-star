@@ -9,12 +9,13 @@
 //
 // HUD (fixed to the ship, so it works in VR too):
 //   - the locked target gets a yellow bracket (drawn by the target itself)
-//   - a lead pip shows where to aim: put the crosshair on it and your bolts hit a moving target
+//   - a lead pip shows where to aim; once it is inside the gimbal ring the cannons auto-lead it (pip turns green)
 //   - an arrow beside the crosshair points toward the target when it is off to the side
 //   - a readout under the crosshair shows its name, distance and shield/hull (or hits left)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { solveLead } from '../weapons/lead.js';
 
 const DEG = Math.PI / 180;
 
@@ -52,19 +53,15 @@ export function createTargeting(ship) {
   hud.add(pip);
   const pipSize = dist * Math.tan(2.4 * DEG);
   const onColor = new THREE.Color(T.leadOnColor), offColor = new THREE.Color(T.leadColor);
-  const pipDir = new THREE.Vector3(), rel = new THREE.Vector3(), relV = new THREE.Vector3(), aimW = new THREE.Vector3();
+  const pipDir = new THREE.Vector3(), leadV = new THREE.Vector3(), shipVel = new THREE.Vector3(), invQ = new THREE.Quaternion();
 
-  // Time for a bolt to reach a target moving at relV from relative position rel (both relative to us).
-  // Bolts leave at boltSpeed relative to the ship, so we solve |rel + relV*t| = boltSpeed*t. Returns -1 if impossible.
-  function interceptTime(rel, relV, bs) {
-    const a = relV.dot(relV) - bs * bs, b = 2 * rel.dot(relV), c = rel.dot(rel);
-    if (Math.abs(a) < 1e-6) return b < 0 ? -c / b : -1;
-    const disc = b * b - 4 * a * c;
-    if (disc < 0) return -1;
-    const sq = Math.sqrt(disc), t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a);
-    const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
-    return lo > 0 ? lo : hi > 0 ? hi : -1;
-  }
+  // Faint ring showing how far the gimbal can swing the cannons off your nose.
+  const coneR = dist * Math.tan(CONFIG.weapons.gimbal.coneDeg * DEG);
+  const coneRing = new THREE.Mesh(new THREE.RingGeometry(coneR * 0.985, coneR, 64),
+    new THREE.MeshBasicMaterial({ color: T.leadOnColor, opacity: 0.22, ...hudMat }));
+  coneRing.renderOrder = 1000;
+  coneRing.visible = false;
+  hud.add(coneRing);
 
   // Readout: text drawn onto a canvas, shown on a sprite below the crosshair.
   const canvas = document.createElement('canvas');
@@ -152,7 +149,7 @@ export function createTargeting(ship) {
       }
 
       // --- HUD ---
-      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; return; }
+      if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; return; }
       local.copy(selected.position); ship.worldToLocal(local);
       const range = local.length();
       local.normalize();
@@ -172,24 +169,26 @@ export function createTargeting(ship) {
         arrowMat.opacity = behind ? (Math.sin(ctx.elapsed * 14) > 0 ? 1 : 0.35) : 1;
       }
 
-      // Lead pip
-      pip.visible = false;
+      // Lead pip + gimbal
+      pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false;
       if (T.leadIndicator && selected.velocity) {
         const W = CONFIG.weapons, fl = ctx.flight.state;
-        rel.copy(selected.position).sub(ship.position);
-        relV.copy(selected.velocity).addScaledVector(fl.forward, -fl.speed); // target velocity as seen from our ship
-        const tHit = interceptTime(rel, relV, W.boltSpeed);
-        if (tHit > 0 && tHit <= W.boltLife) {                                // bolts fizzle after boltLife: out of range
-          aimW.copy(rel).addScaledVector(relV, tHit).add(ship.position);     // where the target will be, in world space
-          pipDir.copy(aimW); ship.worldToLocal(pipDir).normalize();
+        shipVel.copy(fl.forward).multiplyScalar(fl.speed);
+        const tHit = solveLead(leadV, ship.position, shipVel, selected.position, selected.velocity, W.boltSpeed, W.boltLife);
+        if (tHit > 0) {                                                       // else out of range: bolts fizzle first
+          invQ.copy(ship.quaternion).invert();
+          pipDir.copy(leadV).applyQuaternion(invQ).normalize();               // direction to fire, in ship space
           const off = Math.acos(Math.max(-1, Math.min(1, -pipDir.z))) / DEG;  // degrees from the nose
           if (pipDir.z < 0 && off < T.leadHideDeg) {
             pip.visible = true;
             pip.position.copy(pipDir).multiplyScalar(dist);
-            const on = off < W.reticleAngleDeg;                               // crosshair ring is over the pip
+            // Gimbal "on": the lead point is inside the cone, so the cannons auto-aim at it.
+            const on = W.gimbal.enabled && off <= W.gimbal.coneDeg;
+            ctx.gimbalOn = on;
             pipMat.color.copy(on ? onColor : offColor);
             pip.scale.setScalar(pipSize * (on ? 1.25 : 1));
           }
+          coneRing.visible = W.gimbal.enabled;
         }
       }
 
