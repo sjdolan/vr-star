@@ -208,7 +208,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Move: left / right  |  C ship  |  T team  |  O on / off  |  1-4 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: move to LAUNCH, press A', W / 2, 818, 19, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  T team  |  O on / off  |  1-4 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: LAUNCH + A', W / 2, 818, 18, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
