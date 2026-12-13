@@ -108,7 +108,13 @@ export const CONFIG = {
 
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
-    count: 9,               // how many wrecks are in the (wrapping) field around you
+    count: 9,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    perClusterMin: 3,       // wrecks per cluster (a random number between these)
+    perClusterMax: 5,
+    clusterRadius: 520,     // clusters spread this far from their middle (smaller = tighter)
+    clusterMinFromStart: 700, // clusters keep at least this far from where you start
+    laneClearance: 16,      // wrecks are never placed closer than this to each other (your ship is 12 m wide)
     fieldSize: 3000,        // the field repeats every this many metres
     scaleMin: 1.0,          // each wreck is built at a random size between these
     scaleMax: 1.5,
