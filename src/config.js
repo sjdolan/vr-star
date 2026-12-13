@@ -327,6 +327,7 @@ export const CONFIG = {
     tilt: -0.6, spin: 0.0,    // turns the planet (radians) to choose which part of the world lies below the arena
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
+    glow: false,             // the blue atmosphere glow around the limb (off: it did not look good)
     haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
     damageAlt: 650,          // below this the hull starts burning
     damageMin: 1.2,          // damage per second just inside the burn zone...

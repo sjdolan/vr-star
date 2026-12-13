@@ -109,7 +109,7 @@ void main() {
 }`;
 // Lit by the sun, fine cloud detail, blue limb. gl_FragDepth is the depth of the TRUE (unscaled) surface point.
 const BODY_FRAG = `
-uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale;
+uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim;
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
 void main() {
   vec2 w1 = texture2D(uDetail, vUv * vec2(14.0, 7.0)).rg - 0.5;
@@ -127,7 +127,7 @@ void main() {
   col *= 0.03 + 0.78 * diff;
   vec3 V = normalize(cameraPosition - vPw);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 9.0);
-  col += uAtmo * rim * (0.15 + diff) * 1.2;
+  col += uAtmo * rim * (0.15 + diff) * 1.2 * uRim;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   float zt = vVp.z / uScale;
@@ -176,7 +176,7 @@ export function createPlanet(scene, ctx) {
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
     uniforms: { uMap: { value: paintTexture(P.textureSize[0], P.textureSize[1]) }, uDetail: { value: paintDetail(512) },
-      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S } } });
+      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
   body.rotation.set(0, P.spin, P.tilt); // which part of the world is below the arena
   body.renderOrder = -10; body.frustumCulled = false;
@@ -188,6 +188,7 @@ export function createPlanet(scene, ctx) {
     vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: haloU,
     side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));
   halo.renderOrder = -9; halo.frustumCulled = false;   // drawn right after the planet, before anything in the cockpit or the fight
+  halo.visible = !!P.glow;
   root.add(halo);
 
   const rel = new THREE.Vector3();
@@ -259,7 +260,7 @@ export function createPlanet(scene, ctx) {
       // the drawn copy sits on the line from the ship to the real centre, S times as far
       root.position.copy(sp).addScaledVector(rel.subVectors(center, sp), S);
       // the glow fades out once you are inside it (it would fill the screen)
-      haloU.uFade.value = 1.5 * clamp01((alt - P.haloAlt * 0.5) / (P.haloAlt * 0.5));
+      if (halo.visible) haloU.uFade.value = 1.5 * clamp01((alt - P.haloAlt * 0.5) / (P.haloAlt * 0.5));
 
       const player = ctx.player;
       const live = player && !player.dead;
