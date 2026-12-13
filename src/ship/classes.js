@@ -12,8 +12,9 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { buildCorvette } from '../enemies/corvetteModel.js';
 import { createBridge } from './bridge.js';
+import { createTurretSystem } from '../weapons/turrets.js';
 
-export function createClasses(ctx, { ship, cockpit }) {
+export function createClasses(ctx, { ship, cockpit, lasers }) {
   const saved = []; // [object, key, oldValue]
   const set = (o, k, v) => { saved.push([o, k, o[k]]); o[k] = v; };
   let bridge = null, exterior = null;
@@ -22,6 +23,12 @@ export function createClasses(ctx, { ship, cockpit }) {
     get key() { return ctx.shipClass; },
     spec() { return CONFIG.classes.list[ctx.shipClass]; },
     exterior: null,
+    // seats.js hides the cockpit / bridge while you sit in a turret
+    setInteriorVisible(on) {
+      const corv = ctx.shipClass === 'corvette';
+      if (bridge) bridge.root.visible = on && corv;
+      cockpit.object.visible = on && !corv;
+    },
     apply(key) {
       api.restore();
       const C = CONFIG.classes.list[key] || CONFIG.classes.list[CONFIG.classes.default];
@@ -40,7 +47,13 @@ export function createClasses(ctx, { ship, cockpit }) {
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (ctx.shipClass === 'corvette') {
         if (!bridge) bridge = createBridge(ship, cockpit.glowMat);
-        if (!exterior) { exterior = buildCorvette('player', 0x35e0ff); ship.add(exterior.root); api.exterior = exterior; }
+        if (!exterior) {
+          exterior = buildCorvette('player', 0x35e0ff); ship.add(exterior.root); api.exterior = exterior;
+          // the turrets: AI-crewed unless you are sitting in one (seats.js). Their bolts are yours (lasers.fireBolt).
+          ctx.turrets = createTurretSystem({ parts: exterior.turrets, host: ctx.player, ctx, fire: (o, d, inh, dmg, sc) => lasers.fireBolt(o, d, inh, dmg, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
+        }
+        ctx.turrets.reset();
+        for (const t of ctx.turrets.turrets) ctx.turrets.setCrew(t.id, 'ai');
         bridge.root.visible = true; exterior.root.visible = true; cockpit.object.visible = false;
       }
       ctx.flight.reset();
@@ -50,6 +63,7 @@ export function createClasses(ctx, { ship, cockpit }) {
       while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; }
       if (bridge) bridge.root.visible = false;
       if (exterior) exterior.root.visible = false;
+      if (ctx.seats) ctx.seats.reset();
       cockpit.object.visible = true;
       ctx.shipClass = CONFIG.classes.default;
     },

@@ -1,0 +1,159 @@
+// ---------------------------------------------------------------------------
+// seats.js - the corvette's three stations: PILOT, DORSAL turret, VENTRAL turret. (Talon: pilot only.)
+//
+//   Swap with: keys 1 / 2 / 3 (or Tab = next), Xbox Start (cycles), Quest: click either thumbstick (cycles).
+//   Changing seat dips the screen to black briefly (CONFIG.turrets.viewFadeSeconds), moves you, and fades back in.
+//   Pilot: you fly (flight.js) and fire the bow cannons; the AI crews both turrets.
+//   In a turret: the AI flies the ship (the autopilot: the same smart pilot the AI corvettes use, orbiting so the
+//   enemy stays inside your arc) and crews the OTHER turret and the bow guns. You aim your turret and fire it.
+//   Aiming: on a PC the stick / mouse turns the turret (and your view with it); in VR your head looks anywhere and
+//   the turret follows where your right controller points. A ring of red dots marks the blind spots.
+//   ctx.seats = { current, gunner, autopilot, muzzle(i, out), aimDir, reticlePos, reticleQuat, go(name), ... }
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { createFighter } from '../enemies/fighter.js';
+import { turretAllows, dirOf } from '../weapons/turrets.js';
+
+const DEG = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ORDER = ['pilot', 'dorsal', 'ventral'];
+
+export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, classes, reticle }) {
+  const T = CONFIG.turrets;
+  const seats = {
+    current: 'pilot', gunner: null, autopilot: false,
+    aimDir: new THREE.Vector3(0, 0, -1),        // world direction the gunner's turret points
+    reticlePos: new THREE.Vector3(), reticleQuat: new THREE.Quaternion(),   // ship space
+    eye: new THREE.Vector3(),
+    muzzle(i, out) { return ctx.turrets.muzzleWorld(seats.gunner, i, out); },
+  };
+  ctx.seats = seats;
+  const proxy = createFighter(scene, ctx, { kind: 'foe', possess: true });   // the autopilot
+  const autopilot = proxy.enemy;
+  seats.proxy = proxy;
+  let pending = null, pendingT = 0, wasCycle = false, wasPick = 0;
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), qi = new THREE.Quaternion();
+
+  // Blind-spot markers: red dots on a sphere round the gunner, one set per turret (built the first time you sit in it).
+  const dots = {};
+  function blindDots(t) {
+    if (dots[t.id]) return dots[t.id];
+    const pts = [];
+    for (let az = -180; az < 180; az += 6) for (let el = -50; el <= 90; el += 6) {
+      dirOf(t, az * DEG, el * DEG, v);
+      if (!turretAllows(t, v)) pts.push(v.x * 260, v.y * 260, v.z * 260);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff4a3a, size: 2.6, sizeAttenuation: true, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+    m.renderOrder = 900; m.frustumCulled = false; m.visible = false;
+    ship.add(m); dots[t.id] = m;
+    return m;
+  }
+
+  const eyeOf = (t, out) => out.set(t.base.x, t.base.y + t.up * T.eyeLift[t.up > 0 ? 0 : 1], t.base.z);
+
+  function enter(name) {
+    const prev = seats.current;
+    seats.current = name;
+    const turrets = ctx.turrets;
+    for (const t of turrets.turrets) turrets.setCrew(t.id, 'ai');
+    for (const d of Object.values(dots)) d.visible = false;
+    if (name === 'pilot') {
+      seats.gunner = null; seats.autopilot = false;
+      autopilot.release();
+      classes.setInteriorVisible(true);
+      ctx.controls.throttle = ctx.flight.state.throttle;     // carry on at the speed the autopilot left us at
+      CONFIG.seat.x = CONFIG.seat.y = CONFIG.seat.z = 0;
+      camera.position.set(...CONFIG.render.desktopEye);
+      reticle.setHidden(false);
+    } else {
+      const t = turrets.byId[name];
+      turrets.setCrew(name, 'player');
+      seats.gunner = t; seats.autopilot = true;
+      if (prev === 'pilot') { autopilot.engage(); autopilot.orbitK = T.autopilotOrbit; }
+      classes.setInteriorVisible(false);
+      eyeOf(t, seats.eye);
+      CONFIG.seat.x = seats.eye.x; CONFIG.seat.y = seats.eye.y; CONFIG.seat.z = seats.eye.z;
+      blindDots(t).position.copy(seats.eye); blindDots(t).visible = true;
+      reticle.setHidden(true);
+      // start looking where the turret points
+      if (!ctx.renderer.xr.isPresenting) camera.position.copy(seats.eye);
+    }
+    for (const part of interior) part.visible = name === 'pilot';
+    if (ctx.renderer.xr.isPresenting) seatCal.restart();
+    ctx.entities.emit('seatChanged', { seat: name });
+  }
+
+  function canSwap() {
+    return ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing' && ctx.player && !ctx.player.dead && ctx.match && ctx.match.phase === 'alive' && !pending;
+  }
+  seats.go = (name) => {
+    if (!ORDER.includes(name) || name === seats.current || !canSwap()) return false;
+    pending = name; pendingT = 0;
+    ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: T.viewFadeSeconds });
+    return true;
+  };
+  seats.cycle = () => seats.go(ORDER[(ORDER.indexOf(seats.current) + 1) % ORDER.length]);
+  // Back to the pilot seat at once (destroyed, new life, menu).
+  seats.reset = () => { pending = null; if (seats.current !== 'pilot') enter('pilot'); };
+  ctx.entities.on('playerDestroyed', () => seats.reset());
+  ctx.entities.on('playerReturned', () => seats.reset());
+  ctx.entities.on('menuOpen', () => seats.reset());
+
+  // Where the turret points, from your stick (PC) or your right controller (VR).
+  const want = new THREE.Vector3();
+  function aim(dt, inVR, xrInput) {
+    const t = seats.gunner, c = ctx.controls;
+    let az = t.az, el = t.el;
+    if (inVR) {
+      if (!xrInput.pointer(want)) return;
+      const d = want.normalize();
+      const taz = Math.atan2(d.x, -d.z), tel = Math.asin(clamp(d.y * t.up, -1, 1));
+      let da = taz - az; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const mx = T.turnRate * DEG * dt;
+      az += clamp(da, -mx, mx); el += clamp(tel - el, -mx, mx);
+    } else {
+      const r = T.playerRate * DEG * dt;
+      az += (c.yaw || 0) * r;
+      el += t.up * (c.pitch || 0) * r;   // stick pulled back = look up (controls.pitch already honours the invert setting)
+    }
+    az = Math.atan2(Math.sin(az), Math.cos(az));
+    // only move to places the turret can reach: try the full move, then each axis alone (so it slides along a limit)
+    for (const [a, e] of [[az, el], [az, t.el], [t.az, el]]) {
+      if (turretAllows(t, dirOf(t, a, e, v))) { t.az = a; t.el = e; break; }
+    }
+    ctx.turrets.pose(t);
+  }
+
+  seats.update = (dt, controls, inVR, xrInput) => {
+    // input edges
+    const pick = controls.seatPick || 0;
+    if (pick && pick !== wasPick) seats.go(ORDER[pick - 1]);
+    wasPick = pick;
+    if (controls.seatCycle && !wasCycle) seats.cycle();
+    wasCycle = !!controls.seatCycle;
+    // the swap itself: once the screen is dark
+    if (pending) {
+      pendingT += dt;
+      if (pendingT >= T.viewFadeSeconds) { const n = pending; pending = null; enter(n); ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: T.viewFadeSeconds * 1.4 }); }
+    }
+    const t = seats.gunner;
+    if (!t) return;
+    aim(dt, inVR, xrInput);
+    // world aim (for the bolts) and the crosshair, in ship space
+    seats.aimDir.copy(t.aim).applyQuaternion(ship.quaternion);
+    eyeOf(t, seats.eye);
+    seats.reticlePos.copy(seats.eye).addScaledVector(t.aim, CONFIG.weapons.convergence);
+    m4.lookAt(seats.eye, seats.reticlePos, up);   // (+z faces the viewer: the ring is one-sided)
+    seats.reticleQuat.setFromRotationMatrix(m4);
+    // the desktop camera follows the turret (VR: your head is free)
+    if (!inVR) camera.position.copy(seats.eye);
+  };
+  // Desktop view in a turret: look where the barrels point.
+  seats.poseCamera = (cam) => { const t = seats.gunner; if (t) cam.rotation.set(t.up * t.el, -t.az, 0, 'YXZ'); };
+  // Fly the player's ship with the autopilot for one frame (instead of flight.update).
+  seats.drive = (dt) => proxy.drive(dt);
+  seats.label = () => seats.gunner ? `${seats.gunner.id.toUpperCase()} TURRET  |  autopilot flying  |  seats: 1 pilot, 2 dorsal, 3 ventral (Tab)` : null;
+  return seats;
+}

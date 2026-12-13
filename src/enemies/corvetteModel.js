@@ -33,16 +33,14 @@ function turretGroup(hullMat, darkMat, up) {
   pitchGroup.position.y = 1.15;
   const barrels = [];
   for (const s of [-1, 1]) {
-    const g = new THREE.CylinderGeometry(0.16, 0.2, 4.2, 8).rotateX(Math.PI / 2).translate(s * 0.55, 0, -2.4);
-    barrels.push(g);
-    barrels.push(new THREE.BoxGeometry(0.5, 0.5, 1.6).translate(s * 0.55, 0, -0.6));
+    barrels.push(new THREE.CylinderGeometry(0.11, 0.15, 3.6, 8).rotateX(Math.PI / 2).translate(s * 0.85, 0, -3.3));
   }
   pitchGroup.add(new THREE.Mesh(mergeGeometries(barrels.map((g) => g.index ? g.toNonIndexed() : g)), darkMat));
   yawGroup.add(dome, pitchGroup);
   const g = new THREE.Group();
   g.add(yawGroup);
   // muzzles in pitchGroup space (two barrels)
-  const muzzles = [new THREE.Vector3(-0.55, 0, -4.6), new THREE.Vector3(0.55, 0, -4.6)];
+  const muzzles = [new THREE.Vector3(-0.85, 0, -5.0), new THREE.Vector3(0.85, 0, -5.0)];
   return { yawGroup, pitchGroup, muzzles, group: g };
 }
 

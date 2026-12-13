@@ -1,0 +1,125 @@
+// ---------------------------------------------------------------------------
+// turrets.js - the corvette's two ball turrets (dorsal and ventral), for any corvette: yours or an AI one.
+//
+// Each turret has an aim (azimuth az, elevation el: see CONFIG.turrets) inside a limited arc with real blind spots.
+// A turret is crewed by the AI (it picks the nearest enemy it can reach, leads it, swings round and fires) or by the
+// player (seats.js writes its aim from your stick or controller, and lasers.js fires it).
+// createTurretSystem({ parts, host, ctx, fire, shotScale }):
+//   parts      the model's turret list (corvetteModel.js)
+//   host       the ship the turrets sit on: { position, quaternion, velocity, team, dead }
+//   fire(origin, dir, inheritVelocity, damage, scale)   how this ship's bolts are launched
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { solveLead } from './lead.js';
+
+const DEG = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Is a ship-space direction d (unit) inside this turret's arc?
+export function turretAllows(t, d) {
+  const T = CONFIG.turrets;
+  const el = Math.asin(clamp(d.y * t.up, -1, 1)) / DEG;
+  if (el < T.elMin || el > T.elMax) return false;
+  if (d.z > Math.cos(T.aftDeg * DEG)) return false;                                   // dead astern
+  if (t.up < 0 && -d.z > Math.cos(T.bowDeg * DEG)) return false;                      // ventral: the bow is in the way
+  if (t.up > 0 && -d.z > 0 && Math.abs(Math.atan2(d.x, -d.z)) < T.towerAzDeg * DEG && el < T.towerElDeg) return false; // dorsal: the bridge tower
+  return true;
+}
+export const dirOf = (t, az, el, out) => out.set(Math.sin(az) * Math.cos(el), t.up * Math.sin(el), -Math.cos(az) * Math.cos(el));
+
+export function createTurretSystem({ parts, host, ctx, fire, shotScale }) {
+  const T = CONFIG.turrets;
+  const turrets = parts.map((p) => ({
+    id: p.id, up: p.up, base: p.base, yawGroup: p.yawGroup, pitchGroup: p.pitchGroup, muzzles: p.muzzles,
+    az: 0, el: 25 * DEG, crew: 'ai', target: null, retarget: Math.random() * 0.4, cooldown: 0, side: 1, aim: new THREE.Vector3(), __rhBeat: -1, firing: false,
+  }));
+  const byId = {};
+  for (const t of turrets) { byId[t.id] = t; pose(t); }
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), lead = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Quaternion(), hv = new THREE.Vector3(), tp = new THREE.Vector3();
+
+  function pose(t) {
+    t.yawGroup.rotation.y = -t.az * t.up;
+    t.pitchGroup.rotation.x = t.el;
+    dirOf(t, t.az, t.el, t.aim);
+  }
+  // Pivot (the barrels' centre of swing) in ship space.
+  const pivotLocal = (t, out) => out.set(t.base.x, t.base.y + t.up * T.pivotHeight, t.base.z);
+  // World position of the pivot, and of one muzzle (index 0 / 1), for the current aim.
+  function pivotWorld(t, out) { return pivotLocal(t, out).applyQuaternion(host.quaternion).add(host.position); }
+  function muzzleWorld(t, i, out) {
+    pivotLocal(t, out);
+    const side = i === 0 ? -1 : 1;
+    w.copy(t.aim).cross(tmpUp.set(0, t.up, 0)).normalize();   // sideways across the barrels
+    out.addScaledVector(t.aim, T.muzzleLength).addScaledVector(w, side * 0.85 * -t.up);
+    return out.applyQuaternion(host.quaternion).add(host.position);
+  }
+  const tmpUp = new THREE.Vector3();
+  const aimWorld = (t, out) => out.copy(t.aim).applyQuaternion(host.quaternion);
+
+  // Swing the turret toward a ship-space direction at a limited rate. Returns the angle still to go (radians).
+  function slew(t, d, dt, rate) {
+    const taz = Math.atan2(d.x, -d.z), tel = Math.asin(clamp(d.y * t.up, -1, 1));
+    let da = taz - t.az; da = Math.atan2(Math.sin(da), Math.cos(da));
+    const de = tel - t.el, mx = rate * DEG * dt;
+    t.az += clamp(da, -mx, mx); t.el += clamp(de, -mx, mx);
+    t.az = Math.atan2(Math.sin(t.az), Math.cos(t.az));
+    pose(t);
+    return Math.hypot(da * Math.cos(t.el), de);
+  }
+
+  function pickTarget(t) {
+    pivotWorld(t, o);
+    let best = null, bestD = T.range * T.range;
+    for (const s of ctx.ships) {
+      if (s === host || s.dead || s.team === host.team) continue;
+      const d2 = s.position.distanceToSquared(o);
+      if (d2 >= bestD) continue;
+      // reachable? (the direction to it, in ship space, is inside the arc) and not hidden behind a rock
+      v.copy(s.position).sub(o).normalize().applyQuaternion(q.copy(host.quaternion).invert());
+      if (!turretAllows(t, v)) continue;
+      if (ctx.solids && ctx.solids.segmentHit(o, s.position, null) >= 0) continue;
+      best = s; bestD = d2;
+    }
+    return best;
+  }
+
+  const api = {
+    turrets, byId,
+    pose, pivotWorld, muzzleWorld, aimWorld,
+    setCrew(id, crew) { const t = byId[id]; if (t) { t.crew = crew; t.target = null; } },
+    reset() { for (const t of turrets) { t.az = 0; t.el = 25 * DEG; t.target = null; pose(t); } },
+    update(dt) {
+      if (host.dead) return;
+      const rh = ctx.rhythm && ctx.rhythm.enabled, R = CONFIG.rhythm;
+      for (const t of turrets) {
+        t.cooldown -= dt; t.firing = false;
+        if (t.crew !== 'ai') continue;
+        t.retarget -= dt;
+        if (!t.target || t.target.dead || t.retarget <= 0) { t.retarget = 0.35; t.target = pickTarget(t); }
+        const s = t.target;
+        if (!s) { slew(t, v.set(0, t.up, -0.3).normalize(), dt, T.turnRate * 0.4); continue; }   // nothing to shoot: rest looking forward-up
+        pivotWorld(t, o);
+        hv.copy(host.velocity || v.set(0, 0, 0));
+        const th = solveLead(lead, o, hv, s.position, s.velocity || tp.set(0, 0, 0), CONFIG.enemy.boltSpeed, CONFIG.enemy.boltLife, 0.9);
+        if (th > 0) w.copy(lead); else w.copy(s.position).sub(o);
+        w.normalize().applyQuaternion(q.copy(host.quaternion).invert());   // wanted direction, ship space
+        if (!turretAllows(t, w)) { t.target = null; continue; }
+        const left = slew(t, w, dt, T.turnRate);
+        if (left > T.aimConeDeg * DEG || t.cooldown > 0) continue;
+        if (th <= 0 || s.position.distanceToSquared(o) > T.range * T.range) continue;
+        if (!turretAllows(t, t.aim)) continue;
+        if (ctx.solids && ctx.solids.segmentHit(o, s.position, null) >= 0) continue;
+        if (rh && !ctx.rhythm.aiBeatReady(t)) continue;
+        t.cooldown = rh ? 0.2 : 1 / T.fireRate;
+        t.side = -t.side;
+        muzzleWorld(t, t.side < 0 ? 0 : 1, v);
+        aimWorld(t, w);
+        fire(v.clone(), w.clone(), hv, rh ? R.aiDamageMult : 1, rh && shotScale ? shotScale() : 1);
+        t.firing = true;
+        ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });
+      }
+    },
+  };
+  return api;
+}

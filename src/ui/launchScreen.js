@@ -174,7 +174,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       lines.forEach((ln, j) => text(ln, cx + 28, top + 56 + j * 26, 22, '#d6ecfa', 'left', 'normal'));
     });
     if (game.rhythm) text('RHYTHM: fire only as the ring closes on the beat. Off-beat presses jam your guns. [ and ] adjust the sync.', W / 2, 940, 21, '#ff9af4', 'center', 'normal');
-    else if (game.ship === 'corvette') text('CORVETTE: ' + CONFIG.classes.list.corvette.blurb, W / 2, 940, 19, '#ffd9a0', 'center', 'normal');
+    else if (game.ship === 'corvette') text('CORVETTE SEATS: keys 1 pilot / 2 dorsal turret / 3 ventral turret (Tab = next)  |  Xbox: Start  |  Quest: click a thumbstick', W / 2, 940, 19, '#ffd9a0', 'center', 'normal');
     else text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 940, 22, '#7fb6d6', 'center', 'normal');
     tex.needsUpdate = true;
   }

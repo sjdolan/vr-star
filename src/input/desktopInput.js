@@ -10,6 +10,7 @@
 //   Thrusters: I / K up / down, J / L left / right
 //   DRIFT mode (engine off, keep momentum, turn freely): V  (pad: B)
 //   Help panel (starts closed): H  (pad: Back / View)
+//   Corvette seats: 1 pilot, 2 dorsal turret, 3 ventral turret, Tab = next  (pad: Start)
 //   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
@@ -22,7 +23,7 @@ export function createDesktopInput(element) {
 
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
@@ -64,6 +65,7 @@ export function createDesktopInput(element) {
       target: b(3) > 0.5,                         // Y
       drift: b(1) > 0.5,                          // B
       help: b(8) > 0.5,                           // Back / View
+      seat: b(9) > 0.5,                           // Start: change seat (corvette)
       pad,
     };
   }
@@ -89,6 +91,8 @@ export function createDesktopInput(element) {
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
+      controls.seatCycle = keys.has('Tab') || (pad ? pad.seat : false);                       // corvette: next seat
+      controls.seatPick = keys.has('Digit1') ? 1 : keys.has('Digit2') ? 2 : keys.has('Digit3') ? 3 : 0;   // corvette: pilot / dorsal / ventral
       controls.targetNext = keys.has('KeyT') || (pad ? pad.target : false);
       controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')
         || keys.has('Enter') || (pad ? pad.fire : false);

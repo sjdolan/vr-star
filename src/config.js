@@ -255,15 +255,42 @@ export const CONFIG = {
       },
       corvette: {
         label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
-        hitRadius: 17, crashRadius: 11,
+        hitRadius: 16, crashRadius: 12,
         flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.42, maxYawRate: 0.45, maxRollRate: 0.4, speedEase: 0.7 },
         thrusters: { accel: 0.6, maxNudge: 0.6 },
         defenses: { maxShield: 2.6, maxHull: 3 },
         weapons: { fireRate: 0.85, damage: 1.5 },
         gunOffset: { x: 3.2, y: -2.6, z: -16 },   // forward guns: out on the bow sponsons (ship metres)
         asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
+        // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
+        ai: {
+          mult: { turnRate: 0.5, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelMul: 0.3, orbitK: 0.3 },
+        },
       },
     },
+  },
+
+  // --- Corvette turrets (src/weapons/turrets.js): two ball turrets, dorsal (on the back) and ventral (under the belly) ---
+  // Aim is azimuth (0 = dead ahead, + = right) and elevation (0 = flat along the hull, + = away from the hull).
+  // Blind spots: nothing can fire dead astern (the engines), the ventral turret cannot fire at the bow
+  // (so a fighter tucked in under the nose is safe from it), the dorsal cannot fire low over the bridge tower, and neither can fire into its own hull.
+  turrets: {
+    elMin: -6, elMax: 88,   // degrees of elevation either turret can reach
+    aftDeg: 40,             // nobody fires inside this cone round dead astern
+    bowDeg: 55,             // the ventral turret cannot fire inside this cone round dead ahead
+    towerAzDeg: 30, towerElDeg: 20, // the dorsal turret cannot fire within this azimuth of dead ahead below this elevation (the bridge tower is in the way)
+    turnRate: 120,          // degrees per second an AI gunner swings the turret
+    playerRate: 90,         // ...and the most the stick swings it for you (degrees per second at full deflection)
+    fireRate: 3,            // shots per second per turret (AI gunner; yours fires at the cannon rate)
+    range: 750,             // AI gunners only open fire inside this
+    aimConeDeg: 2.5,        // ...and once the barrels are this close to the lead point
+    pivotHeight: 1.15,      // barrel pivot above the turret base (metres)
+    muzzleLength: 5.0,      // barrels reach this far from the pivot
+    eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
+    gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
+    autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
+    viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 
   // --- Game modes (picked on the launch screen) ---

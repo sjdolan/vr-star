@@ -19,42 +19,55 @@ import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre } from './shipModels.js';
+import { buildCorvette } from './corvetteModel.js';
+import { createTurretSystem } from '../weapons/turrets.js';
 import { findHide, findArch, findTunnel, insideStation, stationExit, stationNear } from './cover.js';
 
-const E = CONFIG.enemy;
+const E0 = CONFIG.enemy;
+const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
+// The AI numbers for a ship class: CONFIG.enemy with the class's multipliers (read live, so Rhythm mode's pacing still applies) and fixed extras.
+function makeE(cls) {
+  const spec = CONFIG.classes.list[cls] && CONFIG.classes.list[cls].ai;
+  if (!spec) return E0;
+  const v = Object.create(E0);
+  for (const [k, m] of Object.entries(spec.mult || {})) Object.defineProperty(v, k, { get: () => E0[k] * m });
+  for (const [k, val] of Object.entries(spec.abs || {})) Object.defineProperty(v, k, { value: val });
+  return v;
+}
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const buildFoeModel = buildTalon;
-const buildAllyModel = buildSabre;
 
 // kind: 'ally' (the Sabre) or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
-export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor } = {}) {
+// possess: this is not a ship of its own but the autopilot for the PLAYER's ship (the player is in a turret): ctx.ship is its body, drive(dt) flies it.
+export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor, possess = false } = {}) {
+  let E = E0;
   const isAlly = kind === 'ally';
   const AI = CONFIG.ai;
-  const defenses = createDefenses();
-  const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : accent }, ctx.warmMeshes);
-  const { root, body, hullMats } = isAlly ? buildAllyModel() : buildFoeModel(accent);
-  scene.add(root);
+  const defenses = possess ? ctx.player.defenses : createDefenses();
+  const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
+  const root = possess ? ctx.ship : new THREE.Group();
+  let body = new THREE.Group(), hullMats = [], turretSys = null;
+  if (!possess) scene.add(root);
 
   // Shield bubble: flashes when the shields soak up a hit.
   const bubble = new THREE.Mesh(
     new THREE.SphereGeometry(9, 16, 12),
     new THREE.MeshBasicMaterial({ color: 0x4fc8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  root.add(bubble);
+  if (!possess) root.add(bubble);
 
   const markerMat = new THREE.SpriteMaterial({ map: markerTexture(isAlly ? CONFIG.ally.hudColor : '#ff3a2a'), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const selectedMat = new THREE.SpriteMaterial({ map: markerTexture('#ffd21a', true), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const marker = new THREE.Sprite(markerMat);
   marker.renderOrder = 998;
-  root.add(marker);
+  if (!possess) root.add(marker);
 
   const f = {
-    name: E.name, team: 'red', kind, active: false, lives: 0, out: false, grace: 0, target: null,
+    name: E.name, team: possess ? 'player' : 'red', cls: 'talon', kind, active: false, lives: 0, out: false, grace: 0, target: null,
     position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
-    model: root, // the 3D model (the cockpit target display draws a wireframe copy)
+    model: root, // the 3D model of the current class (the cockpit target display draws a wireframe copy)
     velocity: new THREE.Vector3(), // world-space velocity (the lead indicator reads this)
     smart: CONFIG.ai.smart,        // false = the old simple pilot
     vel: new THREE.Vector3(),      // engine velocity (like flight.state.vel); in drift mode it stays put while the nose turns
@@ -83,11 +96,34 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     configure(slot) {
       f.active = !!slot; f.out = false;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
-      if (slot) { f.team = slot.team; f.name = slot.name; }
+      if (slot) { f.team = slot.team; f.name = slot.name; showClass(slot.cls); }
     },
   };
   const fwdOut = new THREE.Vector3();
-  ctx.targets.push(f);
+  if (!possess) ctx.targets.push(f);
+
+  // Which ship class this is flying (CONFIG.classes): swaps the model, the AI numbers, shields / hull and turrets.
+  const models = {};
+  function showClass(cls) {
+    if (!CONFIG.classes.list[cls]) cls = 'talon';
+    f.cls = cls; E = makeE(cls); f.radius = E.hitRadius;
+    const C = CONFIG.classes.list[cls];
+    if (!possess) {
+      for (const m of Object.values(models)) m.root.visible = false;
+      let m = models[cls];
+      if (!m) {
+        m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        models[cls] = m; root.add(m.root);
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => lasers.fire(o, d, inh, dmg, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
+      }
+      m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null;
+      bubble.scale.setScalar(E.hitRadius * 1.5 / 9);
+      const dc = CONFIG.defenses;
+      defenses.maxShield = dc.maxShield * ((C.defenses && C.defenses.maxShield) || 1); defenses.maxHull = dc.maxHull * ((C.defenses && C.defenses.maxHull) || 1);
+      defenses.reset();
+    }
+    f.orbitK = E.orbitK || 0;
+  }
 
   // --- internal state ---
   let respawnIn = 1.5;
@@ -189,17 +225,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     root.visible = false;
     respawnIn = CONFIG.duel.enemyRespawnDelay;
     if (ctx.match) ctx.match.shipDown(f);       // one life lost (out of lives = it does not come back)
-    ctx.explosions.spawn(root.position, 1.8);
+    ctx.explosions.spawn(root.position, 1.8 * (E.boomScale || 1));
+    if (turretSys) turretSys.reset();
     // Credit: you get the kill if your shot did it (or it simply crashed). Only your kills repair your ship.
     const byPlayer = killer === ctx.player || (!killer && !isAlly);
     if (byPlayer && ctx.player && !ctx.player.dead) ctx.player.defenses.repair(CONFIG.duel.killRepair);
     ctx.entities.emit(isAlly ? 'allyDestroyed' : 'enemyDestroyed', { enemy: f, killer, byPlayer, distance: root.position.distanceTo(ctx.ship.position) });
   }
-  root.visible = false;
   // After the player respawns, the fight restarts with a fresh enemy.
-  ctx.entities.on('matchStart', () => { if (f.active) spawn(false, true); });
+  ctx.entities.on('matchStart', () => { if (f.active && !possess) spawn(false, true); });
   // The launch screen is up: stand everyone down until the next launch.
   ctx.entities.on('menuOpen', () => {
+    if (possess) return;
     f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
   });
 
@@ -274,6 +311,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
     if (f.state === 'attack') {
       desired.copy(aim).sub(root.position).normalize();
+      // Orbiting (corvettes): inside ~450 m it swings its nose off the target so the turrets see it. The closer, the more broadside.
+      if (f.orbitK > 0 && dist < 450) {
+        const k = clamp((450 - dist) / 200, 0, 1) * f.orbitK;
+        right.set(1, 0, 0).applyQuaternion(root.quaternion);
+        v1.copy(desired).cross(up.set(0, 1, 0)).normalize();               // sideways, perpendicular to the line to the target
+        if (v1.dot(right) < 0) v1.negate();                                  // keep turning the way the nose is already turning
+        desired.lerp(v1, k).normalize();
+      }
     } else if (f.state === 'extend') {
       desired.copy(extendDir);
     } else { // evade: a hard break
@@ -697,7 +742,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     wAxis.set(0, 0, 0);
     if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(clamp(ang * AI.turnGain, 0, maxRate));
     wAxis.sub(angVel);                                                  // change of spin wanted
-    const maxD = AI.turnAccel * DEG * dt, dl = wAxis.length();
+    const maxD = AI.turnAccel * (E.turnAccelMul || 1) * DEG * dt, dl = wAxis.length();
     if (dl > maxD) wAxis.multiplyScalar(maxD / dl);
     angVel.add(wAxis);
     const sp = angVel.length();
@@ -786,7 +831,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     if (ctx.solids && ctx.solids.segmentHit(root.position, gunTgt.position) >= 0) return; // something solid is in the way: hold fire
     if (rh && !ctx.rhythm.aiBeatReady(f)) return;
     fireCool = 1 / E.fireRate;
-    v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
+    const mz = E.muzzle || MUZZLE_TALON;
+    v2.set(gunSide * mz.x, mz.y, mz.z).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;
     v3.copy(f.velocity);
     f.stats.shots++; { const k = 'shots_' + f.state; f.stats[k] = (f.stats[k] || 0) + 1; }
@@ -796,10 +842,81 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
   }
 
+  // One frame of flying and fighting for a live ship (shared by the AI fighters and the autopilot).
+  function live(dt) {
+    if (!possess) defenses.update(dt);
+    chooseTarget(dt);
+    let dist = 0;
+    if (tgt) {
+      dist = tgt.position.distanceTo(root.position);
+      think(dt, dist, tgt.position);
+    } else idle(dt);
+    if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
+    if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
+    separate();
+    steer(dt);
+    f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
+    if (!f.drift) f.speed += (Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
+    if (f.smart) move(dt);
+    else {
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      root.position.addScaledVector(fwd, f.speed * dt);
+      f.velocity.copy(fwd).multiplyScalar(f.speed);
+    }
+    if (tgt) shoot(dt, dist);
+    if (turretSys) turretSys.update(dt);
+    if (possess) return;
+
+    // Hit effects: hull flashes white, shield bubble flashes blue.
+    hullFlash = Math.max(0, hullFlash - dt);
+    shieldFlash = Math.max(0, shieldFlash - dt);
+    for (const m of hullMats) m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
+    bubble.material.opacity = shieldFlash > 0 ? 0.55 * (shieldFlash / 0.3) : 0;
+    bubble.visible = shieldFlash > 0;
+
+    // Bracket keeps a constant apparent size, hidden when very close (to YOU, not to its target).
+    const pd = root.position.distanceTo(ctx.ship.position);
+    marker.visible = pd > 40;
+    marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
+
+    // You flew far away: bring this ship back near you (keeps its health).
+    if (pd > E.leaveDistance && !ctx.player.dead) { if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(800, 1000); }
+  }
+
+  // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
+  // before the AI flies the ship and back out after, so the instruments, the rocks' collisions and the player's own flight
+  // model carry on from wherever the AI left it.
+  const fl = ctx.flight ? ctx.flight.state : null, Fmin = () => CONFIG.flight.minSpeed, Fmax = () => CONFIG.flight.maxSpeed;
+  f.engage = () => {   // the player left the pilot seat
+    f.active = true; f.dead = false; f.state = 'attack'; timer = 0; calm = 1; tailTimer = 0; tgt = null; retarget = 0;
+    angVel.set(0, 0, 0); coverCool = threadCool = flipCool = 2; decideClock = 0.3; f.hitAge = 99; relightWait = 0;
+    f.ctl.thrustX = f.ctl.thrustY = 0; f.stats = { ...f.stats, time: 0 };
+  };
+  f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
+  const impulseStep = new THREE.Vector3();
+  function drive(dt) {
+    f.vel.copy(fl.vel); f.nudge.copy(fl.nudge); f.speed = fl.speed; f.drift = fl.drift; f.realigning = fl.realigning;
+    live(dt);
+    fl.vel.copy(f.vel); fl.nudge.copy(f.nudge); fl.speed = f.speed; fl.drift = f.drift; fl.realigning = f.realigning;
+    root.position.addScaledVector(fl.impulse, dt); fl.impulse.multiplyScalar(Math.exp(-2.5 * dt));
+    fl.boosting = false;
+    fl.forward.set(0, 0, -1).applyQuaternion(root.quaternion);
+    fl.velocity.copy(fl.vel).add(fl.impulse).add(fl.nudge);
+    fl.velSpeed = fl.velocity.length(); if (fl.velSpeed > 0.01) fl.velDir.copy(fl.velocity).divideScalar(fl.velSpeed);
+    fl.throttle = clamp((fl.speed - Fmin()) / Math.max(1, Fmax() - Fmin()), 0, 1);
+    fl.speedFraction = Math.max(fl.speed, fl.vel.length()) / (CONFIG.flight.maxSpeed * CONFIG.flight.boostMultiplier);
+  }
+
+  root.visible = possess ? root.visible : false;
+  showClass(possess ? 'corvette' : 'talon');
+  if (possess) { f.name = 'AUTOPILOT'; f.active = false; f.dead = true; }
+
   return {
     enemy: f,
+    drive,
     update(dt) {
-      lasers.update(dt, ctx, f);
+      lasers.update(dt, ctx, possess ? ctx.player : f);
+      if (possess) return;
       if (ctx.game && ctx.game.state === 'menu') return; // launch screen up: nothing fights
       if (!f.active) return;
       if (f.dead) {
@@ -808,41 +925,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(true); // (wait while your ship is a wreck)
         return;
       }
-      defenses.update(dt);
-      chooseTarget(dt);
-      let dist = 0;
-      if (tgt) {
-        dist = tgt.position.distanceTo(root.position);
-        think(dt, dist, tgt.position);
-      } else idle(dt);
-      if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
-      if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
-      separate();
-      steer(dt);
-      f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
-      if (!f.drift) f.speed += (Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
-      if (f.smart) move(dt);
-      else {
-        fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-        root.position.addScaledVector(fwd, f.speed * dt);
-        f.velocity.copy(fwd).multiplyScalar(f.speed);
-      }
-      if (tgt) shoot(dt, dist);
-
-      // Hit effects: hull flashes white, shield bubble flashes blue.
-      hullFlash = Math.max(0, hullFlash - dt);
-      shieldFlash = Math.max(0, shieldFlash - dt);
-      for (const m of hullMats) m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
-      bubble.material.opacity = shieldFlash > 0 ? 0.55 * (shieldFlash / 0.3) : 0;
-      bubble.visible = shieldFlash > 0;
-
-      // Bracket keeps a constant apparent size, hidden when very close (to YOU, not to its target).
-      const pd = root.position.distanceTo(ctx.ship.position);
-      marker.visible = pd > 40;
-      marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
-
-      // You flew far away: bring this ship back near you (keeps its health).
-      if (pd > E.leaveDistance && !ctx.player.dead) { if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(800, 1000); }
+      live(dt);
     },
   };
 }
