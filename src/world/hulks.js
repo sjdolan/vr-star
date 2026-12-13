@@ -21,6 +21,7 @@ import { metalTexture, projectUV } from '../ship/textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
+import { station } from './stationDesign.js';
 
 const H = CONFIG.hulks;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -91,6 +92,7 @@ function paint(g, color) {
   for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
   return g;
 }
+const GLOW = [0x35e0ff, 0xff9a3a, 0xdfefff].map((c) => new THREE.Color(c));
 const WARM = [0xffd890, 0xffb050, 0xffe8b8, 0x9ad0ff].map((c) => new THREE.Color(c));
 const GM = new THREE.Matrix4();
 // Scatter small details on the faces of one box (in the box's own space, then moved by `m`): plates, vents,
@@ -147,6 +149,7 @@ function greeble(out, lights, m, w, h, d, base, budget) {
 
 // Builds one hulk: merged visual geometry + collision parts (all in hulk space).
 function buildHulk(design, scale) {
+  const gmax = design.greeb || GREEB_MAX;
   const geos = [];
   const lights = [];
   let greebCount = 0;
@@ -162,6 +165,10 @@ function buildHulk(design, scale) {
     m.compose(pos, q, one);
     const w = p.w * scale, h = p.h * scale, d = p.d * scale;
     let g;
+    if (p.glow) { // a lit strip: bright, unlit, and not solid
+      g = new THREE.BoxGeometry(w, h, d); g.applyMatrix4(m); paint(g, GLOW[p.glow - 1].clone().multiplyScalar(1.4)); lights.push(g.index ? g.toNonIndexed() : g);
+      continue;
+    }
     const minDim = Math.min(w, h, d);
     if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
     else if (minDim > 5) g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, minDim * 0.05)); // chamfered edges on the big plates
@@ -170,7 +177,7 @@ function buildHulk(design, scale) {
     col.copy(TONES[p.tone]).offsetHSL(rnd(-0.01, 0.01), 0, rnd(-0.04, 0.04));
     paint(g, col.clone().multiplyScalar(1.5));
     geos.push(g.index ? g.toNonIndexed() : g);
-    if (!p.cyl && greebCount < GREEB_MAX) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), GREEB_MAX - greebCount);
+    if (!p.cyl && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
     // Collision box: the same box (cylinders collide as a slightly smaller box).
     const k = p.cyl ? 0.85 : 1;
     const half = new THREE.Vector3(w * 0.5 * k, h * 0.5 * k, d * 0.5);
@@ -204,6 +211,7 @@ export function createHulks(scene) {
   const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   const hulks = [];
+  const tmpF = new THREE.Vector3();
   const tmp = new THREE.Vector3(), tw = new THREE.Vector3();
   const nearC = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
 
@@ -248,6 +256,8 @@ export function createHulks(scene) {
 
   // 1) Fixed spots near the start so there is something to fly at straight away (the original three designs).
   const fixed = [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];
+  // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km).
+  add(make(station(), new THREE.Vector3(-700, 450, -1300), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
   for (let i = 0; i < Math.min(fixed.length, H.count); i++) add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
   // 2) Loose wrecks scattered around.
   for (let i = fixed.length; i < H.count; i++) {
@@ -374,11 +384,20 @@ export function createHulks(scene) {
     },
   };
 
+  // Warm work-lights for the station: one point light that follows you when you are near the station (so the tunnels are not black).
+  const stationHulk = hulks[0];
+  const glowLight = new THREE.PointLight(0xffa860, 0, 260, 1.4);
+  scene.add(glowLight);
   return {
     solid,
     update(dt, ctx) {
       const s = ctx.ship.position;
       for (const h of hulks) nearCopy(h, s, h.mesh.position);
+      if (stationHulk) {
+        const d = stationHulk.mesh.position.distanceTo(s), k = Math.max(0, Math.min(1, (stationHulk.boundR * 1.05 - d) / 120));
+        glowLight.intensity = k * H.station.lightIntensity;
+        glowLight.position.copy(s).addScaledVector(tmpF.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion), 40);
+      }
     },
   };
 }

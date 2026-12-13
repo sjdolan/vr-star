@@ -118,8 +118,8 @@ export const CONFIG = {
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
     sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
-    count: 13,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
-    clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    count: 18,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 8,            // groups of wrecks packed together: tight lanes to thread, lots of cover
     perClusterMin: 3,       // wrecks per cluster (a random number between these)
     perClusterMax: 5,
     clusterRadius: 640,     // clusters spread this far from their middle (smaller = tighter)
@@ -129,6 +129,7 @@ export const CONFIG = {
     scaleMin: 1.0,          // each wreck is built at a random size between these
     scaleMax: 1.5,
     damageScale: 1.2,       // crash damage multiplier (hard metal)
+    station: { lightIntensity: 3.2 }, // the warm light that follows you around inside the station
   },
 
   // --- Arches: rocks with a hole right through them (collision follows the hole) ---
@@ -143,9 +144,9 @@ export const CONFIG = {
 
   // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
   debris: {
-    plates: 80,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
-    beams: 70,
-    chunks: 90,
+    plates: 110,            // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
+    beams: 95,
+    chunks: 120,
     sizeScale: 1.7,         // multiplies every piece's size
     fieldSize: 1400,        // wraps around you; smaller = denser
     driftMax: 5,            // slow drift speed (m/s)
@@ -218,8 +219,8 @@ export const CONFIG = {
     burstTime: 1.3,         // fires in bursts: this many seconds on...
     burstPause: 0.7,        // ...then this many seconds off
     // Aiming: it leads your ship but is never perfect.
-    leadAccuracy: 0.8,      // 1 = perfect lead, 0 = shoots where you are right now
-    aimErrorDeg: 2.5,       // random aiming error (bigger = worse shot)
+    leadAccuracy: 0.95,     // 1 = perfect lead, 0 = shoots where you are right now
+    aimErrorDeg: 1.0,       // random aiming error (bigger = worse shot)
     // Defence: when YOU are on ITS tail it throws the ship around.
     tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
     tailRange: 800,         // ...and closer than this
@@ -308,6 +309,8 @@ export const CONFIG = {
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
     avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
+    // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
+    strafe: { range: 280, aimedRange: 650, aimedConeDeg: 14 },
     jinkInterval: 0.55,     // thruster jinks: how often it changes direction (seconds)
   },
 

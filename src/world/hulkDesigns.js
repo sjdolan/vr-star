@@ -18,7 +18,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (...a) => a[Math.floor(Math.random() * a.length)];
 
 // Move and turn a group of parts as one (used to twist the broken-off bow of the dreadnought).
-function moveGroup(parts, { x = 0, y = 0, z = 0, yaw = 0, roll = 0, pitch = 0 }) {
+export function moveGroup(parts, { x = 0, y = 0, z = 0, yaw = 0, roll = 0, pitch = 0 }) {
   const g = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll));
   const qp = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
   return parts.map((p) => {

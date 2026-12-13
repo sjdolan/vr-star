@@ -401,7 +401,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         return true;
       }
     }
-    if (f.state === 'attack' || f.state === 'extend') f.ctl.thrustX = f.ctl.thrustY = 0;
+    if (f.state === 'extend') f.ctl.thrustX = f.ctl.thrustY = 0;
+    else if (f.state === 'attack') {
+      // Strafe with the thrusters when close, or when the target's nose is on me.
+      const S = AI.strafe;
+      tf.set(0, 0, -1).applyQuaternion(tgt.quaternion);
+      v1.copy(root.position).sub(tgt.position).normalize();
+      const aimedAt = dist < S.aimedRange && tf.dot(v1) > Math.cos(S.aimedConeDeg * DEG);
+      if ((dist < S.range || aimedAt) && (f.avoidUrgency || 0) < 0.25) jink(dt, aimedAt && dist < S.range ? 1 : 0.8);
+      else f.ctl.thrustX = f.ctl.thrustY = 0;
+    }
     return false;
   }
 
