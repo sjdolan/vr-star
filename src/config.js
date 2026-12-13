@@ -497,7 +497,7 @@ export const CONFIG = {
   // Everything about it lives here. With the launch-screen switch off, none of this runs.
   rhythm: {
     enabled: false,         // the launch-screen switch starts here (your choice is then remembered)
-    bpm: 84,                // slow, Drive / Blade Runner tempo
+    bpm: 84,                // fallback only: each track in src/rhythm/tracks.js sets its own BPM (kept at 80-90)
     window: 0.14,           // seconds either side of a beat that still counts as "on the beat"
     perfect: 0.05,          // ...and inside this it is PERFECT
     latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms

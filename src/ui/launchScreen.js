@@ -8,7 +8,7 @@
 //   fades back in with the result.
 //
 //   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
-//             Up / Down (or + / -) lives, R rhythm. Click anything.
+//             Up / Down (or + / -) lives, R rhythm, M music track. Click anything.
 //   Xbox:     d-pad left / right cards, A launch, B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
 //   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
 //   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { TRACKS } from '../rhythm/tracks.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -46,8 +47,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
 
   const savedLives = parseInt(load('vrstar.lives'), 10);
   const savedRhythm = load('vrstar.rhythm');
+  const nTracks = TRACKS.length, savedTrack = load('vrstar.rhythmTrack');
+  const trackOk = (v) => v === 'shuffle' || (Number.isInteger(v) && v >= 0 && v < nTracks);
   // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
-  const game = { state: 'menu', ship: lobby.slots[0].ship, rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0,
+  const game = { state: 'menu', ship: lobby.slots[0].ship, rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1',
+    track: trackOk(savedTrack === 'shuffle' ? 'shuffle' : parseInt(savedTrack, 10)) ? (savedTrack === 'shuffle' ? 'shuffle' : parseInt(savedTrack, 10)) : 'shuffle', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0,
     lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault };
   ctx.game = game;
   ctx.lobby = () => lobby;
@@ -94,13 +98,14 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const cardRect = (i) => ({ x: 40 + (i % 4) * 310, y: 214 + Math.floor(i / 4) * 205, w: CARD.w, h: CARD.h });
   const livesDown = { x: 150, y: 646, w: 56, h: 52 }, livesUp = { x: 285, y: 646, w: 56, h: 52 };
   const ffaRect = { x: 370, y: 640, w: 330, h: 64 };
-  const rhythmRect = { x: 720, y: 640, w: 520, h: 64 };
+  const rhythmRect = { x: 720, y: 640, w: 300, h: 64 };
+  const trackRect = { x: 1030, y: 640, w: 210, h: 64 };
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -174,8 +179,15 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const r = rhythmRect, on = game.rhythm;
       g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`RHYTHM MODE: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
-      text('fire on the beat  |  R key  |  Xbox Back  |  Quest stick click', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+      text(`RHYTHM: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
+      text('R  |  Xbox Back  |  Quest stick click', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+    }
+    {
+      const r = trackRect, on = game.rhythm, tr = game.track === 'shuffle' ? null : TRACKS[game.track];
+      g.fillStyle = on ? 'rgba(255,92,240,0.16)' : 'rgba(53,224,255,0.05)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = on ? 'rgba(255,92,240,0.7)' : 'rgba(53,224,255,0.25)'; g.lineWidth = 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(tr ? tr.name.toUpperCase() : 'SHUFFLE', r.x + r.w / 2, r.y + 24, 20, on ? '#ffffff' : '#6f9ab0');
+      text(`${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, r.x + r.w / 2, r.y + 49, 15, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
 
     // launch button
@@ -223,7 +235,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.applyLobby(lobby);                        // switch on the pilots the lobby asks for (ships, teams, colours)
     ctx.player.respawn();                         // full shields + hull
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
-    ctx.rhythm.begin(game.rhythm);                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.rhythm.begin(game.rhythm, game.track);                // rhythm mode: start the music and the beat clock (or leave it off)
     ctx.classes.apply(lobby.slots[0].ship);       // your ship's class numbers go on top of the pacing
     ctx.entities.emit('launch', {});
   }
@@ -246,6 +258,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (n === game.lives) return;
     game.lives = n; store('vrstar.lives', String(n)); tick();
   }
+  function cycleTrack() { const i = game.track === 'shuffle' ? -1 : game.track; game.track = i + 1 >= nTracks ? 'shuffle' : i + 1; store('vrstar.rhythmTrack', String(game.track)); tick(); }
   function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythm', on ? '1' : '0'); tick(); }
   const moveCursor = (d) => { cursor = (cursor + d + N) % N; tick(); };
   window.addEventListener('keydown', (e) => {
@@ -253,6 +266,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (n && +n[1] <= presetKeys.length) setPreset(+n[1] - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
+    else if (e.code === 'KeyM') cycleTrack();
     else if (e.code === 'KeyC') cycleShip(cursor);
     else if (e.code === 'KeyT') cycleTeam(cursor);
     else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
@@ -296,6 +310,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(livesUp, p)) setLives(game.lives + 1);
     else if (inR(ffaRect, p)) toggleFfa();
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
+    else if (inR(trackRect, p)) cycleTrack();
     else if (p.y > 700) launch();   // the launch button area (or below it)
   });
   // Browsers want a real click / key press before they allow sound: any of them unlocks it.
