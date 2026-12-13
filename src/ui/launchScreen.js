@@ -9,7 +9,7 @@
 //
 //   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
 //             Up / Down (or + / -) lives, R rhythm. Click anything.
-//   Xbox:     d-pad left / right cards, B ship, Y team, Start on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
+//   Xbox:     d-pad left / right cards, A launch, B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
 //   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
 //   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
@@ -189,7 +189,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     // controls summary
     const cols = [
       ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Corvette: 1 / 2 / 3 or Tab = seats    Esc = pause']],
-      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost    B drift    Y target', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
+      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / LAUNCH    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
       ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Corvette: R stick click = seat    L stick click = pause']],
     ];
     const cw = (W - 80) / 3, top = 840;
@@ -323,10 +323,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const pre = c.menuPreset > 0.5 ? 1 : c.menuPreset < -0.5 ? -1 : 0;
       if (pre && pre !== lastPre) setPreset(presetKeys.indexOf(preset || presetKeys[0]) + pre);
       lastPre = pre;
-      if (c.targetNext && !lastTarget) cycleTeam(cursor);                 // Xbox Y / Quest A or B
-      lastTarget = !!c.targetNext;
-      if (c.driftToggle && !lastDrift) cycleShip(cursor);                 // Xbox B / Quest X or Y
-      lastDrift = !!c.driftToggle;
+      // Xbox: A launches, B picks the team, Y picks the ship.  Quest: A / B pick the team, X / Y the ship, trigger launches.
+      const teamBtn = inVR ? c.targetNext : c.driftToggle, shipBtn = inVR ? c.driftToggle : c.targetNext;
+      if (teamBtn && !lastTarget) cycleTeam(cursor);
+      lastTarget = !!teamBtn;
+      if (shipBtn && !lastDrift) cycleShip(cursor);
+      lastDrift = !!shipBtn;
       if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
       lastHelp = !!c.helpToggle;
       if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest right stick click: rhythm; Xbox right stick click: pilot on / off
