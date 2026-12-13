@@ -59,8 +59,8 @@ export function station() {
 
   // Hub interior: four columns round the middle, so the cavern has cover but the six axes stay open.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.push(part(sx * 62, 0, sz * 62, 12, 170, 12, 1));
-    P.push(glow(sx * 62 - sx * 6.2, 0, sz * 62, 0.5, 150, 3, 2));
+    P.push(part(sx * 78, 0, sz * 78, 24, 170, 24, 1));                 // in the corners, flush with the walls: no narrow gaps to get stuck in
+    P.push(glow(sx * 78 - sx * 12.2, 0, sz * 78, 0.5, 150, 3, 2));
   }
 
   // Ring round the equator (16 segments, wider than the tunnels' ends), on four diagonal spokes.

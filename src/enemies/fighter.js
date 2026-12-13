@@ -19,7 +19,7 @@ import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre } from './shipModels.js';
-import { findHide, findArch, findTunnel } from './cover.js';
+import { findHide, findArch, findTunnel, insideStation, stationExit, stationNear } from './cover.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
@@ -111,7 +111,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
   const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
-  let rechargeAfter = false, rechargeCool = 0, chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
+  let fleeCool = 0, fleeFrom = null, jinkClockF = 0, jinkSide = 1; const cU2 = new THREE.Vector3(), cR2 = new THREE.Vector3();
+  let confined = false, confinedT = 0, stuckT = 0, leaveCool = 0, leaveInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3() }, rechargeAfter = false, rechargeCool = 0, chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), qTarget = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -151,8 +152,30 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
   }
-  function spawn(wide = false) {
-    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
+  // Start of a match: each opposing team gathers on its own side of the station (spread round it), its ships next to each other, a good way from you.
+  const startC = new THREE.Vector3(), startD = new THREE.Vector3();
+  function placeTeamStart() {
+    if (isAlly || !ctx.station || !ctx.player || !stationNear(ctx, ctx.ship.position, startC)) return false;
+    const mine = ctx.player.team, others = [];
+    for (const sh of ctx.ships) if (sh.team !== mine && !others.includes(sh.team)) others.push(sh.team);
+    const k = others.indexOf(f.team);
+    if (k < 0) return false;
+    startD.copy(ctx.ship.position).sub(startC); const R = Math.max(startD.length(), 1000); startD.y = 0; if (startD.lengthSq() < 1) startD.set(0, 0, 1); startD.normalize();
+    const ang = Math.PI * 2 * (k + 1) / (others.length + 1);
+    startD.applyAxisAngle(UP, ang);
+    for (let tries = 0; tries < 40; tries++) {
+      root.position.copy(startC).addScaledVector(startD, R); root.position.y += rand(-60, 60);
+      root.position.x += rand(-140, 140); root.position.z += rand(-140, 140);
+      if ((!ctx.solids || !ctx.solids.blocked(root.position, 40)) && !crowded(root.position, 120) && !overPlanet(root.position)) break;
+    }
+    v2.copy(startC).sub(root.position).normalize();
+    m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+    return true;
+  }
+  function spawn(wide = false, start = false) {
+    if (start && placeTeamStart()) { /* placed on its team's side of the station */ }
+    else    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
     else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
     resetMotion();
@@ -174,7 +197,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   }
   root.visible = false;
   // After the player respawns, the fight restarts with a fresh enemy.
-  ctx.entities.on('matchStart', () => { if (f.active) spawn(); });
+  ctx.entities.on('matchStart', () => { if (f.active) spawn(false, true); });
   // The launch screen is up: stand everyone down until the next launch.
   ctx.entities.on('menuOpen', () => {
     f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -324,9 +347,27 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     return true;
   };
 
+  // Head for the way out of the station (also used by tests). False if not inside it.
+  f.startLeave = () => {
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    if (!stationExit(ctx, root.position, fwd, leaveInfo)) return false;
+    enter('leave', 22); f.stats.leaves = (f.stats.leaves || 0) + 1; return true;
+  };
+
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
-    coverCool -= dt; rechargeCool -= dt; threadCool -= dt; flipCool -= dt; decideClock -= dt;
+    coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
+    confined = insideStation(ctx, root.position, v3);
+    // Pinned against a wall (barely moving while everything is blocked): a burst from the side thrusters shoves it off and swings the nose out.
+    stuckT = (f.speed < 8 && (f.avoidUrgency || 0) > 0.8 && wallK > 0 && !f.drift) ? stuckT + dt : 0;
+    if (stuckT > 0.6) {
+      stuckT = 0; f.stats.unstuck = (f.stats.unstuck || 0) + 1;
+      root.position.addScaledVector(wallN, 7);
+      m4.lookAt(ZERO, desired, up.set(0, 1, 0).applyQuaternion(root.quaternion));
+      qTarget.setFromRotationMatrix(m4); root.quaternion.slerp(qTarget, 0.7);
+      f.speed = Math.max(f.speed, 38); f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel); f.nudge.set(0, 0, 0);
+    }
+    confinedT = confined && f.state !== 'leave' && f.state !== 'recharge' && f.state !== 'thread' ? confinedT + dt : 0; threadCool -= dt; flipCool -= dt; decideClock -= dt;
     const st = f.state;
     // 1) decide whether to start a manoeuvre
     if ((st === 'attack' || st === 'extend' || st === 'evade') && decideClock <= 0) {
@@ -336,7 +377,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       const threat = chased ? chaserShip : (f.lastHitBy && !f.lastHitBy.dead && f.hitAge < 3 ? f.lastHitBy : tgt);
       const td = threat ? threat.position.distanceTo(root.position) : 0;
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      if (defenses.shield < defenses.maxShield * 0.5 && rechargeCool <= 0 && threat && (pressured || f.hitAge < 8) && f.startThread(threat, 'tunnel', true)) {
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      const weak = defenses.hull < defenses.maxHull * CONFIG.ai.fleeHullFrac;       // nearly dead: no more fighting until the shields are back
+      if (weak && defenses.shield < defenses.maxShield * 0.15 && !confined && tgt && fleeCool <= 0) {
+        if (!(rechargeCool <= 0 && f.startThread(threat || tgt, 'tunnel', true))) { enter('flee', 45); fleeFrom = threat || tgt; }
+        f.stats.flees = (f.stats.flees || 0) + 1; fleeCool = 6;
+      } else if (confined && leaveCool <= 0 && (((pressured || defenses.shield < defenses.maxShield * 0.5 || defenses.hull < defenses.maxHull * 0.6) && f.hitAge < 6) || confinedT > 2.5) && stationExit(ctx, root.position, fwd, leaveInfo)) {
+        enter('leave', 22); f.stats.leaves = (f.stats.leaves || 0) + 1;
+      } else if (defenses.shield < defenses.maxShield * 0.5 && rechargeCool <= 0 && threat && (pressured || f.hitAge < 8) && f.startThread(threat, 'tunnel', true)) {
         f.stats.rechargeRuns = (f.stats.rechargeRuns || 0) + 1; rechargeCool = 20;
       } else if (pressured && threat) {
         if (threadCool <= 0 && Math.random() < T.chance && f.startThread(threat)) {
@@ -388,14 +436,51 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         jink(dt, 0.8);
         return true;
       }
+      case 'flee': {
+        // Run from the fight until the shields are back, then turn and fight again.
+        timer -= dt; f.stats.fleeTime = (f.stats.fleeTime || 0) + dt;
+        if (timer <= 0 || defenses.shield >= defenses.maxShield * CONFIG.ai.fleeBackFrac || !fleeFrom || fleeFrom.dead) { endManoeuvre(1); break; }
+        tr.copy(root.position).sub(fleeFrom.position); const fd = tr.length();
+        tr.normalize();
+        if (ctx.station && fd < 1500) {     // if the station is near, the tunnels are the best place to go
+          fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+          if (rechargeCool <= 0 && f.startThread(fleeFrom, 'tunnel', true)) { rechargeCool = 10; break; }
+        }
+        // away from them, with a little weave so they cannot line up a shot
+        jinkClockF -= dt; if (jinkClockF <= 0) { jinkClockF = rand(0.6, 1.2); jinkSide = -jinkSide; }
+        desired.copy(tr).addScaledVector(cU2.set(0, 1, 0).applyQuaternion(root.quaternion), 0.25 * jinkSide).addScaledVector(cR2.set(1, 0, 0).applyQuaternion(root.quaternion), 0.35 * jinkSide).normalize();
+        speedMode = 'cover';
+        return true;
+      }
+      case 'leave': {
+        // Run out of the station along the tunnel we are in (or the one we point at best from the hub).
+        timer -= dt;
+        tr.copy(root.position).sub(leaveInfo.centre);
+        const al = tr.dot(leaveInfo.axis);
+        if (timer <= 0 || al > 560) { if (al > 560) f.stats.leaveDone = (f.stats.leaveDone || 0) + 1; leaveCool = 12; endManoeuvre(1.5); break; }
+        if (leaveInfo.radial) {      // not in the hub or a tunnel (alongside the walls): straight away from the middle
+          desired.copy(tr).normalize(); speedMode = 'tight'; skipAvoid = false;
+          if (tr.length() > 520) { f.stats.leaveDone = (f.stats.leaveDone || 0) + 1; leaveCool = 12; endManoeuvre(1.5); break; }
+          return true;
+        }
+        const lat = v1.copy(tr).addScaledVector(leaveInfo.axis, -al).length();
+        const reach = (92 - al) * 0.5 + 12;     // how far off the axis it can still be and make the opening
+        if (al < 92 && lat > reach) carrot.copy(leaveInfo.centre).addScaledVector(leaveInfo.axis, Math.min(al - 40, 0));   // too far off: swing back through the middle and come at it again
+        else carrot.copy(leaveInfo.centre).addScaledVector(leaveInfo.axis, Math.max(al, 0) + clamp(lat * 1.0, 28, 140));   // close in on the axis while moving along it
+        desired.copy(carrot).sub(root.position).normalize();
+        speedMode = (al > 440 || (al > 110 && lat < 22)) ? 'thread' : 'tight';   // flat out once it is lined up in the tunnel
+        skipAvoid = al > 80 && lat < 55;        // in the opening or tunnel: the walls are the road, just steer for the axis   // straight down the tunnel: nothing to dodge
+        return true;
+      }
       case 'recharge': {
+        if (f.hitAge < 0.3 && stationExit(ctx, root.position, fwd.set(0, 0, -1).applyQuaternion(root.quaternion), leaveInfo)) { enter('leave', 22); break; }
         // Loiter in the station hub until the shields are back (or someone finds us).
         timer -= dt; f.stats.rechargeTime = (f.stats.rechargeTime || 0) + dt;
         if (timer <= 0 || defenses.shield >= defenses.maxShield * 0.85) { endManoeuvre(1); break; }
         // orbit the middle of the hub, well inside the four columns, at a crawl
         tr.copy(root.position).sub(archInfo.centre); const rr = tr.length(); tr.y = 0 * tr.y;
         v1.set(-tr.z, 0, tr.x); if (v1.lengthSq() < 1) v1.set(1, 0, 0); v1.normalize();
-        v2.copy(archInfo.centre).sub(root.position).normalize().multiplyScalar(Math.max(-1, Math.min(1, (rr - 45) / 45)));
+        v2.copy(archInfo.centre).sub(root.position).normalize().multiplyScalar(Math.max(-1, Math.min(1, (rr - 28) / 30)));
         desired.copy(v1).add(v2).normalize();
         speedMode = 'loiter';
         return true;
@@ -413,11 +498,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
           else endManoeuvre(2);
           break;
         }
-        // Aim at a point on the hole's axis that slides in towards the hole as we close: we settle onto the axis, lined up, by the time we arrive.
-        if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
+        let tunLat = 0;
+        if (archInfo.scale === 0 && along > 10) {
+          // A station tunnel: close in on its axis while moving along it, so we arrive lined up. Too far off to make the mouth: give up and try again later.
+          tunLat = v1.copy(tr).addScaledVector(archInfo.axis, -along).length();
+          if (along > 480 && tunLat > (along - 480) * 0.55 + 35) { rechargeAfter = false; threadCool = 2; endManoeuvre(1); break; }
+          carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along - clamp(tunLat * 1.1, 70, 300)));
+        } else if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
         else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -Math.max(T.entry, archInfo.exit + 60));
         desired.copy(carrot).sub(root.position).normalize();
-        speedMode = (rechargeAfter && along < 380) ? 'loiter' : 'thread'; skipAvoid = archInfo.scale > 0 || along < 650; // (a long tunnel run keeps its normal avoidance until it is near the mouth)
+        speedMode = (rechargeAfter && along < 380) ? 'loiter' : 'thread'; skipAvoid = archInfo.scale > 0 || (along < 540 && tunLat < 60); // (a tunnel run keeps its normal avoidance until it is lined up at the mouth)
         return true;
       }
     }
@@ -522,13 +612,20 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       cR.set(1, 0, 0).applyQuaternion(root.quaternion);
       cU.set(0, 1, 0).applyQuaternion(root.quaternion);
       const spd = Math.max(f.velocity.length(), 60);
-      const look = clamp(spd * A.avoidSeconds * AI.avoidLook, 150, 750), need = Math.min(look, spd * AI.avoidNeed);
+      let look = clamp(spd * A.avoidSeconds * AI.avoidLook, 150, 750), need = Math.min(look, spd * AI.avoidNeed);
+      if (confined) { look = Math.min(look, 130); need = Math.min(need, Math.max(45, spd * 0.9)); }   // inside the station: only the next few metres matter
       const w0 = (E.hitRadius + A.avoidMargin) * avoidWidth * 0.8;
       wantDir.copy(desired);
+      // Hugging a wall? Every feeler starts inside its margin, so nothing looks clear: push the wanted heading off the surface first.
+      wallK = 0;
+      if (ctx.solids.contact(root.position, E.hitRadius + 20, wallHit)) {
+        wallK = clamp(wallHit.depth / 14, 0, 1.4); wallN.copy(wallHit.normal);
+        wantDir.addScaledVector(wallN, wallK * 1.2).normalize();
+      }
       // How far can it fly along the wanted heading? Fine as long as it is clear for `need` metres (about 2 s of flight).
       const d0 = clearance(wantDir, look, w0, cR, cU) * look;
       f.avoidUrgency = d0 >= need ? 0 : 1 - d0 / need;
-      avoidHeld = false;
+      const avoidHeldBefore = avoidHeld; avoidHeld = false;
       if (d0 < need) {
         // A fan of alternatives around the wanted heading; take the least-turned one that is clear for `need` metres.
         // In tight spaces (tunnels, between girders) nothing is clear with full-width feelers, so try again with narrow ones.
@@ -552,11 +649,17 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
           if (found) break;
         }
         avoidHeld = true;
-        avoidChoice.copy(found ? bestDir : wantDirBest);
+        if (found) avoidChoice.copy(bestDir);
+        else {
+          // Nothing is clear (hemmed in): keep the heading we had unless the new one is clearly better. Switching every 50 ms is how ships get stuck.
+          const keep = avoidHeldBefore ? clearance(avoidChoice, look, w0 * 0.4, cR, cU) * look : -1;
+          if (keep < bestDist * 0.85) avoidChoice.copy(wantDirBest);
+        }
       }
     }
-    if (avoidHeld) desired.copy(avoidChoice);
+    if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }
+  let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
   const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
 
   // Keep clear of the planet's atmosphere (it burns ships up): look ahead, and bend the heading
@@ -659,6 +762,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
     if (speedMode === 'loiter') return 32;
+    if (speedMode === 'tight') return 40;
     const ps = tgt.speed || E.cruiseSpeed;
     let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
     if (f.state === 'extend' || f.state === 'evade') s = E.maxSpeed * 0.9;
@@ -712,11 +816,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         think(dt, dist, tgt.position);
       } else idle(dt);
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
-      avoidPlanet();
+      if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
       separate();
       steer(dt);
       f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
-      if (!f.drift) f.speed += (speedTarget(dist) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
+      if (!f.drift) f.speed += (Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
       if (f.smart) move(dt);
       else {
         fwd.set(0, 0, -1).applyQuaternion(root.quaternion);

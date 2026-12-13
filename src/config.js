@@ -134,7 +134,7 @@ export const CONFIG = {
 
   // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
   station: {
-    position: [-450, 150, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
+    position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
     radius: 700,            // size of the station's keep-out ball
     keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
   },
@@ -199,7 +199,7 @@ export const CONFIG = {
   // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
   defenses: {
     maxShield: 10,          // laser hits the shields soak up
-    maxHull: 20,            // laser hits the hull takes once the shields are gone (was 10)
+    maxHull: 40,            // laser hits the hull takes once the shields are gone (was 10, then 20)
     rechargeDelay: 5,       // seconds without being hit before shields start recharging
     rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
   },
@@ -312,6 +312,8 @@ export const CONFIG = {
     thread: {
       range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
     },
+    fleeHullFrac: 0.3,      // below this much hull the AI will not fight once its shields are drained...
+    fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
     realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
     avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
@@ -341,7 +343,7 @@ export const CONFIG = {
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    killRepair: { shield: 10, hull: 5 }, // reward for a kill: shields refilled, this much hull repaired
+    killRepair: { shield: 10, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
