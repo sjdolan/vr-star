@@ -229,19 +229,18 @@ export function createInstruments(ship) {
     const g = right.g;
     frame(right, 'DEFENCES');
     const sp = def.shield / def.maxShield, hp = def.hull / def.maxHull;
-    text(g, 'SHIELD', 22, 66, 26, COL.shield);
-    text(g, shDown ? (blink ? 'DOWN' : '') : `${Math.round(sp * 100)}%`, 362, 66, 26, shDown ? COL.warn : COL.shield, 'right');
-    segBar(g, 22, 82, 340, 40, sp, COL.shield, 20, 'rgba(88,216,255,0.13)');
-    const hc = hp < 0.35 ? COL.warn : COL.main;
-    text(g, 'HULL', 22, 158, 26, hc);
-    text(g, `${Math.round(hp * 100)}%`, 362, 158, 26, hc, 'right');
-    segBar(g, 22, 174, 340, 40, hp, hc, 20, hp < 0.35 ? 'rgba(255,74,58,0.14)' : 'rgba(255,150,40,0.16)');
-    if (lives !== undefined) {
-      text(g, 'LIVES', 22, 252, 24, COL.main);
-      if (out) text(g, 'OUT - SPECTATING', 120, 252, 22, COL.warn);
-      else if (lives <= 5) { g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(150 + i * 38, 252, 12, 0, 7); g.fill(); } }
-      else text(g, `x ${lives}`, 120, 252, 28, COL.main);
+    if (lives !== undefined) { // LIVES in the header row (the stick can hide the bottom of this panel): one pip per life, the current one included
+      if (out) text(g, 'OUT', 362, 26, 20, COL.warn, 'right');
+      else if (lives <= 5) { text(g, 'LIVES', 232, 26, 16, COL.dim, 'right'); g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(352 - i * 26, 26, 9, 0, 7); g.fill(); } }
+      else text(g, `LIVES x${lives}`, 362, 26, 22, COL.main, 'right');
     }
+    text(g, 'SHIELD', 22, 76, 26, COL.shield);
+    text(g, shDown ? (blink ? 'DOWN' : '') : `${Math.round(sp * 100)}%`, 362, 76, 26, shDown ? COL.warn : COL.shield, 'right');
+    segBar(g, 22, 94, 340, 50, sp, COL.shield, 20, 'rgba(88,216,255,0.13)');
+    const hc = hp < 0.35 ? COL.warn : COL.main;
+    text(g, 'HULL', 22, 180, 26, hc);
+    text(g, `${Math.round(hp * 100)}%`, 362, 180, 26, hc, 'right');
+    segBar(g, 22, 198, 340, 50, hp, hc, 20, hp < 0.35 ? 'rgba(255,74,58,0.14)' : 'rgba(255,150,40,0.16)');
     right.tex.needsUpdate = true;
   }
 

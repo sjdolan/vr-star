@@ -37,32 +37,54 @@ export function createCockpit(ship) {
   root.name = 'cockpit';
   ship.add(root);
 
-  const hullMat = new THREE.MeshLambertMaterial({ color: 0x3a4454, emissive: 0x141a24 });
+  const hullMat = new THREE.MeshLambertMaterial({ color: 0x4a5668, emissive: 0x1e2634 });
 
-  // --- Hull: struts, seat, floor and side consoles, merged into ONE mesh ---
-  const hull = [];
+  // --- Hull: canopy beams, seat, floor, walls and roof, merged into ONE mesh ---
+  // Built so it looks right in every direction in VR: beams all round the canopy, a solid roof, a rear
+  // bulkhead and lower side walls (no void behind or below you). Nothing sits in the forward view.
+  const hull = [], glow = [];
+  // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
-    [[-0.9, -0.4, -0.8], [-0.40, 0.50, -0.30]],   // front pillar (left)
-    [[-0.425, 0.42, -0.48], [0.425, 0.42, -0.48]],   // front header (above the line of sight)
-    [[0, 0.42, -0.48], [0, 0.55, 0.40]],             // roof spine
-    [[-0.40, 0.50, -0.30], [-0.55, 0.30, 0.50]],     // roof side rail (left)
-    [[-0.55, 0.30, 0.50], [-0.60, -0.40, 0.50]],     // rear pillar (left)
-    [[-0.55, 0.30, 0.50], [0.55, 0.30, 0.50]],       // rear bow
-    [[-0.9, -0.4, -0.8], [-0.9, -0.4, 0.50]],   // side sill (left)
+    [[-0.9, -0.4, -0.8], [-0.40, 0.50, -0.30], 0.1],     // front pillar (left)
+    [[-0.425, 0.42, -0.48], [0.425, 0.42, -0.48], 0.07],  // front header (above the line of sight)
+    [[0, 0.42, -0.48], [0, 0.56, 0.62], 0.06],            // roof spine
+    [[-0.40, 0.50, -0.30], [-0.55, 0.30, 0.62], 0.07],    // roof side rail (left)
+    [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.08],     // rear pillar (left)
+    [[-0.55, 0.30, 0.62], [0.55, 0.30, 0.62], 0.07],      // rear bow
+    [[-0.9, -0.4, -0.8], [-0.9, -0.4, 0.62], 0.09],       // side sill (left)
+    [[-0.5, 0.40, 0.0], [0.5, 0.40, 0.0], 0.05],          // roof rib (middle)
+    [[-0.5, 0.35, 0.3], [0.5, 0.35, 0.3], 0.05],          // roof rib (rear)
+    [[-0.9, -0.4, 0.0], [-0.47, 0.42, 0.0], 0.06],        // mid side pillar (left)
   ];
-  for (const [a, b] of struts) {
-    hull.push(strut(a, b));
-    if (a[0] !== 0 || b[0] !== 0) { // mirror onto the right side (skip centre/cross pieces)
-      if (!(a[0] === -b[0] && a[1] === b[1])) hull.push(strut(mirrorX(a), mirrorX(b)));
+  for (const [a, b, t] of struts) {
+    hull.push(strut(a, b, t));
+    const cross = a[0] === -b[0] && a[1] === b[1]; // centre cross-pieces are not mirrored
+    if (!cross && (a[0] !== 0 || b[0] !== 0)) hull.push(strut(mirrorX(a), mirrorX(b), t));
+    // A thin glowing light strip along the inside of the big beams (toward the pilot).
+    if (t >= 0.07) {
+      const off = (v, sx) => [v[0] + sx * 0.05, v[1] - 0.0, v[2] + 0.045];
+      glow.push(strut(off(a, 1), off(b, 1), 0.012));
+      if (!cross && (a[0] !== 0 || b[0] !== 0)) glow.push(strut(off(mirrorX(a), -1), off(mirrorX(b), -1), 0.012));
     }
   }
   hull.push(
-    box([0, -1.1, -0.1], [1.5, 0.04, 1.8]),        // floor
+    box([0, -1.1, -0.1], [1.9, 0.04, 2.0]),        // floor
     box([0, -0.72, 0.25], [0.55, 0.1, 0.6]),       // seat cushion
     box([0, -0.2, 0.55], [0.5, 1.0, 0.1]),         // seat back
     box([0, 0.2, 0.6], [0.3, 0.22, 0.1]),          // headrest
+    box([0, 0.0, 0.92], [1.9, 2.3, 0.06]),         // rear bulkhead (behind the seat)
+    box([0, 0.60, 0.3], [1.15, 0.04, 1.35]),       // roof panel (starts behind the front header)
+    box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
+    box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
+    box([-0.93, -0.4, 0.1], [0.12, 0.08, 1.9]),    // armrest ledge (left)
+    box([0.93, -0.4, 0.1], [0.12, 0.08, 1.9]),     // armrest ledge (right)
+    box([-0.5, 0.0, 0.88], [0.08, 1.9, 0.08]),     // rear bulkhead ribs
+    box([0.5, 0.0, 0.88], [0.08, 1.9, 0.08]),
   );
   root.add(new THREE.Mesh(mergeGeometries(hull), hullMat));
+  // light strips: along the beams, the roof edge and the rear bulkhead (dim orange, always visible)
+  glow.push(box([-0.3, 0.575, 0.3], [0.03, 0.008, 1.2]), box([0.3, 0.575, 0.3], [0.03, 0.008, 1.2]), box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [1.2, 0.01, 0.01]));
+  root.add(new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false })));
 
   // The dash, instrument panels, flight stick and throttle live in instruments.js.
   return { object: root, update() {} };
