@@ -283,6 +283,7 @@ export const CONFIG = {
     turnRate: 120,          // degrees per second an AI gunner swings the turret
     playerRate: 90,         // ...and the most the stick swings it for you (degrees per second at full deflection)
     fireRate: 3,            // shots per second per turret (AI gunner; yours fires at the cannon rate)
+    rhythmDamage: 0.6,      // in Rhythm mode an AI gunner's heavy bolt does this fraction of a fighter's (a turret supports the guns, it is not the main weapon)
     range: 750,             // AI gunners only open fire inside this
     aimConeDeg: 2.5,        // ...and once the barrels are this close to the lead point
     pivotHeight: 1.15,      // barrel pivot above the turret base (metres)
@@ -302,6 +303,8 @@ export const CONFIG = {
       duel: {
         label: '1v1 DUEL', blurb: 'You against one Talon.',
         roster: [{ slot: 0, team: 'red', name: 'TALON' }],
+        blurbCorvette: 'You in a corvette against an enemy corvette.',
+        rosterCorvette: [{ slot: 0, team: 'red', name: 'BULWARK', cls: 'corvette' }],
       },
       team: {
         label: '2v2 TEAM', blurb: 'You and your wingman Sabre against two Talons.',
@@ -310,6 +313,12 @@ export const CONFIG = {
           { slot: 0, team: 'red', name: 'TALON 1' },
           { slot: 1, team: 'red', name: 'TALON 2' },
         ],
+        blurbCorvette: 'Your corvette and your wingman Sabre (a Talon-class fighter) against an enemy corvette and its Talon escort.',
+        rosterCorvette: [
+          { slot: 'ally', team: 'player', name: 'SABRE' },
+          { slot: 0, team: 'red', name: 'BULWARK', cls: 'corvette' },
+          { slot: 1, team: 'red', name: 'TALON' },
+        ],
       },
       ffa: {
         label: 'FREE-FOR-ALL', blurb: 'Four ships, every pilot for themselves. Three Talons hunt whoever is nearest.',
@@ -317,6 +326,12 @@ export const CONFIG = {
           { slot: 0, team: 'ffa1', name: 'TALON 1' },
           { slot: 1, team: 'ffa2', name: 'TALON 2' },
           { slot: 2, team: 'ffa3', name: 'TALON 3' },
+        ],
+        blurbCorvette: 'Four ships, every pilot for themselves: you in a corvette, against one enemy corvette and two Talons that will try to sneak in behind you.',
+        rosterCorvette: [
+          { slot: 0, team: 'ffa1', name: 'BULWARK', cls: 'corvette' },
+          { slot: 1, team: 'ffa2', name: 'TALON 1' },
+          { slot: 2, team: 'ffa3', name: 'TALON 2' },
         ],
       },
     },

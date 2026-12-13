@@ -44,13 +44,14 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       if (C.defenses) { set(d, 'maxShield', d.maxShield * (C.defenses.maxShield || 1)); set(d, 'maxHull', d.maxHull * (C.defenses.maxHull || 1)); }
       d.reset();
       set(ctx.player, 'radius', C.hitRadius);
+      set(ctx.player, 'cls', ctx.shipClass);   // (the AI looks at this: fighters sneak in behind a corvette)
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (ctx.shipClass === 'corvette') {
         if (!bridge) bridge = createBridge(ship, cockpit.glowMat);
         if (!exterior) {
           exterior = buildCorvette('player', 0x35e0ff); ship.add(exterior.root); api.exterior = exterior;
           // the turrets: AI-crewed unless you are sitting in one (seats.js). Their bolts are yours (lasers.fireBolt).
-          ctx.turrets = createTurretSystem({ parts: exterior.turrets, host: ctx.player, ctx, fire: (o, d, inh, dmg, sc) => lasers.fireBolt(o, d, inh, dmg, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
+          ctx.turrets = createTurretSystem({ parts: exterior.turrets, host: ctx.player, ctx, fire: (o, d, inh, dmg, sc) => lasers.fireBolt(o, d, inh, dmg * CONFIG.turrets.rhythmDamage, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
         }
         ctx.turrets.reset();
         for (const t of ctx.turrets.turrets) ctx.turrets.setCrew(t.id, 'ai');

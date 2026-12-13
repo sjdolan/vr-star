@@ -119,7 +119,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       text(modes.label(k), r.x + r.w / 2, r.y + 38, 38, on ? '#ffffff' : '#8fc4dc');
       text(`[${i + 1}]`, r.x + r.w / 2, r.y + 72, 24, on ? '#9fe8ff' : '#5f8aa0', 'center', 'normal');
     });
-    text(modes.blurb(game.mode), W / 2, 450, 30, '#cfe8ff', 'center', 'normal');
+    text(modes.blurb(game.mode, game.ship), W / 2, 450, 30, '#cfe8ff', 'center', 'normal');
     text('Mode: keys 1 / 2 / 3 or left / right   |   click   |   Xbox: d-pad left / right   |   Quest: stick left / right', W / 2, 482, 21, '#7fb6d6', 'center', 'normal');
 
     // lives: the same for every pilot, you and the AI
@@ -197,7 +197,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
     onLaunch();                                   // main.js: put the ship back at the start
-    ctx.applyMode(game.mode);                     // switch on the ships this mode needs (and their teams)
+    ctx.applyMode(game.mode, game.ship);                     // switch on the ships this mode needs (and their teams)
     ctx.player.respawn();                         // full shields + hull
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.rhythm.begin(game.rhythm);                // rhythm mode: start the music and the beat clock (or leave it off)

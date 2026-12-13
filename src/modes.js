@@ -11,12 +11,13 @@ import { CONFIG } from './config.js';
 export function createModes(ctx) {
   const M = CONFIG.modes;
   ctx.ships = [ctx.player];
-  ctx.applyMode = (key) => {
+  // shipKey: what you fly. Choosing the corvette swaps in the mode's rosterCorvette (an enemy corvette, Talon escorts), see config.
+  ctx.applyMode = (key, shipKey) => {
     const mode = M.list[key] || M.list[M.default];
     for (const f of ctx.fighters.all) f.configure(null);
-    for (const r of mode.roster) {
+    for (const r of (shipKey === 'corvette' && mode.rosterCorvette) || mode.roster) {
       const f = r.slot === 'ally' ? ctx.fighters.ally : ctx.fighters.foes[r.slot];
-      f.configure({ team: r.team, name: r.name });
+      f.configure({ team: r.team, name: r.name, cls: r.cls });
     }
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];
     return mode;
@@ -24,6 +25,6 @@ export function createModes(ctx) {
   return {
     keys: Object.keys(M.list),
     label: (key) => M.list[key].label,
-    blurb: (key) => M.list[key].blurb,
+    blurb: (key, shipKey) => (shipKey === 'corvette' && M.list[key].blurbCorvette) || M.list[key].blurb,
   };
 }

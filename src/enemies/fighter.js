@@ -114,7 +114,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!m) {
         m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
         models[cls] = m; root.add(m.root);
-        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => lasers.fire(o, d, inh, dmg, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
       }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null;
       bubble.scale.setScalar(E.hitRadius * 1.5 / 9);
@@ -275,10 +275,34 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.aimPoint = aim;
   }
 
+  // Blind spots of a corvette (turrets.js): nothing fires dead astern; the ventral turret cannot fire at the bow and the
+  // dorsal cannot fire below the hull, so under the nose is also covered only by the (narrow) bow guns.
+  const bsAft = new THREE.Vector3(), bsFwd = new THREE.Vector3(), bsUp = new THREE.Vector3(), bsGoalA = new THREE.Vector3(), bsGoalN = new THREE.Vector3(), bsRel = new THREE.Vector3();
+  function blindSpotAim(dist) {
+    const T = CONFIG.turrets, q = tgt.quaternion;
+    bsAft.set(0, 0, 1).applyQuaternion(q); bsFwd.set(0, 0, -1).applyQuaternion(q); bsUp.set(0, 1, 0).applyQuaternion(q);
+    bsRel.copy(root.position).sub(tgt.position).normalize();
+    const aftAng = Math.acos(clamp(bsRel.dot(bsAft), -1, 1)) / DEG;
+    // already tucked in behind it (inside the aft cone)? Just attack.
+    if (aftAng < T.aftDeg * 0.8) { f.hiding = 'aft'; return; }
+    // under the nose: in front of its belly and below the hull line, more than a few degrees off the bow gun axis
+    const underAng = Math.acos(clamp(bsRel.dot(bsFwd), -1, 1)) / DEG;
+    if (bsRel.dot(bsUp) < -0.35 && underAng < T.bowDeg && underAng > 10) { f.hiding = 'under'; return; }
+    f.hiding = null;
+    // otherwise head for the nearer blind spot: a point 260 m astern, or 200 m under and ahead of the nose
+    bsGoalA.copy(tgt.position).addScaledVector(bsAft, 200);
+    bsGoalN.copy(tgt.position).addScaledVector(bsFwd, 150).addScaledVector(bsUp, -120);
+    const goal = root.position.distanceToSquared(bsGoalA) < root.position.distanceToSquared(bsGoalN) * 1.3 ? bsGoalA : bsGoalN;
+    v1.copy(goal).sub(root.position).normalize();
+    const k = clamp((1000 - dist) / 300, 0, 1) * 0.95;
+    desired.lerp(v1, k).normalize();
+  }
+
   // Pick where to point the nose this frame (fills `desired`). `p` / `dist` = where the target is.
   function think(dt, dist, p) {
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     aimAt(tgt, dist, p, dt);
+    f.hiding = null;
 
     // Is anyone hostile on its tail? (their nose points at it, and it is not pointing back at them)
     let chased = false;
@@ -311,6 +335,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
     if (f.state === 'attack') {
       desired.copy(aim).sub(root.position).normalize();
+      // Fighters facing a corvette sneak in through its blind spots: dead astern, or tucked in under its nose.
+      if (tgt.cls === 'corvette' && E.hitRadius < 10 && dist < 1000) blindSpotAim(dist);
       // Orbiting (corvettes): inside ~450 m it swings its nose off the target so the turrets see it. The closer, the more broadside.
       if (f.orbitK > 0 && dist < 450) {
         const k = clamp((450 - dist) / 200, 0, 1) * f.orbitK;
@@ -378,6 +404,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   // Dive through the hole of a nearby arch (to shake a pursuer). Returns false if no arch is lined up. Also used by tests.
   f.startThread = (threat, kind, recharge = false) => {
+    if (E.hitRadius > 10) return false;   // a corvette is too big for arches and station tunnels
     const T = AI.thread; rechargeAfter = recharge;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     let ok = false, tunnel = false;
@@ -436,7 +463,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
           // diving through an arch (see startThread)
         } else if (coverCool <= 0 && defenses.shield < defenses.maxShield * C.shieldFrac && findHide(ctx, root.position, fwd, threat.position, C.maxDist, hideP)) {
           enter('cover', C.maxTime); coverCool = C.cooldown; f.stats.covers++; coverThreat = threat; hiddenT = 0;
-        } else if (flipCool <= 0 && chased && td > F.minDist && td < F.maxDist && f.speed > F.minSpeed && Math.random() < F.chance) {
+        } else if (flipCool <= 0 && E.hitRadius < 10 && chased && td > F.minDist && td < F.maxDist && f.speed > F.minSpeed && Math.random() < F.chance) {
           cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = chaserShip; f.stats.flips++;
         }
       } else if (st === 'extend' && tgt && flipCool <= 0 && dist > F.minDist && dist < F.maxDist && f.speed > F.minSpeed) {
@@ -863,6 +890,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       root.position.addScaledVector(fwd, f.speed * dt);
       f.velocity.copy(fwd).multiplyScalar(f.speed);
     }
+    if (tgt && tgt.cls === 'corvette' && E.hitRadius < 10) { f.stats.vsCorvetteTime = (f.stats.vsCorvetteTime || 0) + dt; if (f.hiding) f.stats.blindTime = (f.stats.blindTime || 0) + dt; }
     if (tgt) shoot(dt, dist);
     if (turretSys) turretSys.update(dt);
     if (possess) return;
