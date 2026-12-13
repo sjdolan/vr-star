@@ -323,18 +323,18 @@ export const CONFIG = {
     enabled: true,
     direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
     radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
-    startAlt: 2400,          // altitude of the fight arena at the start (the surface is this far below)
+    startAlt: 1200,          // altitude of the fight arena at the start (the surface is this far below)
     tilt: -0.6, spin: 0.0,    // turns the planet (radians) to choose which part of the world lies below the arena
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
-    glow: false,             // the blue atmosphere glow around the limb (off: it did not look good)
-    haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
+    glow: true,              // a thin blue glow just above the horizon (only seen from above haloAlt; never tints the sky below it)
+    haloAlt: 600,            // the blue glow around the limb extends this high (looks, not rules)
     damageAlt: 650,          // below this the hull starts burning
     damageMin: 1.2,          // damage per second just inside the burn zone...
     damageMax: 10,           // ...rising toward this the deeper (and longer) you stay (shields 10 + hull 10 = 20 points)
     rampSeconds: 8,          // how long in the burn zone for the exposure part of the ramp to reach full
     tickSeconds: 0.4,        // damage lands in ticks this far apart (keeps sound and rumble sane)
-    aiMargin: 500,           // AI ships start steering away this far above the atmosphere top
+    aiMargin: 250,           // AI ships start steering away this far above the atmosphere top
     aiLookSeconds: 3,        // ...looking this many seconds ahead
     textureSize: [1024, 512],// painted once at start-up
     heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)

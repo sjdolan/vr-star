@@ -176,7 +176,7 @@ export function createPlanet(scene, ctx) {
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
     uniforms: { uMap: { value: paintTexture(P.textureSize[0], P.textureSize[1]) }, uDetail: { value: paintDetail(512) },
-      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 } } });
+      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: 0 } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
   body.rotation.set(0, P.spin, P.tilt); // which part of the world is below the arena
   body.renderOrder = -10; body.frustumCulled = false;
@@ -260,7 +260,7 @@ export function createPlanet(scene, ctx) {
       // the drawn copy sits on the line from the ship to the real centre, S times as far
       root.position.copy(sp).addScaledVector(rel.subVectors(center, sp), S);
       // the glow fades out once you are inside it (it would fill the screen)
-      if (halo.visible) haloU.uFade.value = 1.5 * clamp01((alt - P.haloAlt * 0.5) / (P.haloAlt * 0.5));
+      if (halo.visible) haloU.uFade.value = 1.5 * clamp01((alt - P.haloAlt) / 250); // gone once you are inside the glow band: the sky never turns blue
 
       const player = ctx.player;
       const live = player && !player.dead;
