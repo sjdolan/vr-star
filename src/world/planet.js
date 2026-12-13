@@ -136,10 +136,11 @@ void main() {
 }`;
 
 const GLOW_VERT = `
-varying vec3 vN; varying vec3 vW; varying vec3 vVp;
+varying vec3 vN; varying vec3 vW; varying vec3 vVp; varying vec3 vWp;
 void main() {
   vN = normalize(normalMatrix * normal);
   vec4 w = modelMatrix * vec4(position, 1.0);
+  vWp = w.xyz;
   vW = normalize(w.xyz - modelMatrix[3].xyz);
   vec4 mv = viewMatrix * w;
   vVp = mv.xyz;
@@ -147,13 +148,19 @@ void main() {
 }`;
 // Halo outside the limb: back faces of a slightly bigger shell, brightest where it meets the planet.
 const GLOW_FRAG = `
-uniform mat4 projectionMatrix; uniform float uScale;
+uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uCenter; uniform float uR;
 uniform vec3 uColor; uniform vec3 uSun; uniform float uPower; uniform float uBias; uniform float uFade;
-varying vec3 vN; varying vec3 vW; varying vec3 vVp;
+varying vec3 vN; varying vec3 vW; varying vec3 vVp; varying vec3 vWp;
 void main() {
   float f = pow(clamp(-dot(vN, vec3(0.0, 0.0, 1.0)) * uBias, 0.0, 1.0), uPower);
   float lit = clamp(dot(vW, uSun) * 0.6 + 0.55, 0.12, 1.0);
-  gl_FragColor = vec4(uColor * f * lit * uFade, 1.0);
+  // Only near and below the horizon: looking up at the sky must stay black, whatever your altitude.
+  vec3 toCam = cameraPosition - uCenter;
+  float dist = length(toCam) / uScale;
+  float horizon = -sqrt(max(1.0 - (uR / dist) * (uR / dist), 0.0));  // elevation of the horizon seen from here
+  float elev = dot(normalize(vWp - cameraPosition), normalize(toCam));
+  float mask = 1.0 - smoothstep(horizon + 0.01, horizon + 0.22, elev);
+  gl_FragColor = vec4(uColor * f * lit * uFade * mask, 1.0);
   #include <colorspace_fragment>
   // true depth, so the planet itself hides the part of the halo behind it (otherwise it glows over the surface)
   float zt = vVp.z / uScale;
@@ -176,14 +183,14 @@ export function createPlanet(scene, ctx) {
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
     uniforms: { uMap: { value: paintTexture(P.textureSize[0], P.textureSize[1]) }, uDetail: { value: paintDetail(512) },
-      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: 0 } } });
+      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
   body.rotation.set(0, P.spin, P.tilt); // which part of the world is below the arena
   body.renderOrder = -10; body.frustumCulled = false;
   root.add(body);
 
   const R2 = R + P.haloAlt;
-  const haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S } };
+  const haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uR: { value: R } };
   const halo = new THREE.Mesh(new THREE.SphereGeometry(R2, 128, 64), new THREE.ShaderMaterial({
     vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: haloU,
     side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));
@@ -260,7 +267,8 @@ export function createPlanet(scene, ctx) {
       // the drawn copy sits on the line from the ship to the real centre, S times as far
       root.position.copy(sp).addScaledVector(rel.subVectors(center, sp), S);
       // the glow fades out once you are inside it (it would fill the screen)
-      if (halo.visible) haloU.uFade.value = 1.5 * clamp01((alt - P.haloAlt) / 250); // gone once you are inside the glow band: the sky never turns blue
+      haloU.uCenter.value.copy(root.position);
+      haloU.uFade.value = 1.5;
 
       const player = ctx.player;
       const live = player && !player.dead;
