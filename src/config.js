@@ -346,7 +346,7 @@ export const CONFIG = {
     damageMult: 3,          // one on-beat shot hits this hard (normal bolts do 1)
     perfectMult: 1.5,       // ...times this for a PERFECT shot
     boltScale: 2.0,         // heavy bolts are this much fatter
-    aiDamageMult: 2.5,        // enemy shots (they also fire only on the beat)
+    aiDamageMult: 3,          // enemy shots (they also fire only on the beat)
     aiFireChance: 0.6,       // chance an enemy that is lined up actually fires on a given beat
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
@@ -360,8 +360,8 @@ export const CONFIG = {
       'flight.minSpeed': 20, 'flight.maxSpeed': 110, 'flight.boostMultiplier': 1.5,
       'flight.maxPitchRate': 85, 'flight.maxYawRate': 45, 'flight.maxRollRate': 90,
       'enemy.cruiseSpeed': 60, 'enemy.minSpeed': 40, 'enemy.maxSpeed': 110, 'enemy.boostMultiplier': 1.3, 'enemy.boostRange': 600,
-      'enemy.turnRate': 55, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
-      'weapons.gimbal.coneDeg': 16, 'enemy.gimbalDeg': 14, 'enemy.fireConeDeg': 8,
+      'enemy.turnRate': 85, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
+      'weapons.gimbal.coneDeg': 16, 'enemy.gimbalDeg': 16, 'enemy.fireConeDeg': 14,
     },
   },
 };
