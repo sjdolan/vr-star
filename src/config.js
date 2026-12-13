@@ -32,6 +32,14 @@ export const CONFIG = {
     maxYawRate: 55,         // (was 45)
   },
 
+  // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
+  // In normal flight the nudge fades after you let go (a sideways slide); in drift mode it sticks, like real RCS.
+  thrusters: {
+    accel: 90,              // m/s per second while a thruster is held
+    maxNudge: 90,           // top sideways/vertical speed a nudge can build up (m/s)
+    decay: 1.2,             // how fast a nudge fades in normal flight (per second); 0 in drift mode unless drift.drag
+  },
+
   // --- Drift mode (toggle it: V on keyboard, B on Xbox pad, left X/Y button on Quest) ---
   // Engine cuts and the ship keeps its momentum while you turn freely (Newtonian, like real space).
   // Switching back turns the engine on and the ship's travel direction swings round to the nose.
@@ -109,24 +117,36 @@ export const CONFIG = {
 
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
-    count: 9,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
+    count: 13,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
     clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
     perClusterMin: 3,       // wrecks per cluster (a random number between these)
     perClusterMax: 5,
-    clusterRadius: 520,     // clusters spread this far from their middle (smaller = tighter)
+    clusterRadius: 640,     // clusters spread this far from their middle (smaller = tighter)
     clusterMinFromStart: 700, // clusters keep at least this far from where you start
-    laneClearance: 16,      // wrecks are never placed closer than this to each other (your ship is 12 m wide)
+    laneClearance: 40,      // wrecks are never placed closer than this to each other (your ship is 12 m wide)
     fieldSize: 3000,        // the field repeats every this many metres
     scaleMin: 1.0,          // each wreck is built at a random size between these
     scaleMax: 1.5,
     damageScale: 1.2,       // crash damage multiplier (hard metal)
   },
 
+  // --- Arches: rocks with a hole right through them (collision follows the hole) ---
+  arches: {
+    count: 14,
+    scaleMin: 26,           // ring radius in metres; the hole is about 1.2 x this wide (26..50 gives holes of ~31..60 m)
+    scaleMax: 50,
+    tube: 0.38,             // thickness of the stone ring relative to the ring radius
+    spheres: 22,            // collision spheres around the ring
+    solidFactor: 1.08,      // collision sphere size relative to the visible tube
+  },
+
   // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
   debris: {
-    plates: 120,
-    beams: 100,
-    chunks: 120,
+    plates: 80,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
+    beams: 70,
+    chunks: 90,
+    sizeScale: 1.7,         // multiplies every piece's size
     fieldSize: 1400,        // wraps around you; smaller = denser
     driftMax: 5,            // slow drift speed (m/s)
     spinMax: 0.5,           // tumble speed (radians per second)
@@ -136,6 +156,9 @@ export const CONFIG = {
   // --- Solid asteroids (the player and the Talon both crash and bounce) ---
   asteroids: {
     damageScale: 1,         // crash damage multiplier for rocks
+    scaleMin: 16,           // smallest / biggest rock (a 'scale' is its radius in metres): mostly mid-size, few giants, no pebbles
+    scaleMax: 62,
+    scalePow: 1.7,          // bigger = more small rocks, smaller = more big ones
     solidRadius: 0.9,       // collision sphere = rock size x this (the rocks are lumpy, so ~90% of the visible size)
     shipRadius: 6,          // how big your ship counts as
     minImpactSpeed: 15,     // m/s into the rock below which it is only a harmless scrape

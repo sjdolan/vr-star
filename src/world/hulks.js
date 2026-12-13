@@ -226,7 +226,7 @@ export function createHulks(scene) {
 
   // Build one wreck of `design` at `center` / `quat`. Returns it (not yet added) so the caller can test the spot first.
   function make(design, center, quat) {
-    const sc = design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax);
+    const sc = (design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax)) * H.sizeFactor;
     const built = buildHulk(design, sc);
     return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry, lightGeo: built.lightGeo };
   }

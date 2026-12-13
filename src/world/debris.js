@@ -26,9 +26,9 @@ function lumpGeometry() {
 
 export function createDebris(scene) {
   const kinds = [
-    { n: D.plates, geo: new THREE.BoxGeometry(1, 0.1, 0.8), size: [4, 16], rad: 0.5 },
-    { n: D.beams, geo: new THREE.BoxGeometry(0.12, 0.12, 1), size: [6, 30], rad: 0.4 },
-    { n: D.chunks, geo: lumpGeometry(), size: [3, 11], rad: 0.8 },
+    { n: D.plates, geo: new THREE.BoxGeometry(1, 0.1, 0.8), size: [7, 26], rad: 0.5 },
+    { n: D.beams, geo: new THREE.BoxGeometry(0.12, 0.12, 1), size: [10, 44], rad: 0.4 },
+    { n: D.chunks, geo: lumpGeometry(), size: [6, 18], rad: 0.8 },
   ];
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   const list = [];
@@ -38,7 +38,7 @@ export function createDebris(scene) {
     const mesh = new THREE.InstancedMesh(k.geo, mat, k.n);
     mesh.frustumCulled = false;
     for (let i = 0; i < k.n; i++) {
-      const scale = rnd(k.size[0], k.size[1]);
+      const scale = rnd(k.size[0], k.size[1]) * (D.sizeScale / 1.7);
       const axis = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
       list.push({
         pos: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(D.fieldSize / 2),

@@ -148,8 +148,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
 
     // controls summary: three columns
     const cols = [
-      ['KEYBOARD + MOUSE', ['W / S  throttle', 'Arrows / drag  steer', 'Q / E  roll', 'F, Ctrl or right-click  fire', 'Space  boost', 'V  drift   |   T  target']],
-      ['XBOX PAD', ['Right stick  steer', 'Left stick  throttle / roll', 'RT  fire        A  boost', 'B  drift        Y  target', 'LB / RB  roll', 'D-pad  look around']],
+      ['KEYBOARD + MOUSE', ['W / S  throttle', 'Arrows / drag  steer', 'Q / E  roll', 'F, Ctrl or right-click  fire', 'Space  boost', 'I K J L  thrusters', 'V  drift   |   T  target']],
+      ['XBOX PAD', ['Right stick  steer', 'Left stick  throttle / roll', 'RT  fire        A  boost', 'B  drift        Y  target', 'LB / RB  roll', 'D-pad  thrusters', 'L-stick click + R stick  look']],
       ['QUEST', ['Right hand: aim = steer', 'Right trigger  fire', 'Left stick  throttle', 'Left trigger  boost', 'X / Y  drift', 'A / B  target']],
     ];
     const cw = (W - 80) / 3, top = 712;
