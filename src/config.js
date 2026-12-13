@@ -15,6 +15,19 @@ export const CONFIG = {
     far: 12000,
   },
 
+  // --- Look: comic-book ink style (effects/inkStyle.js). Toggle in game: pause menu, or B on a PC keyboard. ---
+  ink: {
+    enabled: true,            // start in the ink look (the last choice is remembered in the browser)
+    outlines: true,           // black outlines round solid objects (inverted hull: costs extra triangles)
+    outlineColor: 0x08070c,
+    outlineWidth: 0.007,      // outline thickness, as a fraction of the screen height (~4 px on a 1080p screen)
+    outlineFullUntil: 120,    // full thickness up to this distance (m), then thinner...
+    outlineMinScale: 0.45,    // ...down to this fraction far away
+    outlineDepthPush: 0.004,  // tucks the outline just behind the surface (fraction of distance)
+    outlineMinPixels: 6,      // skip outlines on things smaller than this on screen (saves triangles)
+    bands: [0.12, 0.5],       // cel shading: light levels step at these angles (0 = edge-on to the sun, 1 = facing it)
+  },
+
   // --- Where the pilot's eyes sit inside the ship (ship-local metres) ---
   // In VR the game moves the play-space so your real head ends up here.
   seat: { x: 0, y: 0, z: 0 },

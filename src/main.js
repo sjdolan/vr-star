@@ -31,6 +31,7 @@ import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createComfort } from './effects/comfort.js';
+import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
@@ -254,7 +255,7 @@ window.addEventListener('resize', () => {
 
 // --- Game loop ---
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
-let last = performance.now();
+let last = performance.now(), inkWas = false;
 renderer.setAnimationLoop(() => {
   const now = performance.now();
   perf.frame();
@@ -262,6 +263,7 @@ renderer.setAnimationLoop(() => {
   last = now;
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
@@ -297,9 +299,13 @@ renderer.setAnimationLoop(() => {
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
   }
   turretCams.render(dt);
+  ink.update(dt, camera);
   renderer.render(scene, camera);
 });
 
+// Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
+const ink = createInkStyle(scene, renderer);
+ctx.ink = ink;
 warmUp();
 
 // Handy for testing in the browser console (and for automated checks).

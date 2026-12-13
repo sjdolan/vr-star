@@ -93,6 +93,7 @@ export function createDesktopInput(element) {
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
+      controls.inkToggle = keys.has('KeyB');   // switch the ink / classic look
       controls.pauseNavY = clamp(axis('ArrowDown', 'ArrowUp') + axis('KeyS', 'KeyW') + (pad ? (pad.dpadY || -pad.ly) : 0));   // pause menu: up / down
       controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
       controls.menuSelect = keys.has('Enter') || keys.has('Space');

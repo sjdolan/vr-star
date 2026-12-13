@@ -53,7 +53,95 @@ export function metalTexture(variant = 'cockpit') {
     // grime streaks running down
     for (let k = 0; k < 10; k++) { const x = rnd() * S, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.12)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 5, S); }
   });
+  inkSource.set(metalCache[variant].source, () => inkMetalCanvas(variant));
   return metalCache[variant];
+}
+
+// ---------------------------------------------------------------------------
+// Ink style (comic-book look, see effects/inkStyle.js): every code-painted texture above has a
+// hand-drawn twin with flat paint, bold black ink panel lines, chipped edges and hatched grime.
+// inkTwin(tex) returns the twin for any texture made here (or a clone of one, keeping its repeat).
+// ---------------------------------------------------------------------------
+const inkSource = new Map();    // classic texture source -> () => ink canvas
+const inkCanvas = new Map();    // classic texture source -> ink canvas (built once)
+const inkTwins = new WeakMap(); // classic texture -> ink texture
+export function inkTwin(tex) {
+  if (!tex || !inkSource.has(tex.source)) return null;
+  if (inkTwins.has(tex)) return inkTwins.get(tex);
+  if (!inkCanvas.has(tex.source)) inkCanvas.set(tex.source, inkSource.get(tex.source)());
+  const t = new THREE.CanvasTexture(inkCanvas.get(tex.source));
+  t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.colorSpace = tex.colorSpace; t.anisotropy = tex.anisotropy;
+  t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.rotation = tex.rotation; t.center.copy(tex.center);
+  inkTwins.set(tex, t);
+  return t;
+}
+
+// a slightly shaky hand-drawn line (several short segments, tapering width)
+function inkLine(g, x0, y0, x1, y1, w, wob = 1.2) {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 18));
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(x0, y0);
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, j = i < n ? (rnd() - 0.5) * wob : 0;
+    g.lineTo(x0 + (x1 - x0) * t + j, y0 + (y1 - y0) * t + j);
+  }
+  g.lineWidth = w; g.stroke();
+}
+// a patch of parallel hatch strokes inside a circle-ish area
+function hatchPatch(g, cx, cy, r, ang, gap, alpha) {
+  g.strokeStyle = `rgba(14,12,18,${alpha})`;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  for (let o = -r; o <= r; o += gap) {
+    const h = Math.sqrt(Math.max(0, r * r - o * o)) * (0.55 + rnd() * 0.45);
+    const px = cx - sa * o, py = cy + ca * o;
+    inkLine(g, px - ca * h, py - sa * h, px + ca * h, py + sa * h, 1 + rnd() * 0.8, 0.8);
+  }
+}
+
+function inkMetalCanvas(variant) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const ship = variant === 'ship';
+  const tones = ship ? ['#e9e4d8', '#dcd6c8', '#f1ece2', '#d2cbbb'] : ['#6f8a7a', '#66806f', '#7a9483', '#5d7565'];
+  const chip = ship ? '#fffaf0' : '#a8c2b0', ink = '#121016', h = S / 2;
+  // flat painted plates, each with a soft hand-brushed shade along one side
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+    const x = i * h, y = j * h;
+    g.fillStyle = tones[(i * 2 + j + (ship ? 0 : 1)) % tones.length]; g.fillRect(x, y, h, h);
+    for (let k = 0; k < 14; k++) { // dry-brush streaks
+      g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)';
+      g.fillRect(x + rnd() * h, y, 3 + rnd() * 14, h);
+    }
+    g.fillStyle = 'rgba(20,16,30,0.10)'; g.fillRect(x, y + h * 0.78, h, h * 0.22); // painted lower shade band
+  }
+  // an inset hatch-plate and a stencil stripe on two of the plates
+  g.strokeStyle = ink;
+  inkLine(g, 40, 40, h - 40, 40, 5); inkLine(g, h - 40, 40, h - 40, h - 40, 5); inkLine(g, h - 40, h - 40, 40, h - 40, 5); inkLine(g, 40, h - 40, 40, 40, 5);
+  g.fillStyle = ship ? 'rgba(200,70,40,0.55)' : 'rgba(230,180,60,0.45)'; g.fillRect(h + 30, h + 30, h - 60, 26);
+  inkLine(g, h + 30, h + 30, S - 30, h + 30, 2.5); inkLine(g, h + 30, h + 56, S - 30, h + 56, 2.5);
+  // worn edge chips: light paint flakes with an ink rim
+  for (let k = 0; k < 26; k++) {
+    const along = rnd() * S, onV = rnd() < 0.5, side = rnd() < 0.5 ? 0 : h, off = 4 + rnd() * 6;
+    const cx = onV ? side + off : along, cy = onV ? along : side + off, r = 4 + rnd() * 10;
+    g.beginPath();
+    for (let a = 0; a < 7; a++) { const ang = a / 7 * Math.PI * 2, rr = r * (0.5 + rnd() * 0.6); g[a ? 'lineTo' : 'moveTo'](cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr * 0.6); }
+    g.closePath(); g.fillStyle = chip; g.fill(); g.strokeStyle = ink; g.lineWidth = 2.4; g.stroke();
+  }
+  // hatched grime patches and scuffs
+  for (let k = 0; k < 9; k++) hatchPatch(g, rnd() * S, rnd() * S, 14 + rnd() * 26, Math.PI * (0.2 + rnd() * 0.15), 5 + rnd() * 2, 0.35 + rnd() * 0.25);
+  g.strokeStyle = 'rgba(14,12,18,0.7)';
+  for (let k = 0; k < 18; k++) { const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 8 + rnd() * 24; inkLine(g, x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, 2, 2); }
+  // bold panel seams (the main ink lines) with a highlight edge
+  g.strokeStyle = ink;
+  for (const p of [1.5, h, S - 1.5]) { inkLine(g, p, 0, p, S, 9, 1.6); inkLine(g, 0, p, S, p, 9, 1.6); }
+  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  for (const p of [9, h + 8]) { inkLine(g, p, 6, p, S - 6, 1.5); inkLine(g, 6, p, S - 6, p, 1.5); }
+  // rivets: ink rings with a light dot
+  for (const [x, y] of [[0, 0], [h, 0], [0, h], [h, h]]) for (const [rx, ry] of [[20, 20], [h - 20, 20], [20, h - 20], [h - 20, h - 20]]) {
+    g.beginPath(); g.arc(x + rx, y + ry, 7, 0, 7); g.fillStyle = tones[0]; g.fill(); g.strokeStyle = ink; g.lineWidth = 3.2; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.arc(x + rx - 1.5, y + ry - 1.5, 1.4, 0, 7); g.fill();
+  }
+  return c;
 }
 
 export function treadTexture() {
@@ -66,6 +154,16 @@ export function treadTexture() {
       g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-9, -2, 18, 4); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(-9, 2, 18, 2); g.restore();
     }
     for (let k = 0; k < 800; k++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.06)'; g.fillRect(rnd() * S, rnd() * S, 1, 1); }
+  });
+  inkSource.set(tread.source, () => {
+    const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    g.fillStyle = '#3c4744'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const cx = i * S / 4 + S / 8 + ((j % 2) ? S / 8 : 0), cy = j * S / 4 + S / 8;
+      g.save(); g.translate(cx, cy); g.rotate(((i + j) % 2 ? 1 : -1) * Math.PI / 4);
+      g.fillStyle = '#7d8c88'; g.fillRect(-9, -2.5, 18, 5); g.strokeStyle = '#0e0e12'; g.lineWidth = 1.6; g.strokeRect(-9, -2.5, 18, 5); g.restore();
+    }
+    return c;
   });
   return tread;
 }
