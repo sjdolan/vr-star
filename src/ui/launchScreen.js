@@ -188,9 +188,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
 
     // controls summary
     const cols = [
-      ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Corvette: 1 / 2 / 3 or Tab = seats']],
-      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost    B drift    Y target', 'D-pad thrusters    LB / RB roll', 'Corvette: Start = next seat']],
-      ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Corvette: click a stick = next seat']],
+      ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Corvette: 1 / 2 / 3 or Tab = seats    Esc = pause']],
+      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost    B drift    Y target', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
+      ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Corvette: R stick click = seat    L stick click = pause']],
     ];
     const cw = (W - 80) / 3, top = 840;
     cols.forEach(([head, lines], i) => {
@@ -229,6 +229,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
 
   ctx.entities.on('playerDestroyed', () => { if (game.state === 'playing') game.livesLost++; });
+  ctx.openMenu = openMenu;                         // pauseMenu.js: quit to the lobby
   ctx.finishMatch = (result) => openMenu(result); // match.js calls this when the match is over
   ctx.entities.on('enemyDestroyed', (e) => { if (game.state === 'playing' && e.byPlayer) game.kills++; });
 
@@ -328,7 +329,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       lastDrift = !!c.driftToggle;
       if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
       lastHelp = !!c.helpToggle;
-      if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest stick click: rhythm; Xbox Start: pilot on / off
+      if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest right stick click: rhythm; Xbox right stick click: pilot on / off
       lastSeat = !!c.seatCycle;
       if (c.recenterSeat && !lastGrip) { toggleOn(cursor); }              // Quest left grip: pilot on / off
       lastGrip = !!c.recenterSeat;

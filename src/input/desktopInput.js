@@ -10,7 +10,7 @@
 //   Thrusters: I / K up / down, J / L left / right
 //   DRIFT mode (engine off, keep momentum, turn freely): V  (pad: B)
 //   Help panel (starts closed): H  (pad: Back / View)
-//   Corvette seats: 1 pilot, 2 dorsal turret, 3 ventral turret, Tab = next  (pad: Start)
+//   Corvette seats: 1 pilot, 2 dorsal turret, 3 ventral turret, Tab = next  (pad: right stick click).  Esc / pad Start = pause menu
 //   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
@@ -65,7 +65,8 @@ export function createDesktopInput(element) {
       target: b(3) > 0.5,                         // Y
       drift: b(1) > 0.5,                          // B
       help: b(8) > 0.5,                           // Back / View
-      seat: b(9) > 0.5,                           // Start: change seat (corvette)
+      seat: b(11) > 0.5,                          // right stick click: change seat (corvette)
+      pause: b(9) > 0.5,                          // Start: pause menu
       pad,
     };
   }
@@ -92,6 +93,9 @@ export function createDesktopInput(element) {
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
+      controls.pauseNavY = clamp(axis('ArrowDown', 'ArrowUp') + axis('KeyS', 'KeyW') + (pad ? (pad.dpadY || -pad.ly) : 0));   // pause menu: up / down
+      controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
+      controls.menuSelect = keys.has('Enter') || keys.has('Space');
       controls.seatCycle = keys.has('Tab') || (pad ? pad.seat : false);                       // corvette: next seat
       controls.seatPick = keys.has('Digit1') ? 1 : keys.has('Digit2') ? 2 : keys.has('Digit3') ? 3 : 0;   // corvette: pilot / dorsal / ventral
       controls.weaponSwap = keys.has('KeyX');                                                 // corvette turret: plasma / flak

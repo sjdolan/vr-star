@@ -19,6 +19,7 @@ import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createClasses } from './ship/classes.js';
 import { createSeats } from './ship/seats.js';
+import { createPauseMenu } from './ui/pauseMenu.js';
 import { createTurretGuns } from './weapons/turretGuns.js';
 import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
@@ -203,6 +204,7 @@ entities.on('playerDestroyed', () => {
 });
 
 const perf = createPerf(renderer);
+const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
@@ -258,10 +260,10 @@ renderer.setAnimationLoop(() => {
   perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
-  ctx.elapsed += dt;
-
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
+  ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
 

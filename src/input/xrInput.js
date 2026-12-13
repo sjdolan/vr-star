@@ -82,6 +82,7 @@ export function createXRInput(xr, rig) {
     const stick = readStick(gp);
     controls.menuNav = stick.x;        // (launch screen: left / right picks the mode)
     controls.menuNavY = -stick.y;      // (launch screen: up / down sets the lives)
+    controls.pauseNavY = -stick.y;     // (pause menu: up / down)
     controls.fire = readButton(gp, 0); // right trigger
     controls.targetNext = readButton(gp, 4) || readButton(gp, 5); // A or B
     if (readButton(gp, 3)) controls.seatCycle = true;              // click the thumbstick: next seat (corvette)
@@ -121,7 +122,7 @@ export function createXRInput(xr, rig) {
     const left = byHand('left');
     if (!left) { controls.boost = false; controls.driftToggle = false; return; }
     const gp = left.userData.inputSource.gamepad;
-    if (readButton(gp, 3)) controls.seatCycle = true;              // click the left thumbstick: next seat too
+    if (readButton(gp, 3)) controls.pauseToggle = true;            // click the left thumbstick: pause menu
     const stick = readStick(gp);
     controls.menuNav = Math.abs(stick.x) > Math.abs(controls.menuNav || 0) ? stick.x : controls.menuNav; // launch screen: left / right picks the mode
     if (Math.abs(stick.y) > Math.abs(controls.menuNavY || 0)) controls.menuNavY = -stick.y;
@@ -157,7 +158,7 @@ export function createXRInput(xr, rig) {
       return true;
     },
     update(controls, dt) {
-      controls.seatCycle = false; controls.seatPick = 0; controls.menuPreset = 0;
+      controls.seatCycle = false; controls.pauseToggle = false; controls.seatPick = 0; controls.menuPreset = 0;
       updateRight(controls, dt);
       updateLeft(controls, dt);
     },
