@@ -27,6 +27,7 @@ export function createStars(scene) {
   const mat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, depthWrite: false, fog: false });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
+  points.renderOrder = -20; // drawn first, so the planet (which has no star-blocking depth far away) paints over it
   scene.add(points);
   return {
     object: points,
