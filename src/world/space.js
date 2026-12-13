@@ -6,6 +6,7 @@ import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
 
 const W = CONFIG.world;
+const A = CONFIG.asteroids;
 const SUN_DIR = new THREE.Vector3(-0.5, 0.35, -0.75).normalize();
 const PLANET_DIR = new THREE.Vector3(0.5, -0.05, -0.85).normalize();
 
@@ -82,7 +83,7 @@ export function createSpace(scene) {
     do { pos = new THREE.Vector3(rnd(field), rnd(field), rnd(field)); } while (pos.length() < 120); // clear start area
     rock.push({
       pos,
-      scale: 6 + Math.pow(Math.random(), 3) * 90,
+      scale: A.scaleMin + Math.pow(Math.random(), A.scalePow) * (A.scaleMax - A.scaleMin),
       radius: 0, // filled in below
       quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
     });

@@ -30,6 +30,7 @@ import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
+import { createArches } from './world/arches.js';
 import { createPlanet } from './world/planet.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createXRInput } from './input/xrInput.js';
@@ -63,7 +64,7 @@ camera.position.set(...CONFIG.render.desktopEye);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0 };
+const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0 };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -84,7 +85,9 @@ const debris = createDebris(scene);
 entities.add(hulks);
 entities.add(debris);
 ctx.hulks = hulks.solid;
-ctx.solids = createSolids([space.asteroids, debris.field, hulks.solid]); // everything solid, in one place
+const arches = createArches(scene);
+entities.add(arches);
+ctx.solids = createSolids([space.asteroids, arches, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
 entities.add(createInstruments(ship));   // dash panels, flight stick and throttle
 if (CONFIG.cockpit.detail) entities.add(createCockpitDetail(ship, cockpit.glowMat));   // small lived-in details: switches, dials, screens, fan, dog tag...
@@ -257,7 +260,7 @@ renderer.setAnimationLoop(() => {
   }
 
   if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
-  if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; } // a wreck just coasts: no spinning
+  if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
   const inMenu = launchScreen.update(dt, inVR);              // true while the launch screen is up
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }

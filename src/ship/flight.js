@@ -23,6 +23,7 @@ export function createFlight(ship, onToggle) {
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
     impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
+    nudge: new THREE.Vector3(), // thruster velocity (world space) added on top of vel; fades in normal flight, sticks in drift
     drift: false,         // true = engine off, momentum preserved
     realigning: false,    // true while the travel direction swings back to the nose after drift
     vel: new THREE.Vector3(0, 0, -f.minSpeed), // the ship's own velocity (world space), without rebound pushes
@@ -35,6 +36,8 @@ export function createFlight(ship, onToggle) {
   // Smoothed stick values, so abrupt input does not jerk the ship.
   const smooth = { pitch: 0, yaw: 0, roll: 0 };
   const dq = new THREE.Quaternion();
+  const thrustVec = new THREE.Vector3();
+  const clampU = (v) => Math.max(-1, Math.min(1, v));
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
   const EPS_ALIGN = 1.0 * DEG;
 
@@ -43,7 +46,7 @@ export function createFlight(ship, onToggle) {
     // Back to a standing start (used by the launch screen). The caller puts the ship itself back.
     reset() {
       state.speed = f.minSpeed; state.throttle = 0; state.boosting = false; state.speedFraction = 0;
-      state.drift = false; state.realigning = false; state.impulse.set(0, 0, 0);
+      state.drift = false; state.realigning = false; state.impulse.set(0, 0, 0); state.nudge.set(0, 0, 0);
       state.vel.set(0, 0, -f.minSpeed); state.velocity.copy(state.vel); state.velDir.set(0, 0, -1); state.velSpeed = f.minSpeed;
       smooth.pitch = smooth.yaw = smooth.roll = 0;
     },
@@ -77,13 +80,23 @@ export function createFlight(ship, onToggle) {
       lastToggle = pressed;
 
       state.forward.set(0, 0, -1).applyQuaternion(ship.quaternion);
+      // Thrusters: controls.thrustX (+right), thrustY (+up), thrustZ (+forward), each -1..1, in the ship's own axes.
+      const T = CONFIG.thrusters;
+      const tx = clampU(controls.thrustX || 0), ty = clampU(controls.thrustY || 0), tz = clampU(controls.thrustZ || 0);
+      if (tx || ty || tz) {
+        thrustVec.set(tx, ty, -tz).applyQuaternion(ship.quaternion).multiplyScalar(T.accel * dt);
+        state.nudge.add(thrustVec);
+        const n = state.nudge.length();
+        if (n > T.maxNudge) state.nudge.multiplyScalar(T.maxNudge / n);
+      }
+      if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
       state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
       state.boosting = !!controls.boost && !state.drift; // no afterburner with the engine cut
 
       if (state.drift) {
         // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.
         state.vel.add(state.impulse); state.impulse.set(0, 0, 0);
-        if (D.drag > 0) state.vel.multiplyScalar(Math.exp(-D.drag * dt));
+        if (D.drag > 0) { const dk = Math.exp(-D.drag * dt); state.vel.multiplyScalar(dk); state.nudge.multiplyScalar(dk); }
         state.speed = state.vel.length();
       } else {
         // Speed: the throttle eases to its target, then speed eases to the throttle's speed.
@@ -104,9 +117,10 @@ export function createFlight(ship, onToggle) {
       state.speedFraction = (state.drift ? state.speed : Math.max(state.speed, state.vel.length())) / (f.maxSpeed * f.boostMultiplier);
 
       ship.position.addScaledVector(state.vel, dt);
+      ship.position.addScaledVector(state.nudge, dt);
       ship.position.addScaledVector(state.impulse, dt);
       state.impulse.multiplyScalar(Math.exp(-2.5 * dt));
-      state.velocity.copy(state.vel).add(state.impulse);
+      state.velocity.copy(state.vel).add(state.impulse).add(state.nudge);
       state.velSpeed = state.velocity.length();
       if (state.velSpeed > 0.01) state.velDir.copy(state.velocity).divideScalar(state.velSpeed);
     },

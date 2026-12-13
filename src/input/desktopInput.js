@@ -4,9 +4,10 @@
 //   Arrow keys   pitch and yaw           Q / E       roll left / right
 //   Mouse drag   pitch and yaw (like a virtual stick)
 //   Gamepad (Xbox): right stick pitch/yaw, left stick up/down throttle,
-//                   D-pad looks around the cockpit (springs back to centre)
+//                   D-pad = thrusters (up/down/left/right nudges); hold left-stick click + right stick = look around
 //                   LB / RB (or left stick left/right) roll, A or left trigger boost,
 //                   right trigger (or X) fire
+//   Thrusters: I / K up / down, J / L left / right
 //   DRIFT mode (engine off, keep momentum, turn freely): V  (pad: B)
 //   Help panel (starts closed): H  (pad: Back / View)
 //   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
@@ -56,7 +57,8 @@ export function createDesktopInput(element) {
       lx: dz(pad.axes[0] || 0), ly: dz(pad.axes[1] || 0),
       rx: dz(pad.axes[2] || 0), ry: dz(pad.axes[3] || 0),
       rollBtn: b(5) - b(4),
-      lookX: b(15) - b(14), lookY: b(12) - b(13), // d-pad right/left, up/down
+      dpadX: b(15) - b(14), dpadY: b(12) - b(13), // d-pad right/left, up/down: thrusters (menus: navigation)
+      lookHeld: b(10) > 0.5,                      // left stick pressed in: right stick looks around the cockpit
       boost: b(0) > 0.5 || b(6) > 0.3,            // A or left trigger
       fire: b(7) > 0.3 || b(2) > 0.5,
       target: b(3) > 0.5,                         // Y
@@ -71,15 +73,19 @@ export function createDesktopInput(element) {
       const pad = readPad();
       // "Down" on the stick (arrow down / mouse down) pulls back = nose up.
       const invert = CONFIG.desktop.invertPitch ? -1 : 1;
-      const pitchDown = axis('ArrowUp', 'ArrowDown') + mouse.y + (pad ? pad.ry : 0); // + = stick pulled back
+      const pitchDown = axis('ArrowUp', 'ArrowDown') + mouse.y + (pad && !pad.lookHeld ? pad.ry : 0); // + = stick pulled back
       controls.pitch = clamp(pitchDown * invert);
-      controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad ? pad.rx : 0));
+      controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad && !pad.lookHeld ? pad.rx : 0));
       controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
       controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
-      controls.menuNav = pad ? (pad.lookX || pad.rollBtn || pad.lx) : 0;   // launch screen: choose the mode left / right
-      controls.menuNavY = pad ? (pad.lookY || -pad.ly) : 0;                   // launch screen: lives up / down
-      controls.lookYaw = pad ? pad.lookX : 0;     // -1 left .. 1 right
-      controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
+      controls.menuNav = pad ? (pad.dpadX || pad.rollBtn || pad.lx) : 0;   // launch screen: choose the mode left / right
+      controls.menuNavY = pad ? (pad.dpadY || -pad.ly) : 0;                   // launch screen: lives up / down
+      const looking = pad && pad.lookHeld;
+      controls.lookYaw = looking ? pad.rx : 0;      // -1 left .. 1 right
+      controls.lookPitch = looking ? -pad.ry : 0;   // -1 down .. 1 up
+      controls.thrustX = clamp(axis('KeyJ', 'KeyL') + (pad ? pad.dpadX : 0));
+      controls.thrustY = clamp(axis('KeyK', 'KeyI') + (pad ? pad.dpadY : 0));
+      controls.thrustZ = 0;
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
