@@ -68,7 +68,7 @@ export function createCockpit(ship) {
   const hull = [], glow = [];
   // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
-    [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.09],    // front pillar (left): the big armoured A-pillar
+    [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.07],    // front pillar (left): the big armoured A-pillar
     [[0, 0.58, -0.30], [0, 0.58, 0.62], 0.05],            // roof spine
     [[-0.42, 0.52, -0.30], [-0.55, 0.30, 0.62], 0.065],   // roof side rail (left)
     [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.065],   // rear pillar (left)

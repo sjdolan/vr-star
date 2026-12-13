@@ -353,13 +353,13 @@ export function createCockpitDetail(ship, glowMat) {
     const norm = new THREE.Vector3(0.0, 0.0, 1);
     for (const sx of [-1, 1]) for (let i = 0; i < barN; i++) {
       const t = 0.22 + (i / (barN - 1)) * 0.56;
-      v.copy(A).lerp(Bp, t); if (sx > 0) v.x *= -1; v.add(norm.clone().multiplyScalar(0.112));
+      v.copy(A).lerp(Bp, t); if (sx > 0) v.x *= -1; v.add(norm.clone().multiplyScalar(0.088));
       const qq = q.clone(); if (sx > 0) { const mir = new THREE.Vector3(-dir.x, dir.y, dir.z); qq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), mir); }
       mm.compose(v.clone(), qq, one); barMesh.setMatrixAt(bars.length, mm); barMesh.setColorAt(bars.length, new THREE.Color(0x222222)); bars.push({ sx, i });
     }
     for (const sx of [-1, 1]) { // a thin dark backing rail so the bars look mounted
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, A.distanceTo(Bp) * 0.62), new THREE.MeshLambertMaterial({ color: 0x151a1a }));
-      const mid = A.clone().lerp(Bp, 0.5); if (sx > 0) mid.x *= -1; mid.z += 0.108;
+      const mid = A.clone().lerp(Bp, 0.5); if (sx > 0) mid.x *= -1; mid.z += 0.084;
       rail.position.copy(mid); rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(sx > 0 ? -dir.x : dir.x, dir.y, dir.z)); root.add(rail);
     }
   }

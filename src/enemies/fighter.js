@@ -18,83 +18,15 @@ import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
+import { buildTalon, buildSabre } from './shipModels.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// Body: slim fuselage, forward-swept wings with violet tips, twin engine glows.
-function buildFoeModel(accent) {
-  const root = new THREE.Group();   // moves/turns with the ship
-  const body = new THREE.Group();   // banks (rolls) for show
-  root.add(body);
-  const hull = new THREE.MeshLambertMaterial({ color: 0x6d6a82, emissive: 0x15131f, flatShading: true });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x2c2a3a, emissive: 0x0a0912, flatShading: true });
-  const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
-  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
-
-  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.3, 9, 6), hull);
-  fus.rotation.x = Math.PI / 2;
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.7, 5, 6), dark);
-  nose.rotation.x = -Math.PI / 2; nose.position.z = -7;
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), glow);
-  canopy.scale.set(0.8, 0.6, 1.8); canopy.position.set(0, 0.9, -1.5);
-  body.add(fus, nose, canopy);
-  for (const s of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(6, 0.16, 2.6), dark);
-    wing.position.set(s * 3.6, 0, 1.2);
-    wing.rotation.y = s * 0.55; // swept forward
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.8, 2.2), hull);
-    tip.position.set(s * 6.3, 0.3, -0.4);
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), glow);
-    bead.position.set(s * 6.3, 0, -1.7);
-    const engine = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), fire);
-    engine.scale.set(1, 1, 1.6); engine.position.set(s * 1.5, 0, 4.8);
-    body.add(wing, tip, bead, engine);
-  }
-  return { root, body, hullMats: [hull, dark] };
-}
-
-// The wingman "Sabre": pale hull, broad delta wings, canted tail fins, one big ring engine, green-teal lights.
-function buildAllyModel() {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const hull = new THREE.MeshLambertMaterial({ color: 0xdde8ea, emissive: 0x101a1c, flatShading: true, side: THREE.DoubleSide });
-  const trim = new THREE.MeshLambertMaterial({ color: 0x1b8a76, emissive: 0x06201b, flatShading: true, side: THREE.DoubleSide });
-  const glow = new THREE.MeshBasicMaterial({ color: 0x3affb0, toneMapped: false });
-  const fire = new THREE.MeshBasicMaterial({ color: 0x8fefff, toneMapped: false });
-
-  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 9, 8), hull);
-  fus.rotation.x = Math.PI / 2; fus.position.z = 0.5;
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 4.5, 8), trim);
-  nose.rotation.x = -Math.PI / 2; nose.position.z = -6.3;
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 6), glow);
-  canopy.scale.set(0.75, 0.55, 2.0); canopy.position.set(0, 0.8, -1.6);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.28, 8, 18), trim);
-  ring.position.z = 5.2;
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.95, 8, 6), fire);
-  core.scale.set(1, 1, 0.9); core.position.z = 5.2;
-  body.add(fus, nose, canopy, ring, core);
-  for (const s of [-1, 1]) {
-    // swept delta wing (a flat triangle: root front, root back, tip at the back)
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 2.5); shape.lineTo(0, -4.5); shape.lineTo(7.5 * s, -5);
-    shape.closePath();
-    const wg = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false });
-    wg.rotateX(-Math.PI / 2); wg.translate(0, -0.15, 0);
-    const wing = new THREE.Mesh(wg, hull);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.34, 4.2), trim);
-    stripe.position.set(s * 4.4, 0, 0.6); stripe.rotation.y = -s * 0.2;
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), glow);
-    tip.position.set(s * 7.4, 0, 4.7);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 2.8), trim);
-    fin.position.set(s * 1.6, 1.3, 4.2); fin.rotation.z = -s * 0.35;
-    body.add(wing, stripe, tip, fin);
-  }
-  return { root, body, hullMats: [hull, trim] };
-}
+const buildFoeModel = buildTalon;
+const buildAllyModel = buildSabre;
 
 // kind: 'ally' (the Sabre) or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
 export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor } = {}) {

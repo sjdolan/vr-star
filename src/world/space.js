@@ -23,16 +23,34 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-// A bumpy rock: a low-poly sphere whose points are pushed in and out.
+// A proper rock: a finely subdivided sphere shaped by layered noise (big lumps, bumps, grit) with impact craters,
+// darker in the crater floors and in the crevices (vertex colours). ~700 triangles, shared by every asteroid.
+function hash3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf), L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), L(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
+           L(L(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), L(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v), w);
+}
 function rockGeometry() {
-  const g = new THREE.IcosahedronGeometry(1, 1);
-  const p = g.attributes.position;
+  const g = new THREE.IcosahedronGeometry(1, 4);
+  const p = g.attributes.position, colors = new Float32Array(p.count * 3);
+  const craters = [];
+  for (let i = 0; i < 7; i++) craters.push({ d: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize(), ang: 0.22 + Math.random() * 0.3, depth: 0.05 + Math.random() * 0.09 });
+  const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    // Same input gives same output, so shared corners stay joined.
-    const k = 1 + 0.28 * Math.sin(x * 4.1 + y * 2.3) * Math.cos(z * 3.7 - x * 1.9) + 0.1 * Math.sin(y * 9 + z * 7);
-    p.setXYZ(i, x * k, y * k * 0.85, z * k);
+    v.fromBufferAttribute(p, i).normalize();
+    let r = 1 + 0.34 * (vnoise(v.x * 1.4 + 5, v.y * 1.4, v.z * 1.4) - 0.5) + 0.14 * (vnoise(v.x * 3.3, v.y * 3.3 + 2, v.z * 3.3) - 0.5) + 0.05 * (vnoise(v.x * 8, v.y * 8, v.z * 8 + 4) - 0.5);
+    let shade = 0.8 + 0.5 * vnoise(v.x * 5 + 9, v.y * 5, v.z * 5);
+    for (const c of craters) {
+      const a = Math.acos(Math.min(1, v.dot(c.d))) / c.ang;
+      if (a < 1) { r -= c.depth * (1 - a * a); shade *= 0.72 + 0.28 * a; }
+      else if (a < 1.25) r += c.depth * 0.25 * (1 - (a - 1) / 0.25); // raised rim
+    }
+    p.setXYZ(i, v.x * r, v.y * r * 0.85, v.z * r);
+    colors[i * 3] = shade; colors[i * 3 + 1] = shade * 0.97; colors[i * 3 + 2] = shade * 0.94;
   }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.computeVertexNormals();
   return g;
 }
@@ -73,7 +91,7 @@ export function createSpace(scene) {
   scene.add(sky);
 
   // Asteroids: one InstancedMesh = one draw call for all of them.
-  const rockMat = new THREE.MeshLambertMaterial({ flatShading: true });
+  const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const rocks = new THREE.InstancedMesh(rockGeometry(), rockMat, W.asteroidCount);
   rocks.frustumCulled = false;
   const field = W.asteroidFieldSize;

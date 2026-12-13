@@ -13,7 +13,7 @@ const D = CONFIG.debris;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 function lumpGeometry() {
-  const g = new THREE.IcosahedronGeometry(1, 0);
+  const g = new THREE.IcosahedronGeometry(1, 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { // squash and dent so it reads as twisted metal
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);

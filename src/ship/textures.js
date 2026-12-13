@@ -18,11 +18,13 @@ function make(size, draw) {
   return t;
 }
 
-let metal = null, tread = null;
-export function metalTexture() {
-  if (metal) return metal;
-  metal = make(256, (g, S) => {
-    const tones = ['#6b7d79', '#627370', '#74857f', '#586965', '#7c8e89'];
+let tread = null;
+const metalCache = {};
+// variant 'cockpit' = green-grey armour; 'ship' = light neutral paint (tinted by the material colour)
+export function metalTexture(variant = 'cockpit') {
+  if (metalCache[variant]) return metalCache[variant];
+  const tones = variant === 'ship' ? ['#dfe3ea', '#d3d8e0', '#e6e9ee', '#c8ced8', '#ecefF3'] : ['#6b7d79', '#627370', '#74857f', '#586965', '#7c8e89'];
+  metalCache[variant] = make(256, (g, S) => {
     // 2 x 2 plates with slightly different paint
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
       g.fillStyle = tones[(rnd() * tones.length) | 0]; g.fillRect(i * S / 2, j * S / 2, S / 2, S / 2);
@@ -51,7 +53,7 @@ export function metalTexture() {
     // grime streaks running down
     for (let k = 0; k < 10; k++) { const x = rnd() * S, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.12)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 5, S); }
   });
-  return metal;
+  return metalCache[variant];
 }
 
 export function treadTexture() {
@@ -75,5 +77,24 @@ export function uvBox(g, w, h, d, den = 0.3) {
     const i = f * 4 + k;
     uv.setXY(i, uv.getX(i) * dims[f][0] / den, uv.getY(i) * dims[f][1] / den);
   }
+  return g;
+}
+
+// Box-projected UVs: every vertex takes its texture coordinates from the two axes that face most
+// away from its normal, `den` metres per texture repeat. Works for any shape (lathes, extrusions,
+// rounded boxes) and keeps panel size constant across a whole model.
+export function projectUV(g, den = 3) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  if (!n) g.computeVertexNormals();
+  const nn = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)), az = Math.abs(nn.getZ(i));
+    let u, v;
+    if (ax >= ay && ax >= az) { u = p.getZ(i); v = p.getY(i); }
+    else if (ay >= az) { u = p.getX(i); v = p.getZ(i); }
+    else { u = p.getX(i); v = p.getY(i); }
+    uv[i * 2] = u / den; uv[i * 2 + 1] = v / den;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
