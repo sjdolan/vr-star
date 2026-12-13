@@ -243,6 +243,29 @@ export const CONFIG = {
     markerSizeDeg: 2.2,
   },
 
+  // --- Ship classes (src/ship/classes.js): what you fly is picked on the launch screen ---
+  // Numbers are multipliers on the normal values (so Rhythm mode's slower pacing still applies to every class).
+  // hitRadius = how big the ship counts for bolts; crashRadius = how big it counts for rocks and wrecks.
+  classes: {
+    default: 'talon',
+    list: {
+      talon: {
+        label: 'TALON', blurb: 'Fast, nimble fighter. Twin cannons.',
+        hitRadius: 5, crashRadius: 6,
+      },
+      corvette: {
+        label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
+        hitRadius: 17, crashRadius: 11,
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.42, maxYawRate: 0.45, maxRollRate: 0.4, speedEase: 0.7 },
+        thrusters: { accel: 0.6, maxNudge: 0.6 },
+        defenses: { maxShield: 2.6, maxHull: 3 },
+        weapons: { fireRate: 0.85, damage: 1.5 },
+        gunOffset: { x: 3.2, y: -2.6, z: -16 },   // forward guns: out on the bow sponsons (ship metres)
+        asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
+      },
+    },
+  },
+
   // --- Game modes (picked on the launch screen) ---
   // slot: 'ally' = your wingman, 0 / 1 / 2 = the three hostile ships (each has its own colour, see foeColors).
   // team: ships on the same team never hurt each other. 'player' is YOUR team.

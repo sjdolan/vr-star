@@ -17,6 +17,7 @@ import { createRhythm } from './rhythm/rhythm.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
+import { createClasses } from './ship/classes.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
@@ -116,6 +117,7 @@ const foes = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 
 ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, ...foes].map((x) => x.enemy) };
 ctx.enemy = ctx.fighters.foes[0];
 for (const x of [ally, ...foes]) entities.add(x);
+createClasses(ctx, { ship, cockpit });         // which ship you fly (Talon / corvette): ctx.classes
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)

@@ -7,6 +7,7 @@
 //
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on
 // top of everything), so it reads the same on a PC monitor and inside the Quest headset.
+// Ship (Talon / corvette): C key, Xbox B, Quest X or Y, or click.
 // Pick the game mode first (1v1 duel, 2v2 team, free-for-all): keys 1 / 2 / 3 or Left / Right arrows,
 // click a mode, Xbox d-pad or LB / RB left / right, Quest thumbstick left / right.
 // Launch with: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
@@ -29,7 +30,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
   let savedRhythm = null;
   try { savedRhythm = localStorage.getItem('vrstar.rhythm'); } catch (e) { /* fine */ }
-  const game = { state: 'menu', rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0, mode: modeKeys.includes(saved) ? saved : CONFIG.modes.default,
+  let savedShip = null;
+  try { savedShip = localStorage.getItem('vrstar.ship'); } catch (e) { /* fine */ }
+  const shipKeys = Object.keys(CONFIG.classes.list);
+  const game = { state: 'menu', ship: shipKeys.includes(savedShip) ? savedShip : CONFIG.classes.default, rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0, mode: modeKeys.includes(saved) ? saved : CONFIG.modes.default,
     lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault };
   ctx.game = game;
 
@@ -71,11 +75,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
   // Click targets of the three mode buttons (canvas pixels).
   const modeRects = modeKeys.map((k, i) => ({ x: 35 + i * 410, y: 330, w: 390, h: 92 }));
-  const livesDown = { x: 285, y: 520, w: 70, h: 56 }, livesUp = { x: 505, y: 520, w: 70, h: 56 };
-  const rhythmRect = { x: 640, y: 508, w: 600, h: 70 };
+  const livesDown = { x: 150, y: 520, w: 60, h: 56 }, livesUp = { x: 285, y: 520, w: 60, h: 56 };
+  const shipRect = { x: 370, y: 508, w: 400, h: 70 };
+  const rhythmRect = { x: 790, y: 508, w: 450, h: 70 };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${game.mode}|${game.rhythm}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${game.mode}|${game.ship}|${game.rhythm}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -119,14 +124,23 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
 
     // lives: the same for every pilot, you and the AI
     const ly = 520;
-    text('LIVES EACH', 160, ly + 22, 30, '#cfe8ff');
-    text('up / down, + / -', 160, ly + 54, 17, '#7fb6d6', 'center', 'normal');
+    text('LIVES', 95, ly + 22, 28, '#cfe8ff');
+    text('up / down', 95, ly + 52, 16, '#7fb6d6', 'center', 'normal');
     for (const [r, label] of [[livesDown, '-'], [livesUp, '+']]) {
       g.fillStyle = 'rgba(53,224,255,0.14)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
       g.strokeStyle = '#35e0ff'; g.lineWidth = 3; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
-      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 48, '#ffffff');
+      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 44, '#ffffff');
     }
-    text(String(game.lives), 430, ly + 28, 56, '#ffffff');
+    text(String(game.lives), 247, ly + 28, 52, '#ffffff');
+    // ship choice: the Talon fighter or the corvette
+    {
+      const r = shipRect, C = CONFIG.classes.list[game.ship], corv = game.ship === 'corvette';
+      g.fillStyle = corv ? 'rgba(255,176,64,0.24)' : 'rgba(53,224,255,0.14)';
+      rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = corv ? '#ffb040' : '#35e0ff'; g.lineWidth = 5; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(`SHIP: ${C.label}`, r.x + r.w / 2, r.y + 26, 34, '#ffffff');
+      text('C key  |  Xbox B  |  Quest X / Y  |  click', r.x + r.w / 2, r.y + 54, 17, corv ? '#ffd9a0' : '#9fe8ff', 'center', 'normal');
+    }
     // rhythm switch: fire only on the beat of synthwave music (see CONFIG.rhythm)
     {
       const r = rhythmRect, on = game.rhythm;
@@ -134,8 +148,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2;
       rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`RHYTHM MODE: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 26, 34, on ? '#ffffff' : '#8fc4dc');
-      text('fire only on the beat   |   R key, Xbox Y, Quest A / B, or click', r.x + r.w / 2, r.y + 54, 19, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+      text(`RHYTHM MODE: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 26, 32, on ? '#ffffff' : '#8fc4dc');
+      text('fire on the beat  |  R key  |  Xbox Y  |  Quest A / B', r.x + r.w / 2, r.y + 54, 17, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
 
     // launch button
@@ -159,19 +173,21 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       text(head, cx + cw / 2, top + 24, 26, '#35e0ff');
       lines.forEach((ln, j) => text(ln, cx + 28, top + 56 + j * 26, 22, '#d6ecfa', 'left', 'normal'));
     });
-    if (game.rhythm) text('RHYTHM: fire only as the ring closes on the beat. Off-beat presses jam your guns. [ and ] adjust the sync.', W / 2, 928, 21, '#ff9af4', 'center', 'normal');
-    else text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 928, 22, '#7fb6d6', 'center', 'normal');
+    if (game.rhythm) text('RHYTHM: fire only as the ring closes on the beat. Off-beat presses jam your guns. [ and ] adjust the sync.', W / 2, 940, 21, '#ff9af4', 'center', 'normal');
+    else if (game.ship === 'corvette') text('CORVETTE: ' + CONFIG.classes.list.corvette.blurb, W / 2, 940, 19, '#ffd9a0', 'center', 'normal');
+    else text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 940, 22, '#7fb6d6', 'center', 'normal');
     tex.needsUpdate = true;
   }
 
   // --- State changes ---
-  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true;
+  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true;
   function openMenu(result) {
     game.state = 'menu';
     game.result = result;
     if (result) game.best = Math.max(game.best, game.kills);
     sinceMenu = 0; armed = false; drawnKey = '';
     panel.visible = true;
+    if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();
     ctx.entities.emit('menuOpen', {});
   }
@@ -185,6 +201,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.player.respawn();                         // full shields + hull
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.rhythm.begin(game.rhythm);                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.classes.apply(game.ship);                 // your ship's class numbers go on top of the pacing
     ctx.entities.emit('launch', {});
   }
 
@@ -213,12 +230,20 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     try { localStorage.setItem('vrstar.rhythm', on ? '1' : '0'); } catch (e) { /* fine */ }
     audio.select();
   }
+  function setShip(i) {
+    const k = shipKeys[(i + shipKeys.length) % shipKeys.length];
+    if (k === game.ship) return;
+    game.ship = k;
+    try { localStorage.setItem('vrstar.ship', k); } catch (e) { /* fine */ }
+    audio.select();
+  }
   const step = (d) => setMode(modeKeys.indexOf(game.mode) + d);
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (n && +n[1] <= modeKeys.length) setMode(+n[1] - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
+    else if (e.code === 'KeyC') setShip(shipKeys.indexOf(game.ship) + 1);
     else if (e.code === 'ArrowLeft') step(-1);
     else if (e.code === 'ArrowRight') step(1);
     else if (e.code === 'ArrowUp' || e.code === 'Equal' || e.code === 'NumpadAdd') setLives(game.lives + 1);
@@ -243,6 +268,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(livesDown)) setLives(game.lives - 1);
     else if (inR(livesUp)) setLives(game.lives + 1);
     else if (inR(rhythmRect)) setRhythm(!game.rhythm);
+    else if (inR(shipRect)) setShip(shipKeys.indexOf(game.ship) + 1);
     else launch();   // a click on a mode picks it; anywhere else launches
   });
   // Browsers want a real click / key press before they allow sound: any of them unlocks it.
@@ -269,6 +295,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       lastNavY = navY;
       if (c.targetNext && !lastTarget) setRhythm(!game.rhythm);   // Xbox Y / Quest A or B
       lastTarget = !!c.targetNext;
+      if (c.driftToggle && !lastDrift) setShip(shipKeys.indexOf(game.ship) + 1);   // Xbox B / Quest X or Y
+      lastDrift = !!c.driftToggle;
       const pressed = c.fire || c.boost;
       if (!pressed && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }

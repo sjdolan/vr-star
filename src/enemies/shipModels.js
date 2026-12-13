@@ -15,7 +15,7 @@ import { metalTexture, projectUV } from '../ship/textures.js';
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 
-function makeBuilder() {
+export function makeBuilder() {
   const buckets = {};
   return {
     add(key, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -40,7 +40,7 @@ function makeBuilder() {
 }
 
 // Smooth body of revolution along Z. profile: [[radius, forwardDistance], ...], nose at the largest distance.
-function lathe(profile, segs = 14, squashY = 0.8) {
+export function lathe(profile, segs = 14, squashY = 0.8) {
   const pts = new THREE.SplineCurve(profile.map(([r, f]) => new THREE.Vector2(r, f))).getPoints(profile.length * 5);
   const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(Math.max(p.x, 0), p.y)), segs);
   g.rotateX(-Math.PI / 2); // forward distance becomes -z
@@ -49,23 +49,23 @@ function lathe(profile, segs = 14, squashY = 0.8) {
   return g;
 }
 // A flat wing / fin from an outline of [x, zBack] points, thickness t, bevelled.
-function plate(points, t, bevel = 0.05) {
+export function plate(points, t, bevel = 0.05) {
   const sh = new THREE.Shape(); sh.moveTo(points[0][0], points[0][1]); for (const p of points.slice(1)) sh.lineTo(p[0], p[1]);
   const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 });
   g.rotateX(Math.PI / 2); g.translate(0, t / 2, 0); // shape y -> +z (towards the tail), thickness centred on y = 0
   g.computeVertexNormals();
   return g;
 }
-const rbox = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 1, r);
-const cylZ = (r1, r2, len, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).rotateX(Math.PI / 2);
-const torusZ = (R, r, rs = 8, ts = 24) => new THREE.TorusGeometry(R, r, rs, ts);
+export const rbox = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 1, r);
+export const cylZ = (r1, r2, len, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).rotateX(Math.PI / 2);
+export const torusZ = (R, r, rs = 8, ts = 24) => new THREE.TorusGeometry(R, r, rs, ts);
 
-function finish(b, hullMat, darkMat, glowMat, fireMat, accentMat) {
+export function finish(b, hullMat, darkMat, glowMat, fireMat, accentMat) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   for (const m of [b.build('hull', hullMat), b.build('dark', darkMat), b.build('glow', glowMat, false), b.build('fire', fireMat, false), b.build('accent', accentMat, false)]) if (m) body.add(m);
   return { root, body };
 }
-const tex = metalTexture('ship');
+export const tex = metalTexture('ship');
 
 // ---- Talon: a predatory forward-swept raider, violet-grey with a glowing canopy and wingtips ----
 export function buildTalon(accent) {
