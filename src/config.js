@@ -324,7 +324,7 @@ export const CONFIG = {
     direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
     radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
     startAlt: 1200,          // altitude of the fight arena at the start (the surface is this far below)
-    tilt: -0.6, spin: 0.0,    // turns the planet (radians) to choose which part of the world lies below the arena
+    tilt: -0.6, spin: 0.8,    // turns the planet (radians) to choose which part of the world lies below the arena
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
     glow: true,              // blue atmosphere glow around the limb and a blue edge on the surface. It is masked to the horizon and below, so the sky overhead stays black

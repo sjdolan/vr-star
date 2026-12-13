@@ -66,7 +66,7 @@ function paintDetail(n) {
 // (the shader adds fine cloud detail from the tiling texture, so it stays crisp from low orbit).
 function paintTexture(w, h) {
   const data = new Uint8Array(w * h * 4);
-  const deep = [8, 44, 108], shallow = [22, 100, 140], beach = [214, 190, 130], green = [58, 112, 60], dry = [150, 110, 70], rock = [112, 98, 92], ice = [240, 246, 255];
+  const deep = [8, 44, 108], shallow = [22, 100, 140], beach = [200, 182, 128], green = [58, 112, 60], dry = [128, 118, 72], rock = [112, 98, 92], ice = [240, 246, 255];
   const col = [0, 0, 0], tmp = [0, 0, 0];
   for (let y = 0; y < h; y++) {
     const lat = (0.5 - (y + 0.5) / h) * Math.PI, cy = Math.sin(lat), cr = Math.cos(lat);
@@ -74,13 +74,13 @@ function paintTexture(w, h) {
     for (let x = 0; x < w; x++) {
       const lon = ((x + 0.5) / w) * Math.PI * 2, nx = cr * Math.cos(lon), nz = cr * Math.sin(lon), ny = cy;
       const land = fbm(nx * 2.2 + 3, ny * 2.2, nz * 2.2, 5) + 0.12 * (fbm(nx * 9, ny * 9, nz * 9, 3) - 0.5);
-      const sea = 0.5;
+      const sea = 0.565;
       if (land < sea) { mix3(col, deep, shallow, clamp01((land - (sea - 0.14)) / 0.14)); }
       else {
         const e = (land - sea) / 0.25;
         const dryness = fbm(nx * 3 + 40, ny * 3, nz * 3, 3);
-        mix3(tmp, green, dry, clamp01((dryness - 0.45) * 3 + Math.abs(ny) * 0.3));
-        mix3(col, beach, tmp, clamp01(e * 5));
+        mix3(tmp, green, dry, clamp01((dryness - 0.62) * 3 + Math.abs(ny) * 0.2));
+        mix3(col, beach, tmp, clamp01(e * 16));
         mix3(col, col, rock, clamp01((e - 0.6) * 2.5));
       }
       const cap = clamp01((Math.abs(ny) - 0.93 - 0.04 * fbm(nx * 6, ny * 6, nz * 6, 3)) * 12);
