@@ -134,7 +134,7 @@ export const CONFIG = {
 
   // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
   station: {
-    position: [-450, 150, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
+    position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
     radius: 700,            // size of the station's keep-out ball
     keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
   },
