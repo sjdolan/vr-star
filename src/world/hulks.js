@@ -16,6 +16,8 @@
 // plus hulks.cover(point) for the AI.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { metalTexture, projectUV } from '../ship/textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
@@ -81,9 +83,73 @@ function hangar() {
 const DESIGNS = [frigate, truss, hangar, dreadnought, ring, containers, carrier];
 const TONES = [0x8a95a8, 0x566074, 0x94664f, 0xb4bfd0].map((c) => new THREE.Color(c));
 
+const GREEB_MAX = 150; // visual-only detail pieces per wreck (they are not collidable)
+function paint(g, color) {
+  const n = g.attributes.position.count, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) color.toArray(arr, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+  return g;
+}
+const WARM = [0xffd890, 0xffb050, 0xffe8b8, 0x9ad0ff].map((c) => new THREE.Color(c));
+const GM = new THREE.Matrix4();
+// Scatter small details on the faces of one box (in the box's own space, then moved by `m`): plates, vents,
+// pipes, masts with nav lights, and rows of lit windows (the windows go into `lights`, drawn unlit).
+function greeble(out, lights, m, w, h, d, base, budget) {
+  const dims = [w, h, d], area = [h * d, w * d, w * h];
+  let made = 0;
+  const put = (list, cx, cy, cz, sx, sy, sz, color, geo) => {
+    const g = geo || new THREE.BoxGeometry(sx, sy, sz);
+    if (!geo) g.translate(cx, cy, cz); else g.translate(cx, cy, cz);
+    g.applyMatrix4(m); paint(g, color); list.push(g.index ? g.toNonIndexed() : g); made++;
+  };
+  for (let a = 0; a < 3; a++) for (const sgn of [-1, 1]) {
+    if (area[a] < 28) continue;
+    const n = Math.min(16, Math.floor(area[a] / 40) + 1);
+    const t1 = (a + 1) % 3, t2 = (a + 2) % 3;
+    for (let k = 0; k < n && made < budget; k++) {
+      const u = rnd(-0.42, 0.42) * dims[t1], v = rnd(-0.42, 0.42) * dims[t2], r = Math.random();
+      const pos = [0, 0, 0]; pos[t1] = u; pos[t2] = v;
+      const place = (th, s1, s2, color, list = out) => {
+        s1 = Math.min(s1, dims[t1] * 0.8); s2 = Math.min(s2, dims[t2] * 0.8);
+        const size = [0, 0, 0]; size[a] = th; size[t1] = s1; size[t2] = s2;
+        const c = pos.slice(); c[a] = sgn * (dims[a] / 2 + th / 2 - 0.02);
+        put(list, c[0], c[1], c[2], size[0], size[1], size[2], color);
+      };
+      if (r < 0.5) place(rnd(0.3, 0.9), rnd(2.5, 8), rnd(2.5, 8), base.clone().offsetHSL(0, 0, rnd(-0.09, 0.07)));
+      else if (r < 0.65) { place(0.9, rnd(2, 3.5), rnd(3, 6), new THREE.Color(0x1d242b)); }
+      else if (r < 0.76) { // pipe lying on the surface
+        const len = rnd(4, 12), rad = rnd(0.4, 0.9), c = pos.slice(); c[a] = sgn * (dims[a] / 2 + rad * 0.8);
+        const geo = new THREE.CylinderGeometry(rad, rad, Math.min(len, dims[t1] * 0.8), 8); // along local Y, so turn it to run along t1
+        if (t1 === 0) geo.rotateZ(Math.PI / 2); else if (t1 === 2) geo.rotateX(Math.PI / 2);
+        put(out, c[0], c[1], c[2], 0, 0, 0, base.clone().offsetHSL(0, 0, -0.1), geo);
+      } else if (r < 0.82) { // mast with a nav light
+        const len = rnd(3, 8), c = pos.slice(); c[a] = sgn * (dims[a] / 2 + len / 2);
+        const geo = new THREE.CylinderGeometry(0.1, 0.14, len, 5);
+        if (a === 0) geo.rotateZ(Math.PI / 2); else if (a === 2) geo.rotateX(Math.PI / 2);
+        put(out, c[0], c[1], c[2], 0, 0, 0, new THREE.Color(0x6a7280), geo);
+        const lc = pos.slice(); lc[a] = sgn * (dims[a] / 2 + len + 0.2);
+        put(lights, lc[0], lc[1], lc[2], 0.5, 0.5, 0.5, new THREE.Color(Math.random() < 0.5 ? 0xff3a2a : 0x3aff6a));
+      } else { // a row of windows
+        const cnt = 4 + Math.floor(Math.random() * 6), gap = 1.7, tone = WARM[(Math.random() * WARM.length) | 0];
+        for (let q = 0; q < cnt && made < budget + 8; q++) {
+          if (Math.random() < 0.3) continue;
+          const pp = pos.slice(); pp[t1] = u + (q - cnt / 2) * gap; if (Math.abs(pp[t1]) > dims[t1] * 0.46) continue;
+          const size = [0, 0, 0]; size[a] = 0.3; size[t1] = 1.4; size[t2] = 0.9;
+          pp[a] = sgn * (dims[a] / 2 + 0.06);
+          put(lights, pp[0], pp[1], pp[2], size[0], size[1], size[2], tone.clone().multiplyScalar(0.6 + Math.random() * 0.5));
+        }
+      }
+    }
+  }
+  return made;
+}
+
 // Builds one hulk: merged visual geometry + collision parts (all in hulk space).
 function buildHulk(design, scale) {
   const geos = [];
+  const lights = [];
+  let greebCount = 0;
   const parts = [];
   let boundR = 0;
   const e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -96,15 +162,15 @@ function buildHulk(design, scale) {
     m.compose(pos, q, one);
     const w = p.w * scale, h = p.h * scale, d = p.d * scale;
     let g;
-    if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 10); g.rotateX(Math.PI / 2); }
+    const minDim = Math.min(w, h, d);
+    if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
+    else if (minDim > 5) g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, minDim * 0.05)); // chamfered edges on the big plates
     else g = new THREE.BoxGeometry(w, h, d);
     g.applyMatrix4(m);
     col.copy(TONES[p.tone]).offsetHSL(rnd(-0.01, 0.01), 0, rnd(-0.04, 0.04));
-    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    g.deleteAttribute('uv');
-    geos.push(g);
+    paint(g, col.clone().multiplyScalar(1.5));
+    geos.push(g.index ? g.toNonIndexed() : g);
+    if (!p.cyl && greebCount < GREEB_MAX) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), GREEB_MAX - greebCount);
     // Collision box: the same box (cylinders collide as a slightly smaller box).
     const k = p.cyl ? 0.85 : 1;
     const half = new THREE.Vector3(w * 0.5 * k, h * 0.5 * k, d * 0.5);
@@ -114,8 +180,10 @@ function buildHulk(design, scale) {
     boundR = Math.max(boundR, pos.length() + half.length());
   }
   const geometry = mergeGeometries(geos);
+  projectUV(geometry, 12);
   geometry.computeBoundingSphere();
-  return { geometry, parts, boundR, samples };
+  const lightGeo = lights.length ? mergeGeometries(lights) : null;
+  return { geometry, lightGeo, parts, boundR, samples };
 }
 
 // Is a point (in a wreck's own space) inside any of its boxes, or within `margin` of one?
@@ -132,7 +200,8 @@ function nearParts(h, lp, margin) {
 export function createHulks(scene) {
   const field = H.fieldSize, half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x11151d });
+  const mat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), vertexColors: true, emissive: 0x20283a });
+  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   const hulks = [];
   const tmp = new THREE.Vector3(), tw = new THREE.Vector3();
@@ -159,11 +228,12 @@ export function createHulks(scene) {
   function make(design, center, quat) {
     const sc = design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax);
     const built = buildHulk(design, sc);
-    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry };
+    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry, lightGeo: built.lightGeo };
   }
   function add(h) {
     h.mesh = new THREE.Mesh(h.geometry, mat);
     h.mesh.quaternion.copy(h.quat);
+    if (h.lightGeo) h.mesh.add(new THREE.Mesh(h.lightGeo, lightMat));
     scene.add(h.mesh);
     hulks.push(h);
   }

@@ -323,6 +323,7 @@ export const CONFIG = {
   // --- Cockpit instruments (src/ship/instruments.js) ---
   // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
   cockpit: {
+    detail: true,            // the lived-in detail layer (src/ship/cockpitDetail.js): switches, dials, screens, fan...
     radarRange: 1500,        // metres from the centre of the radar disc to its rim
     radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
     stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
