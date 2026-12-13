@@ -361,7 +361,7 @@ export const CONFIG = {
       'flight.maxPitchRate': 85, 'flight.maxYawRate': 45, 'flight.maxRollRate': 90,
       'enemy.cruiseSpeed': 60, 'enemy.minSpeed': 40, 'enemy.maxSpeed': 110, 'enemy.boostMultiplier': 1.3, 'enemy.boostRange': 600,
       'enemy.turnRate': 85, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
-      'weapons.gimbal.coneDeg': 16, 'enemy.gimbalDeg': 16, 'enemy.fireConeDeg': 14,
+      'weapons.gimbal.coneDeg': 10, 'enemy.gimbalDeg': 10, 'enemy.fireConeDeg': 9,
     },
   },
 };
