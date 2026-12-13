@@ -276,7 +276,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
   // --- Smart pilot: cover, ambush, drift flips, arch threading, thruster jinks ---
   let flipTarget = null, coverThreat = null, hiddenT = 0;
-  const relight = () => { if (f.drift) { f.drift = false; f.realigning = true; f.speed = f.vel.length(); } };
+  const relight = () => { if (f.drift) { f.drift = false; f.realigning = true; realignT = 0; f.speed = f.vel.length(); } };
   const cutEngine = () => { if (!f.drift) { f.drift = true; f.realigning = false; } };
   const enter = (state, t) => { f.state = state; timer = t; };
   function jink(dt, strength) { // small random thruster pushes (up / down / left / right) to spoil the other pilot's aim
@@ -289,7 +289,23 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     }
   }
   const losBlocked = (a, b) => ctx.solids.segmentHit(a, b, null) >= 0;
-  function endManoeuvre(cool = 1.2) { relight(); f.state = 'attack'; timer = 0; calm = cool; f.ctl.thrustX = f.ctl.thrustY = 0; }
+  // Relighting swings the travel direction round to the nose over about a second, so only do it when the
+  // path along the old velocity, along the nose and in between is clear for the next moment.
+  let relightWait = 0, realignT = 0;
+  function relightSafe() {
+    const sp = Math.max(60, f.vel.length()), len = sp * 1.4;
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    v2.copy(f.vel).normalize();
+    for (let k = 0; k < 3; k++) {
+      v3.copy(v2).lerp(fwd, k * 0.5).normalize().multiplyScalar(len).add(root.position);
+      if (ctx.solids.segmentHit(root.position, v3, null) >= 0) return false;
+    }
+    return true;
+  }
+  function endManoeuvre(cool = 1.2) {
+    f.state = 'attack'; timer = 0; calm = cool; f.ctl.thrustX = f.ctl.thrustY = 0;
+    if (f.drift) { if (relightSafe()) relight(); else relightWait = 2.5; }  // not safe yet: keep coasting, steering the nose clear
+  }
 
   // Dive through the hole of a nearby arch (to shake a pursuer). Returns false if no arch is lined up. Also used by tests.
   f.startThread = (threat) => {
@@ -426,7 +442,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     right.set(1, 0, 0).applyQuaternion(root.quaternion);
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
-    const look = (f.smart ? f.velocity.length() : f.speed) * A.avoidSeconds * (f.smart ? 1.3 : 1), w = (E.hitRadius + A.avoidMargin) * avoidWidth;
+    const look = (f.smart ? f.velocity.length() : f.speed) * A.avoidSeconds * (f.smart ? AI.avoidLook : 1), w = (E.hitRadius + A.avoidMargin) * avoidWidth;
     const feelDir = f.smart && f.velocity.lengthSq() > 100 ? v3.copy(f.velocity).normalize() : fwd; // feel along the real path (it differs from the nose in drift / after a relight)
     let worst = 0;
     acc.set(0, 0, 0);
@@ -439,6 +455,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       worst = Math.max(worst, urgency);
       acc.addScaledVector(avoidN, urgency);
     }
+    f.avoidUrgency = worst;
     if (worst <= 0) return;
     acc.normalize();
     // Slide along the surface: keep the part of the wanted heading that does not go into it.
@@ -446,9 +463,64 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     if (slide.lengthSq() < 0.09) { slide.copy(right).multiplyScalar(sideSign); } // head-on: pick a side
     else sideSign = Math.sign(slide.dot(right)) || sideSign;
     slide.normalize().addScaledVector(acc, 0.4);
-    const k = Math.min(1, worst * 2.2);
+    const k = Math.min(1, worst * (f.smart ? AI.avoidGain : 2.2));
     desired.multiplyScalar(1 - k).addScaledVector(slide, k).addScaledVector(fwd, 0.15 * k).normalize();
   }
+
+  // Smart avoidance: if the wanted heading would hit something, test a fan of other headings (each with five
+  // feelers across the ship's width) and take the least-turned one that is clear. Done at 20 Hz and cached.
+  const candDir = new THREE.Vector3(), bestDir = new THREE.Vector3(), cA = new THREE.Vector3(), cB = new THREE.Vector3(), cR = new THREE.Vector3(), cU = new THREE.Vector3(), wantDir = new THREE.Vector3(), cFwd = new THREE.Vector3(), cHead = new THREE.Vector3();
+  let avoidClock = 0, avoidHeld = false;
+  const FAN = [24, 48, 75, 105], AZ = 8;
+  // Smallest clear fraction (0..1) of a feeler bundle flying along `dir` for `look` metres; 1 = all clear.
+  function clearance(dir, look, w, rightV, upV) {
+    let m = 1;
+    for (const [ox, oy] of OFFSETS) {
+      cA.copy(root.position).addScaledVector(rightV, ox * w).addScaledVector(upV, oy * w);
+      cB.copy(cA).addScaledVector(dir, look);
+      const u = ctx.solids.segmentHit(cA, cB, null);
+      if (u >= 0 && u < m) m = u;
+    }
+    return m;
+  }
+  function avoidSmart(dt) {
+    if (!ctx.solids) return;
+    avoidClock -= dt;
+    if (avoidClock <= 0) {
+      avoidClock = 0.05;
+      const A = CONFIG.asteroids;
+      cFwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      cR.set(1, 0, 0).applyQuaternion(root.quaternion);
+      cU.set(0, 1, 0).applyQuaternion(root.quaternion);
+      const look = clamp(f.velocity.length() * A.avoidSeconds * AI.avoidLook, 150, 750), w = (E.hitRadius + A.avoidMargin) * avoidWidth * 0.8;
+      wantDir.copy(desired);
+      const c0 = clearance(wantDir, look, w, cR, cU);
+      f.avoidUrgency = c0 >= 1 ? 0 : 1 - c0;
+      avoidHeld = false;
+      if (c0 < 1) {
+        // fan of alternatives around the wanted heading
+        cHead.copy(wantDir).cross(Math.abs(wantDir.y) > 0.95 ? cR : UP).normalize();      // a perpendicular axis
+        const cross2 = candDir.copy(wantDir).cross(cHead).normalize();
+        let found = false, bestScore = Infinity, bestClear = -1;
+        for (const ang of FAN) {
+          for (let a = 0; a < AZ; a++) {
+            const az = (a / AZ) * Math.PI * 2, ca = Math.cos(ang * DEG), sa = Math.sin(ang * DEG);
+            candDir.copy(wantDir).multiplyScalar(ca).addScaledVector(cHead, sa * Math.cos(az)).addScaledVector(cross2, sa * Math.sin(az)).normalize();
+            const c = clearance(candDir, look, w, cR, cU);
+            if (c >= 1) {
+              const score = Math.acos(clamp(candDir.dot(cFwd), -1, 1));   // prefer the heading that needs the least turning
+              if (score < bestScore) { bestScore = score; bestDir.copy(candDir); found = true; }
+            } else if (!found && c > bestClear) { bestClear = c; cHead.copy(cHead); wantDirBest.copy(candDir); }
+          }
+          if (found) break;
+        }
+        avoidHeld = true;
+        avoidChoice.copy(found ? bestDir : wantDirBest);
+      }
+    }
+    if (avoidHeld) desired.copy(avoidChoice);
+  }
+  const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
 
   // Keep clear of the planet's atmosphere (it burns ships up): look ahead, and bend the heading
   // away from the planet, harder the closer it gets. Inside the atmosphere: head straight out.
@@ -515,16 +587,19 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         const k2 = 1 - Math.exp(-D.realignRate * dt), len = f.vel.length() + (f.speed - f.vel.length()) * k2;
         f.vel.lerp(v2, k2);
         if (f.vel.lengthSq() > 1e-6) f.vel.setLength(len);
-        if (f.vel.angleTo(v2) < DEG && Math.abs(f.vel.length() - f.speed) < 3) f.realigning = false;
+        realignT += dt;
+        // done when lined up, or after AI.realignMax seconds (a pilot who keeps turning would otherwise never finish the swing)
+        if ((f.vel.angleTo(v2) < DEG && Math.abs(f.vel.length() - f.speed) < 3) || realignT > AI.realignMax) f.realigning = false;
       } else f.vel.copy(v2);
     }
+    if (f.drift && relightWait > 0) { relightWait -= dt; if (relightWait <= 0 || relightSafe()) { relightWait = 0; relight(); } }
     f.velocity.copy(f.vel).add(f.nudge);
     root.position.addScaledVector(f.velocity, dt);
     // Never coast into something: if the drift path hits a solid (or the atmosphere) within 1.6 s, relight.
     if (f.drift) {
       v1.copy(f.velocity).multiplyScalar(1.6).add(root.position);
       const lowAlt = ctx.planet && ctx.planet.altitude(v1) < ctx.planet.entryAlt + 120;
-      if (lowAlt || ctx.solids.segmentHit(root.position, v1, null) >= 0) { endManoeuvre(1.5); f.stats.driftAborts++; }
+      if (lowAlt || ctx.solids.segmentHit(root.position, v1, null) >= 0) { relightWait = 0; relight(); f.state = 'attack'; timer = 0; calm = 1.5; f.ctl.thrustX = f.ctl.thrustY = 0; f.stats.driftAborts++; }
     }
   }
 
@@ -544,7 +619,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
   function speedTarget(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
-    if (speedMode === 'cover') return E.maxSpeed * 0.95;
+    if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
     const ps = tgt.speed || E.cruiseSpeed;
     let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
@@ -598,12 +673,12 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         dist = tgt.position.distanceTo(root.position);
         think(dt, dist, tgt.position);
       } else idle(dt);
-      avoidObstacles();
+      if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
       avoidPlanet();
       separate();
       steer(dt);
       f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
-      if (!f.drift) f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
+      if (!f.drift) f.speed += (speedTarget(dist) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
       if (f.smart) move(dt);
       else {
         fwd.set(0, 0, -1).applyQuaternion(root.quaternion);

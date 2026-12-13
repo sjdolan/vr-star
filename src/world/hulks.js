@@ -40,12 +40,12 @@ function frigate() {
   // Bridge tower and fins
   P.push(part(0, 21, 80, 10, 14, 20, 3), part(0, 30, 82, 15, 3, 17, 0));
   P.push(part(-26, 0, 108, 16, 2, 26, 1, 0, 0, 0.3), part(25, 2, 112, 14, 2, 22, 1, 0, 0, -0.25));
-  // Exposed ribs (20 m apart so you can fly between them) joined by long rails
-  for (let i = 0; i < 6; i++) {
-    const z = -10 - i * 20;
+  // Exposed ribs (34 m apart so you can fly between them) joined by long rails
+  for (let i = 0; i < 5; i++) {
+    const z = -10 - i * 34;
     P.push(part(0, 11, z, 28, 2, 2.5, 0), part(0, -11, z, 28, 2, 2.5, 0), part(-14, 0, z, 2, 24, 2.5, 2), part(14, 0, z, 2, 24, 2.5, 0));
   }
-  P.push(part(0, -11, -60, 3, 3, 110, 1), part(-12, 11, -60, 2, 2, 110, 1), part(12, 11, -60, 2, 2, 110, 1));
+  P.push(part(0, -11, -78, 3, 3, 150, 1), part(-12, 11, -78, 2, 2, 150, 1), part(12, 11, -78, 2, 2, 150, 1));
   // Bow stump and a torn-off plate drifting beside it
   P.push(part(0, 0, -132, 24, 18, 36, 0, 0, 0.15, 0), part(12, 7, -168, 18, 2, 24, 3, 0.1, 0.2, 0.5));
   return { parts: P, length: 330 };
@@ -54,8 +54,8 @@ function frigate() {
 function truss() {
   const P = [];
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) P.push(part(sx * 16, sy * 16, 0, 4, 4, 300, 1));
-  for (let i = 0; i < 10; i++) { // square frames you can fly through the middle of
-    const z = -135 + i * 30;
+  for (let i = 0; i < 7; i++) { // square frames you can fly through the middle of
+    const z = -144 + i * 48;
     P.push(part(0, 16, z, 36, 3, 3, 0), part(0, -16, z, 36, 3, 3, 0), part(16, 0, z, 3, 28, 3, 2), part(-16, 0, z, 3, 28, 3, 0));
   }
   for (let i = 0; i < 4; i++) P.push(part(16, 0, -105 + i * 60, 2, 2, 41, 2, 0.75, 0, 0), part(-16, 0, -75 + i * 60, 2, 2, 41, 2, -0.75, 0, 0)); // diagonal braces (in the side walls, so the middle stays open)
@@ -326,7 +326,7 @@ export function createHulks(scene) {
         }
       }
       if (best <= 0) return false;
-      out.depth = best; out.damageScale = H.damageScale;
+      out.depth = best; out.damageScale = H.damageScale; out.kind = 'wreck';
       return true;
     },
     // Line a -> b against all the boxes (slab test). Returns 0..1 of first contact or -1.

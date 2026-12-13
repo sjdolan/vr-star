@@ -126,7 +126,7 @@ export function createArches(scene) {
         }
       }
       if (bestDepth <= 0) return false;
-      out.depth = bestDepth; out.damageScale = solid.damageScale;
+      out.depth = bestDepth; out.damageScale = solid.damageScale; out.kind = 'arch';
       return true;
     },
   };

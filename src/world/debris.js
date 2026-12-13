@@ -54,7 +54,7 @@ export function createDebris(scene) {
   // Keep the player's start clear.
   for (const r of list) while (r.pos.length() < 80 + r.radius) r.pos.multiplyScalar(1.5).addScalar(30);
 
-  const field = createSphereField(list, D.fieldSize, D.damageScale);
+  const field = createSphereField(list, D.fieldSize, D.damageScale, 'debris');
   const dummy = new THREE.Object3D(), qd = new THREE.Quaternion(), c = new THREE.Vector3();
   return {
     field,

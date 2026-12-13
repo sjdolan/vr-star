@@ -304,6 +304,10 @@ export const CONFIG = {
     thread: {
       range: 650, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
     },
+    realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
+    avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
+    avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
+    avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     jinkInterval: 0.55,     // thruster jinks: how often it changes direction (seconds)
   },
 

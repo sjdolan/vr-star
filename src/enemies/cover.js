@@ -41,6 +41,7 @@ export function findHide(ctx, from, fwd, threat, maxDist, out) {
       if (ctx.planet && ctx.planet.altitude(cand) < ctx.planet.entryAlt + CONFIG.planet.aiMargin) continue;
       const u = ctx.solids.segmentHit(threat, cand, null);
       if (u < 0 || u > 0.97) continue;                                   // the shooter can still see it
+      if (ctx.solids.segmentHit(from, cand, null) >= 0) continue;       // the run there is not clear
       toC.copy(cand).sub(from); const d = toC.length();
       const score = d * (1 + 0.5 * (1 - toC.dot(fwd) / (d || 1)));
       if (score < best) { best = score; out.copy(cand); found = true; }
