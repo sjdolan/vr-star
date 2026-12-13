@@ -121,6 +121,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     name: E.name, team: 'red', kind, active: false, lives: 0, out: false, grace: 0, target: null,
     position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
+    model: root, // the 3D model (the cockpit target display draws a wireframe copy)
     velocity: new THREE.Vector3(), // world-space velocity (the lead indicator reads this)
     get shield() { return defenses.shield; }, get maxShield() { return defenses.maxShield; },
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },

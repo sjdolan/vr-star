@@ -302,4 +302,18 @@ export const CONFIG = {
     planetRadius: 650,
     sunDistance: 4300,
   },
+
+  // --- Cockpit instruments (src/ship/instruments.js) ---
+  // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
+  cockpit: {
+    radarRange: 1500,        // metres from the centre of the radar disc to its rim
+    radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
+    stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
+    throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)
+    throttleFull: -0.6,      // ...and at full throttle (leaning away from you)
+    stickPos: [0.28, -0.5, -0.5],     // base of the flight stick (right hand)
+    throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
+    wireRadius: 0.05,        // size (metres) of the target hologram
+    colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
+  },
 };

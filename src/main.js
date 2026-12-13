@@ -8,6 +8,7 @@ import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createInstruments } from './ship/instruments.js';
 import { createReticle } from './ship/reticle.js';
 import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
@@ -80,6 +81,7 @@ entities.add(debris);
 ctx.hulks = hulks.solid;
 ctx.solids = createSolids([space.asteroids, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
+entities.add(createInstruments(ship));   // dash panels, flight stick and throttle
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
