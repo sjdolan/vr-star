@@ -123,8 +123,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   // Too close to the planet's atmosphere to spawn there?
   function overPlanet(pos) { return !!ctx.planet && ctx.planet.altitude(pos) < ctx.planet.entryAlt + CONFIG.planet.aiMargin; }
   // Put the ship near the player: hostiles far ahead (so the fight starts with a merge), the wingman close by.
-  function place(distMin, distMax) {
-    const coneDeg = isAlly ? CONFIG.ally.spawnConeDeg : E.spawnConeDeg;
+  function place(distMin, distMax, wide = false) {
+    const coneDeg = wide ? 180 : isAlly ? CONFIG.ally.spawnConeDeg : E.spawnConeDeg;
     for (let tries = 0; tries < 24; tries++) { // pick a spot that is not inside (or right next to) a rock or another ship
       const ang = rand(0, coneDeg * DEG), spin = rand(0, Math.PI * 2);
       v1.set(Math.sin(ang) * Math.cos(spin), Math.sin(ang) * Math.sin(spin), -Math.cos(ang))
@@ -151,8 +151,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
   }
-  function spawn() {
-    if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
+  function spawn(wide = false) {
+    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
+    else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
     resetMotion();
     f.dead = false;
@@ -700,7 +701,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       if (f.dead) {
         if (f.out) return;                         // out of lives
         respawnIn -= dt;
-        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(); // (wait while your ship is a wreck)
+        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(true); // (wait while your ship is a wreck)
         return;
       }
       defenses.update(dt);
