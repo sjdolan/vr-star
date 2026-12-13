@@ -199,7 +199,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       g.fillStyle = 'rgba(120,255,200,0.12)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = '#78ffc8'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
       text(`MAP: ${m.label}`, r.x + r.w / 2, r.y + 28, 27, '#ffffff');
-      text(`${m.blurb}  |  N  |  Xbox Start`, r.x + r.w / 2, r.y + 57, 15, '#a8f0d4', 'center', 'normal');
+      text(`${m.blurb}  |  N  |  Start`, r.x + r.w / 2, r.y + 57, 15, '#a8f0d4', 'center', 'normal');
     }
 
     // launch button
