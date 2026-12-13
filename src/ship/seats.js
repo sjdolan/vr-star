@@ -14,12 +14,13 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createFighter } from '../enemies/fighter.js';
 import { turretAllows, dirOf } from '../weapons/turrets.js';
+import { createTurretPod } from './turretPod.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ORDER = ['pilot', 'dorsal', 'ventral'];
 
-export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, classes, reticle }) {
+export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, classes, reticle, glowMat }) {
   const T = CONFIG.turrets;
   const seats = {
     current: 'pilot', gunner: null, autopilot: false,
@@ -51,6 +52,8 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     return m;
   }
 
+  const pods = {};   // the gunner's cockpit round each turret seat
+  function podFor(t) { return pods[t.id] || (pods[t.id] = createTurretPod(ship, glowMat, eyeOf(t, new THREE.Vector3()), t.up)); }
   const eyeOf = (t, out) => out.set(t.base.x, t.base.y + t.up * T.eyeLift[t.up > 0 ? 0 : 1], t.base.z);
 
   function enter(name) {
@@ -59,6 +62,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     const turrets = ctx.turrets;
     for (const t of turrets.turrets) turrets.setCrew(t.id, 'ai');
     for (const d of Object.values(dots)) d.visible = false;
+    for (const pd of Object.values(pods)) pd.visible = false;
     if (name === 'pilot') {
       seats.gunner = null; seats.autopilot = false;
       autopilot.release();
@@ -76,6 +80,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       eyeOf(t, seats.eye);
       CONFIG.seat.x = seats.eye.x; CONFIG.seat.y = seats.eye.y; CONFIG.seat.z = seats.eye.z;
       blindDots(t).position.copy(seats.eye); blindDots(t).visible = true;
+      podFor(t).visible = true;
       reticle.setHidden(true);
       // start looking where the turret points
       if (!ctx.renderer.xr.isPresenting) camera.position.copy(seats.eye);

@@ -291,6 +291,8 @@ export const CONFIG = {
     eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
     gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
     autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
+    // the two video windows on the bridge showing what each turret sees
+    cam: { width: 256, height: 192, fov: 70, fps: 16, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both)
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 

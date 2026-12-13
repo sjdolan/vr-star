@@ -19,6 +19,7 @@ import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createClasses } from './ship/classes.js';
 import { createSeats } from './ship/seats.js';
+import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
@@ -123,7 +124,8 @@ ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, .
 ctx.enemy = ctx.fighters.foes[0];
 for (const x of [ally, ...foes]) entities.add(x);
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
-const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle });   // pilot / turret seats and the autopilot
+const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });
+const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)   // pilot / turret seats and the autopilot
 entities.add(seats.proxy);                       // (its bolts in flight)
 entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
@@ -290,6 +292,7 @@ renderer.setAnimationLoop(() => {
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
   }
+  turretCams.render(dt);
   renderer.render(scene, camera);
 });
 
