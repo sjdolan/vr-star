@@ -1,35 +1,22 @@
 // ---------------------------------------------------------------------------
 // music.js - original procedural synthwave for rhythm mode (WebAudio, no sound files).
 //
-// A slow 84 BPM loop in A minor, 8 bars long: a four-on-the-floor kick (so every beat you must
-// shoot on is plainly audible), a gated-reverb snare on 2 and 4, off-beat hats, a pulsing bass,
-// slow detuned pads that "pump" with the kick, and a delayed arpeggio that joins after two bars.
+// The instruments live here; the tracks (chords, patterns, melodies, BPM) are in tracks.js. Every
+// track gets a four-on-the-floor kick (so every beat you must shoot on is plainly audible) and a
+// gated-reverb snare on 2 and 4; the track adds hats, bass, pads, arpeggios, a lead and fills.
 //
 // Timing: step s (a sixteenth note) plays at t0 + s * spb / 4 on the AudioContext clock, and the
 // game's beat clock (rhythm.js) is the same t0 / spb, so the two can never drift apart.
 // A timer schedules notes a short way ahead, so a slow frame cannot make the music stutter.
-// Nothing here copies any existing tune: it is just a generic chord loop and arpeggio.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { TRACKS } from './tracks.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-// One chord per bar: bass note + chord tones (MIDI numbers). Am F C G Am F Dm E.
-const BARS = [
-  { bass: 33, tones: [57, 60, 64, 69] },  // Am
-  { bass: 29, tones: [53, 57, 60, 65] },  // F
-  { bass: 36, tones: [60, 64, 67, 72] },  // C
-  { bass: 31, tones: [55, 59, 62, 67] },  // G
-  { bass: 33, tones: [57, 60, 64, 69] },  // Am
-  { bass: 29, tones: [53, 57, 60, 65] },  // F
-  { bass: 38, tones: [62, 65, 69, 74] },  // Dm
-  { bass: 28, tones: [52, 56, 59, 64] },  // E (with the major third: a pull back to Am)
-];
-const ARP = [0, 2, 1, 2, 3, 2, 1, 2, 0, 2, 1, 2, 3, 2, 1, 3]; // index into the chord tones, per sixteenth
-
 export function createMusic({ ac, master, noise }) {
   const R = CONFIG.rhythm;
-  const spb = 60 / R.bpm, sixteenth = spb / 4;
+  let track = TRACKS[0], spb = 60 / track.bpm, sixteenth = spb / 4; // (set again by start)
 
   // --- Mix: everything goes to `bus`, then a gentle compressor, then the game's master volume ---
   const bus = ac.createGain(); bus.gain.value = 0;
@@ -144,17 +131,94 @@ export function createMusic({ ac, master, noise }) {
     o.start(t); o2.start(t); o.stop(t + 0.22); o2.stop(t + 0.22);
   }
 
-  // --- One sixteenth-note step of the 8-bar loop ---
+  function hatX(t, vol, open) {
+    if (!open) return hat(t, vol);
+    const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    n.buffer = noise; f.type = 'highpass'; f.frequency.value = 6500;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    n.connect(f); f.connect(g); g.connect(bus);
+    n.start(t, Math.random() * 0.5); n.stop(t + 0.18);
+  }
+  // A brighter, snappier bass for the faster tracks.
+  function bassX(t, midi, len, bright) {
+    if (!bright) return bass(t, midi, len);
+    const f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'lowpass'; f.Q.value = 7;
+    f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(260, t + Math.max(0.06, len * 0.8));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.42, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    f.connect(g); g.connect(bus);
+    for (const [det, vol] of [[-7, 0.55], [7, 0.55]]) {
+      const o = ac.createOscillator(), og = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.value = mtof(midi); o.detune.value = det; og.gain.value = vol;
+      o.connect(og); og.connect(f); o.start(t); o.stop(t + len + 0.02);
+    }
+  }
+  // Arpeggio voices: 'saw' (the original), 'pluck' (short and bright), 'bell' (glassy FM-ish ring).
+  function arpX(t, midi, vol, voice) {
+    if (!voice || voice === 'saw') return arp(t, midi, vol);
+    if (voice === 'pluck') {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'square'; o.frequency.value = mtof(midi);
+      f.type = 'lowpass'; f.Q.value = 6;
+      f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(700, t + 0.09);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      o.connect(f); f.connect(g); g.connect(bus); g.connect(echo);
+      o.start(t); o.stop(t + 0.14);
+      return;
+    }
+    // bell: a sine carrier whose pitch is wobbled by a sine at 3.5x (inharmonic shimmer that fades fast)
+    const c = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+    c.type = 'sine'; m.type = 'sine';
+    c.frequency.value = mtof(midi); m.frequency.value = mtof(midi) * 3.5;
+    mg.gain.setValueAtTime(mtof(midi) * 2.2, t); mg.gain.exponentialRampToValueAtTime(1, t + 0.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 1.3, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+    m.connect(mg); mg.connect(c.frequency); c.connect(g);
+    g.connect(bus); g.connect(echo); g.connect(reverbIn);
+    c.start(t); m.start(t); c.stop(t + 1.15); m.stop(t + 1.15);
+  }
+  // Lead: two detuned saws with a slow vibrato and a soft attack, sent to the echo and the reverb.
+  function lead(t, midi, len, vol) {
+    const f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+    f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(1400, t); f.frequency.linearRampToValueAtTime(2600, t + Math.min(len, 0.4));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.04);
+    g.gain.setValueAtTime(vol, t + Math.max(0.05, len - 0.06));
+    g.gain.linearRampToValueAtTime(0.0001, t + len + 0.12);
+    lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(14, t + Math.min(len, 0.6));
+    lfo.connect(lg);
+    f.connect(g); g.connect(bus); g.connect(echo); g.connect(reverbIn);
+    for (const det of [-6, 6]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(midi); o.detune.value = det;
+      lg.connect(o.detune); o.connect(f); o.start(t); o.stop(t + len + 0.15);
+    }
+    lfo.start(t); lfo.stop(t + len + 0.15);
+  }
+  // Tom (for fills): a pitched sine that drops, through the gated reverb.
+  function tom(t, midi) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(mtof(midi) * 1.6, t); o.frequency.exponentialRampToValueAtTime(mtof(midi), t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g); g.connect(bus); g.connect(gate); o.start(t); o.stop(t + 0.32);
+    gate.gain.cancelScheduledValues(t);
+    gate.gain.setValueAtTime(0.6, t); gate.gain.setValueAtTime(0.6, t + 0.2); gate.gain.linearRampToValueAtTime(0, t + 0.24);
+  }
+
+  // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
   function schedule(step, t) {
-    const inBar = step % 16, bar = Math.floor(step / 16) % BARS.length, loop = Math.floor(step / (16 * BARS.length));
-    const chord = BARS[bar];
+    const inBar = step % 16, bars = track.bars, bar = Math.floor(step / 16) % bars.length, loop = Math.floor(step / (16 * bars.length));
     if (inBar % 4 === 0) kick(t, inBar === 0);                       // every beat
     if (inBar === 4 || inBar === 12) snare(t);                       // beats 2 and 4
-    if (inBar % 4 === 2) hat(t, 0.16);                               // off-beat hats
-    else if (bar >= 4 && inBar % 2 === 1) hat(t, 0.05);              // faint sixteenths later on
-    if (inBar === 0) pad(t, chord.tones, 16 * sixteenth);            // one pad chord per bar
-    if (inBar % 2 === 0) bass(t, chord.bass + (inBar % 8 === 6 ? 12 : 0), sixteenth * 1.8); // pulsing eighths, octave pop
-    if (loop > 0 || bar >= 2) arp(t, chord.tones[ARP[inBar]] + (bar % 2 ? 12 : 0), inBar % 4 === 0 ? 0.2 : 0.13);
+    const I = {
+      hat: (vol, open) => hatX(t, vol, open),
+      bass: (midi, steps, bright) => bassX(t, midi, steps * sixteenth, bright),
+      pad: (tones, steps) => pad(t, tones, steps * sixteenth),
+      arp: (midi, vol, voice) => arpX(t, midi, vol, voice),
+      lead: (midi, steps, vol) => lead(t, midi, steps * sixteenth, vol),
+      tom: (midi) => tom(t, midi),
+    };
+    track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
   }
 
   // --- Scheduler ---
@@ -169,8 +233,10 @@ export function createMusic({ ac, master, noise }) {
   }
 
   return {
-    // Start the loop so that beat 0 lands exactly at AudioContext time `startTime`.
-    start(startTime) {
+    // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
+    start(startTime, trk = TRACKS[0]) {
+      track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
+      echo.delayTime.setValueAtTime(sixteenth * 3, ac.currentTime);
       t0 = startTime; nextStep = 0;
       bus.gain.cancelScheduledValues(ac.currentTime);
       bus.gain.setValueAtTime(bus.gain.value, ac.currentTime);
