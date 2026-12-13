@@ -19,7 +19,7 @@ import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre } from './shipModels.js';
-import { findHide, findArch } from './cover.js';
+import { findHide, findArch, findTunnel } from './cover.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
@@ -108,7 +108,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const aim = new THREE.Vector3(), leadV = new THREE.Vector3();
   const coverC = new THREE.Vector3(), coverP = new THREE.Vector3();
   const angVel = new THREE.Vector3(), qErr = new THREE.Quaternion(), dq = new THREE.Quaternion(), wAxis = new THREE.Vector3();
-  const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0 };
+  const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
   const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
   let chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
@@ -308,14 +308,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   }
 
   // Dive through the hole of a nearby arch (to shake a pursuer). Returns false if no arch is lined up. Also used by tests.
-  f.startThread = (threat) => {
+  f.startThread = (threat, kind) => {
     const T = AI.thread;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-    if (!findArch(ctx, root.position, fwd, T.range, T.minDist, archInfo)) return false;
+    let ok = false, tunnel = false;
+    if (kind !== 'arch' && (kind === 'tunnel' || Math.random() < 0.6)) { ok = findTunnel(ctx, root.position, fwd, T.tunnelRange, T.tunnelMin, archInfo); tunnel = ok; }
+    if (!ok && kind !== 'tunnel') ok = findArch(ctx, root.position, fwd, T.range, T.minDist, archInfo);
+    if (!ok) return false;
+    if (!tunnel) archInfo.exit = T.entry * 0.6;
     wp[0].copy(archInfo.centre).addScaledVector(archInfo.axis, T.entry);
     wp[1].copy(archInfo.centre);
     wp[2].copy(archInfo.centre).addScaledVector(archInfo.axis, -T.entry);
-    wpIdx = 0; enter('thread', T.maxTime); threadCool = T.cooldown; f.stats.threads++; flipTarget = threat;
+    wpIdx = 0; enter('thread', tunnel ? 3 + (root.position.distanceTo(archInfo.centre) + archInfo.exit) / (T.speed * 0.8) : T.maxTime); threadCool = T.cooldown; f.stats.threads++; flipTarget = threat;
     return true;
   };
 
@@ -386,7 +390,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         if (timer <= 0) { endManoeuvre(2); break; }
         tr.copy(root.position).sub(archInfo.centre);
         const along = tr.dot(archInfo.axis);                 // + = still on the side we came from
-        if (along < -T.entry * 0.6) {                        // out the other side
+        if (along < -archInfo.exit) {                        // out the other side
           f.stats.threadsDone++;
           const who = flipTarget;
           if (who && !who.dead && who.position.distanceTo(root.position) < 700 && f.speed > F.minSpeed) { cutEngine(); enter('flip', F.time); flipCool = F.cooldown; f.stats.flips++; }
@@ -395,9 +399,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         }
         // Aim at a point on the hole's axis that slides in towards the hole as we close: we settle onto the axis, lined up, by the time we arrive.
         if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
-        else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -T.entry);
+        else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -Math.max(T.entry, archInfo.exit + 60));
         desired.copy(carrot).sub(root.position).normalize();
-        speedMode = 'thread'; skipAvoid = true;
+        speedMode = 'thread'; skipAvoid = archInfo.scale > 0 || along < 650; // (a long tunnel run keeps its normal avoidance until it is near the mouth)
         return true;
       }
     }
@@ -501,25 +505,33 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       cFwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       cR.set(1, 0, 0).applyQuaternion(root.quaternion);
       cU.set(0, 1, 0).applyQuaternion(root.quaternion);
-      const look = clamp(f.velocity.length() * A.avoidSeconds * AI.avoidLook, 150, 750), w = (E.hitRadius + A.avoidMargin) * avoidWidth * 0.8;
+      const spd = Math.max(f.velocity.length(), 60);
+      const look = clamp(spd * A.avoidSeconds * AI.avoidLook, 150, 750), need = Math.min(look, spd * AI.avoidNeed);
+      const w0 = (E.hitRadius + A.avoidMargin) * avoidWidth * 0.8;
       wantDir.copy(desired);
-      const c0 = clearance(wantDir, look, w, cR, cU);
-      f.avoidUrgency = c0 >= 1 ? 0 : 1 - c0;
+      // How far can it fly along the wanted heading? Fine as long as it is clear for `need` metres (about 2 s of flight).
+      const d0 = clearance(wantDir, look, w0, cR, cU) * look;
+      f.avoidUrgency = d0 >= need ? 0 : 1 - d0 / need;
       avoidHeld = false;
-      if (c0 < 1) {
-        // fan of alternatives around the wanted heading
+      if (d0 < need) {
+        // A fan of alternatives around the wanted heading; take the least-turned one that is clear for `need` metres.
+        // In tight spaces (tunnels, between girders) nothing is clear with full-width feelers, so try again with narrow ones.
         cHead.copy(wantDir).cross(Math.abs(wantDir.y) > 0.95 ? cR : UP).normalize();      // a perpendicular axis
         const cross2 = candDir.copy(wantDir).cross(cHead).normalize();
-        let found = false, bestScore = Infinity, bestClear = -1;
-        for (const ang of FAN) {
-          for (let a = 0; a < AZ; a++) {
-            const az = (a / AZ) * Math.PI * 2, ca = Math.cos(ang * DEG), sa = Math.sin(ang * DEG);
-            candDir.copy(wantDir).multiplyScalar(ca).addScaledVector(cHead, sa * Math.cos(az)).addScaledVector(cross2, sa * Math.sin(az)).normalize();
-            const c = clearance(candDir, look, w, cR, cU);
-            if (c >= 1) {
-              const score = Math.acos(clamp(candDir.dot(cFwd), -1, 1));   // prefer the heading that needs the least turning
-              if (score < bestScore) { bestScore = score; bestDir.copy(candDir); found = true; }
-            } else if (!found && c > bestClear) { bestClear = c; cHead.copy(cHead); wantDirBest.copy(candDir); }
+        let found = false, bestScore = Infinity, bestDist = -1;
+        for (const wk of [1, 0.4]) {
+          const w = w0 * wk;
+          for (const ang of FAN) {
+            for (let a = 0; a < AZ; a++) {
+              const az = (a / AZ) * Math.PI * 2, ca = Math.cos(ang * DEG), sa = Math.sin(ang * DEG);
+              candDir.copy(wantDir).multiplyScalar(ca).addScaledVector(cHead, sa * Math.cos(az)).addScaledVector(cross2, sa * Math.sin(az)).normalize();
+              const dd = clearance(candDir, look, w, cR, cU) * look;
+              if (dd >= need) {
+                const score = Math.acos(clamp(candDir.dot(cFwd), -1, 1));   // prefer the heading that needs the least turning
+                if (score < bestScore) { bestScore = score; bestDir.copy(candDir); found = true; }
+              } else if (!found && dd > bestDist) { bestDist = dd; wantDirBest.copy(candDir); }
+            }
+            if (found) break;
           }
           if (found) break;
         }

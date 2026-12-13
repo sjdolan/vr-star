@@ -8,6 +8,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); const seen = new Set(); p.on('console', (m) => { const t = m.text(); if (/failed|Error/.test(t) && !seen.has(t.slice(0, 120))) { seen.add(t.slice(0, 120)); errs.push(t.slice(0, 400)); } });
 await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForTimeout(5000);
+if (process.env.STATION) await p.evaluate(() => { window.__STATION = true; });
 
 async function duel(smartA, smartB, secs) {
   return p.evaluate(({ smartA, smartB, secs }) => {
@@ -26,6 +27,12 @@ async function duel(smartA, smartB, secs) {
       const v = e.enemy === A ? 'A' : 'B', k = v === 'A' ? 'B' : 'A';
       if (e.killer && e.killer !== e.enemy) res.kills[k]++; else res.crashDeaths[v]++;
     });
+    if (window.__STATION) { // fight at the station: park the (spectator) ship 150 m off its centre, facing it, so the fighters appear around it
+      const st = c.hulks.hulks[0], V = c.ship.position.constructor;
+      c.ship.position.copy(st.center).add(new V(150, 60, 400).applyQuaternion(st.quat));
+      const look = st.center.clone().sub(c.ship.position).normalize(), r = new V().crossVectors(look, new V(0, 1, 0)).normalize(), u = new V().crossVectors(r, look);
+      c.ship.quaternion.setFromRotationMatrix(new c.ship.matrix.constructor().makeBasis(r, u, look.clone().negate()));
+    }
     c.match.start(99); c.player.dead = true; c.player.spectator = true;
     const dt = 1 / 60, steps = Math.round(secs / dt);
     const prev = {}, prevW = {}, samples = { A: [], B: [] };

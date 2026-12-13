@@ -132,9 +132,16 @@ export const CONFIG = {
     station: { lightIntensity: 3.2 }, // the warm light that follows you around inside the station
   },
 
+  // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
+  station: {
+    position: [-700, 450, -1300], // centre, metres from your start (it repeats every 3 km like the wrecks)
+    radius: 700,            // size of the station's keep-out ball
+    keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
+  },
+
   // --- Arches: rocks with a hole right through them (collision follows the hole) ---
   arches: {
-    count: 14,
+    count: 6,
     scaleMin: 26,           // ring radius in metres; the hole is about 1.2 x this wide (26..50 gives holes of ~31..60 m)
     scaleMax: 50,
     tube: 0.38,             // thickness of the stone ring relative to the ring radius
@@ -144,11 +151,11 @@ export const CONFIG = {
 
   // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
   debris: {
-    plates: 110,            // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
-    beams: 95,
-    chunks: 120,
+    plates: 14,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
+    beams: 12,
+    chunks: 20,
     sizeScale: 1.7,         // multiplies every piece's size
-    fieldSize: 1400,        // wraps around you; smaller = denser
+    fieldSize: 3000,        // wraps around you (same period as the rocks and wrecks, so the station keep-out works); smaller = denser
     driftMax: 5,            // slow drift speed (m/s)
     spinMax: 0.5,           // tumble speed (radians per second)
     damageScale: 0.5,       // crash damage multiplier (small pieces hurt less)
@@ -303,10 +310,11 @@ export const CONFIG = {
     },
     // Thread: dive through the hole of an arch to shake a pursuer.
     thread: {
-      range: 650, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
+      range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
     },
     realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
+    avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
     avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
@@ -366,7 +374,7 @@ export const CONFIG = {
     starRadius: 5000,
     dustCount: 700,         // speed-streak specks around the ship
     dustBox: 160,           // size of the cube of dust around the ship
-    asteroidCount: 90,
+    asteroidCount: 35,       // a few rocks around the station (none near it)
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
     sunDistance: 4300,
   },

@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { stationCentre } from '../world/keepout.js';
 
 const near = (p, ref, size, out) => out.set(
   ref.x + ((((p.x - ref.x + size / 2) % size) + size) % size) - size / 2,
@@ -30,8 +31,21 @@ export function findHide(ctx, from, fwd, threat, maxDist, out) {
   if (ctx.asteroids) for (const r of ctx.asteroids.list) if (r.radius > 14) add(r.pos, from, AF, r.radius, false);
   if (ctx.arches) for (const r of ctx.arches.list) add(r.pos, from, AF, r.bound, true);
   if (ctx.hulks) for (const h of ctx.hulks.hulks) add(h.center, from, HF, h.boundR, true);
+  const extra = []; // spots inside the station (tunnels, hub)
+  stationHideSpots(ctx, from, (p) => { if (p.distanceTo(from) < maxDist + 200) extra.push(p.clone()); });
   const objs = pool.slice(0, n).sort((a, b) => a.d - b.d).slice(0, 9);
   let best = Infinity, found = false;
+  const tryCand = () => {
+    if (ctx.solids.blocked(cand, 30)) return;
+    if (ctx.planet && ctx.planet.altitude(cand) < ctx.planet.entryAlt + CONFIG.planet.aiMargin) return;
+    const u = ctx.solids.segmentHit(threat, cand, null);
+    if (u < 0 || u > 0.97) return;
+    if (ctx.solids.segmentHit(from, cand, null) >= 0) return;
+    toC.copy(cand).sub(from); const d = toC.length();
+    const score = d * (1 + 0.5 * (1 - toC.dot(fwd) / (d || 1))) * 0.8; // station spots are a bit favoured: real cover
+    if (score < best) { best = score; out.copy(cand); found = true; }
+  };
+  for (const p of extra) { cand.copy(p); tryCand(); }
   for (const o of objs) {
     dirT.copy(o.c).sub(threat); const len = dirT.length(); if (len < 1) continue; dirT.divideScalar(len);
     const mults = o.hollow ? [0.2, 0.5, 0.8] : [1.0, 1.25];
@@ -71,4 +85,42 @@ export function findArch(ctx, from, fwd, maxDist, minDist, out) {
     if (score < best) { best = score; out.centre.copy(ac); out.axis.copy(ax); out.scale = r.scale; found = true; }
   }
   return found;
+}
+
+// --- The station: its tunnels are long corridors to run through (or hide in) ---
+const sc = new THREE.Vector3(), sax = new THREE.Vector3(), sto = new THREE.Vector3();
+const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+// The copy of the station nearest to `from` (it repeats every 3 km). Returns false if there is no station.
+export function stationNear(ctx, from, out) {
+  if (!ctx.station) return false;
+  near(stationCentre, from, CONFIG.world.asteroidFieldSize, out);
+  return true;
+}
+// Fills out = { centre, axis, scale, exit } for the tunnel mouth that is best lined up ahead of `from`; the ship then flies the whole way through
+// the station along that axis (axis points from the station towards the ship; `exit` = how far past the middle it has to get).
+export function findTunnel(ctx, from, fwd, maxDist, minDist, out) {
+  if (!stationNear(ctx, from, sc)) return false;
+  const T = CONFIG.ai.thread;
+  let best = Infinity, found = false;
+  for (const a of AXES) {
+    sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
+    sto.copy(sc).addScaledVector(sax, 446).sub(from);                    // from the ship to the mouth
+    const d = sto.length();
+    if (d > maxDist || d < minDist) continue;
+    sto.divideScalar(d);
+    const rel = toC.copy(from).sub(sc), along = rel.dot(sax);
+    const lat = rel.addScaledVector(sax, -along).length();
+    if (along < 500 || lat > Math.min(220, along * 0.5)) continue;       // must be outside the mouth and not far off its axis
+    if (-sto.dot(sax) < 0.9 || sto.dot(fwd) < 0.3) continue;              // lined up, and roughly where we are looking
+    if (ctx.planet && ctx.planet.altitude(sc.clone().addScaledVector(sax, -446)) < ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60) continue;
+    const score = d * (2 + lat / 200);
+    if (score < best) { best = score; out.centre.copy(sc); out.axis.copy(sax); out.scale = 0; out.exit = 640; found = true; }
+  }
+  return found;
+}
+// Hiding places inside the station: the middle of each tunnel and the hub. Added to the candidates for findHide.
+export function stationHideSpots(ctx, from, fn) {
+  if (!stationNear(ctx, from, sc)) return;
+  fn(sc);
+  for (const a of AXES) { sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat); fn(sto.copy(sc).addScaledVector(sax, 260)); }
 }

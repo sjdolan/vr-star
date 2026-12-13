@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
+import { nearStation } from './keepout.js';
 
 const D = CONFIG.debris;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -51,8 +52,8 @@ export function createDebris(scene) {
     scene.add(mesh);
     meshes.push(mesh);
   }
-  // Keep the player's start clear.
-  for (const r of list) while (r.pos.length() < 80 + r.radius) r.pos.multiplyScalar(1.5).addScalar(30);
+  // Keep the player's start clear, and the station (they drift, so update() keeps checking).
+  for (const r of list) while (r.pos.length() < 80 + r.radius || nearStation(r.pos, r.radius, D.fieldSize)) r.pos.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(D.fieldSize / 2);
 
   const field = createSphereField(list, D.fieldSize, D.damageScale, 'debris');
   const dummy = new THREE.Object3D(), qd = new THREE.Quaternion(), c = new THREE.Vector3();
@@ -63,6 +64,7 @@ export function createDebris(scene) {
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         r.pos.addScaledVector(r.vel, dt);
+        if (nearStation(r.pos, r.radius, D.fieldSize)) r.vel.multiplyScalar(-1); // never drift into the station: turn round
         r.quat.premultiply(qd.setFromAxisAngle(r.axis, r.spin * dt));
         field.near(i, s, c);
         dummy.position.copy(c);

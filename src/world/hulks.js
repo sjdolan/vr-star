@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
 import { station } from './stationDesign.js';
+import { stationCentre } from './keepout.js';
 
 const H = CONFIG.hulks;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -257,7 +258,7 @@ export function createHulks(scene) {
   // 1) Fixed spots near the start so there is something to fly at straight away (the original three designs).
   const fixed = [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];
   // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km).
-  add(make(station(), new THREE.Vector3(-700, 450, -1300), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
+  add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
   for (let i = 0; i < Math.min(fixed.length, H.count); i++) add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
   // 2) Loose wrecks scattered around.
   for (let i = fixed.length; i < H.count; i++) {
