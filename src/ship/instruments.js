@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
+import { metalTexture, uvBox } from './textures.js';
 
 const C = CONFIG.cockpit;
 const COL = C.colors;
@@ -64,7 +65,9 @@ function text(g, str, x, y, px, col, align = 'left', weight = 'bold') {
 }
 
 // ---- mounting a canvas panel on the dash ----------------------------------
-const bezelMat = new THREE.MeshLambertMaterial({ color: 0x1b2129, emissive: 0x0a0d12 });
+const bezelTex = metalTexture();
+const bezelMat = new THREE.MeshLambertMaterial({ map: bezelTex, color: 0xa8b8b4, emissive: 0x0c1110 });
+const screwMat = new THREE.MeshLambertMaterial({ color: 0x9aa7a3 });
 function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = true }) {
   const cv = makeCanvas(cw, ch);
   const grp = new THREE.Group();
@@ -74,6 +77,20 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
     const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05), bezelMat);
     p.position.z = -0.026;
     grp.add(p);
+    // a chunky bevelled frame around the glass, with corner screws (X3-style armoured display)
+    const fb = 0.028, fd = 0.045, fh = 0.05;
+    const bars = [
+      [0, h / 2 + fb / 2 - 0.004, w + fb * 2, fb, fd], [0, -h / 2 - fb / 2 + 0.004, w + fb * 2, fb, fd],
+      [-w / 2 - fb / 2 + 0.004, 0, fb, h, fd], [w / 2 + fb / 2 - 0.004, 0, fb, h, fd],
+    ];
+    for (const [x, y, bw, bh, bd] of bars) {
+      const m = new THREE.Mesh(uvBox(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 0.2), bezelMat);
+      m.position.set(x, y, bd / 2 - 0.012); grp.add(m);
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 8).rotateX(Math.PI / 2), screwMat);
+      sc.position.set(sx * (w / 2 + fb / 2 - 0.004), sy * (h / 2 + fb / 2 - 0.004), fd - 0.01); grp.add(sc);
+    }
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({ map: cv.tex, transparent: true, toneMapped: false }));
@@ -184,7 +201,8 @@ export function createInstruments(ship) {
   const dg = new THREE.ExtrudeGeometry(prof, { depth: 1.7, bevelEnabled: false });
   dg.rotateY(Math.PI / 2); // profile x -> -z (forward), extrusion -> x
   dg.translate(-0.85, 0, 0);
-  const dashMat = new THREE.MeshLambertMaterial({ color: 0x252c37, emissive: 0x0c1017, side: THREE.DoubleSide });
+  const dashTex = metalTexture().clone(); dashTex.repeat.set(3, 3); dashTex.needsUpdate = true;
+  const dashMat = new THREE.MeshLambertMaterial({ map: dashTex, color: 0x8a9a96, emissive: 0x0b1010, side: THREE.DoubleSide });
   root.add(new THREE.Mesh(dg, dashMat));
 
   const lamps = [], lampCols = [];

@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
+import { metalTexture, uvBox } from './textures.js';
 
 const COL = CONFIG.cockpit.colors;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -32,12 +33,13 @@ function makeBuilder() {
   const L = new THREE.Matrix4(), tmp = new THREE.Matrix4();
   const e = new THREE.Euler(), q = new THREE.Quaternion(), s1 = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   const colour = (g, c) => {
-    const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    const col = new THREE.Color(c).multiplyScalar(2.1), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     return g;
   };
   const place = (g, c, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    if (g.type === 'BoxGeometry') uvBox(g, g.parameters.width, g.parameters.height, g.parameters.depth);
     L.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), s1);
     g.applyMatrix4(tmp.copy(M).multiply(L));
     parts.push(colour(g, c));
@@ -188,6 +190,9 @@ export function createCockpitDetail(ship, glowMat) {
       for (let k = 0; k < 3; k++) B.toggle(sx * (0.745 + k * 0.032), -0.245, -0.9, k % 2 ? 0.45 : -0.45);
       B.cyl(sx * 0.8, -0.243, -0.96, 0.014, 0.012, 0x8794a8, 0, 0, 0, 12); B.box(sx * 0.8, -0.234, -0.96, 0.004, 0.004, 0.02, 0xff8c1a);
     } }
+  // ribbed knurled rail along the glare lip of the dash
+  B.box(0, -0.232, -0.98, 1.72, 0.016, 0.05, 0x2a313c);
+  for (let k = 0; k < 29; k++) B.box(-0.84 + k * 0.06, -0.222, -0.98, 0.022, 0.008, 0.052, 0x3d4655);
   // roof: pipe along the spine and a cable loom
   B.setMatrix(new THREE.Matrix4());
   B.cyl(-0.16, 0.555, 0.3, 0.012, 1.3, 0x5a6578, Math.PI / 2, 0, 0, 10);
@@ -230,7 +235,7 @@ export function createCockpitDetail(ship, glowMat) {
   for (let k = 0; k < 16; k++) B.box(0, -1.075, -0.12 + k * 0.1, 1.7, 0.012, 0.03, 0x3d4655);
   for (let k = 0; k < 4; k++) B.box(-0.7 + k * 0.47, -1.07, 0.35, 0.03, 0.02, 1.5, 0x1c2129);
 
-  const hullMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1d222b });
+  const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), vertexColors: true, emissive: 0x222c2a });
   root.add(new THREE.Mesh(B.merge(), hullMat));
 
   // ===== DIAL FACES + NEEDLES ===================================================================
@@ -339,6 +344,49 @@ export function createCockpitDetail(ship, glowMat) {
     g.rotation.x = 0.5; root.add(g); pedals.push({ g, sx });
   }
 
+  // ===== LIT BARS ON THE BIG A-PILLARS: left = speed, right = shields ===========================
+  const PILLAR = [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30]];
+  const barN = 12, bars = [];
+  const barMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.012, 0.034), new THREE.MeshBasicMaterial({ toneMapped: false }), barN * 2);
+  { const A = new THREE.Vector3(...PILLAR[0]), Bp = new THREE.Vector3(...PILLAR[1]), dir = Bp.clone().sub(A).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), mm = new THREE.Matrix4(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const norm = new THREE.Vector3(0.0, 0.0, 1);
+    for (const sx of [-1, 1]) for (let i = 0; i < barN; i++) {
+      const t = 0.22 + (i / (barN - 1)) * 0.56;
+      v.copy(A).lerp(Bp, t); if (sx > 0) v.x *= -1; v.add(norm.clone().multiplyScalar(0.112));
+      const qq = q.clone(); if (sx > 0) { const mir = new THREE.Vector3(-dir.x, dir.y, dir.z); qq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), mir); }
+      mm.compose(v.clone(), qq, one); barMesh.setMatrixAt(bars.length, mm); barMesh.setColorAt(bars.length, new THREE.Color(0x222222)); bars.push({ sx, i });
+    }
+    for (const sx of [-1, 1]) { // a thin dark backing rail so the bars look mounted
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, A.distanceTo(Bp) * 0.62), new THREE.MeshLambertMaterial({ color: 0x151a1a }));
+      const mid = A.clone().lerp(Bp, 0.5); if (sx > 0) mid.x *= -1; mid.z += 0.108;
+      rail.position.copy(mid); rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(sx > 0 ? -dir.x : dir.x, dir.y, dir.z)); root.add(rail);
+    }
+  }
+  root.add(barMesh);
+  const barVal = { l: 0, r: 0 };
+
+  // ===== OVERHEAD TACTICAL SCREEN (spinning wireframe globe) ====================================
+  const globeCv = canvas(256, 128);
+  { const g = new THREE.PlaneGeometry(0.3, 0.15);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: globeCv.tex, toneMapped: false }));
+    m.position.set(0, 0.565, -0.17); m.rotation.x = 1.25; root.add(m);
+    const fr = new THREE.Mesh(uvBox(new THREE.BoxGeometry(0.33, 0.015, 0.18), 0.33, 0.015, 0.18), new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0x9aa8a4 }));
+    fr.position.set(0, 0.585, -0.165); fr.rotation.x = 0.0; root.add(fr); }
+  function drawGlobe() {
+    const g = globeCv.g; g.fillStyle = '#0d0504'; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = 'rgba(255,60,40,0.05)'; for (let y = 0; y < 128; y += 4) g.fillRect(0, y, 256, 1);
+    const cx = 128, cy = 64, R = 50, rot = time * 0.6;
+    g.strokeStyle = '#ff4a3a'; g.lineWidth = 2;
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+    for (let k = 0; k < 6; k++) { const a = rot + k * Math.PI / 6; g.beginPath(); g.ellipse(cx, cy, Math.abs(Math.cos(a)) * R, R, 0, 0, 7); g.stroke(); }
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.ellipse(cx, cy + k * 16, Math.sqrt(Math.max(0, R * R - (k * 16) ** 2)), 4, 0, 0, 7); g.stroke(); }
+    g.fillStyle = '#ffd24a'; for (let k = 0; k < 3; k++) { const a = rot * 1.7 + k * 2.1; g.fillRect(cx + Math.cos(a) * R * 0.8 - 2, cy + Math.sin(a * 1.3) * R * 0.6 - 2, 5, 5); }
+    g.font = mono(11); g.fillStyle = '#ff9d2e'; g.textBaseline = 'top'; g.fillText('TAC GRID', 8, 8); g.fillText('SECTOR 7', 8, 22); g.textAlign = 'right'; g.fillText(`${(time * 3 % 1000 | 0).toString().padStart(4, '0')}`, 248, 8); g.textAlign = 'left';
+    g.strokeStyle = '#7a2a18'; g.lineWidth = 3; g.strokeRect(3, 3, 250, 122);
+    globeCv.tex.needsUpdate = true;
+  }
+
   // ===== DUST MOTES ============================================================================
   const dustN = 70, dp = new Float32Array(dustN * 3), dph = [];
   for (let i = 0; i < dustN; i++) { dp.set([rnd(-0.8, 0.8), rnd(-0.7, 0.55), rnd(-0.6, 0.8)], i * 3); dph.push(rnd(0, 6.28), rnd(0.2, 0.7)); }
@@ -441,7 +489,16 @@ export function createCockpitDetail(ship, glowMat) {
 
       // ---- screens (10 Hz) ----
       scrClock -= dt;
-      if (scrClock <= 0) { scrClock = 0.1; drawLog(0.1); drawScope(thr, shieldF); }
+      if (scrClock <= 0) { scrClock = 0.1; drawLog(0.1); drawScope(thr, shieldF); drawGlobe(); }
+
+      // ---- A-pillar bars ----
+      barVal.l += (fs.speedFraction - barVal.l) * kk; barVal.r += (shieldF - barVal.r) * kk;
+      bars.forEach((b, n) => {
+        const v = b.sx < 0 ? barVal.l : barVal.r, lit = (b.i + 0.5) / barN <= v + 0.001;
+        const hue = b.i >= barN - 2 ? 0xff4a3a : b.i >= barN - 4 ? 0xffb347 : b.sx < 0 ? 0x3affb0 : 0x58d8ff;
+        barMesh.setColorAt(n, c.set(hue).multiplyScalar(lit ? 1 : 0.09));
+      });
+      barMesh.instanceColor.needsUpdate = true;
 
       // ---- fan + pedals ----
       fan.rotation.z += dt * (5 + thr * 12 + boost * 18);
