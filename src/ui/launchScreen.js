@@ -9,9 +9,9 @@
 //
 //   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
 //             Up / Down (or + / -) lives, R rhythm. Click anything.
-//   Xbox:     d-pad left / right cards, A launch, B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
+//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
 //   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
-//   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
+//   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A on the LAUNCH button, or either Quest trigger.
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
 // Emits: menuOpen, launch.
 // ---------------------------------------------------------------------------
@@ -182,14 +182,14 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     const bx = W / 2 - 250, by = 722, bw = 500, bh = 76;
     g.fillStyle = pulse ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.16)';
     rrect(bx, by, bw, bh, 20); g.fill();
-    g.strokeStyle = '#35e0ff'; g.lineWidth = pulse ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
+    g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Move: left / right  |  C ship  |  T team  |  O on / off  |  1-4 presets   -   Launch: Enter / Space  |  Xbox A  |  Quest trigger', W / 2, 818, 20, '#9fd8ee', 'center', 'normal');
+    text('Move: left / right  |  C ship  |  T team  |  O on / off  |  1-4 presets   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: move to LAUNCH, press A', W / 2, 818, 20, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
       ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Corvette: 1 / 2 / 3 or Tab = seats    Esc = pause']],
-      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / LAUNCH    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
+      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / CLICK    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
       ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Corvette: R stick click = seat    L stick click = pause']],
     ];
     const cw = (W - 80) / 3, top = 840;
@@ -203,7 +203,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
 
   // --- State changes ---
-  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0;
+  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true;
   function openMenu(result) {
     game.state = 'menu';
     game.result = result;
@@ -237,9 +237,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const tick = () => audio.select();
   const changed = () => { saveLobby(); tick(); };
   function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
-  function cycleShip(i) { const sl = lobby.slots[i]; if (!sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; changed(); }
-  function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
-  function toggleOn(i) { if (i === 0) return; lobby.slots[i].on = !lobby.slots[i].on; changed(); }
+  function cycleShip(i) { const sl = lobby.slots[i]; if (!sl || !sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; changed(); }
+  function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl || !sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
+  function toggleOn(i) { if (i === 0 || i >= N) return; lobby.slots[i].on = !lobby.slots[i].on; changed(); }
   function toggleFfa() { lobby.ffa = !lobby.ffa; changed(); }
   function setLives(n) {
     n = Math.max(MC.livesMin, Math.min(MC.livesMax, n));
@@ -247,7 +247,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     game.lives = n; store('vrstar.lives', String(n)); tick();
   }
   function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythm', on ? '1' : '0'); tick(); }
-  const moveCursor = (d) => { cursor = (cursor + d + N) % N; tick(); };
+  const moveCursor = (d) => { cursor = (cursor + d + N + 1) % (N + 1); tick(); };   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -335,9 +335,15 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       lastSeat = !!c.seatCycle;
       if (c.recenterSeat && !lastGrip) { toggleOn(cursor); }              // Quest left grip: pilot on / off
       lastGrip = !!c.recenterSeat;
-      const pressed = c.fire || c.boost;
-      if (!pressed && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
+      // Launch: Quest trigger, or keyboard / mouse. On the Xbox pad A is a CLICK: on LAUNCH it launches, on a pilot card it changes that pilot's ship (or adds the pilot).
+      const pressed = inVR ? (c.fire || c.boost) : c.keyLaunch;
+      if (!pressed && !c.menuA && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }
+      if (armed && c.menuA && !lastA) {
+        if (cursor === N) { launch(); return false; }
+        if (lobby.slots[cursor].on) cycleShip(cursor); else toggleOn(cursor);
+      }
+      lastA = !!c.menuA;
       size(inVR);
       draw(Math.floor(sinceMenu * 2) % 2);
       return true;
