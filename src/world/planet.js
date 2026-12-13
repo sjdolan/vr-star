@@ -118,13 +118,13 @@ void main() {
   vec2 d1 = texture2D(uDetail, uv * vec2(60.0, 30.0)).rg;
   vec2 d2 = texture2D(uDetail, uv * vec2(210.0, 105.0) + 0.37).rg;
   vec2 d3 = texture2D(uDetail, uv * vec2(900.0, 450.0) + 0.71).rg;
-  float c = smoothstep(0.42, 0.9, b.a * 0.5 + (d1.r - 0.5) * 1.1 + (d2.r - 0.5) * 0.8 + (d3.r - 0.5) * 0.4 + 0.12);
+  float c = smoothstep(0.42, 0.9, b.a * 0.3 + (d1.r - 0.5) * 1.1 + (d2.r - 0.5) * 0.8 + (d3.r - 0.5) * 0.4 + 0.12);
   vec3 surf = b.rgb * (0.78 + 0.3 * d2.g + 0.16 * d3.g);
-  vec3 col = mix(surf, vec3(0.86) * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * 0.95);
+  vec3 col = mix(surf, vec3(0.8) * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * 0.95);
   vec3 N = normalize(vNw);
   float nd = dot(N, uSun);
   float diff = smoothstep(-0.1, 0.4, nd);
-  col *= 0.03 + 1.1 * diff;
+  col *= 0.03 + 0.9 * diff;
   vec3 V = normalize(cameraPosition - vPw);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 9.0);
   col += uAtmo * rim * (0.15 + diff) * 1.2;

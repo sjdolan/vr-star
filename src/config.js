@@ -323,8 +323,8 @@ export const CONFIG = {
     enabled: true,
     direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
     radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
-    startAlt: 3500,          // altitude of the fight arena at the start (the surface is this far below)
-    tilt: 0.9, spin: 0.0,    // turns the planet (radians) to choose which part of the world lies below the arena
+    startAlt: 2400,          // altitude of the fight arena at the start (the surface is this far below)
+    tilt: -0.6, spin: 0.0,    // turns the planet (radians) to choose which part of the world lies below the arena
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
     haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
