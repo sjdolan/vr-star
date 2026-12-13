@@ -94,6 +94,7 @@ export function createDesktopInput(element) {
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
+      controls.inkToggle = keys.has('KeyB');   // switch the ink / classic look
       controls.menuA = pad ? pad.a : false;                                                    // lobby: pad A clicks
       controls.keyLaunch = mouseFire || keys.has('Space') || keys.has('Enter') || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight');   // lobby: keyboard / mouse launch
       controls.pauseNavY = clamp(axis('ArrowDown', 'ArrowUp') + axis('KeyS', 'KeyW') + (pad ? (pad.dpadY || -pad.ly) : 0));   // pause menu: up / down

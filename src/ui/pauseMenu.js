@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 const DEG = Math.PI / 180;
-const W = 800, H = 520;
-const ITEMS = ['RESUME', 'QUIT TO MAIN MENU'];
+const W = 800, H = 630;
+const ITEMS = ['RESUME', 'LOOK', 'QUIT TO MAIN MENU'];   // LOOK switches the comic ink style on / off
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -41,6 +41,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       const r = rects[i], on = i === sel;
       g.fillStyle = on ? 'rgba(53,224,255,0.22)' : 'rgba(53,224,255,0.06)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ffffff' : '#2a8aa6'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      if (label === 'LOOK') label = `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`;
       text(label, W / 2, r.y + r.h / 2 + 2, 40, on ? '#ffffff' : '#9fd8ec');
     });
     text('Up / down choose   Fire / Enter / A select   Esc / Start resume', W / 2, H - 40, 18, '#7fb6d6', 'normal');
@@ -57,6 +58,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   }
   function choose(i) {
     if (i === 0) setPaused(false);
+    else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else { setPaused(false); if (ctx.openMenu) ctx.openMenu(null); }
   }
   // mouse: click an item (or click anywhere else to do nothing)
