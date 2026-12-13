@@ -89,9 +89,10 @@ export function createCollisions(ctx) {
     if (!hit) return;
     e.position.addScaledVector(n, hit.depth + 0.2);
     f.set(0, 0, -1).applyQuaternion(e.quaternion);
-    const into = -f.dot(n) * e.speed;
+    const into = e.vel ? -e.velocity.dot(n) : -f.dot(n) * e.speed;
     if (into <= 1) return;
     e.speed *= 1 - A.speedLoss;
+    if (e.vel) { e.vel.multiplyScalar(1 - A.speedLoss); e.nudge.multiplyScalar(0.3); }
     // Knock the nose away from the rock (a quick shove; the AI steers on from there).
     r.copy(f).addScaledVector(n, 2 * -f.dot(n)).normalize();
     knockAxis(e.quaternion);
@@ -101,6 +102,7 @@ export function createCollisions(ctx) {
     if (e.grace <= 0) {
       e.grace = A.grace;
       const dmg = damageFor(into, hit.scale);
+      if (e.stats) { e.stats.crashes++; e.stats.crashDamage = (e.stats.crashDamage || 0) + dmg; const k = 'crash_' + e.state; e.stats[k] = (e.stats[k] || 0) + 1; }
       if (dmg > 0) e.hit(dmg);
     }
   }

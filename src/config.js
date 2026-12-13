@@ -281,6 +281,30 @@ export const CONFIG = {
     stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
+    smart: true,            // false = the old simple pilot (kept for comparison tests)
+    // Smooth turning: the turn rate ramps up and down instead of snapping.
+    turnAccel: 1800,         // degrees per second per second (the turn rate takes about 0.2 s to build)
+    turnGain: 11,          // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
+    // Using cover: when it is being shot, it dives behind a wreck / rock / arch, then ambushes from there.
+    cover: {
+      hitWindow: 1.2,       // seconds after a hit during which it counts as "under fire"
+      shieldFrac: 0.4,      // ...and it only runs for cover when its shields are below this fraction
+      maxDist: 260,         // looks for cover this far away
+      cooldown: 10,         // minimum seconds between cover runs
+      maxTime: 3.5,         // gives up the run after this long
+      arriveDist: 50,
+      ambushMin: 1.8, ambushMax: 3.8, // how long it waits (engine cut, drifting) before it pops out
+    },
+    // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
+    flip: {
+      minDist: 130, maxDist: 380, minSpeed: 90,
+      time: 3.2, cooldown: 5, chance: 0.7,
+    },
+    // Thread: dive through the hole of an arch to shake a pursuer.
+    thread: {
+      range: 650, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
+    },
+    jinkInterval: 0.55,     // thruster jinks: how often it changes direction (seconds)
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---

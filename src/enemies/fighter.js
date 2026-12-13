@@ -19,6 +19,7 @@ import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre } from './shipModels.js';
+import { findHide, findArch } from './cover.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
@@ -55,6 +56,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     defenses,
     model: root, // the 3D model (the cockpit target display draws a wireframe copy)
     velocity: new THREE.Vector3(), // world-space velocity (the lead indicator reads this)
+    smart: CONFIG.ai.smart,        // false = the old simple pilot
+    vel: new THREE.Vector3(),      // engine velocity (like flight.state.vel); in drift mode it stays put while the nose turns
+    nudge: new THREE.Vector3(),    // thruster velocity on top (like flight.state.nudge)
+    drift: false, realigning: false,
+    ctl: { thrustX: 0, thrustY: 0 }, // thruster inputs, the same names the player's controls use
+    hitAge: 99, lastHitBy: null,
+    stats: { drift: 0, flips: 0, covers: 0, coverReached: 0, ambushes: 0, threads: 0, threadsDone: 0, crashes: 0, driftAborts: 0, damageTaken: 0, shots: 0, hits: 0, time: 0, hidden: 0 },
     get shield() { return defenses.shield; }, get maxShield() { return defenses.maxShield; },
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },
     state: 'attack', speed: E.cruiseSpeed,
@@ -64,6 +72,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     hit(damage, point, extra = {}) {
       if (f.dead) return;
       const r = defenses.damage(damage);
+      f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
+      { const k = 'taken_' + f.state; f.stats[k] = (f.stats[k] || 0) + damage; const sc = extra.source && extra.source.stats;
+        if (sc) { sc.dealt = (sc.dealt || 0) + damage; const k2 = 'dealt_' + extra.source.state; sc[k2] = (sc[k2] || 0) + damage; } }
       if (r.shieldHit) shieldFlash = 0.3;
       if (r.hullHit) hullFlash = 0.12;
       if (r.destroyed) destroy(extra.source);
@@ -96,6 +107,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const chaserPos = new THREE.Vector3(), tf = new THREE.Vector3();
   const aim = new THREE.Vector3(), leadV = new THREE.Vector3();
   const coverC = new THREE.Vector3(), coverP = new THREE.Vector3();
+  const angVel = new THREE.Vector3(), qErr = new THREE.Quaternion(), dq = new THREE.Quaternion(), wAxis = new THREE.Vector3();
+  const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0 };
+  const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
+  let chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), qTarget = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -130,9 +146,15 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.speed = E.cruiseSpeed;
     f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
   }
+  function resetMotion() {
+    f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.ctl.thrustX = f.ctl.thrustY = 0;
+    f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
+    angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
+  }
   function spawn() {
     if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
+    resetMotion();
     f.dead = false;
     root.visible = true;
     lasers.clear();
@@ -176,10 +198,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.target = best;
   }
 
-  // Pick where to point the nose this frame (fills `desired`). `p` / `dist` = where the target is.
-  function think(dt, dist, p) {
-    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-    playerVel.copy(tgt.velocity);
+  // Where to point the cannons to hit `who` (fills `aim`): leads the shot, with a lazy lead and a wobbling aim error.
+  function aimAt(who, dist, p, dt) {
+    playerVel.copy(who.velocity);
 
     // Lead the shot: which way must the bolt point to meet the target? (leadAccuracy < 1 = a lazier lead)
     const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, E.leadAccuracy);
@@ -191,9 +212,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     err.lerp(errGoal, Math.min(1, dt * 4));
     aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * DEG));
     f.aimPoint = aim;
+  }
+
+  // Pick where to point the nose this frame (fills `desired`). `p` / `dist` = where the target is.
+  function think(dt, dist, p) {
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    aimAt(tgt, dist, p, dt);
 
     // Is anyone hostile on its tail? (their nose points at it, and it is not pointing back at them)
     let chased = false;
+    chaserShip = null; speedMode = null; avoidWidth = 1; skipAvoid = false;
     for (const h of ctx.ships) {
       if (h === f || h.dead || h.team === f.team) continue;
       v1.copy(root.position).sub(h.position);
@@ -201,10 +229,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       if (hd > E.tailRange) continue;
       v1.divideScalar(hd || 1);
       tf.set(0, 0, -1).applyQuaternion(h.quaternion);
-      if (tf.dot(v1) > Math.cos(E.tailConeDeg * DEG) && fwd.dot(v1) > -0.5) { chased = true; chaserPos.copy(h.position); break; }
+      if (tf.dot(v1) > Math.cos(E.tailConeDeg * DEG) && fwd.dot(v1) > -0.5) { chased = true; chaserShip = h; chaserPos.copy(h.position); break; }
     }
     tailTimer = chased ? tailTimer + dt : Math.max(0, tailTimer - dt * 2);
     calm -= dt;
+    if (f.smart && smartStates(dt, dist, p, chased)) return;
 
     if (f.state === 'attack') {
       if (dist < E.extendDistance) {
@@ -223,7 +252,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       desired.copy(aim).sub(root.position).normalize();
     } else if (f.state === 'extend') {
       desired.copy(extendDir);
-    } else { // evade: a hard break that flips direction every ~0.7 s, bending away from the chaser
+    } else { // evade: a hard break
+      if (f.smart) jink(dt, 0.6); // evade: a hard break that flips direction every ~0.7 s, bending away from the chaser
       evadeFlip -= dt;
       if (evadeFlip <= 0) { evadeFlip = 0.7; evadeSide = -evadeSide; evadeAngle += rand(0.5, 1.5); }
       right.set(1, 0, 0).applyQuaternion(root.quaternion);
@@ -242,6 +272,121 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         desired.multiplyScalar(0.45).addScaledVector(v2, 0.55).normalize();
       }
     }
+  }
+
+  // --- Smart pilot: cover, ambush, drift flips, arch threading, thruster jinks ---
+  let flipTarget = null, coverThreat = null, hiddenT = 0;
+  const relight = () => { if (f.drift) { f.drift = false; f.realigning = true; f.speed = f.vel.length(); } };
+  const cutEngine = () => { if (!f.drift) { f.drift = true; f.realigning = false; } };
+  const enter = (state, t) => { f.state = state; timer = t; };
+  function jink(dt, strength) { // small random thruster pushes (up / down / left / right) to spoil the other pilot's aim
+    jinkClock -= dt;
+    if (jinkClock <= 0) {
+      jinkClock = AI.jinkInterval * rand(0.7, 1.3);
+      const on = Math.random() < strength;
+      f.ctl.thrustX = on ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      f.ctl.thrustY = on ? rand(-1, 1) : 0;
+    }
+  }
+  const losBlocked = (a, b) => ctx.solids.segmentHit(a, b, null) >= 0;
+  function endManoeuvre(cool = 1.2) { relight(); f.state = 'attack'; timer = 0; calm = cool; f.ctl.thrustX = f.ctl.thrustY = 0; }
+
+  // Dive through the hole of a nearby arch (to shake a pursuer). Returns false if no arch is lined up. Also used by tests.
+  f.startThread = (threat) => {
+    const T = AI.thread;
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    if (!findArch(ctx, root.position, fwd, T.range, T.minDist, archInfo)) return false;
+    wp[0].copy(archInfo.centre).addScaledVector(archInfo.axis, T.entry);
+    wp[1].copy(archInfo.centre);
+    wp[2].copy(archInfo.centre).addScaledVector(archInfo.axis, -T.entry);
+    wpIdx = 0; enter('thread', T.maxTime); threadCool = T.cooldown; f.stats.threads++; flipTarget = threat;
+    return true;
+  };
+
+  function smartStates(dt, dist, p, chased) {
+    const C = AI.cover, F = AI.flip, T = AI.thread;
+    coverCool -= dt; threadCool -= dt; flipCool -= dt; decideClock -= dt;
+    const st = f.state;
+    // 1) decide whether to start a manoeuvre
+    if ((st === 'attack' || st === 'extend' || st === 'evade') && decideClock <= 0) {
+      decideClock = 0.35;
+      const underFire = f.hitAge < C.hitWindow;
+      const pressured = (chased && tailTimer > 0.4) || underFire;
+      const threat = chased ? chaserShip : (f.lastHitBy && !f.lastHitBy.dead && f.hitAge < 3 ? f.lastHitBy : tgt);
+      const td = threat ? threat.position.distanceTo(root.position) : 0;
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      if (pressured && threat) {
+        if (threadCool <= 0 && Math.random() < T.chance && f.startThread(threat)) {
+          // diving through an arch (see startThread)
+        } else if (coverCool <= 0 && defenses.shield < defenses.maxShield * C.shieldFrac && findHide(ctx, root.position, fwd, threat.position, C.maxDist, hideP)) {
+          enter('cover', C.maxTime); coverCool = C.cooldown; f.stats.covers++; coverThreat = threat; hiddenT = 0;
+        } else if (flipCool <= 0 && chased && td > F.minDist && td < F.maxDist && f.speed > F.minSpeed && Math.random() < F.chance) {
+          cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = chaserShip; f.stats.flips++;
+        }
+      } else if (st === 'extend' && tgt && flipCool <= 0 && dist > F.minDist && dist < F.maxDist && f.speed > F.minSpeed) {
+        // Just flew past the target: flip round on the drift and shoot back along the path.
+        v1.copy(tgt.position).sub(root.position).normalize();
+        if (fwd.dot(v1) < 0.2 && Math.random() < F.chance) { cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = tgt; f.stats.flips++; }
+      }
+    }
+    // 2) run the manoeuvre
+    switch (f.state) {
+      case 'cover': {
+        timer -= dt;
+        const dh = hideP.distanceTo(root.position);
+        const hid = coverThreat && !coverThreat.dead && losBlocked(coverThreat.position, root.position);
+        hiddenT = hid ? hiddenT + dt : 0;
+        if (!coverThreat || coverThreat.dead || timer <= 0) { endManoeuvre(1); break; }
+        if (dh < C.arriveDist || hiddenT > 0.6) {
+          f.stats.coverReached++; f.stats.ambushes++;
+          cutEngine(); enter('ambush', rand(C.ambushMin, C.ambushMax));
+          break;
+        }
+        desired.copy(hideP).sub(root.position).normalize();
+        speedMode = 'cover'; jink(dt, 1);
+        return true;
+      }
+      case 'ambush': {
+        timer -= dt;
+        if (timer <= 0 || !tgt || (f.hitAge < 0.25 && !losBlocked(coverThreat ? coverThreat.position : tgt.position, root.position))) { endManoeuvre(0.8); break; }
+        aimAt(tgt, dist, p, dt);
+        desired.copy(aim).sub(root.position).normalize();
+        jink(dt, 0.4);
+        return true;
+      }
+      case 'flip': {
+        timer -= dt;
+        const who = flipTarget;
+        if (!who || who.dead) { endManoeuvre(); break; }
+        const wd = who.position.distanceTo(root.position);
+        if (timer <= 0 || wd < 70 || f.speed < 50) { endManoeuvre(); break; }
+        aimAt(who, wd, who.position, dt);
+        desired.copy(aim).sub(root.position).normalize();
+        jink(dt, 0.8);
+        return true;
+      }
+      case 'thread': {
+        timer -= dt;
+        if (timer <= 0) { endManoeuvre(2); break; }
+        tr.copy(root.position).sub(archInfo.centre);
+        const along = tr.dot(archInfo.axis);                 // + = still on the side we came from
+        if (along < -T.entry * 0.6) {                        // out the other side
+          f.stats.threadsDone++;
+          const who = flipTarget;
+          if (who && !who.dead && who.position.distanceTo(root.position) < 700 && f.speed > F.minSpeed) { cutEngine(); enter('flip', F.time); flipCool = F.cooldown; f.stats.flips++; }
+          else endManoeuvre(2);
+          break;
+        }
+        // Aim at a point on the hole's axis that slides in towards the hole as we close: we settle onto the axis, lined up, by the time we arrive.
+        if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
+        else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -T.entry);
+        desired.copy(carrot).sub(root.position).normalize();
+        speedMode = 'thread'; skipAvoid = true;
+        return true;
+      }
+    }
+    if (f.state === 'attack' || f.state === 'extend') f.ctl.thrustX = f.ctl.thrustY = 0;
+    return false;
   }
 
   // Nothing to fight (the other side is all down): the wingman tucks in beside you, a foe cruises on.
@@ -276,17 +421,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const OFFSETS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
   let sideSign = 1;
   function avoidObstacles() {
-    if (!ctx.solids) return;
+    if (!ctx.solids || skipAvoid) return;
     const A = CONFIG.asteroids;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     right.set(1, 0, 0).applyQuaternion(root.quaternion);
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
-    const look = f.speed * A.avoidSeconds, w = E.hitRadius + A.avoidMargin;
+    const look = (f.smart ? f.velocity.length() : f.speed) * A.avoidSeconds * (f.smart ? 1.3 : 1), w = (E.hitRadius + A.avoidMargin) * avoidWidth;
+    const feelDir = f.smart && f.velocity.lengthSq() > 100 ? v3.copy(f.velocity).normalize() : fwd; // feel along the real path (it differs from the nose in drift / after a relight)
     let worst = 0;
     acc.set(0, 0, 0);
     for (const [ox, oy] of OFFSETS) {
       a0.copy(root.position).addScaledVector(right, ox * w).addScaledVector(up, oy * w);
-      b0.copy(a0).addScaledVector(fwd, look);
+      b0.copy(a0).addScaledVector(feelDir, look);
       const u = ctx.solids.segmentHit(a0, b0, avoidN);
       if (u < 0) continue;
       const urgency = 1 - u;
@@ -326,7 +472,64 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     desired.lerp(slide, urgency).normalize();
   }
 
+  // Smooth steering: the turn rate builds up and eases off (limited angular acceleration), and the ship
+  // banks into the turn in proportion to how fast it is yawing.
+  function steerSmart(dt) {
+    up.set(0, 1, 0).applyQuaternion(root.quaternion);
+    m4.lookAt(ZERO, desired, up);
+    qTarget.setFromRotationMatrix(m4);
+    qErr.copy(root.quaternion).invert().premultiply(qTarget);          // qTarget * inverse(q): the turn still to make (world frame)
+    if (qErr.w < 0) { qErr.x = -qErr.x; qErr.y = -qErr.y; qErr.z = -qErr.z; qErr.w = -qErr.w; }
+    const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
+    const maxRate = E.turnRate * DEG;
+    wAxis.set(0, 0, 0);
+    if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(clamp(ang * AI.turnGain, 0, maxRate));
+    wAxis.sub(angVel);                                                  // change of spin wanted
+    const maxD = AI.turnAccel * DEG * dt, dl = wAxis.length();
+    if (dl > maxD) wAxis.multiplyScalar(maxD / dl);
+    angVel.add(wAxis);
+    const sp = angVel.length();
+    if (sp > 1e-6) { dq.setFromAxisAngle(wAxis.copy(angVel).divideScalar(sp), sp * dt); root.quaternion.premultiply(dq).normalize(); }
+    wAxis.copy(angVel).applyQuaternion(qTmp.copy(root.quaternion).invert());   // spin in the ship's own axes
+    const bankGoal = clamp(-wAxis.y / maxRate * 1.2, -1, 1);
+    bank += (bankGoal - bank) * Math.min(1, dt * 5);
+    body.rotation.z = -bank;
+  }
+
+  // Same motion rules as the player's flight.js: engine velocity (frozen in drift mode), thruster nudges, relight swing.
+  function move(dt) {
+    const T = CONFIG.thrusters, D = CONFIG.drift;
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    if (f.ctl.thrustX || f.ctl.thrustY) {
+      v1.set(clamp(f.ctl.thrustX, -1, 1), clamp(f.ctl.thrustY, -1, 1), 0).applyQuaternion(root.quaternion).multiplyScalar(T.accel * dt);
+      f.nudge.add(v1);
+      const n = f.nudge.length();
+      if (n > T.maxNudge) f.nudge.multiplyScalar(T.maxNudge / n);
+    }
+    if (!f.drift) f.nudge.multiplyScalar(Math.exp(-T.decay * dt));
+    if (f.drift) {
+      f.speed = f.vel.length(); f.stats.drift += dt;
+    } else {
+      v2.copy(fwd).multiplyScalar(f.speed);
+      if (f.realigning) {
+        const k2 = 1 - Math.exp(-D.realignRate * dt), len = f.vel.length() + (f.speed - f.vel.length()) * k2;
+        f.vel.lerp(v2, k2);
+        if (f.vel.lengthSq() > 1e-6) f.vel.setLength(len);
+        if (f.vel.angleTo(v2) < DEG && Math.abs(f.vel.length() - f.speed) < 3) f.realigning = false;
+      } else f.vel.copy(v2);
+    }
+    f.velocity.copy(f.vel).add(f.nudge);
+    root.position.addScaledVector(f.velocity, dt);
+    // Never coast into something: if the drift path hits a solid (or the atmosphere) within 1.6 s, relight.
+    if (f.drift) {
+      v1.copy(f.velocity).multiplyScalar(1.6).add(root.position);
+      const lowAlt = ctx.planet && ctx.planet.altitude(v1) < ctx.planet.entryAlt + 120;
+      if (lowAlt || ctx.solids.segmentHit(root.position, v1, null) >= 0) { endManoeuvre(1.5); f.stats.driftAborts++; }
+    }
+  }
+
   function steer(dt) {
+    if (f.smart) return steerSmart(dt);
     // Turn toward `desired`, no faster than the turn rate. Keeps its own "up" so it never flips.
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
     m4.lookAt(ZERO, desired, up);
@@ -341,6 +544,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
   function speedTarget(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
+    if (speedMode === 'cover') return E.maxSpeed * 0.95;
+    if (speedMode === 'thread') return AI.thread.speed;
     const ps = tgt.speed || E.cruiseSpeed;
     let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
     if (f.state === 'extend' || f.state === 'evade') s = E.maxSpeed * 0.9;
@@ -353,18 +558,21 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   function shoot(dt, dist) {
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt;
-    if (f.state !== 'attack' || !tgt) return;
+    const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
+    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip') || !gunTgt) return;
+    if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
     if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
     v1.copy(aim).sub(root.position).normalize();
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
-    if (ctx.solids && ctx.solids.segmentHit(root.position, tgt.position) >= 0) return; // something solid is in the way: hold fire
+    if (ctx.solids && ctx.solids.segmentHit(root.position, gunTgt.position) >= 0) return; // something solid is in the way: hold fire
     if (rh && !ctx.rhythm.aiBeatReady(f)) return;
     fireCool = 1 / E.fireRate;
     v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;
-    v3.copy(fwd).multiplyScalar(f.speed);
+    v3.copy(f.velocity);
+    f.stats.shots++; { const k = 'shots_' + f.state; f.stats[k] = (f.stats[k] || 0) + 1; }
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
     lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
@@ -394,10 +602,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       avoidPlanet();
       separate();
       steer(dt);
-      f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
-      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      root.position.addScaledVector(fwd, f.speed * dt);
-      f.velocity.copy(fwd).multiplyScalar(f.speed);
+      f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
+      if (!f.drift) f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);
+      if (f.smart) move(dt);
+      else {
+        fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+        root.position.addScaledVector(fwd, f.speed * dt);
+        f.velocity.copy(fwd).multiplyScalar(f.speed);
+      }
       if (tgt) shoot(dt, dist);
 
       // Hit effects: hull flashes white, shield bubble flashes blue.
