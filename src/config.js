@@ -9,7 +9,8 @@ export const CONFIG = {
     maxDesktopPixelRatio: 1,   // sharpness on a PC monitor (1 = normal, lower = faster)
     xrFramebufferScale: 1.0,   // VR sharpness. 1.0 = Quest default. Try 0.8 if choppy, 1.2 for sharper.
     xrFoveation: 0.8,          // 0..1. Higher = blurrier edges of the view but faster.
-    desktopFov: 75,            // field of view on a PC monitor
+    desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
+    desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
     near: 0.05,
     far: 12000,
   },
@@ -141,10 +142,25 @@ export const CONFIG = {
     damagePer100: 4,        // damage per 100 m/s of impact speed (full throttle head-on is about 9; afterburner kills)
     bounceSpeed: 1.0,       // rebound push, as a fraction of the impact speed (it fades out over about a second)
     speedLoss: 0.7,         // you lose this fraction of your speed on impact
-    bounceTurnDeg: 90,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    bounceTurnDeg: 60,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    bounceTurnRate: 3.5,    // how quickly that knock plays out (per second; lower = slower, gentler swing; was 8)
     grace: 0.8,             // seconds after one impact before another can hurt
     avoidSeconds: 2.0,      // the Talon looks this many seconds ahead for rocks and steers around them
     avoidMargin: 25,        // ...and tries to miss them by this many metres
+  },
+
+  // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
+  comfort: {
+    enabled: true,
+    openDeg: 100,            // clear half-angle with no effect (beyond the edge of any headset view)
+    closedDeg: 22,           // clear half-angle at the hardest hit
+    softDeg: 20,             // width of the soft edge
+    maxDarkness: 0.95,       // how dark the edge gets (1 = black)
+    minStrength: 0.5,        // even a light bump narrows the view this much
+    fullImpactSpeed: 160,    // impact speed (m/s into the rock) that gives the full effect
+    holdSeconds: 0.3,        // stays narrow this long after the hit (re-armed by each bump)
+    fadeOutSeconds: 1.1,     // then eases back out over this long
+    riseRate: 14, fallRate: 5,
   },
 
   // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
@@ -301,5 +317,19 @@ export const CONFIG = {
     planetDistance: 3300,
     planetRadius: 650,
     sunDistance: 4300,
+  },
+
+  // --- Cockpit instruments (src/ship/instruments.js) ---
+  // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
+  cockpit: {
+    radarRange: 1500,        // metres from the centre of the radar disc to its rim
+    radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
+    stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
+    throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)
+    throttleFull: -0.6,      // ...and at full throttle (leaning away from you)
+    stickPos: [0.28, -0.5, -0.5],     // base of the flight stick (right hand)
+    throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
+    wireRadius: 0.05,        // size (metres) of the target hologram
+    colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
   },
 };

@@ -6,7 +6,7 @@
 //   - if it was moving INTO the rock hard enough, it takes damage (shields first,
 //     then hull) scaled by the impact speed
 //   - it loses speed, gets a rebound push away from the rock, and its nose is
-//     knocked away (smoothly, over about a third of a second, so VR stays comfy)
+//     knocked away (smoothly, over about a second (CONFIG.asteroids.bounceTurnRate), so VR stays comfy)
 // The player and the Talon follow the same rules (CONFIG.asteroids).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -45,7 +45,7 @@ export function createCollisions(ctx) {
     playerGrace -= dt;
     // Finish any nose knock from an earlier hit.
     if (turn.left > 1e-4) {
-      const step = turn.left * Math.min(1, dt * 8);
+      const step = turn.left * Math.min(1, dt * A.bounceTurnRate);
       qd.setFromAxisAngle(turn.axis, step);
       ctx.ship.quaternion.premultiply(qd).normalize();
       turn.left -= step;

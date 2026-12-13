@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // hud.js - the player's own status display, fixed to the ship (so it works in VR).
-//   - a panel low-left of the crosshair with your SHIELD and HULL bars
+//   (the SHIELD / HULL / LIVES panel and the squad list are now cockpit instruments: see instruments.js)
 //   - a coloured edge flash when you are hit (blue = shields took it, red = hull)
 //   - a big message in the middle ("Ship Destroyed", "Enemy Destroyed")
 // All drawn on top of the scene, like the crosshair.
@@ -16,81 +16,6 @@ export function createHud(ship, entities) {
   const hud = new THREE.Group();
   hud.position.set(0, 0, -dist);
   ship.add(hud);
-
-  // --- Status panel ---
-  const pc = document.createElement('canvas');
-  pc.width = 320; pc.height = 164;
-  const pg = pc.getContext('2d');
-  const ptex = new THREE.CanvasTexture(pc);
-  const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: ptex, ...base }));
-  const pw = dist * Math.tan(15 * DEG);
-  panel.scale.set(pw, pw * (164 / 320), 1);
-  panel.position.set(-dist * Math.tan(17 * DEG), -dist * Math.tan(13.9 * DEG), 0);
-  panel.renderOrder = 1001;
-  hud.add(panel);
-  let lastKey = '';
-  function drawPanel(def, t, lives, out) {
-    const key = `${lives}|${out}|${Math.ceil(def.shield)}|${Math.ceil(def.hull)}|${def.shield <= 0 ? (Math.sin(t * 10) > 0) : 0}`;
-    if (key === lastKey) return;
-    lastKey = key;
-    pg.clearRect(0, 0, 320, 164);
-    pg.fillStyle = 'rgba(0,10,20,0.45)'; pg.fillRect(0, 0, 320, 164);
-    const row = (y, label, v, max, col, warn) => {
-      pg.font = 'bold 30px system-ui, sans-serif'; pg.textAlign = 'left'; pg.textBaseline = 'middle';
-      pg.fillStyle = col; pg.strokeStyle = col; pg.lineWidth = 3;
-      pg.fillText(label, 14, y);
-      pg.strokeRect(112, y - 18, 190, 36);
-      pg.fillRect(116, y - 14, Math.max(0, 182 * v / max), 28);
-      if (warn) { pg.fillStyle = '#ff4a3a'; pg.textAlign = 'center'; pg.fillText(warn, 207, y); }
-    };
-    row(36, 'SHIELD', def.shield, def.maxShield, '#4fc8ff', def.shield <= 0 && Math.sin(t * 10) > 0 ? 'DOWN' : '');
-    row(92, 'HULL', def.hull, def.maxHull, def.hull / def.maxHull < 0.35 ? '#ff4a3a' : '#ffa31a', '');
-    if (lives !== undefined) { // LIVES: one pip per life left (a number when there are many)
-      pg.font = 'bold 30px system-ui, sans-serif'; pg.textAlign = 'left'; pg.textBaseline = 'middle';
-      pg.fillStyle = '#9fe8ff'; pg.fillText('LIVES', 14, 142);
-      if (out) { pg.fillStyle = '#ff4a3a'; pg.fillText('OUT - SPECTATING', 112, 142); }
-      else if (lives <= 5) for (let i = 0; i < lives; i++) { pg.beginPath(); pg.arc(126 + i * 36, 142, 12, 0, Math.PI * 2); pg.fill(); }
-      else pg.fillText(`x ${lives}`, 112, 142);
-    }
-    ptex.needsUpdate = true;
-  }
-
-  // --- Squad panel: the other ships in a multi-ship mode (friends in green, opponents in red) ---
-  // One row each: name, a short shield bar over a short hull bar. Only drawn when 2+ AI ships are in the fight.
-  const sc = document.createElement('canvas');
-  sc.width = 320; sc.height = 144;
-  const sg = sc.getContext('2d');
-  const stex = new THREE.CanvasTexture(sc);
-  const squad = new THREE.Sprite(new THREE.SpriteMaterial({ map: stex, ...base }));
-  squad.scale.set(pw, pw * (144 / 320), 1);
-  squad.position.set(-dist * Math.tan(17 * DEG), -dist * Math.tan(6.2 * DEG), 0);
-  squad.renderOrder = 1001;
-  squad.visible = false;
-  hud.add(squad);
-  let squadKey = '';
-  function drawSquad(list) {
-    const key = list.map((f) => `${f.name}${f.lives}${f.out ? 'o' : ''}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
-    if (key === squadKey) return;
-    squadKey = key;
-    sg.clearRect(0, 0, 320, 144);
-    sg.fillStyle = 'rgba(0,10,20,0.45)'; sg.fillRect(0, 0, 320, 144);
-    list.forEach((f, i) => {
-      const y = 20 + i * 34, friend = f.team === 'player';
-      const col = friend ? CONFIG.ally.hudColor : '#ff6a5a';
-      sg.textBaseline = 'middle'; sg.textAlign = 'left';
-      sg.font = 'bold 22px system-ui, sans-serif'; sg.fillStyle = col;
-      sg.fillText(f.name, 10, y);
-      if (f.lives !== undefined) { sg.font = 'bold 20px system-ui, sans-serif'; sg.fillStyle = '#9fe8ff'; sg.fillText(`x${f.lives}`, 108, y); sg.font = 'bold 22px system-ui, sans-serif'; sg.fillStyle = col; }
-      if (f.out) { sg.fillText('OUT', 150, y); return; }
-      if (f.dead) { sg.fillText('DOWN', 150, y); return; }
-      sg.strokeStyle = '#4fc8ff'; sg.fillStyle = '#4fc8ff'; sg.lineWidth = 2;
-      sg.strokeRect(150, y - 12, 160, 10); sg.fillRect(152, y - 10, Math.max(0, 156 * f.shield / f.maxShield), 6);
-      const hc = f.hull / f.maxHull < 0.35 ? '#ff4a3a' : '#ffa31a';
-      sg.strokeStyle = hc; sg.fillStyle = hc;
-      sg.strokeRect(150, y + 1, 160, 10); sg.fillRect(152, y + 3, Math.max(0, 156 * f.hull / f.maxHull), 6);
-    });
-    stex.needsUpdate = true;
-  }
 
   // --- Hit flash: a ring of colour around the edge of your view ---
   const vc = document.createElement('canvas');
@@ -211,10 +136,6 @@ export function createHud(ship, entities) {
 
   return {
     update(dt, ctx) {
-      drawPanel(ctx.player.defenses, ctx.elapsed, ctx.match && ctx.match.active ? ctx.player.lives : undefined, ctx.player.out);
-      const others = ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
-      squad.visible = others.length >= (ctx.match && ctx.match.active ? 1 : 2);
-      if (squad.visible) drawSquad(others.slice(0, 4));
       updateDrift(ctx);
       flash = Math.max(0, flash - dt);
       const peak = (vignetteMat.userData && vignetteMat.userData.peak) || 0.5;

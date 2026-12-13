@@ -8,6 +8,7 @@ import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createInstruments } from './ship/instruments.js';
 import { createReticle } from './ship/reticle.js';
 import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
@@ -22,6 +23,7 @@ import { createDebris } from './world/debris.js';
 import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
+import { createComfort } from './effects/comfort.js';
 import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
@@ -52,6 +54,7 @@ const rig = new THREE.Group();
 scene.add(ship);
 ship.add(rig);
 rig.add(camera);
+camera.position.set(...CONFIG.render.desktopEye);
 
 // --- Systems ---
 const entities = createEntities();
@@ -80,6 +83,7 @@ entities.add(debris);
 ctx.hulks = hulks.solid;
 ctx.solids = createSolids([space.asteroids, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
+entities.add(createInstruments(ship));   // dash panels, flight stick and throttle
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
@@ -102,6 +106,7 @@ ctx.enemy = ctx.fighters.foes[0];
 for (const x of [ally, ...foes]) entities.add(x);
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
+entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
@@ -193,14 +198,15 @@ function warmUp() {
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
-function updateHelp() { overlay.style.display = (ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
+let helpOpen = false, helpWas = false; // the info panel starts closed: H or the pad's Back/View button toggles it (PC only)
+function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
 entities.on('menuOpen', updateHelp);
 updateHelp();
 renderer.xr.addEventListener('sessionstart', () => { audio.start(); seat.restart(); updateHelp(); });
 renderer.xr.addEventListener('sessionend', () => {
   updateHelp();
   camera.rotation.set(0, 0, 0);
-  camera.position.set(0, 0, 0); // back to the desktop view
+  camera.position.set(...CONFIG.render.desktopEye); // back to the desktop view
   rig.position.set(0, 0, 0);
 });
 
@@ -222,6 +228,7 @@ renderer.setAnimationLoop(() => {
 
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
 
   // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
