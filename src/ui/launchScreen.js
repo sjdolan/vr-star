@@ -8,8 +8,9 @@
 //   fades back in with the result.
 //
 //   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
-//             Up / Down (or + / -) lives, R rhythm, M music track. Click anything.
-//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
+//             Up / Down (or + / -) lives, R rhythm, M music track, N map. Click anything.
+//   Map (src/maps.js): N key, Xbox Start, Quest left stick click, or click the MAP button. The world is rebuilt a moment after you stop changing it.
+//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm, Start map.
 //   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
 //   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A on the LAUNCH button, or either Quest trigger.
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
@@ -18,6 +19,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
+import { MAPS, MAP_KEYS } from '../maps.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -52,7 +54,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
   const game = { state: 'menu', ship: lobby.slots[0].ship, rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1',
     track: trackOk(savedTrack === 'shuffle' ? 'shuffle' : parseInt(savedTrack, 10)) ? (savedTrack === 'shuffle' ? 'shuffle' : parseInt(savedTrack, 10)) : 'shuffle', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0,
-    lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault };
+    lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault,
+    map: ctx.map || CONFIG.maps.default };
   ctx.game = game;
   ctx.lobby = () => lobby;
 
@@ -100,12 +103,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const ffaRect = { x: 370, y: 640, w: 330, h: 64 };
   const rhythmRect = { x: 720, y: 640, w: 300, h: 64 };
   const trackRect = { x: 1030, y: 640, w: 210, h: 64 };
+  const mapRect = { x: 40, y: 722, w: 330, h: 76 };   // beside the launch button
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -190,13 +194,21 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       text(`${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, r.x + r.w / 2, r.y + 49, 15, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
 
+    {
+      const r = mapRect, m = MAPS[game.map];
+      g.fillStyle = 'rgba(120,255,200,0.12)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = '#78ffc8'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(`MAP: ${m.label}`, r.x + r.w / 2, r.y + 28, 27, '#ffffff');
+      text(`${m.blurb}  |  N  |  Start`, r.x + r.w / 2, r.y + 57, 15, '#a8f0d4', 'center', 'normal');
+    }
+
     // launch button
     const bx = W / 2 - 250, by = 722, bw = 500, bh = 76;
     g.fillStyle = pulse ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.16)';
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Move: left / right  |  C ship  |  T team  |  O on / off  |  1-4 presets   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: move to LAUNCH, press A', W / 2, 818, 20, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  T team  |  O on / off  |  1-4 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: LAUNCH + A', W / 2, 818, 18, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
@@ -215,12 +227,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
 
   // --- State changes ---
-  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true;
+  let lastMapBtn = true, sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true;
   function openMenu(result) {
     game.state = 'menu';
     game.result = result;
     if (result) game.best = Math.max(game.best, game.kills);
     sinceMenu = 0; armed = false; drawnKey = '';
+    lastMapBtn = true;   // (Esc / Start may still be held from the pause menu)
     panel.visible = true;
     if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();
@@ -228,6 +241,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
   function launch() {
     audio.start(); // a click / key press is the browser's cue that sound is allowed
+    if (ctx.setMap) ctx.setMap(game.map); mapTimer = 0;   // (a map change still waiting to be built)
     game.state = 'playing';
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
@@ -259,6 +273,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     game.lives = n; store('vrstar.lives', String(n)); tick();
   }
   function cycleTrack() { const i = game.track === 'shuffle' ? -1 : game.track; game.track = i + 1 >= nTracks ? 'shuffle' : i + 1; store('vrstar.rhythmTrack', String(game.track)); tick(); }
+  let mapTimer = 0;   // the world is rebuilt this long after the last change (so stepping through the maps stays quick)
+  function cycleMap(d = 1) { game.map = MAP_KEYS[(MAP_KEYS.indexOf(game.map) + d + MAP_KEYS.length) % MAP_KEYS.length]; store('vrstar.map', game.map); mapTimer = 0.45; tick(); }
   function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythm', on ? '1' : '0'); tick(); }
   const moveCursor = (d) => { cursor = (cursor + d + N + 1) % (N + 1); tick(); };   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
@@ -267,6 +283,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (n && +n[1] <= presetKeys.length) setPreset(+n[1] - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
     else if (e.code === 'KeyM') cycleTrack();
+    else if (e.code === 'KeyN') cycleMap(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyC') cycleShip(cursor);
     else if (e.code === 'KeyT') cycleTeam(cursor);
     else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
@@ -309,6 +326,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (inR(livesDown, p)) setLives(game.lives - 1);
     else if (inR(livesUp, p)) setLives(game.lives + 1);
     else if (inR(ffaRect, p)) toggleFfa();
+    else if (inR(mapRect, p)) cycleMap();
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
     else if (inR(trackRect, p)) cycleTrack();
     else if (p.y > 700) launch();   // the launch button area (or below it)
@@ -328,6 +346,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       }
       sinceMenu += dt;
       const c = ctx.controls;
+      if (mapTimer > 0 && (mapTimer -= dt) <= 0 && ctx.setMap) ctx.setMap(game.map);
+      if (c.pauseToggle && !lastMapBtn) cycleMap();                      // Xbox Start / Quest left stick click (Esc too): next map
+      lastMapBtn = !!c.pauseToggle;
       // Pad / Quest: edges (once per push, then back to centre).
       const nav = Math.abs(c.menuNav) > 0.6 ? Math.sign(c.menuNav) : 0;
       if (nav && nav !== lastNav) moveCursor(nav);

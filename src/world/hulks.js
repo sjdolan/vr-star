@@ -21,7 +21,7 @@ import { metalTexture, projectUV } from '../ship/textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
-import { station } from './stationDesign.js';
+import { station, drumStation } from './stationDesign.js';
 import { stationCentre } from './keepout.js';
 
 const H = CONFIG.hulks;
@@ -85,7 +85,6 @@ function hangar() {
 const DESIGNS = [frigate, truss, hangar, dreadnought, ring, containers, carrier];
 const TONES = [0x8a95a8, 0x566074, 0x94664f, 0xb4bfd0].map((c) => new THREE.Color(c));
 
-const GREEB_MAX = 150; // visual-only detail pieces per wreck (they are not collidable)
 function paint(g, color) {
   const n = g.attributes.position.count, arr = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) color.toArray(arr, i * 3);
@@ -150,7 +149,7 @@ function greeble(out, lights, m, w, h, d, base, budget) {
 
 // Builds one hulk: merged visual geometry + collision parts (all in hulk space).
 function buildHulk(design, scale) {
-  const gmax = design.greeb || GREEB_MAX;
+  const gmax = design.greeb || H.greebles;   // visual-only detail pieces per wreck (they are not collidable)
   const geos = [];
   const lights = [];
   let greebCount = 0;
@@ -170,15 +169,23 @@ function buildHulk(design, scale) {
       g = new THREE.BoxGeometry(w, h, d); g.applyMatrix4(m); paint(g, GLOW[p.glow - 1].clone().multiplyScalar(1.4)); lights.push(g.index ? g.toNonIndexed() : g);
       continue;
     }
+    if (p.drum) { // a smooth drum along z (looks only: its collision is made of separate hidden boxes)
+      g = new THREE.CylinderGeometry(w * 0.5, w * 0.5, d, p.drum, 1, false); g.rotateX(Math.PI / 2); g.applyMatrix4(m);
+      col.copy(TONES[p.tone]); paint(g, col.clone().multiplyScalar(1.5)); geos.push(g.index ? g.toNonIndexed() : g);
+      continue;
+    }
     const minDim = Math.min(w, h, d);
-    if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
+    if (p.hidden) { /* collision only: nothing to draw */ }
+    else if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
     else if (minDim > 5) g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, minDim * 0.05)); // chamfered edges on the big plates
     else g = new THREE.BoxGeometry(w, h, d);
-    g.applyMatrix4(m);
     col.copy(TONES[p.tone]).offsetHSL(rnd(-0.01, 0.01), 0, rnd(-0.04, 0.04));
-    paint(g, col.clone().multiplyScalar(1.5));
-    geos.push(g.index ? g.toNonIndexed() : g);
-    if (!p.cyl && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
+    if (!p.hidden) {
+      g.applyMatrix4(m);
+      paint(g, col.clone().multiplyScalar(1.5));
+      geos.push(g.index ? g.toNonIndexed() : g);
+    }
+    if (!p.cyl && !p.hidden && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
     // Collision box: the same box (cylinders collide as a slightly smaller box).
     const k = p.cyl ? 0.85 : 1;
     const half = new THREE.Vector3(w * 0.5 * k, h * 0.5 * k, d * 0.5);
@@ -237,7 +244,7 @@ export function createHulks(scene) {
   function make(design, center, quat) {
     const sc = (design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax)) * H.sizeFactor;
     const built = buildHulk(design, sc);
-    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry, lightGeo: built.lightGeo };
+    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry, lightGeo: built.lightGeo, hollow: design.hollow !== false };
   }
   function add(h) {
     h.mesh = new THREE.Mesh(h.geometry, mat);
@@ -257,8 +264,10 @@ export function createHulks(scene) {
 
   // 1) Fixed spots near the start so there is something to fly at straight away (the original three designs).
   const fixed = [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];
-  // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km).
-  add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
+  // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km). Which one depends on the map.
+  const kind = CONFIG.station.kind;
+  if (kind === 'tunnels') add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
+  else if (kind === 'cylinder') add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
   for (let i = 0; i < Math.min(fixed.length, H.count); i++) add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
   // 2) Loose wrecks scattered around.
   for (let i = fixed.length; i < H.count; i++) {
@@ -386,7 +395,7 @@ export function createHulks(scene) {
   };
 
   // Warm work-lights for the station: one point light that follows you when you are near the station (so the tunnels are not black).
-  const stationHulk = hulks[0];
+  const stationHulk = kind === 'tunnels' ? hulks[0] : null;
   const glowLight = new THREE.PointLight(0xffa860, 0, 260, 1.4);
   scene.add(glowLight);
   return {

@@ -15,10 +15,10 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { buildDisk } from './neutronDisk.js';
 
 const P = CONFIG.planet;
 const DEG = Math.PI / 180;
-const SUN_DIR = new THREE.Vector3(-0.5, 0.35, -0.75).normalize();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -44,7 +44,7 @@ function pnoise(x, y, per) {
   const h = (a, b) => hash3(((a % per) + per) % per, ((b % per) + per) % per, 3.7);
   return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
 }
-function paintDetail(n) {
+export function paintDetail(n) {
   const d = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let a = 0.5, per = 4, s1 = 0, s2 = 0, nrm = 0;
@@ -96,6 +96,42 @@ function paintTexture(w, h) {
   return tex;
 }
 
+// The ICE GIANT: no land, just cyan and teal cloud bands that wobble and swirl, a few pale storm ovals,
+// darker belts, a whiter polar haze. RGB = band colour, A = high haze (the shader turns it into cloud tops).
+function paintIce(w, h) {
+  const data = new Uint8Array(w * h * 4);
+  const deep = [22, 86, 122], teal = [52, 150, 168], pale = [150, 214, 226], white = [222, 244, 248], dark = [18, 58, 98];
+  const col = [0, 0, 0];
+  const storms = [[0.35, 1.2, 0.05, 0.12], [-0.22, 4.1, 0.04, 0.09], [0.12, 2.6, 0.025, 0.06]]; // lat (sin), lon, size lat, size lon
+  for (let y = 0; y < h; y++) {
+    const lat = (0.5 - (y + 0.5) / h) * Math.PI, cy = Math.sin(lat), cr = Math.cos(lat);
+    const row = h - 1 - y;
+    for (let x = 0; x < w; x++) {
+      const lon = ((x + 0.5) / w) * Math.PI * 2, nx = cr * Math.cos(lon), nz = cr * Math.sin(lon), ny = cy;
+      const turb = fbm(nx * 3 + 5, ny * 3, nz * 3, 4) - 0.5;
+      const b = cy * 9 + turb * 1.6 + 0.35 * Math.sin(lon * 3 + cy * 20) * (fbm(nx * 6, ny * 6, nz * 6, 3) - 0.3);
+      const fine = Math.sin(cy * 70 + turb * 9 + 2 * (fbm(nx * 12, ny * 30, nz * 12, 3) - 0.5));   // thin bands you can see from low orbit
+      const band = clamp01(0.5 + 0.5 * Math.sin(b * 2.3) * Math.cos(b * 0.9 + 1.3) + 0.22 * fine);
+      mix3(col, deep, teal, clamp01(band * 1.3));
+      mix3(col, col, pale, clamp01((band - 0.55) * 2.2));
+      mix3(col, col, dark, clamp01((0.18 - band) * 3) * 0.7);
+      mix3(col, col, white, clamp01((Math.abs(cy) - 0.82) * 4) * 0.6);
+      let haze = clamp01((fbm(nx * 2 + 21, ny * 14, nz * 2 - 3, 5) - 0.5) * 2.4) * 0.6;
+      for (const [sl, so, a1, a2] of storms) {
+        let dl = lon - so; dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+        const e = ((cy - sl) / a1) ** 2 + (dl / a2) ** 2;
+        if (e < 1.6) { const k = clamp01(1.6 - e) * (0.7 + 0.3 * vnoise(nx * 40, ny * 40, nz * 40)); mix3(col, col, white, k); haze = Math.max(haze, k * 0.5); }
+      }
+      const i = (row * w + x) * 4;
+      data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = Math.round(255 * haze);
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
+  return tex;
+}
+
 const BODY_VERT = `
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
 void main() {
@@ -109,18 +145,18 @@ void main() {
 }`;
 // Lit by the sun, fine cloud detail, blue limb. gl_FragDepth is the depth of the TRUE (unscaled) surface point.
 const BODY_FRAG = `
-uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim;
+uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim; uniform vec3 uCloud; uniform float uCloudAmt; uniform vec2 uStretch;
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
 void main() {
   vec2 w1 = texture2D(uDetail, vUv * vec2(14.0, 7.0)).rg - 0.5;
   vec2 uv = vUv + w1 * 0.006;                       // wobble the lookup so coastlines and cloud edges lose the big texel steps
   vec4 b = texture2D(uMap, uv);
-  vec2 d1 = texture2D(uDetail, uv * vec2(60.0, 30.0)).rg;
-  vec2 d2 = texture2D(uDetail, uv * vec2(210.0, 105.0) + 0.37).rg;
-  vec2 d3 = texture2D(uDetail, uv * vec2(900.0, 450.0) + 0.71).rg;
+  vec2 d1 = texture2D(uDetail, uv * vec2(60.0, 30.0) * uStretch).rg;
+  vec2 d2 = texture2D(uDetail, uv * vec2(210.0, 105.0) * uStretch + 0.37).rg;
+  vec2 d3 = texture2D(uDetail, uv * vec2(900.0, 450.0) * uStretch + 0.71).rg;
   float c = smoothstep(0.42, 0.9, b.a * 0.3 + (d1.r - 0.5) * 1.1 + (d2.r - 0.5) * 0.8 + (d3.r - 0.5) * 0.4 + 0.12);
   vec3 surf = b.rgb * (0.78 + 0.3 * d2.g + 0.16 * d3.g);
-  vec3 col = mix(surf, vec3(0.72) * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * 0.95);
+  vec3 col = mix(surf, uCloud * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * uCloudAmt);
   vec3 N = normalize(vNw);
   float nd = dot(N, uSun);
   float diff = smoothstep(-0.1, 0.4, nd);
@@ -168,29 +204,72 @@ void main() {
   gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
 }`;
 
+// Rings round the ice giant: a flat annulus through the planet's centre, bands made in the shader, lit by the sun,
+// true depth written (so the planet hides the far side and wrecks hide the rings).
+const RING_VERT = `
+varying vec3 vPw; varying vec3 vVp;
+void main() { vec4 w = modelMatrix * vec4(position, 1.0); vPw = w.xyz; vec4 mv = viewMatrix * w; vVp = mv.xyz; gl_Position = projectionMatrix * mv; }`;
+const RING_FRAG = `
+uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uCenter; uniform float uIn; uniform float uOut; uniform vec3 uColor; uniform vec3 uSun; uniform vec3 uN;
+varying vec3 vPw; varying vec3 vVp;
+float h1(float x) { return fract(sin(x * 91.7) * 43758.5); }
+float n1(float x) { float i = floor(x), f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+void main() {
+  float r = length(vPw - uCenter) / uScale;           // true distance from the planet's centre
+  float t = (r - uIn) / (uOut - uIn);
+  if (t < 0.0 || t > 1.0) discard;
+  float b = 0.55 * n1(t * 23.0) + 0.3 * n1(t * 71.0 + 3.0) + 0.15 * n1(t * 230.0 + 7.0);
+  float gap = smoothstep(0.02, 0.0, abs(t - 0.62)) + smoothstep(0.01, 0.0, abs(t - 0.31)) * 0.8;
+  float a = b * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.85, t) * (1.0 - gap);
+  float lit = 0.35 + 0.65 * abs(dot(uN, uSun));
+  gl_FragColor = vec4(uColor * a * a * 0.55 * lit, 1.0);
+  #include <colorspace_fragment>
+  float zt = vVp.z / uScale;
+  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
+  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+}`;
+
+// Painting the surfaces takes a while (CPU), so each is painted once and kept (a map swap reuses it).
+const texCache = {};
+export function cached(key, make) {
+  if (!texCache[key]) { texCache[key] = make(); texCache[key].userData.shared = true; }
+  return texCache[key];
+}
+
 export function createPlanet(scene, ctx) {
-  if (!P.enabled) { ctx.planet = null; return { update() {} }; }
-  const R = P.radius, S = P.visualScale;
-  const dir = new THREE.Vector3(...P.direction).normalize();
-  const center = dir.clone().multiplyScalar(R + P.startAlt);   // true centre, in world metres
+  if (!P.enabled) { ctx.planet = null; return { update() {}, dispose() {} }; }
+  const SUN_DIR = new THREE.Vector3(...CONFIG.world.sunDir).normalize();
+  const S = P.visualScale;
 
   // The drawn copy: scaled by S about the ship, so every angle is the same as the real thing.
   const root = new THREE.Group();
   root.scale.setScalar(S);
   scene.add(root);
+  const rel = new THREE.Vector3();
+  let planet, center, haloU = null, visUpdate = null;
 
+  if (P.kind === 'disk') {   // the neutron star map: a flat, glowing accretion disk below you instead of a planet
+    const d = buildDisk(root, P, SUN_DIR, S);
+    planet = d.planet; center = d.center; visUpdate = d.update;
+  } else {
+  const R = P.radius;
+  const dir = new THREE.Vector3(...P.direction).normalize();
+  center = dir.clone().multiplyScalar(R + P.startAlt);   // true centre, in world metres
+  const ice = P.palette === 'ice';
   const color = new THREE.Color(P.atmosphereColor);
+  const surfTex = cached(P.palette, () => ice ? paintIce(P.textureSize[0], P.textureSize[1]) : paintTexture(P.textureSize[0], P.textureSize[1]));
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
-    uniforms: { uMap: { value: paintTexture(P.textureSize[0], P.textureSize[1]) }, uDetail: { value: paintDetail(512) },
-      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 } } });
+    uniforms: { uMap: { value: surfTex }, uDetail: { value: cached('detail', () => paintDetail(512)) },
+      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 },
+      uCloud: { value: new THREE.Vector3(...P.cloudColor) }, uCloudAmt: { value: ice ? 0.4 : 0.95 }, uStretch: { value: ice ? new THREE.Vector2(0.35, 3.5) : new THREE.Vector2(1, 1) } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
   body.rotation.set(0, P.spin, P.tilt); // which part of the world is below the arena
   body.renderOrder = -10; body.frustumCulled = false;
   root.add(body);
 
   const R2 = R + P.haloAlt;
-  const haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uR: { value: R } };
+  haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uR: { value: R } };
   const halo = new THREE.Mesh(new THREE.SphereGeometry(R2, 128, 64), new THREE.ShaderMaterial({
     vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: haloU,
     side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));
@@ -198,13 +277,27 @@ export function createPlanet(scene, ctx) {
   halo.visible = !!P.glow;
   root.add(halo);
 
-  const rel = new THREE.Vector3();
-  const planet = {
+  if (P.rings) {   // the ice giant's rings: the arc stands rings.lat degrees up from the arena's horizon
+    const G = P.rings, up = dir.clone().negate(), side = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, G.azimuth * DEG);
+    side.addScaledVector(up, -side.dot(up)).normalize();
+    const n = up.clone().multiplyScalar(Math.sin(G.lat * DEG)).addScaledVector(side, Math.cos(G.lat * DEG)).normalize();
+    const geo = new THREE.RingGeometry(R * G.inner, R * G.outer, 360, 1);
+    const ring = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: RING_VERT, fragmentShader: RING_FRAG,
+      uniforms: { uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uIn: { value: R * G.inner }, uOut: { value: R * G.outer },
+        uColor: { value: new THREE.Vector3(...G.color) }, uSun: { value: SUN_DIR }, uN: { value: n } },
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);   // RingGeometry lies in its own xy plane
+    ring.renderOrder = -8; ring.frustumCulled = false;
+    root.add(ring);
+    visUpdate = () => { ring.material.uniforms.uCenter.value.copy(root.position); };
+  }
+  planet = {
     center, radius: R, body,
     entryAlt: P.entryAlt, damageAlt: P.damageAlt,
     altitude(pos) { return rel.subVectors(pos, center).length() - R; },
     up(pos, out) { return out.subVectors(pos, center).normalize(); },
   };
+  }
   ctx.planet = planet;
 
   // ----- cockpit effects: heat glow + warning sign (attached to the ship, like the hit flash) -----
@@ -261,14 +354,18 @@ export function createPlanet(scene, ctx) {
   const tmpP = new THREE.Vector3();
   return {
     planet,
+    dispose() {   // (the drawn copy goes with the world group; these two ride on your ship)
+      for (const o of [heat, sign]) { ctx.ship.remove(o); if (o.geometry) o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); }
+      if (ctx.planet === planet) ctx.planet = null;
+    },
     update(dt, ctx2) {
       const sp = ctx.ship.position;
       const alt = planet.altitude(sp);
       // the drawn copy sits on the line from the ship to the real centre, S times as far
       root.position.copy(sp).addScaledVector(rel.subVectors(center, sp), S);
       // the glow fades out once you are inside it (it would fill the screen)
-      haloU.uCenter.value.copy(root.position);
-      haloU.uFade.value = 1.5;
+      if (haloU) { haloU.uCenter.value.copy(root.position); haloU.uFade.value = 1.5; }
+      if (visUpdate) visUpdate(dt, ctx.elapsed);
 
       const player = ctx.player;
       const live = player && !player.dead;
@@ -289,7 +386,7 @@ export function createPlanet(scene, ctx) {
       if (inside) {
         const altTxt = `ALTITUDE ${Math.max(0, Math.round(alt))} m   -   CLIMB AWAY`;
         if (burning) { drawSign('HULL BURNING', altTxt, '#ff4a3a'); sign.material.opacity = 0.8 + 0.2 * Math.sin(flashT * 5); }
-        else { drawSign('ATMOSPHERIC ENTRY', altTxt, '#ffb13a'); sign.material.opacity = 0.85 + 0.15 * Math.sin(flashT * 3); }
+        else { drawSign(P.warnText, altTxt, '#ffb13a'); sign.material.opacity = 0.85 + 0.15 * Math.sin(flashT * 3); }
       }
 
       // damage to the player and to every AI ship

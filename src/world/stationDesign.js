@@ -97,3 +97,56 @@ export function station() {
   P.push(part(110, -320, 0, 140, 3, 70, 3, 0, 0, 0.25), part(-110, -320, 0, 140, 3, 70, 3, 0, 0, -0.25));
   return { parts: P, scale: [1, 1], greeb: 420, perPart: 7 };
 }
+
+// ---------------------------------------------------------------------------
+// The ICE GIANT map's station: a huge rotating-habitat DRUM (300 m across, 560 m long), no tunnels.
+// A smooth pale drum with raised bands and rows of lit windows, closed end caps, a docking spine out of the
+// front with a ring and a solar-panel cross-arm, a reactor block at the back and four big radiator fins.
+// The drum's collision is a ring of hidden flat slabs (and four crossed boxes per cap), so it is solid all round.
+// ---------------------------------------------------------------------------
+export function drumStation() {
+  const glow = (x, y, z, w, h, d, c = 0, rx = 0, ry = 0, rz = 0) => ({ ...part(x, y, z, w, h, d, 0, rx, ry, rz), glow: c + 1 });   // (a lit strip that can be turned)
+  const P = [], R = 150, L = 560, hz = L / 2, n = 16, H = Math.PI / 2;
+  const hidden = (x, y, z, w, h, d, rz = 0) => ({ ...part(x, y, z, w, h, d, 0, 0, 0, rz), hidden: true });
+  const drum = (z, r, len, tone, seg = 48) => ({ ...part(0, 0, z, r * 2, r * 2, len, tone), drum: seg });
+  P.push(drum(0, R, L, 3));                                                   // the hull
+  for (let k = 0; k < n; k++) {                                               // its collision: 16 slabs round the inside of the skin
+    const a = (k / n) * Math.PI * 2;
+    P.push(hidden((R - 10) * Math.cos(a), (R - 10) * Math.sin(a), 0, 2 * R * Math.tan(Math.PI / n) * 1.06, 20, L, a - H));
+  }
+  for (const z of [-hz + 30, -hz / 2 + 10, 0, hz / 2 - 10, hz - 30]) P.push(drum(z, R + 3, 12, 1));   // raised bands
+  // Rows of lit windows between the bands (warm white / orange), short dashes all the way round.
+  for (const zc of [-hz / 2 - 60, -70, 70, hz / 2 + 60]) {
+    for (let k = 0; k < 28; k++) {
+      if ((k * 7 + zc) % 5 === 0) continue;
+      const a = (k / 28) * Math.PI * 2, x = (R + 0.5) * Math.cos(a), y = (R + 0.5) * Math.sin(a);
+      for (const dz of [-22, 0, 22]) P.push(glow(x, y, zc + dz, 7, 0.6, 14, (k + dz) % 3 === 0 ? 1 : 2, 0, 0, a - H));
+    }
+  }
+  // End caps (visual drums) with crossed collision boxes that cover the whole disc.
+  for (const s of [-1, 1]) {
+    const zc = s * (hz + 12);
+    P.push(drum(zc, R + 10, 24, 1));
+    for (const rz of [0, Math.PI / 4, H, 3 * Math.PI / 4]) P.push(hidden(0, 0, zc, (R + 10) * 1.9, (R + 10) * 0.8, 24, rz));
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; P.push(glow((R + 2) * Math.cos(a), (R + 2) * Math.sin(a), zc + s * 12.4, 10, 10, 0.6, 0)); }   // cap marker lights
+  }
+  // Docking spine out of the front, with a ring at its end and a cross-arm of solar panels.
+  const fz = -(hz + 24);
+  P.push(part(0, 0, fz - 110, 46, 46, 220, 0));
+  P.push(drum(fz - 220, 80, 16, 1, 32), part(0, 0, fz - 222, 60, 60, 20, 0));
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; P.push(glow(83 * Math.cos(a), 83 * Math.sin(a), fz - 220, 6, 6, 8, 0)); }
+  P.push(glow(0, 23.4, fz - 110, 3, 0.5, 200, 0), glow(0, -23.4, fz - 110, 3, 0.5, 200, 1));
+  P.push(part(0, 0, fz - 120, 720, 8, 8, 1));                                 // cross-arm
+  for (const sx of [-1, 1]) for (const x of [150, 280]) P.push(part(sx * x, 0, fz - 120, 110, 3, 70, 1, 0.12 * sx, 0, 0));   // solar panels (dark blue-grey)
+  // Reactor block at the back, four nozzles.
+  const bz = hz + 24;
+  P.push(part(0, 0, bz + 45, 120, 120, 90, 1));
+  for (const [x, y] of [[-30, -30], [30, -30], [-30, 30], [30, 30]]) P.push(part(x, y, bz + 105, 26, 26, 30, 2, 0, 0, 0, true));
+  // Four radiator fins along the back half of the drum (big flat cover to fight round).
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + k * H;
+    P.push(part((R + 88) * Math.cos(a), (R + 88) * Math.sin(a), hz / 2 - 20, 6, 170, 230, k % 2 ? 0 : 3, 0, 0, a - H));
+    P.push(glow((R + 174) * Math.cos(a), (R + 174) * Math.sin(a), hz / 2 - 20, 8, 1.2, 226, 1, 0, 0, a - H));
+  }
+  return { parts: P, scale: [1, 1], greeb: 260, perPart: 8, hollow: false };
+}
