@@ -175,7 +175,7 @@ export function createInkStyle(scene, renderer) {
   function wantsInk(o) {
     if (!o.isMesh || o.userData.inkOutline || o.userData.inkDone || o.userData.noInk) return false;
     const m = o.material;
-    return !Array.isArray(m) && m && m.isMeshLambertMaterial;
+    return !Array.isArray(m) && m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial);   // Phong (shiny ice) gets outlines only
   }
   function scan() {
     const found = [];
@@ -183,7 +183,7 @@ export function createInkStyle(scene, renderer) {
     for (const o of found) {
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
-      patchMaterial(o.material, geo.boundingSphere.radius);
+      if (o.material.isMeshLambertMaterial) patchMaterial(o.material, geo.boundingSphere.radius);
       const m = o.material;
       if (C.outlines && !m.transparent && m.opacity >= 1) addOutline(o);
     }
