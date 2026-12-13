@@ -11,7 +11,7 @@
 //   rear            vent grille with a spinning fan, fire extinguisher, fuse rack with lamps, cable looms
 //   seat            side bolsters, harness straps and buckles
 //   feet            floor grating and rudder pedals that move with your yaw
-//   little life     a dangling dog tag that swings with the ship's manoeuvres, drifting dust motes
+//   little life     drifting dust motes
 //
 // Everything reads from ctx (flight, controls, player defences). Rhythm mode: the accent lights
 // (conduits and lamps) pick up the same beat pulse as the support-beam glow strips (glowMat).
@@ -339,14 +339,6 @@ export function createCockpitDetail(ship, glowMat) {
     g.rotation.x = 0.5; root.add(g); pedals.push({ g, sx });
   }
 
-  // ===== DANGLING DOG TAG ======================================================================
-  const tagPivot = new THREE.Group(); tagPivot.position.set(0.2, 0.505, -0.27); root.add(tagPivot);
-  { const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.16, 5).translate(0, -0.08, 0), new THREE.MeshLambertMaterial({ color: 0xb8c2d2 }));
-    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.055, 0.004), new THREE.MeshLambertMaterial({ color: 0xc8d0dc, emissive: 0x2a2f38 })); tag.position.y = -0.19;
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.01), new THREE.MeshBasicMaterial({ color: 0xff8c1a, toneMapped: false })); gem.position.y = -0.235;
-    tagPivot.add(chain, tag, gem); }
-  const tagS = { ax: 0, az: 0, vx: 0, vz: 0 };
-
   // ===== DUST MOTES ============================================================================
   const dustN = 70, dp = new Float32Array(dustN * 3), dph = [];
   for (let i = 0; i < dustN; i++) { dp.set([rnd(-0.8, 0.8), rnd(-0.7, 0.55), rnd(-0.6, 0.8)], i * 3); dph.push(rnd(0, 6.28), rnd(0.2, 0.7)); }
@@ -358,8 +350,7 @@ export function createCockpitDetail(ship, glowMat) {
   // ============================================================================================
   const baseGlow = glowMat ? glowMat.color.clone() : null;
   const pulseCol = new THREE.Color();
-  const prevVel = new THREE.Vector3(), velLocal = new THREE.Vector3(), accel = new THREE.Vector3(), invQ = new THREE.Quaternion(), prevQ = new THREE.Quaternion();
-  let btnClock = 0, scrClock = 0, time = 0, firstFrame = true, caution = false;
+  let btnClock = 0, scrClock = 0, time = 0, caution = false;
   const scope = { t: 0, a: [], b: [] };
   const c = new THREE.Color();
 
@@ -455,21 +446,6 @@ export function createCockpitDetail(ship, glowMat) {
       // ---- fan + pedals ----
       fan.rotation.z += dt * (5 + thr * 12 + boost * 18);
       for (const p of pedals) p.g.rotation.x = 0.5 + p.sx * ctl.yaw * 0.22;
-
-      // ---- dog tag: a damped pendulum driven by the ship's acceleration and roll ----
-      invQ.copy(ship.quaternion).invert();
-      velLocal.copy(fs.velocity).applyQuaternion(invQ);
-      if (firstFrame) { prevVel.copy(velLocal); prevQ.copy(ship.quaternion); firstFrame = false; }
-      accel.copy(velLocal).sub(prevVel).divideScalar(dt); prevVel.copy(velLocal);
-      // the rotation of the ship itself (frame rotation) also throws the tag around
-      const dq = prevQ.clone().invert().multiply(ship.quaternion); prevQ.copy(ship.quaternion);
-      const rv = new THREE.Vector3(dq.x, dq.y, dq.z).multiplyScalar(2 / dt); // rad/s about ship axes (small angle)
-      const driveX = clamp(-accel.x * 0.004 - rv.z * 0.9 + rv.y * 0.35, -3, 3);
-      const driveZ = clamp(-accel.z * 0.004 + rv.x * 0.9, -3, 3);
-      tagS.vx += (-26 * tagS.ax - 2.2 * tagS.vx + driveX * 20) * dt;
-      tagS.vz += (-26 * tagS.az - 2.2 * tagS.vz + driveZ * 20) * dt;
-      tagS.ax = clamp(tagS.ax + tagS.vx * dt, -1.1, 1.1); tagS.az = clamp(tagS.az + tagS.vz * dt, -1.1, 1.1);
-      tagPivot.rotation.set(tagS.az, 0, tagS.ax);
 
       // ---- dust motes drift slowly, and sway a little ----
       const pos = dg.attributes.position;
