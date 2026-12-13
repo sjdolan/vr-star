@@ -111,6 +111,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
   const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
+  let fleeCool = 0, fleeFrom = null, jinkClockF = 0, jinkSide = 1; const cU2 = new THREE.Vector3(), cR2 = new THREE.Vector3();
   let confined = false, confinedT = 0, stuckT = 0, leaveCool = 0, leaveInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3() }, rechargeAfter = false, rechargeCool = 0, chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), qTarget = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -333,7 +334,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
-    coverCool -= dt; rechargeCool -= dt; leaveCool -= dt;
+    coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
     confined = insideStation(ctx, root.position, v3);
     // Pinned against a wall (barely moving while everything is blocked): a burst from the side thrusters shoves it off and swings the nose out.
     stuckT = (f.speed < 8 && (f.avoidUrgency || 0) > 0.8 && wallK > 0 && !f.drift) ? stuckT + dt : 0;
@@ -355,7 +356,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       const td = threat ? threat.position.distanceTo(root.position) : 0;
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      if (confined && leaveCool <= 0 && (((pressured || defenses.shield < defenses.maxShield * 0.5 || defenses.hull < defenses.maxHull * 0.6) && f.hitAge < 6) || confinedT > 2.5) && stationExit(ctx, root.position, fwd, leaveInfo)) {
+      const weak = defenses.hull < defenses.maxHull * CONFIG.ai.fleeHullFrac;       // nearly dead: no more fighting until the shields are back
+      if (weak && defenses.shield < defenses.maxShield * 0.15 && !confined && tgt && fleeCool <= 0) {
+        if (!(rechargeCool <= 0 && f.startThread(threat || tgt, 'tunnel', true))) { enter('flee', 45); fleeFrom = threat || tgt; }
+        f.stats.flees = (f.stats.flees || 0) + 1; fleeCool = 6;
+      } else if (confined && leaveCool <= 0 && (((pressured || defenses.shield < defenses.maxShield * 0.5 || defenses.hull < defenses.maxHull * 0.6) && f.hitAge < 6) || confinedT > 2.5) && stationExit(ctx, root.position, fwd, leaveInfo)) {
         enter('leave', 22); f.stats.leaves = (f.stats.leaves || 0) + 1;
       } else if (defenses.shield < defenses.maxShield * 0.5 && rechargeCool <= 0 && threat && (pressured || f.hitAge < 8) && f.startThread(threat, 'tunnel', true)) {
         f.stats.rechargeRuns = (f.stats.rechargeRuns || 0) + 1; rechargeCool = 20;
@@ -409,6 +414,22 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         jink(dt, 0.8);
         return true;
       }
+      case 'flee': {
+        // Run from the fight until the shields are back, then turn and fight again.
+        timer -= dt; f.stats.fleeTime = (f.stats.fleeTime || 0) + dt;
+        if (timer <= 0 || defenses.shield >= defenses.maxShield * CONFIG.ai.fleeBackFrac || !fleeFrom || fleeFrom.dead) { endManoeuvre(1); break; }
+        tr.copy(root.position).sub(fleeFrom.position); const fd = tr.length();
+        tr.normalize();
+        if (ctx.station && fd < 1500) {     // if the station is near, the tunnels are the best place to go
+          fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+          if (rechargeCool <= 0 && f.startThread(fleeFrom, 'tunnel', true)) { rechargeCool = 10; break; }
+        }
+        // away from them, with a little weave so they cannot line up a shot
+        jinkClockF -= dt; if (jinkClockF <= 0) { jinkClockF = rand(0.6, 1.2); jinkSide = -jinkSide; }
+        desired.copy(tr).addScaledVector(cU2.set(0, 1, 0).applyQuaternion(root.quaternion), 0.25 * jinkSide).addScaledVector(cR2.set(1, 0, 0).applyQuaternion(root.quaternion), 0.35 * jinkSide).normalize();
+        speedMode = 'cover';
+        return true;
+      }
       case 'leave': {
         // Run out of the station along the tunnel we are in (or the one we point at best from the hub).
         timer -= dt;
@@ -455,11 +476,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
           else endManoeuvre(2);
           break;
         }
-        // Aim at a point on the hole's axis that slides in towards the hole as we close: we settle onto the axis, lined up, by the time we arrive.
-        if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
+        let tunLat = 0;
+        if (archInfo.scale === 0 && along > 10) {
+          // A station tunnel: close in on its axis while moving along it, so we arrive lined up. Too far off to make the mouth: give up and try again later.
+          tunLat = v1.copy(tr).addScaledVector(archInfo.axis, -along).length();
+          if (along > 480 && tunLat > (along - 480) * 0.55 + 35) { rechargeAfter = false; threadCool = 2; endManoeuvre(1); break; }
+          carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along - clamp(tunLat * 1.1, 70, 300)));
+        } else if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
         else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -Math.max(T.entry, archInfo.exit + 60));
         desired.copy(carrot).sub(root.position).normalize();
-        speedMode = (rechargeAfter && along < 380) ? 'loiter' : 'thread'; skipAvoid = archInfo.scale > 0 || along < 650; // (a long tunnel run keeps its normal avoidance until it is near the mouth)
+        speedMode = (rechargeAfter && along < 380) ? 'loiter' : 'thread'; skipAvoid = archInfo.scale > 0 || (along < 540 && tunLat < 60); // (a tunnel run keeps its normal avoidance until it is lined up at the mouth)
         return true;
       }
     }
@@ -768,7 +794,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         think(dt, dist, tgt.position);
       } else idle(dt);
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
-      avoidPlanet();
+      if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
       separate();
       steer(dt);
       f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }

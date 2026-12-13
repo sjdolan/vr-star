@@ -312,6 +312,8 @@ export const CONFIG = {
     thread: {
       range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
     },
+    fleeHullFrac: 0.3,      // below this much hull the AI will not fight once its shields are drained...
+    fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
     realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
     avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it

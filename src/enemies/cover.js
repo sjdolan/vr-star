@@ -148,7 +148,8 @@ export function stationExit(ctx, pos, fwd, out) {
   for (const a of AXES) {
     if (inTunnel && a !== inTunnel) continue;
     sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
-    const al = rel.dot(sax), score = fwd.dot(sax) - sto.copy(rel).addScaledVector(sax, -al).length() / 120 + (inTunnel ? 10 : 0);   // pointing that way, and not far off its axis
+    const lowExit = ctx.planet && !inTunnel && ctx.planet.altitude(sto.copy(sc).addScaledVector(sax, 520)) < ctx.planet.entryAlt + CONFIG.planet.aiMargin;   // that tunnel points down into the atmosphere
+    const al = rel.dot(sax), score = (lowExit ? -5 : 0) + fwd.dot(sax) - sto.copy(rel).addScaledVector(sax, -al).length() / 120 + (inTunnel ? 10 : 0);   // pointing that way, and not far off its axis
     if (score > best) { best = score; out.centre.copy(sc); out.axis.copy(sax); found = true; }
   }
   out.radial = !(hubMax < 100 || tunIn);       // outside the walls (between the tunnels): just get away from the middle
