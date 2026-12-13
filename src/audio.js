@@ -53,6 +53,40 @@ export function createAudio() {
 
   return {
     start,
+    // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
+    rig() { return ac ? { ac, master, noise } : null; },
+    // Rhythm mode's on-beat shot: a deep, weighty boom under the pew. `perfect` adds a bright ping.
+    heavyLaser(perfect) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const f = ac.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.35);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.65, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      f.connect(g).connect(master);
+      for (const [type, f0, f1, vol] of [['sawtooth', 1500, 120, 1], ['square', 750, 60, 0.7], ['sine', 180, 40, 1.2]]) {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = type; og.gain.value = vol;
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.32);
+        o.connect(og).connect(f); o.start(t); o.stop(t + 0.42);
+      }
+      if (perfect) {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = 'sine'; o.frequency.value = 1760;
+        og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.25, t + 0.01); og.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.connect(og).connect(master); o.start(t); o.stop(t + 0.52);
+      }
+    },
+    // Rhythm mode: you pressed off the beat. A dull, dry "clunk" (no pew).
+    misfire() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+      o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 400;
+      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+      g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.16);
+    },
     // Engine hum follows the flight state: call every frame.
     //   speedFraction 0..1 of top boosted speed, boosting = afterburner on.
     engine(speedFraction, boosting, cut) {

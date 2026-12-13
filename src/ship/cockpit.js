@@ -84,10 +84,11 @@ export function createCockpit(ship) {
   root.add(new THREE.Mesh(mergeGeometries(hull), hullMat));
   // light strips: along the beams, the roof edge and the rear bulkhead (dim orange, always visible)
   glow.push(box([-0.3, 0.575, 0.3], [0.03, 0.008, 1.2]), box([0.3, 0.575, 0.3], [0.03, 0.008, 1.2]), box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [1.2, 0.01, 0.01]));
-  root.add(new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false })));
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false });
+  root.add(new THREE.Mesh(mergeGeometries(glow), glowMat));
 
   // The dash, instrument panels, flight stick and throttle live in instruments.js.
-  return { object: root, update() {} };
+  return { object: root, glowMat, update() {} }; // glowMat: the light strips (rhythm mode pulses them)
 }
 
 // Little stylised "hands" that follow the controllers (stick / throttle grips).

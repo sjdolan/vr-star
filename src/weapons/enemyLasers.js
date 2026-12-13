@@ -21,16 +21,19 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
 
   return {
     // origin/dir in world space, inherit = the firing ship's velocity.
-    fire(origin, dir, inherit) {
+    // dmgMult / scale: rhythm mode makes the shots heavier (and fatter).
+    fire(origin, dir, inherit, dmgMult = 1, scale = 1) {
       const b = free.pop() || (() => {
         const m = new THREE.Group();
         m.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
-        return { mesh: m, vel: new THREE.Vector3(), life: 0 };
+        return { mesh: m, vel: new THREE.Vector3(), life: 0, dmg: 1 };
       })();
       b.mesh.position.copy(origin);
       b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
       b.vel.copy(dir).multiplyScalar(opts.boltSpeed).add(inherit);
       b.life = opts.boltLife;
+      b.dmg = opts.damage * dmgMult;
+      b.mesh.scale.set(scale, scale, scale > 1 ? 1.3 : 1);
       scene.add(b.mesh);
       live.push(b);
     },
@@ -54,7 +57,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
           const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
           closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
           if (closest.distanceToSquared(p.position) <= p.radius * p.radius && !(rockU >= 0 && rockU < u)) {
-            p.hit(opts.damage, closest, { source: owner });
+            p.hit(b.dmg, closest, { source: owner });
             hit = true;
             break;
           }

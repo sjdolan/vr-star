@@ -398,18 +398,20 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt;
     if (f.state !== 'attack' || !tgt) return;
-    if (burstClock > E.burstTime || dist > E.fireRange || fireCool > 0) return;
+    const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
+    if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
     v1.copy(aim).sub(root.position).normalize();
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
     if (ctx.solids && ctx.solids.segmentHit(root.position, tgt.position) >= 0) return; // something solid is in the way: hold fire
+    if (rh && !ctx.rhythm.aiBeatReady(f)) return;
     fireCool = 1 / E.fireRate;
     v2.set(gunSide * 1.6, -0.2, -3).applyQuaternion(root.quaternion).add(root.position);
     gunSide = -gunSide;
     v3.copy(fwd).multiplyScalar(f.speed);
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3);
+    lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
     ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
   }
 

@@ -332,4 +332,25 @@ export const CONFIG = {
     wireRadius: 0.05,        // size (metres) of the target hologram
     colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
   },
+
+  // --- Rhythm mode (src/rhythm/*): an optional on-beat firing game, switched on from the launch screen ---
+  // Everything about it lives here. With the launch-screen switch off, none of this runs.
+  rhythm: {
+    enabled: false,         // the launch-screen switch starts here (your choice is then remembered)
+    bpm: 84,                // slow, Drive / Blade Runner tempo
+    window: 0.12,           // seconds either side of a beat that still counts as "on the beat"
+    perfect: 0.04,          // ...and inside this it is PERFECT
+    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
+    lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
+    damageMult: 4,          // one on-beat shot hits this hard (normal bolts do 1)
+    perfectMult: 1.5,       // ...times this for a PERFECT shot
+    boltScale: 2.0,         // heavy bolts are this much fatter
+    aiDamageMult: 3,        // enemy shots (they also fire only on the beat)
+    aiFireChance: 0.8,      // chance an enemy that is lined up actually fires on a given beat
+    startDelay: 0.8,        // seconds from launch to the first beat
+    musicVolume: 0.9,       // synthwave level (effects use audio.volume)
+    haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)
+    padRumble: true,        // soft tick in the Xbox pad too
+    hapticStrength: 0.22,
+  },
 };

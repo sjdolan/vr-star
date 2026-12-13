@@ -30,6 +30,12 @@ Hold the right controller like a joystick, pointing forward. The game remembers 
 
 Prefer thumbsticks? Open `src/config.js` and change `rightStickMode` to `'thumbstick'`. Then: right thumbstick = pitch and yaw, left thumbstick left/right = roll. (Throttle stays on the left stick forward/back.)
 
+## Rhythm mode (experimental)
+
+On the launch screen there is a **RHYTHM MODE** switch (key **R**, Xbox **Y**, Quest **A / B**, or click it). It is off by default and the normal game is untouched when it is off.
+
+With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot (about 4x damage, 6x for a PERFECT); off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
+
 ## Test on a PC (no headset)
 
 You need [Node.js](https://nodejs.org) (version 22 or newer).

@@ -31,7 +31,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
   function makeBolt() {
     const m = new THREE.Group();
     m.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
-    return { mesh: m, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0 };
+    return { mesh: m, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1 };
   }
 
   warmMeshes.push([coreGeo, coreMat], [glowGeo, glowMat]); // (start-up shader warm-up, see main.js)
@@ -41,7 +41,8 @@ export function createLasers(scene, ship, warmMeshes = []) {
   const hitN = new THREE.Vector3(), shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
   const events = { onFire: null, onHit: null };
 
-  function spawnBolt(sx, ctx) {
+  // shot = a rhythm-mode shot ({ damage }): a fatter bolt carrying that much damage (split between the two cannons).
+  function spawnBolt(sx, ctx, shot) {
     const b = free.pop() || makeBolt();
     gun.set(sx * W.gunOffset.x, W.gunOffset.y, W.gunOffset.z);
     ship.localToWorld(gun);
@@ -64,6 +65,8 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.vel.copy(dir).multiplyScalar(W.boltSpeed).add(ctx.flight.state.velocity);
     b.prev.copy(gun);
     b.life = W.boltLife;
+    b.dmg = shot ? shot.damage / 2 : W.damage;
+    if (shot) b.mesh.scale.set(CONFIG.rhythm.boltScale, CONFIG.rhythm.boltScale, 1.4); else b.mesh.scale.set(1, 1, 1);
     scene.add(b.mesh);
     live.push(b);
   }
@@ -81,7 +84,14 @@ export function createLasers(scene, ship, warmMeshes = []) {
     update(dt, ctx) {
       // --- Firing ---
       cooldown -= dt;
-      if (ctx.controls.fire && cooldown <= 0) {
+      if (ctx.rhythm && ctx.rhythm.enabled) {
+        // Rhythm mode: the rhythm module decides when a shot is allowed (on the beat); both cannons fire one heavy bolt each.
+        const shot = ctx.rhythm.takeShot();
+        if (shot) {
+          spawnBolt(-1, ctx, shot); spawnBolt(1, ctx, shot);
+          ctx.entities.emit('fire', { linked: true, heavy: true, perfect: shot.perfect });
+        }
+      } else if (ctx.controls.fire && cooldown <= 0) {
         cooldown = interval;
         if (W.pattern === 'linked') { spawnBolt(-1, ctx); spawnBolt(1, ctx); }
         else { spawnBolt(side, ctx); side = -side; }
@@ -106,7 +116,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
           closest.copy(b.prev).addScaledVector(seg, u);
           if (closest.distanceToSquared(t.position) <= t.radius * t.radius) {
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
-            t.hit(W.damage, closest, { source: ctx.player });
+            t.hit(b.dmg, closest, { source: ctx.player });
             ctx.entities.emit('hit', { target: t, point: closest.clone() });
             hit = true;
             break;
