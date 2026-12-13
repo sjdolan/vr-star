@@ -61,6 +61,7 @@ export function createDesktopInput(element) {
       dpadX: b(15) - b(14), dpadY: b(12) - b(13), // d-pad right/left, up/down: thrusters (menus: navigation)
       lookHeld: b(10) > 0.5,                      // left stick pressed in: right stick looks around the cockpit
       boost: b(0) > 0.5 || b(6) > 0.3,            // A or left trigger
+      a: b(0) > 0.5,                              // A on its own (lobby: click the highlighted thing)
       fire: b(7) > 0.3 || b(2) > 0.5,
       target: b(3) > 0.5,                         // Y
       drift: b(1) > 0.5,                          // B
@@ -94,6 +95,8 @@ export function createDesktopInput(element) {
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
       controls.inkToggle = keys.has('KeyB');   // switch the ink / classic look
+      controls.menuA = pad ? pad.a : false;                                                    // lobby: pad A clicks
+      controls.keyLaunch = mouseFire || keys.has('Space') || keys.has('Enter') || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight');   // lobby: keyboard / mouse launch
       controls.pauseNavY = clamp(axis('ArrowDown', 'ArrowUp') + axis('KeyS', 'KeyW') + (pad ? (pad.dpadY || -pad.ly) : 0));   // pause menu: up / down
       controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
       controls.menuSelect = keys.has('Enter') || keys.has('Space');

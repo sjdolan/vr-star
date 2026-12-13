@@ -30,7 +30,7 @@ export function findHide(ctx, from, fwd, threat, maxDist, out) {
   };
   if (ctx.asteroids) for (const r of ctx.asteroids.list) if (r.radius > 14) add(r.pos, from, AF, r.radius, false);
   if (ctx.arches) for (const r of ctx.arches.list) add(r.pos, from, AF, r.bound, true);
-  if (ctx.hulks) for (const h of ctx.hulks.hulks) add(h.center, from, HF, h.boundR, true);
+  if (ctx.hulks) for (const h of ctx.hulks.hulks) add(h.center, from, HF, h.boundR, h.hollow !== false);   // (the ice giant's drum station is solid)
   const extra = []; // spots inside the station (tunnels, hub)
   stationHideSpots(ctx, from, (p) => { if (p.distanceTo(from) < maxDist + 200) extra.push(p.clone()); });
   const objs = pool.slice(0, n).sort((a, b) => a.d - b.d).slice(0, 9);
@@ -94,6 +94,13 @@ const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1
 export function stationNear(ctx, from, out) {
   if (!ctx.station) return false;
   near(stationCentre, from, CONFIG.world.asteroidFieldSize, out);
+  return true;
+}
+// Where the opposing teams gather at the start: the station (nearest copy), or the map's arena centre when it has no station.
+export function arenaNear(ctx, from, out) {
+  if (stationNear(ctx, from, out)) return true;
+  if (!ctx.arenaCentre) return false;
+  near(ctx.arenaCentre, from, CONFIG.world.asteroidFieldSize, out);
   return true;
 }
 // Fills out = { centre, axis, scale, exit } for the tunnel mouth that is best lined up ahead of `from`; the ship then flies the whole way through

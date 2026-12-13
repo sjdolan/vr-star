@@ -143,10 +143,12 @@ export const CONFIG = {
     scaleMax: 1.5,
     damageScale: 1.2,       // crash damage multiplier (hard metal)
     station: { lightIntensity: 3.2 }, // the warm light that follows you around inside the station
+    greebles: 150,          // visual-only detail pieces per wreck (lower = fewer triangles; maps with many wrecks use less)
   },
 
   // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
   station: {
+    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'none' = no station (see src/maps.js)
     position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
     radius: 700,            // size of the station's keep-out ball
     keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
@@ -177,6 +179,8 @@ export const CONFIG = {
   // --- Solid asteroids (the player and the Talon both crash and bounce) ---
   asteroids: {
     damageScale: 1,         // crash damage multiplier for rocks
+    style: 'rock',          // 'rock' = grey-brown stone, 'ice' = pale faceted ice (maps change this)
+    color: [0.07, 0.15, 0.25, 0.25], // hue, saturation, lightness, random extra lightness (also the arches)
     scaleMin: 16,           // smallest / biggest rock (a 'scale' is its radius in metres): mostly mid-size, few giants, no pebbles
     scaleMax: 62,
     scalePow: 1.7,          // bigger = more small rocks, smaller = more big ones
@@ -456,6 +460,9 @@ export const CONFIG = {
   // --- Sound ---
   audio: { enabled: true, volume: 0.35 },
 
+  // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
+  maps: { default: 'orbit' },
+
   // --- The world ---
   world: {
     starCount: 4000,
@@ -465,12 +472,19 @@ export const CONFIG = {
     asteroidCount: 35,       // a few rocks around the station (none near it)
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
     sunDistance: 4300,
+    sunDir: [-0.5, 0.35, -0.75],   // where the sun (or the neutron star) is
+    light: { sun: 0xfff2dd, sunIntensity: 2.6, sky: 0x6677aa, ground: 0x151018, hemi: 0.7, glow: 0xffffff, glowSize: 1100 },
+    arenaCentre: [-450, 330, -850], // with no station: where the opposing teams gather round at the start
   },
 
   // --- The planet (src/world/planet.js): a real, huge world you can fly toward ---
   // Positions are metres from where you start. Altitude = distance above the surface.
   planet: {
     enabled: true,
+    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js)
+    palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands
+    rings: null,             // ice giant: { inner, outer, lat (deg: how high the ring arc stands), azimuth (deg), color }
+    warnText: 'ATMOSPHERIC ENTRY', // the cockpit warning sign inside the danger zone
     direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
     radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
     startAlt: 1200,          // altitude of the fight arena at the start (the surface is this far below)
@@ -489,6 +503,8 @@ export const CONFIG = {
     textureSize: [1024, 512],// painted once at start-up
     heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)
     atmosphereColor: 0x4f9bff,
+    cloudColor: [0.72, 0.72, 0.72], // cloud tops (the ice giant's are pale cyan)
+    disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
   },
 
   // --- Cockpit instruments (src/ship/instruments.js) ---
@@ -510,7 +526,7 @@ export const CONFIG = {
   // Everything about it lives here. With the launch-screen switch off, none of this runs.
   rhythm: {
     enabled: false,         // the launch-screen switch starts here (your choice is then remembered)
-    bpm: 84,                // slow, Drive / Blade Runner tempo
+    bpm: 84,                // fallback only: each track in src/rhythm/tracks.js sets its own BPM (kept at 80-90)
     window: 0.14,           // seconds either side of a beat that still counts as "on the beat"
     perfect: 0.05,          // ...and inside this it is PERFECT
     latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms

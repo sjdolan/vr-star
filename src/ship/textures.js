@@ -15,6 +15,7 @@ function make(size, draw) {
   const g = c.getContext('2d'); draw(g, size);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.userData.shared = true;   // cached and shared: never disposed when a map is swapped
   return t;
 }
 

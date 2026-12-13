@@ -5,7 +5,8 @@
 //   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
 //   takeShot()  lasers.js calls this each frame: null, or { damage, perfect } for one heavy shot to fire now
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
-//   begin(on) / stop()  the launch screen starts / ends it
+//   begin(on, track) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle')
+//   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
 // }
 //
 // How a shot works (strict, "Crypt of the NecroDancer" style): each trigger press is compared with the
@@ -19,17 +20,19 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { judgePress, beatPhase } from './judge.js';
 import { createMusic } from './music.js';
+import { TRACKS } from './tracks.js';
 
 export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput }) {
   const R = CONFIG.rhythm;
-  const spb = 60 / R.bpm;
+  let spb = 60 / R.bpm;
+  let trackChoice = 'shuffle', track = TRACKS[0], lastShuffled = -1;
 
   // --- Settings the player can nudge (remembered) ---
   let latencyMs = R.latencyMs;
   try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
 
   // --- State ---
-  const api = { enabled: false, started: false, spb, cfg: R, get latencyMs() { return latencyMs; } };
+  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, cfg: R, get latencyMs() { return latencyMs; } };
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, lockUntil = -Infinity, combo = 0;
@@ -113,23 +116,29 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     ac = null;
     const rig = audio.rig();
     if (rig && rig.ac.state === 'running') ac = rig.ac;
+    // pick the track: the one chosen on the launch screen, or (shuffle) a different one from last time
+    let i = Number.isInteger(trackChoice) && TRACKS[trackChoice] ? trackChoice : -1;
+    if (i < 0) { do i = Math.floor(Math.random() * TRACKS.length); while (TRACKS.length > 1 && i === lastShuffled); lastShuffled = i; }
+    track = TRACKS[i];
+    spb = 60 / track.bpm;
     t0 = rawNow() + R.startDelay;
     if (ac) {
       if (!music) music = createMusic(rig);
-      music.start(t0);
+      music.start(t0, track);
     }
     lastUsed = -1; lockUntil = -Infinity; combo = 0; lastTickK = -1; shot = null;
     fireArmed = false; wasFire = true;      // the trigger that launched the game is probably still down: it must be let go first
     api.started = true;
     hud.visible = true;
-    say('FIRE ON THE BEAT', '#35e0ff', 'press as the ring closes');
+    say('FIRE ON THE BEAT', '#35e0ff', `\u266a ${track.name}  ${track.bpm} BPM`);
   }
 
   Object.assign(api, {
     // The launch screen calls this when a sortie starts (on = the switch is on).
-    begin(on) {
+    begin(on, choice = 'shuffle') {
       api.stop();
       if (!on) return;
+      trackChoice = choice;
       api.enabled = true; pending = true; pendingFor = 0;
       applyPace();
     },

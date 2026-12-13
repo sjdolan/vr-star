@@ -25,9 +25,6 @@ import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
-import { createHulks } from './world/hulks.js';
-import { createDebris } from './world/debris.js';
-import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
 import { createComfort } from './effects/comfort.js';
@@ -35,9 +32,8 @@ import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
-import { createSpace } from './world/space.js';
-import { createArches } from './world/arches.js';
-import { createPlanet } from './world/planet.js';
+import { createWorld } from './world/world.js';
+import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
@@ -83,19 +79,12 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
 entities.add(createStars(scene));
 entities.add(createDust(scene));
-const space = createSpace(scene);
-ctx.asteroids = space.asteroids;
-entities.add(space);
-const hulks = createHulks(scene);
-const debris = createDebris(scene);
-entities.add(hulks);
-entities.add(debris);
-ctx.hulks = hulks.solid;
-const arches = createArches(scene);
-entities.add(arches);
-ctx.arches = arches;
-ctx.station = hulks.solid.hulks[0]; // the big station (the first wreck)
-ctx.solids = createSolids([space.asteroids, arches, debris.field, hulks.solid]); // everything solid, in one place
+// The arena (rocks, wrecks, station, debris, arches, the planet / ice giant / neutron disk) for the map picked in
+// the lobby (src/maps.js). It can be swapped in place from the lobby: ctx.setMap(id) (see below).
+const world = createWorld(scene, ctx);
+const loadStore = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+world.load(MAPS[loadStore('vrstar.map')] ? loadStore('vrstar.map') : CONFIG.maps.default);   // sets ctx.asteroids / hulks / arches / station / solids / planet
+entities.add(world.entity);
 entities.add(cockpit);
 const instruments = createInstruments(ship);
 entities.add(instruments);               // dash panels, flight stick and throttle
@@ -136,7 +125,7 @@ const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMo
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
-entities.add(createPlanet(scene, ctx));         // the big planet, its atmosphere and the burn damage
+entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
 ctx.targeting = targeting;
@@ -307,6 +296,8 @@ renderer.setAnimationLoop(() => {
 const ink = createInkStyle(scene, renderer);
 ctx.ink = ink;
 warmUp();
+// Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
+ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(); };
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;
