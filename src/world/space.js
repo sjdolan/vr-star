@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
+import { nearStation } from './keepout.js';
 
 const W = CONFIG.world;
 const A = CONFIG.asteroids;
@@ -80,10 +81,11 @@ export function createSpace(scene) {
   const col = new THREE.Color();
   for (let i = 0; i < W.asteroidCount; i++) {
     let pos;
-    do { pos = new THREE.Vector3(rnd(field), rnd(field), rnd(field)); } while (pos.length() < 120); // clear start area
+    const scale = A.scaleMin + Math.pow(Math.random(), A.scalePow) * (A.scaleMax - A.scaleMin);
+    do { pos = new THREE.Vector3(rnd(field), rnd(field), rnd(field)); } while (pos.length() < 120 || nearStation(pos, scale)); // clear start area, and well away from the station
     rock.push({
       pos,
-      scale: A.scaleMin + Math.pow(Math.random(), A.scalePow) * (A.scaleMax - A.scaleMin),
+      scale,
       radius: 0, // filled in below
       quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
     });

@@ -29,7 +29,7 @@ export function createSolids(providers) {
       for (const p of providers) {
         if (p.contact(pos, radius, o) && (!found || o.depth > out.depth)) {
           found = true;
-          out.depth = o.depth; out.damageScale = o.damageScale; out.normal.copy(o.normal);
+          out.depth = o.depth; out.damageScale = o.damageScale; out.kind = o.kind; out.normal.copy(o.normal);
         }
       }
       return found;

@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { nearStation } from './keepout.js';
 
 const A = CONFIG.arches;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -44,8 +45,8 @@ export function createArches(scene) {
   for (let k = 0; k < ringN; k++) { const a = (k / ringN) * Math.PI * 2; offs.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0)); }
   for (let i = 0; i < A.count; i++) {
     let pos;
-    do { pos = new THREE.Vector3(rnd(-field, field) / 2, rnd(-field, field) / 2, rnd(-field, field) / 2); } while (pos.length() < 250); // clear the start
     const scale = rnd(A.scaleMin, A.scaleMax);
+    do { pos = new THREE.Vector3(rnd(-field, field) / 2, rnd(-field, field) / 2, rnd(-field, field) / 2); } while (pos.length() < 250 || nearStation(pos, scale * 1.4)); // clear the start and the station
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)));
     const world = offs.map((o) => o.clone().multiplyScalar(scale).applyQuaternion(quat));
     list.push({ pos, scale, quat, world, sr: sphereR * scale, bound: scale * (1 + A.tube * 1.2) });
@@ -126,7 +127,7 @@ export function createArches(scene) {
         }
       }
       if (bestDepth <= 0) return false;
-      out.depth = bestDepth; out.damageScale = solid.damageScale;
+      out.depth = bestDepth; out.damageScale = solid.damageScale; out.kind = 'arch';
       return true;
     },
   };

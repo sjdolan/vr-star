@@ -27,7 +27,7 @@ export function createCollisions(ctx) {
   function touching(pos, shipRadius) {
     if (!ctx.solids.contact(pos, shipRadius, out)) return null;
     n.copy(out.normal);
-    return { depth: out.depth, scale: out.damageScale };
+    return { depth: out.depth, scale: out.damageScale, kind: out.kind };
   }
 
   // Axis to swing the nose from f toward r. Dead head-on, f and r are opposite, so any
@@ -89,9 +89,10 @@ export function createCollisions(ctx) {
     if (!hit) return;
     e.position.addScaledVector(n, hit.depth + 0.2);
     f.set(0, 0, -1).applyQuaternion(e.quaternion);
-    const into = -f.dot(n) * e.speed;
+    const into = e.vel ? -e.velocity.dot(n) : -f.dot(n) * e.speed;
     if (into <= 1) return;
     e.speed *= 1 - A.speedLoss;
+    if (e.vel) { e.vel.multiplyScalar(1 - A.speedLoss); e.nudge.multiplyScalar(0.3); }
     // Knock the nose away from the rock (a quick shove; the AI steers on from there).
     r.copy(f).addScaledVector(n, 2 * -f.dot(n)).normalize();
     knockAxis(e.quaternion);
@@ -101,6 +102,9 @@ export function createCollisions(ctx) {
     if (e.grace <= 0) {
       e.grace = A.grace;
       const dmg = damageFor(into, hit.scale);
+      if (e.stats) { e.stats.crashes++; e.stats.crashDamage = (e.stats.crashDamage || 0) + dmg; const k = 'crash_' + e.state; e.stats[k] = (e.stats[k] || 0) + 1; if (e.realigning) e.stats.crash_realigning = (e.stats.crash_realigning || 0) + 1; if (e.drift) e.stats.crash_drifting = (e.stats.crash_drifting || 0) + 1; if (e.nudge && e.nudge.length() > 15) e.stats.crash_nudged = (e.stats.crash_nudged || 0) + 1;
+      { const k3 = (e.avoidUrgency || 0) < 0.05 ? 'crash_unseen' : 'crash_seen'; e.stats[k3] = (e.stats[k3] || 0) + 1; e.stats.crashSpeed = (e.stats.crashSpeed || 0) + into; }
+      const k2 = 'hit_' + hit.kind; e.stats[k2] = (e.stats[k2] || 0) + 1; }
       if (dmg > 0) e.hit(dmg);
     }
   }

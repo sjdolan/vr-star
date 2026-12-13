@@ -87,6 +87,8 @@ entities.add(debris);
 ctx.hulks = hulks.solid;
 const arches = createArches(scene);
 entities.add(arches);
+ctx.arches = arches;
+ctx.station = hulks.solid.hulks[0]; // the big station (the first wreck)
 ctx.solids = createSolids([space.asteroids, arches, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
 entities.add(createInstruments(ship));   // dash panels, flight stick and throttle

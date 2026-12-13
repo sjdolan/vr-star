@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 
-export function createSphereField(list, fieldSize, damageScale = 1) {
+export function createSphereField(list, fieldSize, damageScale = 1, kind = 'rock') {
   const half = fieldSize / 2;
   const wrap = (v) => ((((v + half) % fieldSize) + fieldSize) % fieldSize) - half;
   const c = new THREE.Vector3(), d = new THREE.Vector3();
@@ -68,7 +68,7 @@ export function createSphereField(list, fieldSize, damageScale = 1) {
         }
       }
       if (bestDepth <= 0) return false;
-      out.depth = bestDepth; out.damageScale = damageScale;
+      out.depth = bestDepth; out.damageScale = damageScale; out.kind = kind;
       return true;
     },
   };

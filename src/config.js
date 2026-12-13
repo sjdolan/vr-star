@@ -118,8 +118,8 @@ export const CONFIG = {
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
     sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
-    count: 13,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
-    clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    count: 18,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 8,            // groups of wrecks packed together: tight lanes to thread, lots of cover
     perClusterMin: 3,       // wrecks per cluster (a random number between these)
     perClusterMax: 5,
     clusterRadius: 640,     // clusters spread this far from their middle (smaller = tighter)
@@ -129,11 +129,19 @@ export const CONFIG = {
     scaleMin: 1.0,          // each wreck is built at a random size between these
     scaleMax: 1.5,
     damageScale: 1.2,       // crash damage multiplier (hard metal)
+    station: { lightIntensity: 3.2 }, // the warm light that follows you around inside the station
+  },
+
+  // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
+  station: {
+    position: [-450, 150, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
+    radius: 700,            // size of the station's keep-out ball
+    keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
   },
 
   // --- Arches: rocks with a hole right through them (collision follows the hole) ---
   arches: {
-    count: 14,
+    count: 6,
     scaleMin: 26,           // ring radius in metres; the hole is about 1.2 x this wide (26..50 gives holes of ~31..60 m)
     scaleMax: 50,
     tube: 0.38,             // thickness of the stone ring relative to the ring radius
@@ -143,11 +151,11 @@ export const CONFIG = {
 
   // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
   debris: {
-    plates: 80,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
-    beams: 70,
-    chunks: 90,
+    plates: 14,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
+    beams: 12,
+    chunks: 20,
     sizeScale: 1.7,         // multiplies every piece's size
-    fieldSize: 1400,        // wraps around you; smaller = denser
+    fieldSize: 3000,        // wraps around you (same period as the rocks and wrecks, so the station keep-out works); smaller = denser
     driftMax: 5,            // slow drift speed (m/s)
     spinMax: 0.5,           // tumble speed (radians per second)
     damageScale: 0.5,       // crash damage multiplier (small pieces hurt less)
@@ -191,7 +199,7 @@ export const CONFIG = {
   // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
   defenses: {
     maxShield: 10,          // laser hits the shields soak up
-    maxHull: 10,            // laser hits the hull takes once the shields are gone
+    maxHull: 20,            // laser hits the hull takes once the shields are gone (was 10)
     rechargeDelay: 5,       // seconds without being hit before shields start recharging
     rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
   },
@@ -218,8 +226,8 @@ export const CONFIG = {
     burstTime: 1.3,         // fires in bursts: this many seconds on...
     burstPause: 0.7,        // ...then this many seconds off
     // Aiming: it leads your ship but is never perfect.
-    leadAccuracy: 0.8,      // 1 = perfect lead, 0 = shoots where you are right now
-    aimErrorDeg: 2.5,       // random aiming error (bigger = worse shot)
+    leadAccuracy: 0.95,     // 1 = perfect lead, 0 = shoots where you are right now
+    aimErrorDeg: 1.0,       // random aiming error (bigger = worse shot)
     // Defence: when YOU are on ITS tail it throws the ship around.
     tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
     tailRange: 800,         // ...and closer than this
@@ -281,6 +289,37 @@ export const CONFIG = {
     stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
+    smart: true,            // false = the old simple pilot (kept for comparison tests)
+    // Smooth turning: the turn rate ramps up and down instead of snapping.
+    turnAccel: 1800,         // degrees per second per second (the turn rate takes about 0.2 s to build)
+    turnGain: 11,          // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
+    // Using cover: when it is being shot, it dives behind a wreck / rock / arch, then ambushes from there.
+    cover: {
+      hitWindow: 1.2,       // seconds after a hit during which it counts as "under fire"
+      shieldFrac: 0.4,      // ...and it only runs for cover when its shields are below this fraction
+      maxDist: 260,         // looks for cover this far away
+      cooldown: 10,         // minimum seconds between cover runs
+      maxTime: 3.5,         // gives up the run after this long
+      arriveDist: 50,
+      ambushMin: 1.8, ambushMax: 3.8, // how long it waits (engine cut, drifting) before it pops out
+    },
+    // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
+    flip: {
+      minDist: 130, maxDist: 380, minSpeed: 90,
+      time: 3.2, cooldown: 5, chance: 0.7,
+    },
+    // Thread: dive through the hole of an arch to shake a pursuer.
+    thread: {
+      range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
+    },
+    realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
+    avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
+    avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
+    avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
+    avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
+    // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
+    strafe: { range: 280, aimedRange: 650, aimedConeDeg: 14 },
+    jinkInterval: 0.55,     // thruster jinks: how often it changes direction (seconds)
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
@@ -294,7 +333,7 @@ export const CONFIG = {
     blackHoldSeconds: 0.7,      // fully black before the next life / spectator view appears
     respawnFadeSeconds: 2.2,    // slow fade back in
     respawnProtect: 3,          // seconds you cannot be hurt after coming back
-    respawnMin: 500, respawnMax: 900, // you come back this far from the nearest opponent, facing it
+    respawnMin: 800, respawnMax: 1800, // you come back this far (spread right across the arena) from the nearest opponent, facing it
     endDelay: 2.5,              // seconds between the last kill and the fade to the results screen
     endFadeSeconds: 1.2,
   },
@@ -302,7 +341,7 @@ export const CONFIG = {
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    killRepair: { shield: 10, hull: 3 }, // reward for a kill: shields refilled, this much hull repaired
+    killRepair: { shield: 10, hull: 5 }, // reward for a kill: shields refilled, this much hull repaired
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
@@ -335,7 +374,7 @@ export const CONFIG = {
     starRadius: 5000,
     dustCount: 700,         // speed-streak specks around the ship
     dustBox: 160,           // size of the cube of dust around the ship
-    asteroidCount: 90,
+    asteroidCount: 35,       // a few rocks around the station (none near it)
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
     sunDistance: 4300,
   },
