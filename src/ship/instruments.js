@@ -190,6 +190,7 @@ function wireFor(t) {
 
 // ---- the whole instrument set -----------------------------------------------
 export function createInstruments(ship) {
+  let myTeam = null;   // your team name (set each frame), so the squad list can show friends
   const root = new THREE.Group();
   root.name = 'instruments';
   ship.add(root);
@@ -293,7 +294,7 @@ export function createInstruments(ship) {
     text(g, 'SQUAD', 22, 188, 16, COL.dim);
     if (!others.length) text(g, 'NO OTHER SHIPS', 22, 226, 20, COL.dim);
     others.slice(0, 4).forEach((f, i) => {
-      const y = 208 + i * 20, friend = f.team === 'player', col = friend ? COL.friend : COL.warn;
+      const y = 208 + i * 20, friend = myTeam && f.team === myTeam, col = friend ? COL.friend : COL.warn;
       text(g, f.name, 22, y, 16, col);
       if (f.lives !== undefined && matchOn) text(g, `x${f.lives}`, 136, y, 15, COL.main);
       if (f.out) { text(g, 'OUT', 190, y, 16, col); return; }
@@ -400,6 +401,7 @@ export function createInstruments(ship) {
 
       // ---- left panel ----
       const others = ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
+      myTeam = ctx.player ? ctx.player.team : null;
       drawLeft(flight, flight.throttle, others, matchOn, ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
 
       // ---- target display ----

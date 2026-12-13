@@ -157,7 +157,7 @@ export function createXRInput(xr, rig) {
       return true;
     },
     update(controls, dt) {
-      controls.seatCycle = false; controls.seatPick = 0;
+      controls.seatCycle = false; controls.seatPick = 0; controls.menuPreset = 0;
       updateRight(controls, dt);
       updateLeft(controls, dt);
     },

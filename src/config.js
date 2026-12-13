@@ -296,49 +296,24 @@ export const CONFIG = {
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 
-  // --- Game modes (picked on the launch screen) ---
-  // slot: 'ally' = your wingman, 0 / 1 / 2 = the three hostile ships (each has its own colour, see foeColors).
-  // team: ships on the same team never hurt each other. 'player' is YOUR team.
-  modes: {
-    default: 'duel',
-    list: {
-      duel: {
-        label: '1v1 DUEL', blurb: 'You against one Talon.',
-        roster: [{ slot: 0, team: 'red', name: 'TALON' }],
-        blurbCorvette: 'You in a corvette against an enemy corvette.',
-        rosterCorvette: [{ slot: 0, team: 'red', name: 'BULWARK', cls: 'corvette' }],
-      },
-      team: {
-        label: '2v2 TEAM', blurb: 'You and your wingman Sabre against two Talons.',
-        roster: [
-          { slot: 'ally', team: 'player', name: 'SABRE' },
-          { slot: 0, team: 'red', name: 'TALON 1' },
-          { slot: 1, team: 'red', name: 'TALON 2' },
-        ],
-        blurbCorvette: 'Your corvette and your wingman Sabre (a Talon-class fighter) against an enemy corvette and its Talon escort.',
-        rosterCorvette: [
-          { slot: 'ally', team: 'player', name: 'SABRE' },
-          { slot: 0, team: 'red', name: 'BULWARK', cls: 'corvette' },
-          { slot: 1, team: 'red', name: 'TALON' },
-        ],
-      },
-      ffa: {
-        label: 'FREE-FOR-ALL', blurb: 'Four ships, every pilot for themselves. Three Talons hunt whoever is nearest.',
-        roster: [
-          { slot: 0, team: 'ffa1', name: 'TALON 1' },
-          { slot: 1, team: 'ffa2', name: 'TALON 2' },
-          { slot: 2, team: 'ffa3', name: 'TALON 3' },
-        ],
-        blurbCorvette: 'Four ships, every pilot for themselves: you in a corvette, against one enemy corvette and two Talons that will try to sneak in behind you.',
-        rosterCorvette: [
-          { slot: 0, team: 'ffa1', name: 'BULWARK', cls: 'corvette' },
-          { slot: 1, team: 'ffa2', name: 'TALON 1' },
-          { slot: 2, team: 'ffa3', name: 'TALON 2' },
-        ],
-      },
+  // --- The lobby (launch screen): up to 8 pilots (you + 7 AI), each with a ship and a team ---
+  // Presets fill the lobby: [ship, team] per pilot, in order (the first is YOU); anyone not listed is off.
+  // With free-for-all on, teams are ignored and every pilot fights alone.
+  lobby: {
+    maxPilots: 8, teams: 4,
+    defaultPreset: 'duel',
+    presets: {
+      duel: { label: '1v1 DUEL', ffa: false, pilots: [['talon', 1], ['talon', 2]] },
+      team: { label: '2v2 TEAM', ffa: false, pilots: [['talon', 1], ['talon', 1], ['talon', 2], ['talon', 2]] },
+      ffa: { label: 'FREE-FOR-ALL', ffa: true, pilots: [['talon', 1], ['talon', 2], ['talon', 3], ['talon', 4]] },
+      fleet: { label: 'FLEET 4v4', ffa: false, pilots: [['corvette', 1], ['talon', 1], ['talon', 1], ['talon', 1], ['corvette', 2], ['talon', 2], ['talon', 2], ['talon', 2]] },
     },
+    // team colours (the AI's lights and bolts; your own team always shows in friendly green)
+    teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
+    teamNames: ['BLUE', 'RED', 'VIOLET', 'AMBER'],
   },
-  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0], // light and bolt colour of hostile 1, 2, 3: violet, orange, pink
+  // light and bolt colours for AI pilots in free-for-all (one each)
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a],
 
   // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
   ally: {

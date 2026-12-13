@@ -80,7 +80,8 @@ export function createDesktopInput(element) {
       controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad && !pad.lookHeld ? pad.rx : 0));
       controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
       controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
-      controls.menuNav = pad ? (pad.dpadX || pad.rollBtn || pad.lx) : 0;   // launch screen: choose the mode left / right
+      controls.menuNav = pad ? (pad.dpadX || pad.lx) : 0;                     // launch screen: move between pilot cards
+      controls.menuPreset = pad ? pad.rollBtn : 0;                          // launch screen: LB / RB = previous / next preset   // launch screen: choose the mode left / right
       controls.menuNavY = pad ? (pad.dpadY || -pad.ly) : 0;                   // launch screen: lives up / down
       const looking = pad && pad.lookHeld;
       controls.lookYaw = looking ? pad.rx : 0;      // -1 left .. 1 right

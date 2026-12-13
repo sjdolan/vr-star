@@ -43,7 +43,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // possess: this is not a ship of its own but the autopilot for the PLAYER's ship (the player is in a turret): ctx.ship is its body, drive(dt) flies it.
 export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor, possess = false } = {}) {
   let E = E0;
-  const isAlly = kind === 'ally';
+  let isAlly = kind === 'ally';   // (can change between matches: anyone on your team flies as a friend)
   const AI = CONFIG.ai;
   const defenses = possess ? ctx.player.defenses : createDefenses();
   const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
@@ -57,7 +57,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     new THREE.MeshBasicMaterial({ color: 0x4fc8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   if (!possess) root.add(bubble);
 
-  const markerMat = new THREE.SpriteMaterial({ map: markerTexture(isAlly ? CONFIG.ally.hudColor : '#ff3a2a'), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const mkMarker = (col) => new THREE.SpriteMaterial({ map: markerTexture(col), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const allyMarkerMat = mkMarker(CONFIG.ally.hudColor), foeMarkerMat = mkMarker('#ff3a2a');
+  let markerMat = isAlly ? allyMarkerMat : foeMarkerMat;
   const selectedMat = new THREE.SpriteMaterial({ map: markerTexture('#ffd21a', true), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const marker = new THREE.Sprite(markerMat);
   marker.renderOrder = 998;
@@ -80,7 +82,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },
     state: 'attack', speed: E.cruiseSpeed,
     get forward() { return fwdOut.set(0, 0, -1).applyQuaternion(root.quaternion); },
-    setSelected(on) { f.selected = on; if (!isAlly) marker.material = on ? selectedMat : markerMat; },
+    setSelected(on) { f.selected = on; marker.material = on && !isAlly ? selectedMat : markerMat; },
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
       if (f.dead) return;
@@ -96,7 +98,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     configure(slot) {
       f.active = !!slot; f.out = false;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
-      if (slot) { f.team = slot.team; f.name = slot.name; showClass(slot.cls); }
+      if (slot) {
+        f.team = slot.team; f.name = slot.name;
+        isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
+        if (slot.accent !== undefined) accent = slot.accent;
+        markerMat = isAlly ? allyMarkerMat : foeMarkerMat; marker.material = markerMat;
+        lasers.setColor(isAlly ? CONFIG.ally.boltColor : accent);
+        showClass(slot.cls);
+      }
     },
   };
   const fwdOut = new THREE.Vector3();
@@ -110,10 +119,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
-      let m = models[cls];
+      const key = cls + '|' + (isAlly ? 'ally' : accent);   // (one model per class and colour, built the first time it is needed)
+      let m = models[key];
       if (!m) {
         m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
-        models[cls] = m; root.add(m.root);
+        models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
       }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null;

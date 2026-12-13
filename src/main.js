@@ -67,7 +67,7 @@ camera.position.set(...CONFIG.render.desktopEye);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0 };
+const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0, menuPreset: 0 };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -116,16 +116,15 @@ const lasers = createLasers(scene, ship, ctx.warmMeshes);
 entities.add(lasers);
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
-// AI fighters: one wingman and three hostiles, built once and switched on per game mode (see modes.js).
-// Hostiles have their own light colour so you can tell them apart in free-for-all.
-const ally = createFighter(scene, ctx, { kind: 'ally' });
-const foes = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));
-ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, ...foes].map((x) => x.enemy) };
-ctx.enemy = ctx.fighters.foes[0];
-for (const x of [ally, ...foes]) entities.add(x);
+// AI pilots (up to 7), built once; the lobby sets each one's ship, team and colour (see modes.js).
+const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 7): the lobby sets each one's ship, team and colour
+ctx.fighters = { all: pool.map((x) => x.enemy) };
+ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
+ctx.enemy = ctx.fighters.all[0];
+for (const x of pool) entities.add(x);
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
-const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });
-const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)   // pilot / turret seats and the autopilot
+const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
+const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)
 entities.add(seats.proxy);                       // (its bolts in flight)
 entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode

@@ -20,6 +20,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
   const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
 
   return {
+    setColor(hex) { glowMat.color.setHex(hex); },   // (a ship can change team colour between matches)
     // origin/dir in world space, inherit = the firing ship's velocity.
     // dmgMult / scale: rhythm mode makes the shots heavier (and fatter).
     fire(origin, dir, inherit, dmgMult = 1, scale = 1) {
