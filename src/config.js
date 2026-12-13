@@ -79,8 +79,8 @@ export const CONFIG = {
     pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
     gunOffset: { x: 0.85, y: -0.5, z: -0.9 }, // where the cannons sit on the ship (+/- x for left / right)
     convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
-    boltSpeed: 650,         // bolt speed on top of the ship's own speed
-    boltLife: 1.6,          // seconds before a bolt fizzles out
+    boltSpeed: 1000,        // bolt speed on top of the ship's own speed
+    boltLife: 1.04,         // seconds before a bolt fizzles out
     boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
@@ -168,8 +168,8 @@ export const CONFIG = {
     boostRange: 900,        // ...farther than this many metres away
     // Weapons: same bolts as yours (1 damage), a little slower so you can dodge them.
     fireRate: 5,            // shots per second while firing
-    boltSpeed: 560,
-    boltLife: 2.0,
+    boltSpeed: 860,
+    boltLife: 1.3,
     boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
     damage: 1,
     fireRange: 600,         // only fires when closer than this
