@@ -35,9 +35,9 @@ export const CONFIG = {
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
   // In normal flight the nudge fades after you let go (a sideways slide); in drift mode it sticks, like real RCS.
   thrusters: {
-    accel: 38,              // m/s per second while a thruster is held
-    maxNudge: 45,           // top sideways/vertical speed a nudge can build up (m/s)
-    decay: 1.6,             // how fast a nudge fades in normal flight (per second); 0 in drift mode unless drift.drag
+    accel: 90,              // m/s per second while a thruster is held
+    maxNudge: 90,           // top sideways/vertical speed a nudge can build up (m/s)
+    decay: 1.2,             // how fast a nudge fades in normal flight (per second); 0 in drift mode unless drift.drag
   },
 
   // --- Drift mode (toggle it: V on keyboard, B on Xbox pad, left X/Y button on Quest) ---
@@ -117,7 +117,7 @@ export const CONFIG = {
 
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
-    sizeFactor: 0.8,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
+    sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
     count: 13,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
     clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
     perClusterMin: 3,       // wrecks per cluster (a random number between these)
