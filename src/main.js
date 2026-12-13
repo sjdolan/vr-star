@@ -15,6 +15,7 @@ import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createModes } from './modes.js';
+import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
 import { createHulks } from './world/hulks.js';
 import { createDebris } from './world/debris.js';
@@ -56,7 +57,7 @@ rig.add(camera);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0 };
+const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0 };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -100,6 +101,7 @@ ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, .
 ctx.enemy = ctx.fighters.foes[0];
 for (const x of [ally, ...foes]) entities.add(x);
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
+const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
@@ -165,7 +167,7 @@ const perf = createPerf(renderer);
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
-  ship, camera, element: renderer.domElement, ctx, audio, modes,
+  ship, camera, element: renderer.domElement, ctx, audio, modes, match,
   onLaunch() { // a fresh sortie: ship back at the start, at rest
     ship.position.set(0, 0, 0);
     ship.quaternion.identity();
@@ -232,7 +234,9 @@ renderer.setAnimationLoop(() => {
     camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
   }
 
-  if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship cannot shoot
+  if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
+  if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; } // a wreck just coasts: no spinning
+  match.update(dt);
   const inMenu = launchScreen.update(dt, inVR);              // true while the launch screen is up
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {

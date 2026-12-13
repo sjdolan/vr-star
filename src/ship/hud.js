@@ -19,22 +19,22 @@ export function createHud(ship, entities) {
 
   // --- Status panel ---
   const pc = document.createElement('canvas');
-  pc.width = 320; pc.height = 128;
+  pc.width = 320; pc.height = 164;
   const pg = pc.getContext('2d');
   const ptex = new THREE.CanvasTexture(pc);
   const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: ptex, ...base }));
   const pw = dist * Math.tan(15 * DEG);
-  panel.scale.set(pw, pw * (128 / 320), 1);
-  panel.position.set(-dist * Math.tan(17 * DEG), -dist * Math.tan(13 * DEG), 0);
+  panel.scale.set(pw, pw * (164 / 320), 1);
+  panel.position.set(-dist * Math.tan(17 * DEG), -dist * Math.tan(13.9 * DEG), 0);
   panel.renderOrder = 1001;
   hud.add(panel);
   let lastKey = '';
-  function drawPanel(def, t) {
-    const key = `${Math.ceil(def.shield)}|${Math.ceil(def.hull)}|${def.shield <= 0 ? (Math.sin(t * 10) > 0) : 0}`;
+  function drawPanel(def, t, lives, out) {
+    const key = `${lives}|${out}|${Math.ceil(def.shield)}|${Math.ceil(def.hull)}|${def.shield <= 0 ? (Math.sin(t * 10) > 0) : 0}`;
     if (key === lastKey) return;
     lastKey = key;
-    pg.clearRect(0, 0, 320, 128);
-    pg.fillStyle = 'rgba(0,10,20,0.45)'; pg.fillRect(0, 0, 320, 128);
+    pg.clearRect(0, 0, 320, 164);
+    pg.fillStyle = 'rgba(0,10,20,0.45)'; pg.fillRect(0, 0, 320, 164);
     const row = (y, label, v, max, col, warn) => {
       pg.font = 'bold 30px system-ui, sans-serif'; pg.textAlign = 'left'; pg.textBaseline = 'middle';
       pg.fillStyle = col; pg.strokeStyle = col; pg.lineWidth = 3;
@@ -45,6 +45,13 @@ export function createHud(ship, entities) {
     };
     row(36, 'SHIELD', def.shield, def.maxShield, '#4fc8ff', def.shield <= 0 && Math.sin(t * 10) > 0 ? 'DOWN' : '');
     row(92, 'HULL', def.hull, def.maxHull, def.hull / def.maxHull < 0.35 ? '#ff4a3a' : '#ffa31a', '');
+    if (lives !== undefined) { // LIVES: one pip per life left (a number when there are many)
+      pg.font = 'bold 30px system-ui, sans-serif'; pg.textAlign = 'left'; pg.textBaseline = 'middle';
+      pg.fillStyle = '#9fe8ff'; pg.fillText('LIVES', 14, 142);
+      if (out) { pg.fillStyle = '#ff4a3a'; pg.fillText('OUT - SPECTATING', 112, 142); }
+      else if (lives <= 5) for (let i = 0; i < lives; i++) { pg.beginPath(); pg.arc(126 + i * 36, 142, 12, 0, Math.PI * 2); pg.fill(); }
+      else pg.fillText(`x ${lives}`, 112, 142);
+    }
     ptex.needsUpdate = true;
   }
 
@@ -62,7 +69,7 @@ export function createHud(ship, entities) {
   hud.add(squad);
   let squadKey = '';
   function drawSquad(list) {
-    const key = list.map((f) => `${f.name}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
+    const key = list.map((f) => `${f.name}${f.lives}${f.out ? 'o' : ''}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
     if (key === squadKey) return;
     squadKey = key;
     sg.clearRect(0, 0, 320, 144);
@@ -73,6 +80,8 @@ export function createHud(ship, entities) {
       sg.textBaseline = 'middle'; sg.textAlign = 'left';
       sg.font = 'bold 22px system-ui, sans-serif'; sg.fillStyle = col;
       sg.fillText(f.name, 10, y);
+      if (f.lives !== undefined) { sg.font = 'bold 20px system-ui, sans-serif'; sg.fillStyle = '#9fe8ff'; sg.fillText(`x${f.lives}`, 108, y); sg.font = 'bold 22px system-ui, sans-serif'; sg.fillStyle = col; }
+      if (f.out) { sg.fillText('OUT', 150, y); return; }
       if (f.dead) { sg.fillText('DOWN', 150, y); return; }
       sg.strokeStyle = '#4fc8ff'; sg.fillStyle = '#4fc8ff'; sg.lineWidth = 2;
       sg.strokeRect(150, y - 12, 160, 10); sg.fillRect(152, y - 10, Math.max(0, 156 * f.shield / f.maxShield), 6);
@@ -194,20 +203,24 @@ export function createHud(ship, entities) {
   entities.on('playerDestroyed', () => showMessage('Ship Destroyed', '#ff4a3a', 0));
   entities.on('playerRespawn', () => { msg.visible = false; msgHold = false; });
   entities.on('enemyDestroyed', (e) => { if (e.byPlayer) showMessage('Enemy Destroyed', '#7dff6b', 2.2); });
+  entities.on('playerReturned', (e) => showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3));
+  entities.on('spectate', () => showMessage('OUT OF LIVES - SPECTATING', '#9fd8ee', 5));
+  entities.on('shipOut', (e) => { showMessage(`${e.ship.name} ELIMINATED`, '#7dff6b', 2.5); });
+  entities.on('matchOver', (r) => { if (r.outcome === 'win') showMessage('VICTORY', '#5dff8a', 0); else if (r.outcome === 'lose') showMessage('DEFEATED', '#ff6a5a', 0); else showMessage('DRAW', '#ffd34a', 0); });
   entities.on('allyDestroyed', () => showMessage('Wingman Down', '#ffb13a', 2.2));
 
   return {
     update(dt, ctx) {
-      drawPanel(ctx.player.defenses, ctx.elapsed);
+      drawPanel(ctx.player.defenses, ctx.elapsed, ctx.match && ctx.match.active ? ctx.player.lives : undefined, ctx.player.out);
       const others = ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
-      squad.visible = others.length >= 2;
+      squad.visible = others.length >= (ctx.match && ctx.match.active ? 1 : 2);
       if (squad.visible) drawSquad(others.slice(0, 4));
       updateDrift(ctx);
       flash = Math.max(0, flash - dt);
       const peak = (vignetteMat.userData && vignetteMat.userData.peak) || 0.5;
       vignette.visible = flash > 0;
       vignetteMat.opacity = peak * Math.min(1, flash / 0.3);
-      if (ctx.player.dead) { vignetteMat.color.copy(red); vignette.visible = true; vignetteMat.opacity = 0.35; }
+      if (ctx.player.dead && !ctx.player.spectator && !(ctx.match && ctx.match.fade.alpha > 0.05)) { vignetteMat.color.copy(red); vignette.visible = true; vignetteMat.opacity = 0.35; }
       if (!msgHold && msg.visible) { msgTime -= dt; if (msgTime <= 0) msg.visible = false; }
     },
   };

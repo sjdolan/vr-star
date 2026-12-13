@@ -2,10 +2,8 @@
 // launchScreen.js - the title / launch screen, and the game's simple state.
 //
 //   ctx.game.state is 'menu' (launch screen showing, ship parked) or 'playing'.
-//   The game starts on the launch screen. When your ship is destroyed you see the
-//   explosion for a moment (CONFIG.launch.afterDeathDelay), then the launch screen
-//   returns with a short "Ship Destroyed" result. Launch starts a fresh sortie:
-//   ship back at the start, full shields and hull, a new Talon.
+//   The game starts on the launch screen. Pick a mode and the number of lives (the same for every pilot),
+//   then launch. When the match is over (see match.js) the screen fades back in with the result.
 //
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on
 // top of everything), so it reads the same on a PC monitor and inside the Quest headset.
@@ -20,12 +18,17 @@ import { CONFIG } from '../config.js';
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
 
-export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, onLaunch }) {
+export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, match, onLaunch }) {
   const L = CONFIG.launch;
   const modeKeys = modes.keys;
   let saved = null;
   try { saved = localStorage.getItem('vrstar.mode'); } catch (e) { /* storage may be blocked: fine */ }
-  const game = { state: 'menu', kills: 0, best: 0, sortieTime: 0, destroyed: false, mode: modeKeys.includes(saved) ? saved : CONFIG.modes.default };
+  const MC = CONFIG.match;
+  let savedLives = NaN;
+  try { savedLives = parseInt(localStorage.getItem('vrstar.lives'), 10); } catch (e) { /* fine */ }
+  // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
+  const game = { state: 'menu', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0, mode: modeKeys.includes(saved) ? saved : CONFIG.modes.default,
+    lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault };
   ctx.game = game;
 
   // --- The panel: a canvas texture on a plane, always drawn on top ---
@@ -66,9 +69,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
   }
   // Click targets of the three mode buttons (canvas pixels).
   const modeRects = modeKeys.map((k, i) => ({ x: 35 + i * 410, y: 330, w: 390, h: 92 }));
+  const livesDown = { x: 440, y: 520, w: 70, h: 56 }, livesUp = { x: 770, y: 520, w: 70, h: 56 };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${game.mode}|${game.destroyed}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${game.mode}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -76,7 +80,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     const bg = g.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = game.destroyed ? '#ff5a4a' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
+    const R = game.result, rc = !R ? '#35e0ff' : R.outcome === 'win' ? '#5dff8a' : R.outcome === 'lose' ? '#ff5a4a' : '#ffd34a';
+    g.strokeStyle = rc; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
 
     // title
     g.save();
@@ -85,14 +90,15 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     g.restore();
     text(L.subtitle, W / 2, 158, 30, '#7fb6d6', 'center', 'normal');
 
-    // result banner (after a death) or a one-line prompt (first launch)
-    if (game.destroyed) {
-      text('SHIP DESTROYED', W / 2, 232, 56, '#ff5a4a');
+    // result banner (after a match) or a one-line prompt (first launch)
+    if (R) {
+      const head = R.outcome === 'win' ? 'VICTORY' : R.outcome === 'lose' ? 'DEFEATED' : 'DRAW';
+      text(head, W / 2, 222, 56, rc);
       const m = Math.floor(game.sortieTime / 60), s = Math.floor(game.sortieTime % 60);
-      const kills = `Enemies downed: ${game.kills}`;
-      text(`${kills}    |    Flight time ${m}:${String(s).padStart(2, '0')}    |    Best this session: ${game.best}`, W / 2, 292, 32, '#ffd9d4', 'center', 'normal');
+      text(R.names ? `Last standing: ${R.names}` : 'Nobody was left standing', W / 2, 266, 28, '#e4f2ff', 'center', 'normal');
+      text(`Enemies downed: ${game.kills}   |   Lives lost: ${game.livesLost}   |   Match time ${m}:${String(s).padStart(2, '0')}   |   Best: ${game.best}`, W / 2, 302, 26, '#bcd6ea', 'center', 'normal');
     } else {
-      text('Choose a game mode, then launch.', W / 2, 250, 32, '#cfe8ff', 'center', 'normal');
+      text('Choose a game mode and lives, then launch.', W / 2, 250, 32, '#cfe8ff', 'center', 'normal');
     }
 
     // mode picker: three buttons side by side
@@ -105,16 +111,27 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
       text(modes.label(k), r.x + r.w / 2, r.y + 38, 38, on ? '#ffffff' : '#8fc4dc');
       text(`[${i + 1}]`, r.x + r.w / 2, r.y + 72, 24, on ? '#9fe8ff' : '#5f8aa0', 'center', 'normal');
     });
-    text(modes.blurb(game.mode), W / 2, 456, 30, '#cfe8ff', 'center', 'normal');
-    text('Keys 1 / 2 / 3 or left / right   |   click   |   Xbox: d-pad or LB / RB   |   Quest: thumbstick left / right', W / 2, 492, 22, '#7fb6d6', 'center', 'normal');
+    text(modes.blurb(game.mode), W / 2, 450, 30, '#cfe8ff', 'center', 'normal');
+    text('Mode: keys 1 / 2 / 3 or left / right   |   click   |   Xbox: d-pad left / right   |   Quest: stick left / right', W / 2, 482, 21, '#7fb6d6', 'center', 'normal');
+
+    // lives: the same for every pilot, you and the AI
+    const ly = 520;
+    text('LIVES EACH', 330, ly + 28, 34, '#cfe8ff');
+    for (const [r, label] of [[livesDown, '-'], [livesUp, '+']]) {
+      g.fillStyle = 'rgba(53,224,255,0.14)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
+      g.strokeStyle = '#35e0ff'; g.lineWidth = 3; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
+      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 48, '#ffffff');
+    }
+    text(String(game.lives), 640, ly + 28, 56, '#ffffff');
+    text('keys up / down or + / -   |   pad or stick up / down', 870, ly + 28, 20, '#7fb6d6', 'left', 'normal');
 
     // launch button
-    const bx = W / 2 - 250, by = 520, bw = 500, bh = 96;
+    const bx = W / 2 - 250, by = 584, bw = 500, bh = 80;
     g.fillStyle = pulse ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.16)';
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = '#35e0ff'; g.lineWidth = pulse ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
-    text(game.destroyed ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 60, '#ffffff');
-    text('Enter / Space   |   Xbox: A or a trigger   |   Quest: pull either trigger', W / 2, 646, 26, '#9fd8ee', 'center', 'normal');
+    text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 56, '#ffffff');
+    text('Enter / Space   |   Xbox: A or a trigger   |   Quest: pull either trigger', W / 2, 686, 24, '#9fd8ee', 'center', 'normal');
 
     // controls summary: three columns
     const cols = [
@@ -122,23 +139,23 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
       ['XBOX PAD', ['Right stick  steer', 'Left stick  throttle / roll', 'RT  fire        A  boost', 'B  drift        Y  target', 'LB / RB  roll', 'D-pad  look around']],
       ['QUEST', ['Right hand: aim = steer', 'Right trigger  fire', 'Left stick  throttle', 'Left trigger  boost', 'X / Y  drift', 'A / B  target']],
     ];
-    const cw = (W - 80) / 3, top = 676;
+    const cw = (W - 80) / 3, top = 712;
     cols.forEach(([head, lines], i) => {
       const cx = 40 + cw * i;
-      g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(cx + 8, top, cw - 16, 218, 16); g.fill();
-      text(head, cx + cw / 2, top + 28, 28, '#35e0ff');
-      lines.forEach((ln, j) => text(ln, cx + 28, top + 68 + j * 29, 24, '#d6ecfa', 'left', 'normal'));
+      g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(cx + 8, top, cw - 16, 190, 16); g.fill();
+      text(head, cx + cw / 2, top + 24, 26, '#35e0ff');
+      lines.forEach((ln, j) => text(ln, cx + 28, top + 56 + j * 26, 22, '#d6ecfa', 'left', 'normal'));
     });
-    text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 920, 24, '#7fb6d6', 'center', 'normal');
+    text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 928, 22, '#7fb6d6', 'center', 'normal');
     tex.needsUpdate = true;
   }
 
   // --- State changes ---
-  let sinceMenu = 0, deathTimer = 0, armed = false, lastNav = 0;
-  function openMenu(destroyed) {
+  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0;
+  function openMenu(result) {
     game.state = 'menu';
-    game.destroyed = destroyed;
-    if (destroyed) game.best = Math.max(game.best, game.kills);
+    game.result = result;
+    if (result) game.best = Math.max(game.best, game.kills);
     sinceMenu = 0; armed = false; drawnKey = '';
     panel.visible = true;
     ctx.entities.emit('menuOpen', {});
@@ -146,14 +163,17 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
   function launch() {
     audio.start(); // a click / key press is the browser's cue that sound is allowed
     game.state = 'playing';
-    game.kills = 0; game.sortieTime = 0; game.destroyed = false; deathTimer = 0;
+    game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
     onLaunch();                                   // main.js: put the ship back at the start
     ctx.applyMode(game.mode);                     // switch on the ships this mode needs (and their teams)
-    ctx.player.respawn();                         // full shields + hull, fresh opponents (via playerRespawn)
+    ctx.player.respawn();                         // full shields + hull
+    match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.entities.emit('launch', {});
   }
 
+  ctx.entities.on('playerDestroyed', () => { if (game.state === 'playing') game.livesLost++; });
+  ctx.finishMatch = (result) => openMenu(result); // match.js calls this when the match is over
   ctx.entities.on('enemyDestroyed', (e) => { if (game.state === 'playing' && e.byPlayer) game.kills++; });
 
   // --- Choosing the mode ---
@@ -164,6 +184,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     try { localStorage.setItem('vrstar.mode', k); } catch (e) { /* fine */ }
     audio.select();
   }
+  function setLives(n) {
+    n = Math.max(MC.livesMin, Math.min(MC.livesMax, n));
+    if (n === game.lives) return;
+    game.lives = n;
+    try { localStorage.setItem('vrstar.lives', String(n)); } catch (e) { /* fine */ }
+    audio.select();
+  }
   const step = (d) => setMode(modeKeys.indexOf(game.mode) + d);
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
@@ -171,6 +198,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     if (n && +n[1] <= modeKeys.length) setMode(+n[1] - 1);
     else if (e.code === 'ArrowLeft') step(-1);
     else if (e.code === 'ArrowRight') step(1);
+    else if (e.code === 'ArrowUp' || e.code === 'Equal' || e.code === 'NumpadAdd') setLives(game.lives + 1);
+    else if (e.code === 'ArrowDown' || e.code === 'Minus' || e.code === 'NumpadSubtract') setLives(game.lives - 1);
   });
   // Where on the panel (canvas pixels) did a click land? Null if it missed the panel.
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -186,12 +215,16 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     if (e.button !== 0 || game.state !== 'menu' || !armed) return;
     const p = panelPoint(e);
     const i = p ? modeRects.findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) : -1;
-    if (i >= 0) setMode(i); else launch();   // a click on a mode picks it; anywhere else launches
+    const inR = (r) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    if (i >= 0) setMode(i);
+    else if (inR(livesDown)) setLives(game.lives - 1);
+    else if (inR(livesUp)) setLives(game.lives + 1);
+    else launch();   // a click on a mode picks it; anywhere else launches
   });
   // Browsers want a real click / key press before they allow sound: any of them unlocks it.
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => audio.start());
 
-  openMenu(false);
+  openMenu(null);
 
   return {
     game,
@@ -199,11 +232,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
     update(dt, inVR) {
       if (game.state === 'playing') {
         game.sortieTime += dt;
-        if (ctx.player.dead) {
-          deathTimer += dt;
-          if (deathTimer >= L.afterDeathDelay) openMenu(true);
-        }
-        return false;
+        return false; // (match.js decides when the match is over and brings the menu back)
       }
       sinceMenu += dt;
       const c = ctx.controls;
@@ -211,6 +240,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, o
       const nav = Math.abs(c.menuNav) > 0.6 ? Math.sign(c.menuNav) : 0;
       if (nav && nav !== lastNav) step(nav);
       lastNav = nav;
+      const navY = Math.abs(c.menuNavY) > 0.6 ? Math.sign(c.menuNavY) : 0;
+      if (navY && navY !== lastNavY) setLives(game.lives + navY);
+      lastNavY = navY;
       const pressed = c.fire || c.boost;
       if (!pressed && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }
