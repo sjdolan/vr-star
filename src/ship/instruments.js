@@ -71,8 +71,8 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
   grp.position.set(...pos);
   grp.rotation.set(tilt, yaw, 0, 'YXZ');
   if (pod) { // a dark pod behind the glass so the panel looks mounted, not floating
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, h + 0.03, 0.16), bezelMat);
-    p.position.z = -0.09;
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05), bezelMat);
+    p.position.z = -0.026;
     grp.add(p);
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
@@ -178,8 +178,8 @@ export function createInstruments(ship) {
   ship.add(root);
 
   // --- Dash body: a wedge across the front, merged into one mesh, plus lamps along its top lip ---
-  const prof = new THREE.Shape(); // side view: x = distance forward (z), y = height
-  const pts = [[0.45, -1.1], [0.45, -0.64], [0.56, -0.57], [0.68, -0.5], [0.8, -0.265], [1.05, -0.245], [1.05, -1.1]];
+  const prof = new THREE.Shape(); // side view: x = distance forward (z), y = height: a sloping wedge up to the glare lip
+  const pts = [[0.45, -1.1], [0.45, -0.64], [0.56, -0.57], [0.68, -0.5], [0.8, -0.265], [0.86, -0.245], [1.05, -0.245], [1.05, -1.1]];
   prof.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) prof.lineTo(p[0], p[1]);
   const dg = new THREE.ExtrudeGeometry(prof, { depth: 1.7, bevelEnabled: false });
   dg.rotateY(Math.PI / 2); // profile x -> -z (forward), extrusion -> x
@@ -202,8 +202,8 @@ export function createInstruments(ship) {
   root.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
 
   // --- Panels ---
-  const right = mountPanel(root, { pos: [0.6, -0.325, -0.66], yaw: -0.6, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
-  const left = mountPanel(root, { pos: [-0.6, -0.325, -0.66], yaw: 0.6, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
+  const right = mountPanel(root, { pos: [0.55, -0.325, -0.66], yaw: -0.55, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
+  const left = mountPanel(root, { pos: [-0.55, -0.325, -0.66], yaw: 0.55, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
   const targetP = mountPanel(root, { pos: [-0.11, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
   const radarP = mountPanel(root, { pos: [0.2, -0.385, -0.735], w: 0.22, h: 0.22, cw: 256, ch: 256 });
 

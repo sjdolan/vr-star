@@ -45,26 +45,26 @@ export function createCockpit(ship) {
   const hull = [], glow = [];
   // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
-    [[-0.9, -0.4, -0.8], [-0.40, 0.50, -0.30], 0.1],     // front pillar (left)
-    [[-0.425, 0.42, -0.48], [0.425, 0.42, -0.48], 0.07],  // front header (above the line of sight)
-    [[0, 0.42, -0.48], [0, 0.56, 0.62], 0.06],            // roof spine
-    [[-0.40, 0.50, -0.30], [-0.55, 0.30, 0.62], 0.07],    // roof side rail (left)
-    [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.08],     // rear pillar (left)
-    [[-0.55, 0.30, 0.62], [0.55, 0.30, 0.62], 0.07],      // rear bow
-    [[-0.9, -0.4, -0.8], [-0.9, -0.4, 0.62], 0.09],       // side sill (left)
-    [[-0.5, 0.40, 0.0], [0.5, 0.40, 0.0], 0.05],          // roof rib (middle)
-    [[-0.5, 0.35, 0.3], [0.5, 0.35, 0.3], 0.05],          // roof rib (rear)
-    [[-0.9, -0.4, 0.0], [-0.47, 0.42, 0.0], 0.06],        // mid side pillar (left)
+    [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.055],   // front pillar (left)
+    [[0, 0.58, -0.30], [0, 0.58, 0.62], 0.035],           // roof spine
+    [[-0.42, 0.52, -0.30], [-0.55, 0.30, 0.62], 0.04],    // roof side rail (left)
+    [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.045],    // rear pillar (left)
+    [[-0.55, 0.30, 0.62], [0.55, 0.30, 0.62], 0.04],      // rear bow
+    [[-1.0, -0.4, -0.85], [-0.9, -0.4, 0.62], 0.05],       // side sill (left)
+    [[-0.42, 0.52, -0.30], [0.42, 0.52, -0.30], 0.03],   // roof bow (joins the pillar tops, above the view)
+    [[-0.5, 0.40, 0.0], [0.5, 0.40, 0.0], 0.03],          // roof rib (middle)
+    [[-0.5, 0.35, 0.3], [0.5, 0.35, 0.3], 0.03],          // roof rib (rear)
+    [[-0.9, -0.4, 0.0], [-0.47, 0.42, 0.0], 0.035],        // mid side pillar (left)
   ];
   for (const [a, b, t] of struts) {
     hull.push(strut(a, b, t));
     const cross = a[0] === -b[0] && a[1] === b[1]; // centre cross-pieces are not mirrored
     if (!cross && (a[0] !== 0 || b[0] !== 0)) hull.push(strut(mirrorX(a), mirrorX(b), t));
     // A thin glowing light strip along the inside of the big beams (toward the pilot).
-    if (t >= 0.07) {
-      const off = (v, sx) => [v[0] + sx * 0.05, v[1] - 0.0, v[2] + 0.045];
-      glow.push(strut(off(a, 1), off(b, 1), 0.012));
-      if (!cross && (a[0] !== 0 || b[0] !== 0)) glow.push(strut(off(mirrorX(a), -1), off(mirrorX(b), -1), 0.012));
+    if (t >= 0.04) {
+      const off = (v, sx) => [v[0] + sx * 0.03, v[1], v[2] + 0.025];
+      glow.push(strut(off(a, 1), off(b, 1), 0.008));
+      if (!cross && (a[0] !== 0 || b[0] !== 0)) glow.push(strut(off(mirrorX(a), -1), off(mirrorX(b), -1), 0.008));
     }
   }
   hull.push(
@@ -76,10 +76,10 @@ export function createCockpit(ship) {
     box([0, 0.60, 0.3], [1.15, 0.04, 1.35]),       // roof panel (starts behind the front header)
     box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
     box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
-    box([-0.93, -0.4, 0.1], [0.12, 0.08, 1.9]),    // armrest ledge (left)
-    box([0.93, -0.4, 0.1], [0.12, 0.08, 1.9]),     // armrest ledge (right)
-    box([-0.5, 0.0, 0.88], [0.08, 1.9, 0.08]),     // rear bulkhead ribs
-    box([0.5, 0.0, 0.88], [0.08, 1.9, 0.08]),
+        box([-0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),    // armrest ledge (left)
+    box([0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),     // armrest ledge (right)
+    box([-0.5, 0.0, 0.88], [0.04, 1.9, 0.04]),     // rear bulkhead ribs
+    box([0.5, 0.0, 0.88], [0.04, 1.9, 0.04]),
   );
   root.add(new THREE.Mesh(mergeGeometries(hull), hullMat));
   // light strips: along the beams, the roof edge and the rear bulkhead (dim orange, always visible)

@@ -53,6 +53,7 @@ const rig = new THREE.Group();
 scene.add(ship);
 ship.add(rig);
 rig.add(camera);
+camera.position.set(...CONFIG.render.desktopEye);
 
 // --- Systems ---
 const entities = createEntities();
@@ -203,7 +204,7 @@ renderer.xr.addEventListener('sessionstart', () => { audio.start(); seat.restart
 renderer.xr.addEventListener('sessionend', () => {
   updateHelp();
   camera.rotation.set(0, 0, 0);
-  camera.position.set(0, 0, 0); // back to the desktop view
+  camera.position.set(...CONFIG.render.desktopEye); // back to the desktop view
   rig.position.set(0, 0, 0);
 });
 
