@@ -14,7 +14,7 @@ async function duel(smartA, smartB, secs) {
   return p.evaluate(({ smartA, smartB, secs }) => {
     const c = window.__vrstar;
     c.renderer.setAnimationLoop(null);
-    if (c.game) c.game.state = 'playing';
+    if (c.game) c.game.state = 'playing'; if (!window.__NORHYTHM && c.rhythm) c.rhythm.begin(true);   // Stephen's game is the Rhythm mode: test in it (slower ships)
     const [A, B] = c.fighters.foes;
     for (const f of c.fighters.all) f.configure(null);
     A.configure({ team: 'A', name: 'A' }); B.configure({ team: 'B', name: 'B' });

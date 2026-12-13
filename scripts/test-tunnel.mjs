@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForTimeout(5000);
 const r = await p.evaluate(([N, RC]) => {
-  const c = window.__vrstar; c.renderer.setAnimationLoop(null); c.game.state = 'playing';
+  const c = window.__vrstar; c.renderer.setAnimationLoop(null); c.game.state = 'playing'; if (!window.__NORHYTHM && c.rhythm) c.rhythm.begin(true);   // Stephen's game is the Rhythm mode: test in it (slower ships)
   const [A, B] = c.fighters.foes;
   for (const f of c.fighters.all) f.configure(null);
   A.configure({ team: 'A', name: 'A' }); B.configure({ team: 'B', name: 'B' }); c.ships = [c.player, A, B];

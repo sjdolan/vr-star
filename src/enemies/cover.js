@@ -124,3 +124,33 @@ export function stationHideSpots(ctx, from, fn) {
   fn(sc);
   for (const a of AXES) { sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat); fn(sto.copy(sc).addScaledVector(sax, 260)); }
 }
+
+// Is `pos` inside the station (hub or tunnels)? Fills out with the station centre (the copy nearest to `pos`).
+export function insideStation(ctx, pos, out) {
+  if (!stationNear(ctx, pos, out)) return false;
+  return pos.distanceTo(out) < 440;
+}
+// The way out of the station for a ship inside it: the tunnel it is already in, or (in the hub) the tunnel it is pointing at most.
+// Fills out = { centre, axis } (axis points from the station out through that tunnel mouth). Returns false if none.
+const rel = new THREE.Vector3();
+export function stationExit(ctx, pos, fwd, out) {
+  if (!insideStation(ctx, pos, sc)) return false;
+  rel.copy(pos).sub(sc);
+  let best = -Infinity, found = false, inTunnel = null, hubMax = 0, tunIn = false;
+  for (const a of AXES) {
+    sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
+    const along = rel.dot(sax);
+    sto.copy(rel).addScaledVector(sax, -along);
+    hubMax = Math.max(hubMax, Math.abs(along));
+    if (along > 88 && sto.length() < 52) inTunnel = a;             // already in the tunnel on this side
+    if (along > 90 && sto.length() < 48) tunIn = true;
+  }
+  for (const a of AXES) {
+    if (inTunnel && a !== inTunnel) continue;
+    sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
+    const al = rel.dot(sax), score = fwd.dot(sax) - sto.copy(rel).addScaledVector(sax, -al).length() / 120 + (inTunnel ? 10 : 0);   // pointing that way, and not far off its axis
+    if (score > best) { best = score; out.centre.copy(sc); out.axis.copy(sax); found = true; }
+  }
+  out.radial = !(hubMax < 100 || tunIn);       // outside the walls (between the tunnels): just get away from the middle
+  return found;
+}

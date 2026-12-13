@@ -199,7 +199,7 @@ export const CONFIG = {
   // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
   defenses: {
     maxShield: 10,          // laser hits the shields soak up
-    maxHull: 20,            // laser hits the hull takes once the shields are gone (was 10)
+    maxHull: 40,            // laser hits the hull takes once the shields are gone (was 10, then 20)
     rechargeDelay: 5,       // seconds without being hit before shields start recharging
     rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
   },
@@ -341,7 +341,7 @@ export const CONFIG = {
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    killRepair: { shield: 10, hull: 5 }, // reward for a kill: shields refilled, this much hull repaired
+    killRepair: { shield: 10, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
