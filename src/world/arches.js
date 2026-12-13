@@ -36,7 +36,9 @@ function archGeometry() {
 export function createArches(scene) {
   const field = CONFIG.world.asteroidFieldSize, half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
-  const mesh = new THREE.InstancedMesh(archGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, A.count));
+  const RC = CONFIG.asteroids.color, ice = CONFIG.asteroids.style === 'ice';   // same stone (or ice) as the rocks
+  const mat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x8fb4d0, emissive: 0x15304a }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = new THREE.InstancedMesh(archGeometry(), mat, Math.max(1, A.count));
   mesh.frustumCulled = false;
   const list = [], col = new THREE.Color();
   // Local offsets of the collision spheres around the ring.
@@ -50,7 +52,7 @@ export function createArches(scene) {
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)));
     const world = offs.map((o) => o.clone().multiplyScalar(scale).applyQuaternion(quat));
     list.push({ pos, scale, quat, world, sr: sphereR * scale, bound: scale * (1 + A.tube * 1.2) });
-    mesh.setColorAt(i, col.setHSL(0.07, 0.15, 0.3 + Math.random() * 0.2));
+    mesh.setColorAt(i, col.setHSL(RC[0], RC[1], RC[2] + 0.05 + Math.random() * RC[3] * 0.8));
   }
   scene.add(mesh);
 

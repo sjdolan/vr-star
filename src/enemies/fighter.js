@@ -21,7 +21,7 @@ import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
-import { findHide, findArch, findTunnel, insideStation, stationExit, stationNear } from './cover.js';
+import { findHide, findArch, findTunnel, insideStation, stationExit, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
 const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
@@ -201,7 +201,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Start of a match: each opposing team gathers on its own side of the station (spread round it), its ships next to each other, a good way from you.
   const startC = new THREE.Vector3(), startD = new THREE.Vector3();
   function placeTeamStart() {
-    if (isAlly || !ctx.station || !ctx.player || !stationNear(ctx, ctx.ship.position, startC)) return false;
+    if (isAlly || !ctx.player || !arenaNear(ctx, ctx.ship.position, startC)) return false;   // (maps without a tunnel station: round the drum station, or a fixed point)
     const mine = ctx.player.team, others = [];
     for (const sh of ctx.ships) if (sh.team !== mine && !others.includes(sh.team)) others.push(sh.team);
     const k = others.indexOf(f.team);
