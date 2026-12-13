@@ -19,9 +19,12 @@ export function createPlayer(ship, ctx) {
     radius: 5,
     defenses,
     dead: false,
+    spectator: false, // out of lives but the match goes on: you can fly, not shoot; nobody can hit or target you (dead stays true)
+    protect: 0,       // seconds of protection after coming back on a new life
+    lives: 0, out: false,
     shake: 0, // 0..1, used by main.js to rattle the desktop camera
     hit(damage, point, extra = {}) {
-      if (player.dead) return;
+      if (player.dead || player.protect > 0) return;
       const r = defenses.damage(damage);
       player.shake = Math.min(1, player.shake + (extra.shake !== undefined ? extra.shake : r.hullHit ? 0.8 : 0.35));
       ctx.entities.emit('playerHit', { ...r, point, ...extra });
@@ -33,7 +36,7 @@ export function createPlayer(ship, ctx) {
     },
     // Back in the fight with full shields and hull (called when you press Launch).
     respawn() {
-      player.dead = false;
+      player.dead = false; player.spectator = false;
       player.shake = 0;
       defenses.reset();
       ctx.entities.emit('playerRespawn', {});

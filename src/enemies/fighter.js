@@ -118,7 +118,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   root.add(marker);
 
   const f = {
-    name: E.name, team: 'red', kind, active: false, grace: 0, target: null,
+    name: E.name, team: 'red', kind, active: false, lives: 0, out: false, grace: 0, target: null,
     position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
     velocity: new THREE.Vector3(), // world-space velocity (the lead indicator reads this)
@@ -137,7 +137,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot;
+      f.active = !!slot; f.out = false;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) { f.team = slot.team; f.name = slot.name; }
     },
@@ -207,6 +207,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.setSelected(false);
     root.visible = false;
     respawnIn = CONFIG.duel.enemyRespawnDelay;
+    if (ctx.match) ctx.match.shipDown(f);       // one life lost (out of lives = it does not come back)
     ctx.explosions.spawn(root.position, 1.8);
     // Credit: you get the kill if your shot did it (or it simply crashed). Only your kills repair your ship.
     const byPlayer = killer === ctx.player || (!killer && !isAlly);
@@ -215,7 +216,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   }
   root.visible = false;
   // After the player respawns, the fight restarts with a fresh enemy.
-  ctx.entities.on('playerRespawn', () => { if (f.active) spawn(); });
+  ctx.entities.on('matchStart', () => { if (f.active) spawn(); });
   // The launch screen is up: stand everyone down until the next launch.
   ctx.entities.on('menuOpen', () => {
     f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -418,8 +419,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       if (ctx.game && ctx.game.state === 'menu') return; // launch screen up: nothing fights
       if (!f.active) return;
       if (f.dead) {
+        if (f.out) return;                         // out of lives
         respawnIn -= dt;
-        if (respawnIn <= 0 && !ctx.player.dead) spawn();
+        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(); // (wait while your ship is a wreck)
         return;
       }
       defenses.update(dt);
@@ -451,7 +453,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
 
       // You flew far away: bring this ship back near you (keeps its health).
-      if (pd > E.leaveDistance) { if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(800, 1000); }
+      if (pd > E.leaveDistance && !ctx.player.dead) { if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(800, 1000); }
     },
   };
 }

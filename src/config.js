@@ -243,6 +243,22 @@ export const CONFIG = {
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
   },
 
+  // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
+  match: {
+    livesDefault: 3, livesMin: 1, livesMax: 9,
+    // Your ship is destroyed: a warm glow fills the cockpit, then it fades gently to black. No shake, no spin.
+    deathGlowSeconds: 0.8,      // fade up to the glow
+    deathGlowAlpha: 0.7,        // how strong the glow gets (0..1)
+    deathGlowColor: 0xff7a2a,
+    deathBlackSeconds: 2.0,     // glow to full black
+    blackHoldSeconds: 0.7,      // fully black before the next life / spectator view appears
+    respawnFadeSeconds: 2.2,    // slow fade back in
+    respawnProtect: 3,          // seconds you cannot be hurt after coming back
+    respawnMin: 500, respawnMax: 900, // you come back this far from the nearest opponent, facing it
+    endDelay: 2.5,              // seconds between the last kill and the fade to the results screen
+    endFadeSeconds: 1.2,
+  },
+
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
@@ -253,7 +269,6 @@ export const CONFIG = {
   launch: {
     title: 'NOVA STRIKER',        // working title: change it here
     subtitle: 'ARCADE DOGFIGHT',
-    afterDeathDelay: 2.5,   // seconds you watch your ship blow up before the launch screen returns
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
