@@ -6,7 +6,7 @@
 //   Pilot: you fly (flight.js) and fire the bow cannons; the AI crews both turrets.
 //   In a turret: the AI flies the ship (the autopilot: the same smart pilot the AI corvettes use, orbiting so the
 //   enemy stays inside your arc) and crews the OTHER turret and the bow guns. You aim your turret and fire it.
-//   Aiming: on a PC the stick / mouse turns the turret (and your view with it); in VR your head looks anywhere and
+//   Aiming: on a PC the stick / mouse turns the turret (and your view with it; pull back past straight up and the barrels go over the top, a 180 degree swing); in VR your head looks anywhere and
 //   the turret follows where your right controller points. A ring of red dots marks the blind spots.
 //   ctx.seats = { current, gunner, autopilot, muzzle(i, out), aimDir, reticlePos, reticleQuat, go(name), ... }
 // ---------------------------------------------------------------------------
@@ -124,6 +124,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       el += t.up * (c.pitch || 0) * r;   // stick pulled back = look up (controls.pitch already honours the invert setting)
     }
     az = Math.atan2(Math.sin(az), Math.cos(az));
+    el = clamp(el, -90 * DEG, 270 * DEG);   // (the arc check below keeps it inside the turret's reach)
     // only move to places the turret can reach: try the full move, then each axis alone (so it slides along a limit)
     for (const [a, e] of [[az, el], [az, t.el], [t.az, el]]) {
       if (turretAllows(t, dirOf(t, a, e, v))) { t.az = a; t.el = e; break; }

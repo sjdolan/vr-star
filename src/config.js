@@ -287,7 +287,7 @@ export const CONFIG = {
   // Blind spots: nothing can fire dead astern (the engines), the ventral turret cannot fire at the bow
   // (so a fighter tucked in under the nose is safe from it), the dorsal cannot fire low over the bridge tower, and neither can fire into its own hull.
   turrets: {
-    elMin: -6, elMax: 88,   // degrees of elevation either turret can reach
+    elMin: -6, elMax: 90,   // degrees of elevation either turret can reach on one side. Your stick can carry the barrels OVER THE TOP: pitching past straight up carries on down the far side, so the swing is 180 degrees (horizon, over the zenith, to the opposite horizon)
     aftDeg: 40,             // nobody fires inside this cone round dead astern
     bowDeg: 55,             // the ventral turret cannot fire inside this cone round dead ahead
     towerAzDeg: 30, towerElDeg: 20, // the dorsal turret cannot fire within this azimuth of dead ahead below this elevation (the bridge tower is in the way)
