@@ -159,6 +159,6 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   seats.poseCamera = (cam) => { const t = seats.gunner; if (t) cam.rotation.set(t.up * t.el, -t.az, 0, 'YXZ'); };
   // Fly the player's ship with the autopilot for one frame (instead of flight.update).
   seats.drive = (dt) => proxy.drive(dt);
-  seats.label = () => seats.gunner ? `${seats.gunner.id.toUpperCase()} TURRET  |  autopilot flying  |  seats: 1 pilot, 2 dorsal, 3 ventral (Tab)` : null;
+  seats.label = () => seats.gunner ? `${seats.gunner.id.toUpperCase()} TURRET  |  ${ctx.turretGuns ? ctx.turretGuns.label() : ''}  |  seats: 1 pilot, 2 dorsal, 3 ventral (Tab)` : null;
   return seats;
 }

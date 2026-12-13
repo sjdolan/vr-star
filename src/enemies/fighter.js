@@ -18,7 +18,7 @@ import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
-import { buildTalon, buildSabre } from './shipModels.js';
+import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 import { findHide, findArch, findTunnel, insideStation, stationExit, stationNear } from './cover.js';
@@ -122,7 +122,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       const key = cls + '|' + (isAlly ? 'ally' : accent);   // (one model per class and colour, built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
       }

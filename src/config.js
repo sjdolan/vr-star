@@ -253,6 +253,17 @@ export const CONFIG = {
         label: 'TALON', blurb: 'Fast, nimble fighter. Twin cannons.',
         hitRadius: 5, crashRadius: 6,
       },
+      kestrel: {
+        label: 'KESTREL', blurb: 'Light interceptor. Quicker and more agile than the Talon, but thin shields and hull.',
+        hitRadius: 3.8, crashRadius: 4.5,
+        flight: { minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0, maxPitchRate: 1.3, maxYawRate: 1.3, maxRollRate: 1.35, speedEase: 1.25 },
+        thrusters: { accel: 1.25, maxNudge: 1.1 },
+        defenses: { maxShield: 0.6, maxHull: 0.55 },
+        ai: {
+          mult: { turnRate: 1.3, cruiseSpeed: 1.1, minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0 },
+          abs: { hitRadius: 3.8 },
+        },
+      },
       corvette: {
         label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
@@ -294,6 +305,26 @@ export const CONFIG = {
     // the two video windows on the bridge showing what each turret sees
     cam: { width: 256, height: 192, fov: 70, fps: 16, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both)
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
+  },
+
+  // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
+  turretGuns: {
+    plasma: {
+      speed: 260, life: 1.5,        // slow: about 400 m of reach, so it only works close in
+      size: 1.3,                    // bolt radius (metres): it must touch the target
+      damage: 1,                    // normal mode: shots at `rate` per second (about the cannons' damage per second)
+      rate: 5,
+      rhythmDamage: 1.5,            // rhythm mode: one shot on EVERY beat and half beat while the trigger is held (2.8 per second at 84 bpm = the cannons' damage per second)
+      color: 0x40ffb0,
+    },
+    flak: {
+      speed: 480, life: 0.95,       // about 450 m of reach, then it bursts
+      fuse: 28,                     // bursts when it passes within this of an enemy (plus the enemy's own radius)
+      blast: 55,                    // blast radius (metres): full damage at the centre, 40% at the edge
+      damage: 2.5, rate: 1.2,       // normal mode
+      rhythmDamage: 6,              // rhythm mode: fired on the beat (x1.5 for a PERFECT press)
+      size: 1.6, color: 0xffa83a,
+    },
   },
 
   // --- The lobby (launch screen): up to 8 pilots (you + 7 AI), each with a ship and a team ---

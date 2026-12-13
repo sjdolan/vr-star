@@ -19,6 +19,7 @@ import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createClasses } from './ship/classes.js';
 import { createSeats } from './ship/seats.js';
+import { createTurretGuns } from './weapons/turretGuns.js';
 import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
@@ -67,7 +68,7 @@ camera.position.set(...CONFIG.render.desktopEye);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0, menuPreset: 0 };
+const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0, menuPreset: 0, weaponSwap: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -125,6 +126,8 @@ for (const x of pool) entities.add(x);
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
 const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
 const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)
+ctx.turretGuns = createTurretGuns(scene, ctx, ctx.warmMeshes);   // the guns you work from a turret: plasma / flak
+entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
 entities.add(seats.proxy);                       // (its bolts in flight)
 entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode

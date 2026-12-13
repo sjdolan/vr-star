@@ -94,6 +94,7 @@ export function createDesktopInput(element) {
       controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
       controls.seatCycle = keys.has('Tab') || (pad ? pad.seat : false);                       // corvette: next seat
       controls.seatPick = keys.has('Digit1') ? 1 : keys.has('Digit2') ? 2 : keys.has('Digit3') ? 3 : 0;   // corvette: pilot / dorsal / ventral
+      controls.weaponSwap = keys.has('KeyX');                                                 // corvette turret: plasma / flak
       controls.targetNext = keys.has('KeyT') || (pad ? pad.target : false);
       controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')
         || keys.has('Enter') || (pad ? pad.fire : false);

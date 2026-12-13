@@ -116,6 +116,32 @@ export function buildTalon(accent) {
   return { root, body, hullMats: [hull, dark] };
 }
 
+// ---- Kestrel: a light interceptor. Small and sharp: a slim dart with short swept-back wings, a bubble canopy and twin engines ----
+export function buildKestrel(accent) {
+  const hull = new THREE.MeshLambertMaterial({ map: tex, color: 0xb8c4cc, emissive: 0x1a2024 });
+  const dark = new THREE.MeshLambertMaterial({ map: tex, color: 0x5d6a74, emissive: 0x0e1215 });
+  const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const b = makeBuilder();
+  b.add('hull', lathe([[0.0, -3.6], [0.55, -3.4], [0.8, -2.4], [0.8, -0.4], [0.62, 1.6], [0.4, 3.2], [0.18, 4.6], [0.0, 5.6]], 14, 0.8));   // slim fuselage, needle nose
+  b.add('dark', lathe([[0.0, 3.4], [0.16, 4.2], [0.1, 5.4], [0.0, 6.0]], 8, 1));
+  b.add('glow', new THREE.SphereGeometry(0.6, 12, 8), 0, 0.5, -0.6, 0, 0, 0, 0.75, 0.6, 1.9);                                                    // bubble canopy
+  b.add('hull', rbox(0.9, 0.12, 2.4, 0.06), 0, 0.42, -0.6);
+  b.add('dark', rbox(0.3, 0.3, 3.0, 0.05), 0, -0.55, 0.2);
+  for (const s of [-1, 1]) {
+    b.add('hull', plate([[0.5, 0.2], [3.5, 2.4], [3.4, 3.2], [0.7, 2.6]], 0.14, 0.04), 0, -0.05, 0, 0, 0, 0, s, 1, 1);                          // short swept-back wing
+    b.add('dark', plate([[0.9, 0.8], [3.0, 2.3], [2.9, 2.7], [1.0, 2.2]], 0.05, 0.02), 0, 0.1, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', cylZ(0.08, 0.1, 2.6, 8), s * 1.3, -0.12, -1.7);                                                                                // wing-root cannons
+    b.add('hull', cylZ(0.34, 0.4, 2.4, 12), s * 0.95, 0.0, 2.6);                                                                                 // twin engines
+    b.add('dark', cylZ(0.3, 0.4, 0.4, 12), s * 0.95, 0.0, 3.9);
+    b.add('fire', new THREE.SphereGeometry(0.34, 10, 8), s * 0.95, 0, 4.0, 0, 0, 0, 1, 1, 1.5);
+    b.add('hull', rbox(0.08, 1.2, 1.4, 0.03), s * 1.15, 0.7, 3.0, 0, 0, s * 0.4);                                                                // canted tail fin
+    b.add('glow', new THREE.SphereGeometry(0.16, 8, 6), s * 3.45, -0.05, 3.1);                                                                    // wingtip bead
+  }
+  const { root, body } = finish(b, hull, dark, glow, fire, new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false }));
+  return { root, body, hullMats: [hull, dark] };
+}
+
 // ---- Sabre: a sleek pale delta with teal trim and one big ring engine ----
 export function buildSabre() {
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: 0xf4fbfc, emissive: 0x14202a, side: THREE.DoubleSide });

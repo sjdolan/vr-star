@@ -10,6 +10,10 @@ const SC = {
   cvt: [['foe0', 'A', 'corvette'], ['foe1', 'B', 'talon']],
   cv2t: [['foe0', 'A', 'corvette'], ['foe1', 'B', 'talon'], ['foe2', 'B', 'talon']],
   cvcv: [['foe0', 'A', 'corvette'], ['foe1', 'B', 'corvette']],
+  kt: [['foe0', 'A', 'kestrel'], ['foe1', 'B', 'talon']],
+  kk: [['foe0', 'A', 'kestrel'], ['foe1', 'B', 'kestrel']],
+  kk2: [['foe0', 'A', 'kestrel'], ['foe1', 'A', 'kestrel'], ['foe2', 'B', 'talon']],
+  kcv: [['foe0', 'A', 'kestrel'], ['foe1', 'B', 'corvette']],
   fleet: [['foe0', 'A', 'corvette'], ['ally', 'A', 'talon'], ['foe1', 'B', 'corvette'], ['foe2', 'B', 'talon']],
 };
 async function run(name) {

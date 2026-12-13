@@ -142,7 +142,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (sl.on) {
         // ship
         text(ship2.label, c.x + c.w / 2, c.y + 84, 38, corv ? '#ffd9a0' : '#cfeaff');
-        text(corv ? 'big, tough, 2 turrets' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
+        text(corv ? 'big, tough, 2 turrets' : ship2.label === 'KESTREL' ? 'light, agile, thin armour' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
         // team chips (or FFA)
         if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 19, '#9fb4c4', 'center', 'normal');
         else for (let t = 0; t < LB.teams; t++) {

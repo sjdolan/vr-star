@@ -95,7 +95,8 @@ export function createLasers(scene, ship, warmMeshes = []) {
     update(dt, ctx) {
       // --- Firing ---
       cooldown -= dt;
-      if (ctx.rhythm && ctx.rhythm.enabled) {
+      if (ctx.seats && ctx.seats.gunner) { /* in a turret: turretGuns.js works the guns */ }
+      else if (ctx.rhythm && ctx.rhythm.enabled) {
         // Rhythm mode: the rhythm module decides when a shot is allowed (on the beat); both cannons fire one heavy bolt each.
         const shot = ctx.rhythm.takeShot();
         if (shot) {
