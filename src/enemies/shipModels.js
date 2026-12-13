@@ -15,7 +15,7 @@ import { metalTexture, projectUV } from '../ship/textures.js';
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 
-function makeBuilder() {
+export function makeBuilder() {
   const buckets = {};
   return {
     add(key, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -40,7 +40,7 @@ function makeBuilder() {
 }
 
 // Smooth body of revolution along Z. profile: [[radius, forwardDistance], ...], nose at the largest distance.
-function lathe(profile, segs = 14, squashY = 0.8) {
+export function lathe(profile, segs = 14, squashY = 0.8) {
   const pts = new THREE.SplineCurve(profile.map(([r, f]) => new THREE.Vector2(r, f))).getPoints(profile.length * 5);
   const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(Math.max(p.x, 0), p.y)), segs);
   g.rotateX(-Math.PI / 2); // forward distance becomes -z
@@ -49,23 +49,23 @@ function lathe(profile, segs = 14, squashY = 0.8) {
   return g;
 }
 // A flat wing / fin from an outline of [x, zBack] points, thickness t, bevelled.
-function plate(points, t, bevel = 0.05) {
+export function plate(points, t, bevel = 0.05) {
   const sh = new THREE.Shape(); sh.moveTo(points[0][0], points[0][1]); for (const p of points.slice(1)) sh.lineTo(p[0], p[1]);
   const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 });
   g.rotateX(Math.PI / 2); g.translate(0, t / 2, 0); // shape y -> +z (towards the tail), thickness centred on y = 0
   g.computeVertexNormals();
   return g;
 }
-const rbox = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 1, r);
-const cylZ = (r1, r2, len, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).rotateX(Math.PI / 2);
-const torusZ = (R, r, rs = 8, ts = 24) => new THREE.TorusGeometry(R, r, rs, ts);
+export const rbox = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 1, r);
+export const cylZ = (r1, r2, len, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).rotateX(Math.PI / 2);
+export const torusZ = (R, r, rs = 8, ts = 24) => new THREE.TorusGeometry(R, r, rs, ts);
 
-function finish(b, hullMat, darkMat, glowMat, fireMat, accentMat) {
+export function finish(b, hullMat, darkMat, glowMat, fireMat, accentMat) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   for (const m of [b.build('hull', hullMat), b.build('dark', darkMat), b.build('glow', glowMat, false), b.build('fire', fireMat, false), b.build('accent', accentMat, false)]) if (m) body.add(m);
   return { root, body };
 }
-const tex = metalTexture('ship');
+export const tex = metalTexture('ship');
 
 // ---- Talon: a predatory forward-swept raider, violet-grey with a glowing canopy and wingtips ----
 export function buildTalon(accent) {
@@ -111,6 +111,32 @@ export function buildTalon(accent) {
     // greeble plates and vents on the fuselage and wing roots
     for (let k = 0; k < 4; k++) { b.add('dark', rbox(0.5, 0.05, 0.7, 0.02), s * 0.62, 0.78, -0.6 + k * 1.1, 0, 0, s * 0.5); b.add('dark', rbox(0.04, 0.35, 0.5, 0.02), s * 1.28, 0.1, 0.8 + k * 0.9); }
     b.add('accent', rbox(0.05, 0.05, 2.6, 0.01), s * 1.12, 0.35, 0.8);
+  }
+  const { root, body } = finish(b, hull, dark, glow, fire, new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false }));
+  return { root, body, hullMats: [hull, dark] };
+}
+
+// ---- Kestrel: a light interceptor. Small and sharp: a slim dart with short swept-back wings, a bubble canopy and twin engines ----
+export function buildKestrel(accent) {
+  const hull = new THREE.MeshLambertMaterial({ map: tex, color: 0xb8c4cc, emissive: 0x1a2024 });
+  const dark = new THREE.MeshLambertMaterial({ map: tex, color: 0x5d6a74, emissive: 0x0e1215 });
+  const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const b = makeBuilder();
+  b.add('hull', lathe([[0.0, -3.6], [0.55, -3.4], [0.8, -2.4], [0.8, -0.4], [0.62, 1.6], [0.4, 3.2], [0.18, 4.6], [0.0, 5.6]], 14, 0.8));   // slim fuselage, needle nose
+  b.add('dark', lathe([[0.0, 3.4], [0.16, 4.2], [0.1, 5.4], [0.0, 6.0]], 8, 1));
+  b.add('glow', new THREE.SphereGeometry(0.6, 12, 8), 0, 0.5, -0.6, 0, 0, 0, 0.75, 0.6, 1.9);                                                    // bubble canopy
+  b.add('hull', rbox(0.9, 0.12, 2.4, 0.06), 0, 0.42, -0.6);
+  b.add('dark', rbox(0.3, 0.3, 3.0, 0.05), 0, -0.55, 0.2);
+  for (const s of [-1, 1]) {
+    b.add('hull', plate([[0.5, 0.2], [3.5, 2.4], [3.4, 3.2], [0.7, 2.6]], 0.14, 0.04), 0, -0.05, 0, 0, 0, 0, s, 1, 1);                          // short swept-back wing
+    b.add('dark', plate([[0.9, 0.8], [3.0, 2.3], [2.9, 2.7], [1.0, 2.2]], 0.05, 0.02), 0, 0.1, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', cylZ(0.08, 0.1, 2.6, 8), s * 1.3, -0.12, -1.7);                                                                                // wing-root cannons
+    b.add('hull', cylZ(0.34, 0.4, 2.4, 12), s * 0.95, 0.0, 2.6);                                                                                 // twin engines
+    b.add('dark', cylZ(0.3, 0.4, 0.4, 12), s * 0.95, 0.0, 3.9);
+    b.add('fire', new THREE.SphereGeometry(0.34, 10, 8), s * 0.95, 0, 4.0, 0, 0, 0, 1, 1, 1.5);
+    b.add('hull', rbox(0.08, 1.2, 1.4, 0.03), s * 1.15, 0.7, 3.0, 0, 0, s * 0.4);                                                                // canted tail fin
+    b.add('glow', new THREE.SphereGeometry(0.16, 8, 6), s * 3.45, -0.05, 3.1);                                                                    // wingtip bead
   }
   const { root, body } = finish(b, hull, dark, glow, fire, new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false }));
   return { root, body, hullMats: [hull, dark] };

@@ -36,13 +36,16 @@ export function createReticle(ship) {
   ship.add(g);
 
   const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a);
-  let flash = 0;
+  let flash = 0, hidden = false;
   const goal = new THREE.Vector3();
   return {
     object: g,
     hitFlash() { flash = 0.15; },
+    // In a turret the crosshair belongs to the turret (seats.js): it sits where the barrels point.
+    setHidden(on) { hidden = on; nose.visible = !on; if (!on) g.quaternion.identity(); },
     update(dt, ctx) {
       flash = Math.max(0, flash - dt);
+      if (hidden && ctx && ctx.seats && ctx.seats.gunner) { g.position.copy(ctx.seats.reticlePos); g.quaternion.copy(ctx.seats.reticleQuat); mat.color.copy(flash > 0 ? hitColor : normal); g.scale.setScalar(flash > 0 ? 1.25 : 1); return; }
       // Slide smoothly toward the gimbal aim point (or back to the nose when the gimbal is off).
       const aim = ctx && ctx.gimbalAim;
       if (aim) goal.copy(aim).multiplyScalar(dist); else goal.set(0, 0, -dist);

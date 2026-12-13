@@ -243,35 +243,108 @@ export const CONFIG = {
     markerSizeDeg: 2.2,
   },
 
-  // --- Game modes (picked on the launch screen) ---
-  // slot: 'ally' = your wingman, 0 / 1 / 2 = the three hostile ships (each has its own colour, see foeColors).
-  // team: ships on the same team never hurt each other. 'player' is YOUR team.
-  modes: {
-    default: 'duel',
+  // --- Ship classes (src/ship/classes.js): what you fly is picked on the launch screen ---
+  // Numbers are multipliers on the normal values (so Rhythm mode's slower pacing still applies to every class).
+  // hitRadius = how big the ship counts for bolts; crashRadius = how big it counts for rocks and wrecks.
+  classes: {
+    default: 'talon',
     list: {
-      duel: {
-        label: '1v1 DUEL', blurb: 'You against one Talon.',
-        roster: [{ slot: 0, team: 'red', name: 'TALON' }],
+      talon: {
+        label: 'TALON', blurb: 'Fast, nimble fighter. Twin cannons.',
+        hitRadius: 5, crashRadius: 6,
       },
-      team: {
-        label: '2v2 TEAM', blurb: 'You and your wingman Sabre against two Talons.',
-        roster: [
-          { slot: 'ally', team: 'player', name: 'SABRE' },
-          { slot: 0, team: 'red', name: 'TALON 1' },
-          { slot: 1, team: 'red', name: 'TALON 2' },
-        ],
+      kestrel: {
+        label: 'KESTREL', blurb: 'Light interceptor. Quicker and more agile than the Talon, but thin shields and hull.',
+        hitRadius: 3.8, crashRadius: 4.5,
+        flight: { minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0, maxPitchRate: 1.3, maxYawRate: 1.3, maxRollRate: 1.35, speedEase: 1.25 },
+        thrusters: { accel: 1.25, maxNudge: 1.1 },
+        defenses: { maxShield: 0.6, maxHull: 0.55 },
+        ai: {
+          mult: { turnRate: 1.3, cruiseSpeed: 1.1, minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0 },
+          abs: { hitRadius: 3.8 },
+        },
       },
-      ffa: {
-        label: 'FREE-FOR-ALL', blurb: 'Four ships, every pilot for themselves. Three Talons hunt whoever is nearest.',
-        roster: [
-          { slot: 0, team: 'ffa1', name: 'TALON 1' },
-          { slot: 1, team: 'ffa2', name: 'TALON 2' },
-          { slot: 2, team: 'ffa3', name: 'TALON 3' },
-        ],
+      corvette: {
+        label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
+        hitRadius: 16, crashRadius: 12,
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.42, maxYawRate: 0.45, maxRollRate: 0.4, speedEase: 0.7 },
+        thrusters: { accel: 0.6, maxNudge: 0.6 },
+        defenses: { maxShield: 2.6, maxHull: 3 },
+        weapons: { fireRate: 0.85, damage: 1.5 },
+        gunOffset: { x: 3.2, y: -2.6, z: -16 },   // forward guns: out on the bow sponsons (ship metres)
+        asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
+        // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
+        ai: {
+          mult: { turnRate: 0.5, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelMul: 0.3, orbitK: 0.3 },
+        },
       },
     },
   },
-  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0], // light and bolt colour of hostile 1, 2, 3: violet, orange, pink
+
+  // --- Corvette turrets (src/weapons/turrets.js): two ball turrets, dorsal (on the back) and ventral (under the belly) ---
+  // Aim is azimuth (0 = dead ahead, + = right) and elevation (0 = flat along the hull, + = away from the hull).
+  // Blind spots: nothing can fire dead astern (the engines), the ventral turret cannot fire at the bow
+  // (so a fighter tucked in under the nose is safe from it), the dorsal cannot fire low over the bridge tower, and neither can fire into its own hull.
+  turrets: {
+    elMin: -6, elMax: 90,   // degrees of elevation either turret can reach on one side. Your stick can carry the barrels OVER THE TOP: pitching past straight up carries on down the far side, so the swing is 180 degrees (horizon, over the zenith, to the opposite horizon)
+    aftDeg: 40,             // nobody fires inside this cone round dead astern
+    bowDeg: 55,             // the ventral turret cannot fire inside this cone round dead ahead
+    towerAzDeg: 30, towerElDeg: 20, // the dorsal turret cannot fire within this azimuth of dead ahead below this elevation (the bridge tower is in the way)
+    turnRate: 120,          // degrees per second an AI gunner swings the turret
+    playerRate: 90,         // ...and the most the stick swings it for you (degrees per second at full deflection)
+    fireRate: 3,            // shots per second per turret (AI gunner; yours fires at the cannon rate)
+    rhythmDamage: 0.6,      // in Rhythm mode an AI gunner's heavy bolt does this fraction of a fighter's (a turret supports the guns, it is not the main weapon)
+    range: 750,             // AI gunners only open fire inside this
+    aimConeDeg: 2.5,        // ...and once the barrels are this close to the lead point
+    pivotHeight: 1.15,      // barrel pivot above the turret base (metres)
+    muzzleLength: 5.0,      // barrels reach this far from the pivot
+    eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
+    gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
+    autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
+    // the two video windows on the bridge showing what each turret sees
+    cam: { width: 256, height: 192, fov: 70, fps: 16, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both)
+    viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
+  },
+
+  // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
+  turretGuns: {
+    plasma: {
+      speed: 260, life: 1.5,        // slow: about 400 m of reach, so it only works close in
+      size: 1.3,                    // bolt radius (metres): it must touch the target
+      damage: 1,                    // normal mode: shots at `rate` per second (about the cannons' damage per second)
+      rate: 5,
+      rhythmDamage: 1.5,            // rhythm mode: one shot on EVERY beat and half beat while the trigger is held (2.8 per second at 84 bpm = the cannons' damage per second)
+      color: 0x40ffb0,
+    },
+    flak: {
+      speed: 480, life: 0.95,       // about 450 m of reach, then it bursts
+      fuse: 28,                     // bursts when it passes within this of an enemy (plus the enemy's own radius)
+      blast: 55,                    // blast radius (metres): full damage at the centre, 40% at the edge
+      damage: 2.5, rate: 1.2,       // normal mode
+      rhythmDamage: 6,              // rhythm mode: fired on the beat (x1.5 for a PERFECT press)
+      size: 1.6, color: 0xffa83a,
+    },
+  },
+
+  // --- The lobby (launch screen): up to 8 pilots (you + 7 AI), each with a ship and a team ---
+  // Presets fill the lobby: [ship, team] per pilot, in order (the first is YOU); anyone not listed is off.
+  // With free-for-all on, teams are ignored and every pilot fights alone.
+  lobby: {
+    maxPilots: 8, teams: 4,
+    defaultPreset: 'duel',
+    presets: {
+      duel: { label: '1v1 DUEL', ffa: false, pilots: [['talon', 1], ['talon', 2]] },
+      team: { label: '2v2 TEAM', ffa: false, pilots: [['talon', 1], ['talon', 1], ['talon', 2], ['talon', 2]] },
+      ffa: { label: 'FREE-FOR-ALL', ffa: true, pilots: [['talon', 1], ['talon', 2], ['talon', 3], ['talon', 4]] },
+      fleet: { label: 'FLEET 4v4', ffa: false, pilots: [['corvette', 1], ['talon', 1], ['talon', 1], ['talon', 1], ['corvette', 2], ['talon', 2], ['talon', 2], ['talon', 2]] },
+    },
+    // team colours (the AI's lights and bolts; your own team always shows in friendly green)
+    teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
+    teamNames: ['BLUE', 'RED', 'VIOLET', 'AMBER'],
+  },
+  // light and bolt colours for AI pilots in free-for-all (one each)
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a],
 
   // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
   ally: {

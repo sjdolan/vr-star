@@ -151,6 +151,14 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       ship.__rhBeat = k;
       return Math.random() < R.aiFireChance;
     },
+    // turretGuns.js: true once per half beat (on the beat and on the "and"), just after it lands. `owner` remembers which one it last gave.
+    halfBeatReady(owner) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / (spb / 2), k = Math.floor(x);
+      if (k < 0 || (x - k) * (spb / 2) > 0.08 || owner.k === k) return false;
+      owner.k = k; return true;
+    },
+    say(main, color, sub) { say(main, color, sub); },
     update(dt, ctx) {
       if (!api.enabled) return;
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
@@ -187,7 +195,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       // --- Trigger ---
       const fire = ctx.controls.fire;
       if (!fire) fireArmed = true;
-      if (fire && !wasFire && fireArmed) {
+      if (fire && !wasFire && fireArmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
         if (m < lockUntil) { say('GUNS JAMMED', '#ff3a2a'); audio.misfire(); }
         else {
           const j = judgePress(m, t0, spb, lastUsed, R);

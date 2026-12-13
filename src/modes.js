@@ -1,29 +1,32 @@
 // ---------------------------------------------------------------------------
-// modes.js - which ships take part in a sortie.
+// modes.js - which ships take part in a sortie, from the lobby on the launch screen.
 //
-//   ctx.applyMode('duel' | 'team' | 'ffa')  (called by the launch screen when you launch)
-//     - switches the chosen AI fighters on (with their team and name) and the rest off
-//     - rebuilds ctx.ships, the list every AI and every bolt checks: the player plus the active fighters
-//   The recipes are in CONFIG.modes. A ship's `team` decides who it may shoot: never its own team.
+//   ctx.applyLobby(lobby)   lobby = { ffa, slots: [{ on, ship, team }] x 8 }, slot 0 = YOU.
+//     - gives you a team, switches the chosen AI pilots on (ship class, team, colour, name) and the rest off
+//     - rebuilds ctx.ships, the list every AI and every bolt checks: you plus the active fighters
+//   A ship's `team` decides who it may shoot: never its own team. Pilots on YOUR team fly as friends (green).
+//   In free-for-all every pilot is on a team of one. Presets are in CONFIG.lobby.
 // ---------------------------------------------------------------------------
 import { CONFIG } from './config.js';
 
 export function createModes(ctx) {
-  const M = CONFIG.modes;
+  const L = CONFIG.lobby;
   ctx.ships = [ctx.player];
-  ctx.applyMode = (key) => {
-    const mode = M.list[key] || M.list[M.default];
+  ctx.applyLobby = (lobby) => {
     for (const f of ctx.fighters.all) f.configure(null);
-    for (const r of mode.roster) {
-      const f = r.slot === 'ally' ? ctx.fighters.ally : ctx.fighters.foes[r.slot];
-      f.configure({ team: r.team, name: r.name });
-    }
+    const me = lobby.slots[0];
+    ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
+    let n = 0;
+    lobby.slots.forEach((s, i) => {
+      if (i === 0 || !s.on || n >= ctx.fighters.all.length) return;
+      const f = ctx.fighters.all[n++];
+      const team = lobby.ffa ? 'ffa' + i : 'team' + s.team;
+      const friendly = !lobby.ffa && s.team === me.team;
+      const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
+      const base = s.ship === 'corvette' ? 'BULWARK' : friendly ? 'SABRE' : 'TALON';
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent });
+    });
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];
-    return mode;
   };
-  return {
-    keys: Object.keys(M.list),
-    label: (key) => M.list[key].label,
-    blurb: (key) => M.list[key].blurb,
-  };
+  return { presets: Object.keys(L.presets) };
 }

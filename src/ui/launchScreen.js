@@ -1,15 +1,18 @@
 // ---------------------------------------------------------------------------
-// launchScreen.js - the title / launch screen, and the game's simple state.
+// launchScreen.js - the title / lobby screen, and the game's simple state.
 //
-//   ctx.game.state is 'menu' (launch screen showing, ship parked) or 'playing'.
-//   The game starts on the launch screen. Pick a mode and the number of lives (the same for every pilot),
-//   then launch. When the match is over (see match.js) the screen fades back in with the result.
+//   ctx.game.state is 'menu' (screen showing, ship parked) or 'playing'.
+//   The LOBBY (Smash-style): 8 pilot cards, you first and up to 7 AI. Each card has a ship (Talon fighter or
+//   corvette) and a team (4 teams), or switch free-for-all on and everyone fights alone. Presets fill the cards.
+//   Then pick the lives (the same for every pilot) and launch. When the match is over (see match.js) the screen
+//   fades back in with the result.
 //
-// The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on
-// top of everything), so it reads the same on a PC monitor and inside the Quest headset.
-// Pick the game mode first (1v1 duel, 2v2 team, free-for-all): keys 1 / 2 / 3 or Left / Right arrows,
-// click a mode, Xbox d-pad or LB / RB left / right, Quest thumbstick left / right.
-// Launch with: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
+//   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
+//             Up / Down (or + / -) lives, R rhythm. Click anything.
+//   Xbox:     d-pad left / right cards, A launch, B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm.
+//   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
+//   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A or triggers, or either Quest trigger.
+// The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
 // Emits: menuOpen, launch.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -17,21 +20,37 @@ import { CONFIG } from '../config.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
 export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, match, onLaunch }) {
-  const L = CONFIG.launch;
-  const modeKeys = modes.keys;
-  let saved = null;
-  try { saved = localStorage.getItem('vrstar.mode'); } catch (e) { /* storage may be blocked: fine */ }
-  const MC = CONFIG.match;
-  let savedLives = NaN;
-  try { savedLives = parseInt(localStorage.getItem('vrstar.lives'), 10); } catch (e) { /* fine */ }
+  const L = CONFIG.launch, LB = CONFIG.lobby, MC = CONFIG.match;
+  const shipKeys = Object.keys(CONFIG.classes.list);
+  const presetKeys = Object.keys(LB.presets);
+  const N = LB.maxPilots;
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage may be blocked: fine */ } };
+  const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+  // --- Lobby state: 8 pilot cards (slot 0 = you) ---
+  const fromPreset = (key) => {
+    const P = LB.presets[key];
+    return { ffa: P.ffa, slots: Array.from({ length: N }, (_, i) => P.pilots[i] ? { on: true, ship: P.pilots[i][0], team: P.pilots[i][1] } : { on: i === 0, ship: 'talon', team: Math.min(LB.teams, 1 + (i % 2)) }) };
+  };
+  let lobby = fromPreset(LB.defaultPreset);
+  try {
+    const saved = JSON.parse(load('vrstar.lobby') || 'null');
+    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team })) };
+  } catch (e) { /* a bad save: use the preset */ }
+  let preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null;
+  let cursor = 0;
+  const saveLobby = () => { store('vrstar.lobby', JSON.stringify(lobby)); preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null; game.ship = lobby.slots[0].ship; };
+
+  const savedLives = parseInt(load('vrstar.lives'), 10);
+  const savedRhythm = load('vrstar.rhythm');
   // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
-  let savedRhythm = null;
-  try { savedRhythm = localStorage.getItem('vrstar.rhythm'); } catch (e) { /* fine */ }
-  const game = { state: 'menu', rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0, mode: modeKeys.includes(saved) ? saved : CONFIG.modes.default,
+  const game = { state: 'menu', ship: lobby.slots[0].ship, rhythm: savedRhythm === null ? !!CONFIG.rhythm.enabled : savedRhythm === '1', kills: 0, best: 0, sortieTime: 0, result: null, livesLost: 0,
     lives: savedLives >= MC.livesMin && savedLives <= MC.livesMax ? savedLives : MC.livesDefault };
   ctx.game = game;
+  ctx.lobby = () => lobby;
 
   // --- The panel: a canvas texture on a plane, always drawn on top ---
   const canvas = document.createElement('canvas');
@@ -69,109 +88,129 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function text(s, x, y, px, color, align = 'center', weight = 'bold') {
     g.font = font(px, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y);
   }
-  // Click targets of the three mode buttons (canvas pixels).
-  const modeRects = modeKeys.map((k, i) => ({ x: 35 + i * 410, y: 330, w: 390, h: 92 }));
-  const livesDown = { x: 285, y: 520, w: 70, h: 56 }, livesUp = { x: 505, y: 520, w: 70, h: 56 };
-  const rhythmRect = { x: 640, y: 508, w: 600, h: 70 };
+  // Click targets (canvas pixels).
+  const presetRects = presetKeys.map((k, i) => ({ x: 40 + i * 310, y: 128, w: 295, h: 62 }));
+  const CARD = { w: 295, h: 190 };
+  const cardRect = (i) => ({ x: 40 + (i % 4) * 310, y: 214 + Math.floor(i / 4) * 205, w: CARD.w, h: CARD.h });
+  const livesDown = { x: 150, y: 646, w: 56, h: 52 }, livesUp = { x: 285, y: 646, w: 56, h: 52 };
+  const ffaRect = { x: 370, y: 640, w: 330, h: 64 };
+  const rhythmRect = { x: 720, y: 640, w: 520, h: 64 };
+  const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
+  const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${game.mode}|${game.rhythm}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
-    // backdrop
     const bg = g.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
     const R = game.result, rc = !R ? '#35e0ff' : R.outcome === 'win' ? '#5dff8a' : R.outcome === 'lose' ? '#ff5a4a' : '#ffd34a';
     g.strokeStyle = rc; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
 
-    // title
-    g.save();
-    g.shadowColor = '#35e0ff'; g.shadowBlur = 24;
-    text(L.title, W / 2, 90, 96, '#e8f8ff');
+    g.save(); g.shadowColor = '#35e0ff'; g.shadowBlur = 24;
+    text(L.title, W / 2, 60, 76, '#e8f8ff');
     g.restore();
-    text(L.subtitle, W / 2, 158, 30, '#7fb6d6', 'center', 'normal');
-
-    // result banner (after a match) or a one-line prompt (first launch)
     if (R) {
       const head = R.outcome === 'win' ? 'VICTORY' : R.outcome === 'lose' ? 'DEFEATED' : 'DRAW';
-      text(head, W / 2, 222, 56, rc);
-      const m = Math.floor(game.sortieTime / 60), s = Math.floor(game.sortieTime % 60);
-      text(R.names ? `Last standing: ${R.names}` : 'Nobody was left standing', W / 2, 266, 28, '#e4f2ff', 'center', 'normal');
-      text(`Enemies downed: ${game.kills}   |   Lives lost: ${game.livesLost}   |   Match time ${m}:${String(s).padStart(2, '0')}   |   Best: ${game.best}`, W / 2, 302, 26, '#bcd6ea', 'center', 'normal');
-    } else {
-      text('Choose a game mode and lives, then launch.', W / 2, 250, 32, '#cfe8ff', 'center', 'normal');
+      const m = Math.floor(game.sortieTime / 60), s2 = Math.floor(game.sortieTime % 60);
+      text(`${head}  -  ${R.names ? 'last standing: ' + R.names : 'nobody left standing'}`, W / 2, 106, 28, rc);
+      text(`Enemies downed ${game.kills}   |   Lives lost ${game.livesLost}   |   Match ${m}:${String(s2).padStart(2, '0')}   |   Best ${game.best}`, W / 2, 130 - 4 + 0, 20, '#bcd6ea', 'center', 'normal');
+    } else text(L.subtitle + '   -   build your match, then launch', W / 2, 108, 24, '#7fb6d6', 'center', 'normal');
+
+    // presets
+    presetKeys.forEach((k, i) => {
+      const r = presetRects[i], on = k === preset;
+      g.fillStyle = on ? 'rgba(53,224,255,0.32)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.fill();
+      g.strokeStyle = on ? '#35e0ff' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.stroke();
+      text(`${LB.presets[k].label}  [${i + 1}]`, r.x + r.w / 2, r.y + 38, 24, on ? '#ffffff' : '#8fc4dc');
+    });
+
+    // the pilot cards
+    for (let i = 0; i < N; i++) {
+      const c = cardRect(i), sl = lobby.slots[i], sel = i === cursor, you = i === 0;
+      const ship2 = CONFIG.classes.list[sl.ship], corv = sl.ship === 'corvette';
+      const tcol = lobby.ffa ? '#9fb4c4' : hex(LB.teamColors[sl.team - 1]);
+      g.fillStyle = sl.on ? 'rgba(20,50,80,0.75)' : 'rgba(10,20,34,0.7)'; rrect(c.x, c.y, c.w, c.h, 18); g.fill();
+      g.strokeStyle = sel ? '#ffffff' : sl.on ? tcol : 'rgba(80,110,130,0.5)'; g.lineWidth = sel ? 6 : 3; rrect(c.x, c.y, c.w, c.h, 18); g.stroke();
+      // header strip
+      g.fillStyle = sl.on ? tcol : 'rgba(80,110,130,0.35)'; g.globalAlpha = 0.28; rrect(c.x + 4, c.y + 4, c.w - 8, 42, 14); g.fill(); g.globalAlpha = 1;
+      text(you ? 'YOU' : sl.on ? `PILOT ${i + 1}  (AI)` : `PILOT ${i + 1}  -  EMPTY`, c.x + 18, c.y + 26, 22, sl.on ? '#ffffff' : '#6f8da0', 'left');
+      if (!you) text(sl.on ? 'ON' : 'OFF', c.x + c.w - 16, c.y + 26, 18, sl.on ? '#7dff6b' : '#7a8c98', 'right');
+      if (sl.on) {
+        // ship
+        text(ship2.label, c.x + c.w / 2, c.y + 84, 38, corv ? '#ffd9a0' : '#cfeaff');
+        text(corv ? 'big, tough, 2 turrets' : ship2.label === 'KESTREL' ? 'light, agile, thin armour' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
+        // team chips (or FFA)
+        if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 19, '#9fb4c4', 'center', 'normal');
+        else for (let t = 0; t < LB.teams; t++) {
+          const r = chipRect(i, t), on = sl.team === t + 1;
+          g.fillStyle = hex(LB.teamColors[t]); g.globalAlpha = on ? 1 : 0.22; rrect(r.x, r.y, r.w, r.h, 10); g.fill(); g.globalAlpha = 1;
+          if (on) { g.strokeStyle = '#fff'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 10); g.stroke(); }
+          text(String(t + 1), r.x + r.w / 2, r.y + r.h / 2 + 1, 22, on ? '#fff' : '#cfe8ff');
+        }
+      } else text('press O or click to add', c.x + c.w / 2, c.y + 100, 20, '#6f8da0', 'center', 'normal');
     }
 
-    // mode picker: three buttons side by side
-    modeKeys.forEach((k, i) => {
-      const r = modeRects[i], on = k === game.mode;
-      g.fillStyle = on ? 'rgba(53,224,255,0.32)' : 'rgba(53,224,255,0.07)';
-      rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#35e0ff' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 6 : 2;
-      rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(modes.label(k), r.x + r.w / 2, r.y + 38, 38, on ? '#ffffff' : '#8fc4dc');
-      text(`[${i + 1}]`, r.x + r.w / 2, r.y + 72, 24, on ? '#9fe8ff' : '#5f8aa0', 'center', 'normal');
-    });
-    text(modes.blurb(game.mode), W / 2, 450, 30, '#cfe8ff', 'center', 'normal');
-    text('Mode: keys 1 / 2 / 3 or left / right   |   click   |   Xbox: d-pad left / right   |   Quest: stick left / right', W / 2, 482, 21, '#7fb6d6', 'center', 'normal');
-
-    // lives: the same for every pilot, you and the AI
-    const ly = 520;
-    text('LIVES EACH', 160, ly + 22, 30, '#cfe8ff');
-    text('up / down, + / -', 160, ly + 54, 17, '#7fb6d6', 'center', 'normal');
+    // options row
+    text('LIVES', 95, 660, 24, '#cfe8ff');
+    text('up / down', 95, 686, 15, '#7fb6d6', 'center', 'normal');
     for (const [r, label] of [[livesDown, '-'], [livesUp, '+']]) {
       g.fillStyle = 'rgba(53,224,255,0.14)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
       g.strokeStyle = '#35e0ff'; g.lineWidth = 3; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
-      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 48, '#ffffff');
+      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 40, '#ffffff');
     }
-    text(String(game.lives), 430, ly + 28, 56, '#ffffff');
-    // rhythm switch: fire only on the beat of synthwave music (see CONFIG.rhythm)
+    text(String(game.lives), 245, 672, 46, '#ffffff');
+    {
+      const r = ffaRect, on = lobby.ffa;
+      g.fillStyle = on ? 'rgba(255,176,64,0.24)' : 'rgba(53,224,255,0.10)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = on ? '#ffb040' : '#35e0ff'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(on ? 'FREE-FOR-ALL' : 'TEAMS', r.x + r.w / 2, r.y + 26, 30, '#ffffff');
+      text('G key  |  click', r.x + r.w / 2, r.y + 50, 16, on ? '#ffd9a0' : '#9fe8ff', 'center', 'normal');
+    }
     {
       const r = rhythmRect, on = game.rhythm;
-      g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)';
-      rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2;
-      rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`RHYTHM MODE: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 26, 34, on ? '#ffffff' : '#8fc4dc');
-      text('fire only on the beat   |   R key, Xbox Y, Quest A / B, or click', r.x + r.w / 2, r.y + 54, 19, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+      g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(`RHYTHM MODE: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
+      text('fire on the beat  |  R key  |  Xbox Back  |  Quest stick click', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
 
     // launch button
-    const bx = W / 2 - 250, by = 584, bw = 500, bh = 80;
+    const bx = W / 2 - 250, by = 722, bw = 500, bh = 76;
     g.fillStyle = pulse ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.16)';
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = '#35e0ff'; g.lineWidth = pulse ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
-    text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 56, '#ffffff');
-    text('Enter / Space   |   Xbox: A or a trigger   |   Quest: pull either trigger', W / 2, 686, 24, '#9fd8ee', 'center', 'normal');
+    text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
+    text('Move: left / right  |  C ship  |  T team  |  O on / off  |  1-4 presets   -   Launch: Enter / Space  |  Xbox A  |  Quest trigger', W / 2, 818, 20, '#9fd8ee', 'center', 'normal');
 
-    // controls summary: three columns
+    // controls summary
     const cols = [
-      ['KEYBOARD + MOUSE', ['W / S  throttle', 'Arrows / drag  steer', 'Q / E  roll', 'F, Ctrl or right-click  fire', 'Space  boost', 'I K J L  thrusters', 'V  drift   |   T  target']],
-      ['XBOX PAD', ['Right stick  steer', 'Left stick  throttle / roll', 'RT  fire        A  boost', 'B  drift        Y  target', 'LB / RB  roll', 'D-pad  thrusters', 'L-stick click + R stick  look']],
-      ['QUEST', ['Right hand: aim = steer', 'Right trigger  fire', 'Left stick  throttle', 'Left trigger  boost', 'X / Y  drift', 'A / B  target']],
+      ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Corvette: 1 / 2 / 3 or Tab = seats    Esc = pause']],
+      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / LAUNCH    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Corvette: R stick click = next seat    Start = pause']],
+      ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Corvette: R stick click = seat    L stick click = pause']],
     ];
-    const cw = (W - 80) / 3, top = 712;
+    const cw = (W - 80) / 3, top = 840;
     cols.forEach(([head, lines], i) => {
       const cx = 40 + cw * i;
-      g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(cx + 8, top, cw - 16, 190, 16); g.fill();
-      text(head, cx + cw / 2, top + 24, 26, '#35e0ff');
-      lines.forEach((ln, j) => text(ln, cx + 28, top + 56 + j * 26, 22, '#d6ecfa', 'left', 'normal'));
+      g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(cx + 8, top, cw - 16, 100, 14); g.fill();
+      text(head, cx + cw / 2, top + 18, 18, '#35e0ff');
+      lines.forEach((ln, j) => text(ln, cx + 20, top + 40 + j * 19, 14, '#d6ecfa', 'left', 'normal'));
     });
-    if (game.rhythm) text('RHYTHM: fire only as the ring closes on the beat. Off-beat presses jam your guns. [ and ] adjust the sync.', W / 2, 928, 21, '#ff9af4', 'center', 'normal');
-    else text('DRIFT: engine off, you keep your momentum and can swing round to shoot backwards.', W / 2, 928, 22, '#7fb6d6', 'center', 'normal');
     tex.needsUpdate = true;
   }
 
   // --- State changes ---
-  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true;
+  let sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0;
   function openMenu(result) {
     game.state = 'menu';
     game.result = result;
     if (result) game.best = Math.max(game.best, game.kills);
     sinceMenu = 0; armed = false; drawnKey = '';
     panel.visible = true;
+    if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();
     ctx.entities.emit('menuOpen', {});
   }
@@ -181,46 +220,45 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
     onLaunch();                                   // main.js: put the ship back at the start
-    ctx.applyMode(game.mode);                     // switch on the ships this mode needs (and their teams)
+    ctx.applyLobby(lobby);                        // switch on the pilots the lobby asks for (ships, teams, colours)
     ctx.player.respawn();                         // full shields + hull
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.rhythm.begin(game.rhythm);                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.classes.apply(lobby.slots[0].ship);       // your ship's class numbers go on top of the pacing
     ctx.entities.emit('launch', {});
   }
 
   ctx.entities.on('playerDestroyed', () => { if (game.state === 'playing') game.livesLost++; });
+  ctx.openMenu = openMenu;                         // pauseMenu.js: quit to the lobby
   ctx.finishMatch = (result) => openMenu(result); // match.js calls this when the match is over
   ctx.entities.on('enemyDestroyed', (e) => { if (game.state === 'playing' && e.byPlayer) game.kills++; });
 
-  // --- Choosing the mode ---
-  function setMode(i) {
-    const k = modeKeys[(i + modeKeys.length) % modeKeys.length];
-    if (k === game.mode) return;
-    game.mode = k;
-    try { localStorage.setItem('vrstar.mode', k); } catch (e) { /* fine */ }
-    audio.select();
-  }
+  // --- Editing the lobby ---
+  const tick = () => audio.select();
+  const changed = () => { saveLobby(); tick(); };
+  function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
+  function cycleShip(i) { const sl = lobby.slots[i]; if (!sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; changed(); }
+  function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
+  function toggleOn(i) { if (i === 0) return; lobby.slots[i].on = !lobby.slots[i].on; changed(); }
+  function toggleFfa() { lobby.ffa = !lobby.ffa; changed(); }
   function setLives(n) {
     n = Math.max(MC.livesMin, Math.min(MC.livesMax, n));
     if (n === game.lives) return;
-    game.lives = n;
-    try { localStorage.setItem('vrstar.lives', String(n)); } catch (e) { /* fine */ }
-    audio.select();
+    game.lives = n; store('vrstar.lives', String(n)); tick();
   }
-  function setRhythm(on) {
-    if (on === game.rhythm) return;
-    game.rhythm = on;
-    try { localStorage.setItem('vrstar.rhythm', on ? '1' : '0'); } catch (e) { /* fine */ }
-    audio.select();
-  }
-  const step = (d) => setMode(modeKeys.indexOf(game.mode) + d);
+  function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythm', on ? '1' : '0'); tick(); }
+  const moveCursor = (d) => { cursor = (cursor + d + N) % N; tick(); };
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-    if (n && +n[1] <= modeKeys.length) setMode(+n[1] - 1);
+    if (n && +n[1] <= presetKeys.length) setPreset(+n[1] - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
-    else if (e.code === 'ArrowLeft') step(-1);
-    else if (e.code === 'ArrowRight') step(1);
+    else if (e.code === 'KeyC') cycleShip(cursor);
+    else if (e.code === 'KeyT') cycleTeam(cursor);
+    else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
+    else if (e.code === 'KeyG') toggleFfa();
+    else if (e.code === 'ArrowLeft') moveCursor(-1);
+    else if (e.code === 'ArrowRight') moveCursor(1);
     else if (e.code === 'ArrowUp' || e.code === 'Equal' || e.code === 'NumpadAdd') setLives(game.lives + 1);
     else if (e.code === 'ArrowDown' || e.code === 'Minus' || e.code === 'NumpadSubtract') setLives(game.lives - 1);
   });
@@ -237,13 +275,28 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   element.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || game.state !== 'menu' || !armed) return;
     const p = panelPoint(e);
-    const i = p ? modeRects.findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) : -1;
-    const inR = (r) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-    if (i >= 0) setMode(i);
-    else if (inR(livesDown)) setLives(game.lives - 1);
-    else if (inR(livesUp)) setLives(game.lives + 1);
-    else if (inR(rhythmRect)) setRhythm(!game.rhythm);
-    else launch();   // a click on a mode picks it; anywhere else launches
+    if (!p) { launch(); return; }
+    const pi = presetRects.findIndex((r) => inR(r, p));
+    if (pi >= 0) { setPreset(pi); return; }
+    for (let i = 0; i < N; i++) {
+      const c = cardRect(i);
+      if (!inR(c, p)) continue;
+      cursor = i;
+      const sl = lobby.slots[i];
+      if (p.y < c.y + 48) toggleOn(i);
+      else if (!sl.on) toggleOn(i);
+      else {
+        let hitChip = -1;
+        if (!lobby.ffa) for (let t = 0; t < LB.teams; t++) if (inR(chipRect(i, t), p)) hitChip = t;
+        if (hitChip >= 0) { sl.team = hitChip + 1; changed(); } else cycleShip(i);
+      }
+      return;
+    }
+    if (inR(livesDown, p)) setLives(game.lives - 1);
+    else if (inR(livesUp, p)) setLives(game.lives + 1);
+    else if (inR(ffaRect, p)) toggleFfa();
+    else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
+    else if (p.y > 700) launch();   // the launch button area (or below it)
   });
   // Browsers want a real click / key press before they allow sound: any of them unlocks it.
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => audio.start());
@@ -260,15 +313,28 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       }
       sinceMenu += dt;
       const c = ctx.controls;
-      // Pad / Quest left-right on the menu (an edge: once per push, then it must return to centre).
+      // Pad / Quest: edges (once per push, then back to centre).
       const nav = Math.abs(c.menuNav) > 0.6 ? Math.sign(c.menuNav) : 0;
-      if (nav && nav !== lastNav) step(nav);
+      if (nav && nav !== lastNav) moveCursor(nav);
       lastNav = nav;
       const navY = Math.abs(c.menuNavY) > 0.6 ? Math.sign(c.menuNavY) : 0;
       if (navY && navY !== lastNavY) setLives(game.lives + navY);
       lastNavY = navY;
-      if (c.targetNext && !lastTarget) setRhythm(!game.rhythm);   // Xbox Y / Quest A or B
-      lastTarget = !!c.targetNext;
+      const pre = c.menuPreset > 0.5 ? 1 : c.menuPreset < -0.5 ? -1 : 0;
+      if (pre && pre !== lastPre) setPreset(presetKeys.indexOf(preset || presetKeys[0]) + pre);
+      lastPre = pre;
+      // Xbox: A launches, B picks the team, Y picks the ship.  Quest: A / B pick the team, X / Y the ship, trigger launches.
+      const teamBtn = inVR ? c.targetNext : c.driftToggle, shipBtn = inVR ? c.driftToggle : c.targetNext;
+      if (teamBtn && !lastTarget) cycleTeam(cursor);
+      lastTarget = !!teamBtn;
+      if (shipBtn && !lastDrift) cycleShip(cursor);
+      lastDrift = !!shipBtn;
+      if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
+      lastHelp = !!c.helpToggle;
+      if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest right stick click: rhythm; Xbox right stick click: pilot on / off
+      lastSeat = !!c.seatCycle;
+      if (c.recenterSeat && !lastGrip) { toggleOn(cursor); }              // Quest left grip: pilot on / off
+      lastGrip = !!c.recenterSeat;
       const pressed = c.fire || c.boost;
       if (!pressed && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }

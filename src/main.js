@@ -17,6 +17,11 @@ import { createRhythm } from './rhythm/rhythm.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
+import { createClasses } from './ship/classes.js';
+import { createSeats } from './ship/seats.js';
+import { createPauseMenu } from './ui/pauseMenu.js';
+import { createTurretGuns } from './weapons/turretGuns.js';
+import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
@@ -64,7 +69,7 @@ camera.position.set(...CONFIG.render.desktopEye);
 const entities = createEntities();
 let driftSound = () => {};
 const flight = createFlight(ship, (on) => driftSound(on));
-const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0 };
+const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0, menuPreset: 0, weaponSwap: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -91,8 +96,10 @@ ctx.arches = arches;
 ctx.station = hulks.solid.hulks[0]; // the big station (the first wreck)
 ctx.solids = createSolids([space.asteroids, arches, debris.field, hulks.solid]); // everything solid, in one place
 entities.add(cockpit);
-entities.add(createInstruments(ship));   // dash panels, flight stick and throttle
-if (CONFIG.cockpit.detail) entities.add(createCockpitDetail(ship, cockpit.glowMat));   // small lived-in details: switches, dials, screens, fan, dog tag...
+const instruments = createInstruments(ship);
+entities.add(instruments);               // dash panels, flight stick and throttle
+const interior = [instruments.object];   // things hidden while you sit in a corvette turret
+if (CONFIG.cockpit.detail) { const detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
@@ -100,22 +107,30 @@ driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopI
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
 ctx.explosions = explosions;
+ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
 ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
 entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
-entities.add(createLasers(scene, ship, ctx.warmMeshes));
+const lasers = createLasers(scene, ship, ctx.warmMeshes);
+entities.add(lasers);
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
-// AI fighters: one wingman and three hostiles, built once and switched on per game mode (see modes.js).
-// Hostiles have their own light colour so you can tell them apart in free-for-all.
-const ally = createFighter(scene, ctx, { kind: 'ally' });
-const foes = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));
-ctx.fighters = { ally: ally.enemy, foes: foes.map((x) => x.enemy), all: [ally, ...foes].map((x) => x.enemy) };
-ctx.enemy = ctx.fighters.foes[0];
-for (const x of [ally, ...foes]) entities.add(x);
+// AI pilots (up to 7), built once; the lobby sets each one's ship, team and colour (see modes.js).
+const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 7): the lobby sets each one's ship, team and colour
+ctx.fighters = { all: pool.map((x) => x.enemy) };
+ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
+ctx.enemy = ctx.fighters.all[0];
+for (const x of pool) entities.add(x);
+const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
+const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
+const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)
+ctx.turretGuns = createTurretGuns(scene, ctx, ctx.warmMeshes);   // the guns you work from a turret: plasma / flak
+entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
+entities.add(seats.proxy);                       // (its bolts in flight)
+entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
@@ -189,6 +204,7 @@ entities.on('playerDestroyed', () => {
 });
 
 const perf = createPerf(renderer);
+const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
@@ -244,10 +260,10 @@ renderer.setAnimationLoop(() => {
   perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
-  ctx.elapsed += dt;
-
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
+  ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
 
@@ -259,25 +275,28 @@ renderer.setAnimationLoop(() => {
     // Hits rattle the view (desktop only: shaking the view in VR is nauseating).
     const sh = ctx.player ? ctx.player.shake : 0;
     camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
+    if (seats.gunner) seats.poseCamera(camera);   // in a turret the view follows the barrels
   }
 
   if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
   const inMenu = launchScreen.update(dt, inVR);              // true while the launch screen is up
+  if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {
-    flight.update(dt, controls);
+    if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
   entities.update(dt, ctx);
 
   if (!inVR && !inMenu) {
     const s = flight.state;
-    speedEl.textContent = s.drift
+    speedEl.textContent = seats.gunner ? `${Math.round(s.velSpeed)} m/s  |  ${seats.label()}` : s.drift
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
   }
+  turretCams.render(dt);
   renderer.render(scene, camera);
 });
 

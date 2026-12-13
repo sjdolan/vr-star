@@ -1,0 +1,108 @@
+// ---------------------------------------------------------------------------
+// corvetteModel.js - the "Bulwark" corvette: a 46 m gunship with a bridge tower, two bow gun
+// sponsons, big twin engines, and two ball turrets (dorsal on the back, ventral under the belly).
+// An original design. Ship space: x right, y up, -z forward. The pilot's eyes (0,0,0) sit inside
+// the bridge tower, so from inside the hull's inner faces are culled and you see out through the
+// "windows" over the bow deck. The same model is used for AI corvettes (seen from outside).
+//
+// Returns { root, body, hullMats, turrets: [{ id, base, up, yawGroup, pitchGroup, muzzles }] }.
+// The turret groups are separate so they can swing (see weapons/turrets.js).
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
+
+const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
+
+// palette: 'foe' = dark red-grey, 'ally' = pale grey-green, 'player' = steel blue-grey
+const PALETTES = {
+  foe: { hull: 0x9a8f98, dark: 0x4f4650, emi: 0x2e2028 },
+  ally: { hull: 0xe9f2ee, dark: 0x3f8f7c, emi: 0x203c34 },
+  player: { hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x2a3648 },
+};
+
+function turretGroup(hullMat, darkMat, up) {
+  // base ring + dome + twin barrels, pointing -z at yaw 0; local +y is "out of the hull".
+  const yawGroup = new THREE.Group(), pitchGroup = new THREE.Group();
+  const baseGeo = mergeGeometries([
+    new THREE.CylinderGeometry(1.7, 2.0, 0.6, 14).translate(0, 0.3, 0),
+  ]);
+  yawGroup.add(new THREE.Mesh(baseGeo, darkMat));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), hullMat);
+  dome.position.y = 0.6;
+  pitchGroup.position.y = 1.15;
+  const barrels = [];
+  for (const s of [-1, 1]) {
+    barrels.push(new THREE.CylinderGeometry(0.11, 0.15, 3.6, 8).rotateX(Math.PI / 2).translate(s * 0.85, 0, -3.3));
+  }
+  pitchGroup.add(new THREE.Mesh(mergeGeometries(barrels.map((g) => g.index ? g.toNonIndexed() : g)), darkMat));
+  yawGroup.add(dome, pitchGroup);
+  const g = new THREE.Group();
+  g.add(yawGroup);
+  // muzzles in pitchGroup space (two barrels)
+  const muzzles = [new THREE.Vector3(-0.85, 0, -5.0), new THREE.Vector3(0.85, 0, -5.0)];
+  return { yawGroup, pitchGroup, muzzles, group: g };
+}
+
+export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
+  const P = PALETTES[kind] || PALETTES.foe;
+  const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
+  const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
+  const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const acc = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+  const b = makeBuilder();
+  const Y = HULL_Y;
+
+  // main hull: a long, slightly squashed spindle, blunt stern, wedge bow
+  b.add('hull', lathe([[0, -20.5], [3.0, -20.2], [5.0, -17], [5.9, -9], [6.1, 0], [5.6, 9], [4.3, 16], [2.4, 22], [0.9, 25.5], [0, 27]], 20, 0.62), 0, Y, 0);
+  // belly keel and dorsal spine plates
+  b.add('dark', rbox(2.4, 1.2, 30, 0.2), 0, Y - 3.4, -2);
+  b.add('hull', rbox(3.6, 0.7, 22, 0.15), 0, Y + 3.6, 6);
+  // armour ribs round the hull
+  for (let k = 0; k < 7; k++) b.add('dark', torusZ(6.0 - Math.abs(k - 3) * 0.12, 0.28, 6, 22), 0, Y, -10 + k * 5.2, 0, 0, 0, 1, 0.62, 1);
+  // bridge tower: the pilot sits in the front of it (inner faces are culled from inside, so it reads as windows)
+  b.add('hull', rbox(5.2, 3.6, 7.5, 0.35), 0, -0.4, 1.6);
+  b.add('dark', rbox(5.6, 0.5, 8.0, 0.2), 0, 1.5, 1.7);                 // roof plate
+  b.add('dark', cylZ(0.05, 0.05, 3, 5), 1.4, 3.0, 3.6); b.add('accent', new THREE.SphereGeometry(0.14, 6, 4), 1.4, 4.5, 3.6);
+  b.add('dark', rbox(0.6, 2.0, 0.5, 0.1), -1.8, 2.4, 4.0);               // sensor mast
+  // forward deck + sponsons carrying the pilot's guns (muzzles near x = +/-3.2, y = -2.6, z = -16)
+  for (const s of [-1, 1]) {
+    b.add('hull', rbox(1.7, 1.4, 12, 0.25), s * 4.2, -3.0, -13);
+    b.add('dark', cylZ(0.2, 0.24, 6.0, 10), s * 3.2, -2.6, -18.2);
+    b.add('dark', cylZ(0.2, 0.24, 6.0, 10), s * 3.9, -2.6, -18.2);
+    b.add('glow', new THREE.SphereGeometry(0.2, 8, 6), s * 3.55, -2.6, -21.2);
+    // wings: short swept sponsons, with the engine pods at the back
+    b.add('hull', plate([[5, -6], [13.5, 5], [13.8, 9], [5, 11]], 0.55, 0.12), s * 0, Y + 0.4, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', plate([[6, -2], [12.4, 5.5], [12.6, 7], [6, 8.5]], 0.14, 0.04), 0, Y + 0.95, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', rbox(0.3, 3.4, 5.0, 0.1), s * 13.6, Y + 1.6, 8, 0, 0, -s * 0.18);   // wingtip fin
+    b.add('glow', new THREE.SphereGeometry(0.35, 8, 6), s * 13.7, Y + 3.2, 6);
+    // engines: big nacelles with intake rings, nozzles and a hot core
+    b.add('hull', cylZ(1.9, 2.2, 11, 16), s * 7.2, Y + 0.2, 13);
+    b.add('dark', torusZ(2.0, 0.22, 8, 22), s * 7.2, Y + 0.2, 7.8);
+    b.add('dark', cylZ(1.6, 2.0, 1.6, 16), s * 7.2, Y + 0.2, 19);
+    b.add('fire', new THREE.SphereGeometry(1.7, 12, 8), s * 7.2, Y + 0.2, 19.5, 0, 0, 0, 1, 1, 1.4);
+    b.add('hull', rbox(0.25, 3.8, 3.6, 0.08), s * 7.2, Y + 2.9, 15.5);              // tail fin
+    // lit hull strips and red/accent panel lines
+    b.add('accent', rbox(0.1, 0.1, 18, 0.02), s * 4.7, Y + 2.3, -2);
+    b.add('accent', rbox(0.1, 0.1, 9, 0.02), s * 5.4, Y + 0.9, 8);
+  }
+  // little greebles: vents and plates along the back
+  for (let k = 0; k < 5; k++) b.add('dark', rbox(2.0, 0.14, 1.3, 0.04), 0, Y + 3.97, 3.5 + k * 2.1);
+  const out = finish(b, hull, dark, glow, fire, acc);
+
+  // --- turrets: separate groups so they can swing ---
+  const turrets = [];
+  const mounts = [
+    { id: 'dorsal', pos: [0, Y + 3.9, 9.5], up: 1 },
+    { id: 'ventral', pos: [0, Y - 3.95, -1.5], up: -1 },
+  ];
+  for (const m of mounts) {
+    const t = turretGroup(hull, dark, m.up);
+    t.group.position.set(...m.pos);
+    if (m.up < 0) t.group.rotation.x = Math.PI;   // hangs under the belly: its "up" points down
+    out.body.add(t.group);
+    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group });
+  }
+  return { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
+}
