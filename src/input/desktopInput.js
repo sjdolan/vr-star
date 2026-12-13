@@ -8,6 +8,7 @@
 //                   LB / RB (or left stick left/right) roll, A or left trigger boost,
 //                   right trigger (or X) fire
 //   DRIFT mode (engine off, keep momentum, turn freely): V  (pad: B)
+//   Help panel (starts closed): H  (pad: Back / View)
 //   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
@@ -60,6 +61,7 @@ export function createDesktopInput(element) {
       fire: b(7) > 0.3 || b(2) > 0.5,
       target: b(3) > 0.5,                         // Y
       drift: b(1) > 0.5,                          // B
+      help: b(8) > 0.5,                           // Back / View
       pad,
     };
   }
@@ -80,6 +82,7 @@ export function createDesktopInput(element) {
       controls.lookPitch = pad ? pad.lookY : 0;   // -1 down .. 1 up
       controls.boost = keys.has('Space') || (pad ? pad.boost : false);
       controls.driftToggle = keys.has('KeyV') || (pad ? pad.drift : false);
+      controls.helpToggle = keys.has('KeyH') || (pad ? pad.help : false);
       controls.targetNext = keys.has('KeyT') || (pad ? pad.target : false);
       controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')
         || keys.has('Enter') || (pad ? pad.fire : false);

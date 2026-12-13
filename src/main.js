@@ -195,7 +195,8 @@ function warmUp() {
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
-function updateHelp() { overlay.style.display = (ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
+let helpOpen = false, helpWas = false; // the info panel starts closed: H or the pad's Back/View button toggles it (PC only)
+function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
 entities.on('menuOpen', updateHelp);
 updateHelp();
 renderer.xr.addEventListener('sessionstart', () => { audio.start(); seat.restart(); updateHelp(); });
@@ -224,6 +225,7 @@ renderer.setAnimationLoop(() => {
 
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
 
   // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
