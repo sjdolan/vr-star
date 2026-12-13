@@ -386,7 +386,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   function speedTarget(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     const ps = tgt.speed || E.cruiseSpeed;
-    let s = clamp(ps + (dist - 250) * 0.3, 90, E.maxSpeed);
+    let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
     if (f.state === 'extend' || f.state === 'evade') s = E.maxSpeed * 0.9;
     // Right behind it? Slow down so it does not overshoot.
     if (f.state === 'attack' && dist < 150) s = Math.min(s, ps * 0.9);

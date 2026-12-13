@@ -29,7 +29,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
 
   // --- State ---
-  const api = { enabled: false, started: false, spb, get latencyMs() { return latencyMs; } };
+  const api = { enabled: false, started: false, spb, cfg: R, get latencyMs() { return latencyMs; } };
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, lockUntil = -Infinity, combo = 0;
@@ -97,6 +97,17 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     if (R.padRumble) desktopInput.rumble(0, bar ? 0.35 : 0.18, 40);
   }
 
+  // --- Easier pacing: swap CONFIG.rhythm.overrides into CONFIG while rhythm mode runs, restore afterwards ---
+  const saved = [];
+  function applyPace() {
+    for (const [path, value] of Object.entries(R.overrides || {})) {
+      const keys = path.split('.'), last = keys.pop();
+      let o = CONFIG; for (const k of keys) o = o[k];
+      saved.push([o, last, o[last]]); o[last] = value;
+    }
+  }
+  function restorePace() { while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; } }
+
   function actuallyStart() {
     pending = false;
     ac = null;
@@ -120,9 +131,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       api.stop();
       if (!on) return;
       api.enabled = true; pending = true; pendingFor = 0;
+      applyPace();
     },
     stop() {
       api.enabled = false; api.started = false; pending = false; shot = null;
+      restorePace();
       if (music) music.stop();
       hud.visible = false;
       glowMat.color.copy(baseGlow);

@@ -56,7 +56,8 @@ export function createTargeting(ship) {
   const pipDir = new THREE.Vector3(), leadV = new THREE.Vector3(), shipVel = new THREE.Vector3(), invQ = new THREE.Quaternion();
 
   // Faint ring showing how far the gimbal can swing the cannons off your nose.
-  const coneR = dist * Math.tan(CONFIG.weapons.gimbal.coneDeg * DEG);
+  const baseCone = CONFIG.weapons.gimbal.coneDeg;
+  const coneR = dist * Math.tan(baseCone * DEG);
   const coneRing = new THREE.Mesh(new THREE.RingGeometry(coneR * 0.985, coneR, 64),
     new THREE.MeshBasicMaterial({ color: T.leadOnColor, opacity: 0.22, ...hudMat }));
   coneRing.renderOrder = 1000;
@@ -190,6 +191,7 @@ export function createTargeting(ship) {
             pip.scale.setScalar(pipSize * (on ? 1.25 : 1));
           }
           coneRing.visible = W.gimbal.enabled;
+          coneRing.scale.setScalar(Math.tan(W.gimbal.coneDeg * DEG) / Math.tan(baseCone * DEG)); // (rhythm mode widens the cone)
         }
       }
 
