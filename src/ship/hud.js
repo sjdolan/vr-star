@@ -121,6 +121,7 @@ export function createHud(ship, entities) {
   }
 
   entities.on('playerHit', (e) => {
+    if (e.planet) return; // burning in the atmosphere: the heat glow (planet.js) is the cue, not a red flash every tick
     flash = e.hullHit ? 0.5 : 0.3;
     vignetteMat.color.copy(e.hullHit ? red : blue);
     vignetteMat.userData = { peak: e.hullHit ? 0.7 : 0.4 };

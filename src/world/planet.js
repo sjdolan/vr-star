@@ -66,7 +66,7 @@ function paintDetail(n) {
 // (the shader adds fine cloud detail from the tiling texture, so it stays crisp from low orbit).
 function paintTexture(w, h) {
   const data = new Uint8Array(w * h * 4);
-  const deep = [8, 50, 120], shallow = [28, 130, 170], beach = [214, 190, 130], green = [58, 112, 60], dry = [150, 110, 70], rock = [112, 98, 92], ice = [240, 246, 255];
+  const deep = [8, 44, 108], shallow = [22, 100, 140], beach = [214, 190, 130], green = [58, 112, 60], dry = [150, 110, 70], rock = [112, 98, 92], ice = [240, 246, 255];
   const col = [0, 0, 0], tmp = [0, 0, 0];
   for (let y = 0; y < h; y++) {
     const lat = (0.5 - (y + 0.5) / h) * Math.PI, cy = Math.sin(lat), cr = Math.cos(lat);
@@ -83,7 +83,7 @@ function paintTexture(w, h) {
         mix3(col, beach, tmp, clamp01(e * 5));
         mix3(col, col, rock, clamp01((e - 0.6) * 2.5));
       }
-      const cap = clamp01((Math.abs(ny) - 0.8 - 0.07 * fbm(nx * 6, ny * 6, nz * 6, 3)) * 12);
+      const cap = clamp01((Math.abs(ny) - 0.93 - 0.04 * fbm(nx * 6, ny * 6, nz * 6, 3)) * 12);
       if (cap > 0) mix3(col, col, ice, cap);
       const cl = fbm(nx * 2.6 + 11, ny * 6.5, nz * 2.6 - 7, 5);
       const i = (row * w + x) * 4;
@@ -120,11 +120,11 @@ void main() {
   vec2 d3 = texture2D(uDetail, uv * vec2(900.0, 450.0) + 0.71).rg;
   float c = smoothstep(0.42, 0.9, b.a * 0.3 + (d1.r - 0.5) * 1.1 + (d2.r - 0.5) * 0.8 + (d3.r - 0.5) * 0.4 + 0.12);
   vec3 surf = b.rgb * (0.78 + 0.3 * d2.g + 0.16 * d3.g);
-  vec3 col = mix(surf, vec3(0.8) * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * 0.95);
+  vec3 col = mix(surf, vec3(0.72) * (0.72 + 0.34 * d1.g + 0.18 * d3.g), c * 0.95);
   vec3 N = normalize(vNw);
   float nd = dot(N, uSun);
   float diff = smoothstep(-0.1, 0.4, nd);
-  col *= 0.03 + 0.9 * diff;
+  col *= 0.03 + 0.78 * diff;
   vec3 V = normalize(cameraPosition - vPw);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 9.0);
   col += uAtmo * rim * (0.15 + diff) * 1.2;
@@ -136,22 +136,29 @@ void main() {
 }`;
 
 const GLOW_VERT = `
-varying vec3 vN; varying vec3 vW;
+varying vec3 vN; varying vec3 vW; varying vec3 vVp;
 void main() {
   vN = normalize(normalMatrix * normal);
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = normalize(w.xyz - modelMatrix[3].xyz);
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vec4 mv = viewMatrix * w;
+  vVp = mv.xyz;
+  gl_Position = projectionMatrix * mv;
 }`;
 // Halo outside the limb: back faces of a slightly bigger shell, brightest where it meets the planet.
 const GLOW_FRAG = `
+uniform mat4 projectionMatrix; uniform float uScale;
 uniform vec3 uColor; uniform vec3 uSun; uniform float uPower; uniform float uBias; uniform float uFade;
-varying vec3 vN; varying vec3 vW;
+varying vec3 vN; varying vec3 vW; varying vec3 vVp;
 void main() {
   float f = pow(clamp(-dot(vN, vec3(0.0, 0.0, 1.0)) * uBias, 0.0, 1.0), uPower);
   float lit = clamp(dot(vW, uSun) * 0.6 + 0.55, 0.12, 1.0);
   gl_FragColor = vec4(uColor * f * lit * uFade, 1.0);
   #include <colorspace_fragment>
+  // true depth, so the planet itself hides the part of the halo behind it (otherwise it glows over the surface)
+  float zt = vVp.z / uScale;
+  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
+  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
 }`;
 
 export function createPlanet(scene, ctx) {
@@ -176,10 +183,10 @@ export function createPlanet(scene, ctx) {
   root.add(body);
 
   const R2 = R + P.haloAlt;
-  const haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 } };
+  const haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S } };
   const halo = new THREE.Mesh(new THREE.SphereGeometry(R2, 128, 64), new THREE.ShaderMaterial({
     vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: haloU,
-    side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
+    side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));
   halo.renderOrder = -9; halo.frustumCulled = false;   // drawn right after the planet, before anything in the cockpit or the fight
   root.add(halo);
 
@@ -266,14 +273,14 @@ export function createPlanet(scene, ctx) {
       const target = inside ? Math.min(1, 0.3 + 0.8 * clamp01((P.entryAlt - alt) / P.entryAlt)) * P.heatMax : 0;
       heatLevel += (target - heatLevel) * Math.min(1, dt * 3);
       heat.visible = heatLevel > 0.01;
-      heatMat.opacity = heatLevel * (0.8 + 0.2 * Math.sin(flashT * 31) * Math.sin(flashT * 13));
+      heatMat.opacity = heatLevel * (0.9 + 0.1 * Math.sin(flashT * 3)); // a slow pulse, no fast flicker
       heatMat.color.setHSL(burning ? 0.02 : 0.06, 1, 0.5);
       if (inside) { player.shake = Math.max(player.shake, heatLevel * 0.35); }
       sign.visible = inside;
       if (inside) {
         const altTxt = `ALTITUDE ${Math.max(0, Math.round(alt))} m   -   CLIMB AWAY`;
-        if (burning) { drawSign('HULL BURNING', altTxt, '#ff4a3a'); sign.material.opacity = 0.65 + 0.35 * (Math.sin(flashT * 14) > 0 ? 1 : 0); }
-        else { drawSign('ATMOSPHERIC ENTRY', altTxt, '#ffb13a'); sign.material.opacity = 0.7 + 0.3 * (Math.sin(flashT * 7) > 0 ? 1 : 0); }
+        if (burning) { drawSign('HULL BURNING', altTxt, '#ff4a3a'); sign.material.opacity = 0.8 + 0.2 * Math.sin(flashT * 5); }
+        else { drawSign('ATMOSPHERIC ENTRY', altTxt, '#ffb13a'); sign.material.opacity = 0.85 + 0.15 * Math.sin(flashT * 3); }
       }
 
       // damage to the player and to every AI ship
