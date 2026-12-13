@@ -76,9 +76,11 @@ export function createXRInput(xr, rig) {
 
   function updateRight(controls, dt) {
     const right = byHand('right');
+    controls.menuNav = 0;
     if (!right) { controls.pitch = controls.yaw = controls.roll = 0; controls.fire = false; controls.targetNext = false; lastRight = null; return; }
     const gp = right.userData.inputSource.gamepad;
     const stick = readStick(gp);
+    controls.menuNav = stick.x;        // (launch screen: left / right picks the mode)
     controls.fire = readButton(gp, 0); // right trigger
     controls.targetNext = readButton(gp, 4) || readButton(gp, 5); // A or B
 
@@ -118,6 +120,7 @@ export function createXRInput(xr, rig) {
     if (!left) { controls.boost = false; controls.driftToggle = false; return; }
     const gp = left.userData.inputSource.gamepad;
     const stick = readStick(gp);
+    controls.menuNav = Math.abs(stick.x) > Math.abs(controls.menuNav || 0) ? stick.x : controls.menuNav; // launch screen: left / right picks the mode
     // Push forward (y < 0) raises the throttle target; pull back lowers it.
     const t = shapeAxis(-stick.y, cfg.thumbDeadZone, cfg.thumbCurve);
     controls.throttle = Math.max(0, Math.min(1, controls.throttle + t * cfg.throttleRate * dt));

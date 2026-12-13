@@ -79,8 +79,8 @@ export const CONFIG = {
     pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
     gunOffset: { x: 0.85, y: -0.5, z: -0.9 }, // where the cannons sit on the ship (+/- x for left / right)
     convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
-    boltSpeed: 650,         // bolt speed on top of the ship's own speed
-    boltLife: 1.6,          // seconds before a bolt fizzles out
+    boltSpeed: 850,         // bolt speed on top of the ship's own speed
+    boltLife: 1.18,         // seconds before a bolt fizzles out
     boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
@@ -108,7 +108,13 @@ export const CONFIG = {
 
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
-    count: 9,               // how many wrecks are in the (wrapping) field around you
+    count: 9,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 6,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    perClusterMin: 3,       // wrecks per cluster (a random number between these)
+    perClusterMax: 5,
+    clusterRadius: 520,     // clusters spread this far from their middle (smaller = tighter)
+    clusterMinFromStart: 700, // clusters keep at least this far from where you start
+    laneClearance: 16,      // wrecks are never placed closer than this to each other (your ship is 12 m wide)
     fieldSize: 3000,        // the field repeats every this many metres
     scaleMin: 1.0,          // each wreck is built at a random size between these
     scaleMax: 1.5,
@@ -162,8 +168,8 @@ export const CONFIG = {
     boostRange: 900,        // ...farther than this many metres away
     // Weapons: same bolts as yours (1 damage), a little slower so you can dodge them.
     fireRate: 5,            // shots per second while firing
-    boltSpeed: 560,
-    boltLife: 2.0,
+    boltSpeed: 850,
+    boltLife: 1.18,
     boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
     damage: 1,
     fireRange: 600,         // only fires when closer than this
@@ -189,11 +195,68 @@ export const CONFIG = {
     markerSizeDeg: 2.2,
   },
 
+  // --- Game modes (picked on the launch screen) ---
+  // slot: 'ally' = your wingman, 0 / 1 / 2 = the three hostile ships (each has its own colour, see foeColors).
+  // team: ships on the same team never hurt each other. 'player' is YOUR team.
+  modes: {
+    default: 'duel',
+    list: {
+      duel: {
+        label: '1v1 DUEL', blurb: 'You against one Talon.',
+        roster: [{ slot: 0, team: 'red', name: 'TALON' }],
+      },
+      team: {
+        label: '2v2 TEAM', blurb: 'You and your wingman Sabre against two Talons.',
+        roster: [
+          { slot: 'ally', team: 'player', name: 'SABRE' },
+          { slot: 0, team: 'red', name: 'TALON 1' },
+          { slot: 1, team: 'red', name: 'TALON 2' },
+        ],
+      },
+      ffa: {
+        label: 'FREE-FOR-ALL', blurb: 'Four ships, every pilot for themselves. Three Talons hunt whoever is nearest.',
+        roster: [
+          { slot: 0, team: 'ffa1', name: 'TALON 1' },
+          { slot: 1, team: 'ffa2', name: 'TALON 2' },
+          { slot: 2, team: 'ffa3', name: 'TALON 3' },
+        ],
+      },
+    },
+  },
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0], // light and bolt colour of hostile 1, 2, 3: violet, orange, pink
+
+  // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
+  ally: {
+    hudColor: '#3affb0',    // bracket and squad-panel colour for friends
+    boltColor: 0x3affb0,    // its shots are green so you can tell them from yours (red) and the Talons'
+    spawnMin: 120,          // it appears this far from you...
+    spawnMax: 220,
+    spawnConeDeg: 70,       // ...inside this cone around your nose
+    formationX: 45, formationY: 8, formationZ: 30, // when nothing is left to fight it flies here (right, up, ahead of you)
+  },
+
+  // --- How AI ships choose a target (all AI ships, friend and foe) ---
+  ai: {
+    retargetTime: 2,        // seconds between re-thinking who to attack
+    stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
+    retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
+    separation: 70,         // metres: it steers away from other ships (not its target) closer than this
+  },
+
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    playerRespawnDelay: 3,  // seconds after you die before you are back with full shields and hull
     killRepair: { shield: 10, hull: 3 }, // reward for a kill: shields refilled, this much hull repaired
+  },
+
+  // --- Launch screen (the title screen you start on and return to after being destroyed) ---
+  launch: {
+    title: 'NOVA STRIKER',        // working title: change it here
+    subtitle: 'ARCADE DOGFIGHT',
+    afterDeathDelay: 2.5,   // seconds you watch your ship blow up before the launch screen returns
+    armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
+    panelDistance: 2.2,     // metres in front of your eyes
+    panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
   },
 
   // --- Targeting HUD ---

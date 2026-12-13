@@ -40,6 +40,13 @@ export function createFlight(ship, onToggle) {
 
   return {
     state,
+    // Back to a standing start (used by the launch screen). The caller puts the ship itself back.
+    reset() {
+      state.speed = f.minSpeed; state.throttle = 0; state.boosting = false; state.speedFraction = 0;
+      state.drift = false; state.realigning = false; state.impulse.set(0, 0, 0);
+      state.vel.set(0, 0, -f.minSpeed); state.velocity.copy(state.vel); state.velDir.set(0, 0, -1); state.velSpeed = f.minSpeed;
+      smooth.pitch = smooth.yaw = smooth.roll = 0;
+    },
     update(dt, controls) {
       const k = ease(f.inputSmoothing, dt);
       smooth.pitch += (controls.pitch - smooth.pitch) * k;

@@ -18,7 +18,7 @@ const DEG = Math.PI / 180;
 export function createCollisions(ctx) {
   const c = new THREE.Vector3(), n = new THREE.Vector3(), v = new THREE.Vector3(), f = new THREE.Vector3(),
     r = new THREE.Vector3(), axis = new THREE.Vector3(), qd = new THREE.Quaternion();
-  let playerGrace = 0, enemyGrace = 0;
+  let playerGrace = 0;
   let turn = { axis: new THREE.Vector3(0, 1, 0), left: 0 }; // player's pending nose knock (radians)
 
   // Is the sphere at `pos` touching anything solid (rock, debris or wreck)? If so fills n (outward
@@ -82,10 +82,9 @@ export function createCollisions(ctx) {
     }
   }
 
-  function updateEnemy(dt) {
-    const e = ctx.enemy;
+  function updateEnemy(e, dt) {
     if (!e || e.dead) return;
-    enemyGrace -= dt;
+    e.grace -= dt;
     const hit = touching(e.position, e.radius * 0.8);
     if (!hit) return;
     e.position.addScaledVector(n, hit.depth + 0.2);
@@ -99,8 +98,8 @@ export function createCollisions(ctx) {
     const ang = Math.min(f.angleTo(r), A.bounceTurnDeg * DEG);
     if (ang > 1e-3) { qd.setFromAxisAngle(axis, ang); e.quaternion.premultiply(qd).normalize(); }
     ctx.explosions.spawn(e.position, 0.3);
-    if (enemyGrace <= 0) {
-      enemyGrace = A.grace;
+    if (e.grace <= 0) {
+      e.grace = A.grace;
       const dmg = damageFor(into, hit.scale);
       if (dmg > 0) e.hit(dmg);
     }
@@ -110,7 +109,7 @@ export function createCollisions(ctx) {
     update(dt) {
       if (!ctx.solids) return;
       updatePlayer(dt);
-      updateEnemy(dt);
+      for (const e of ctx.fighters.all) updateEnemy(e, dt); // every AI ship crashes like you do
     },
   };
 }
