@@ -314,10 +314,27 @@ export const CONFIG = {
     dustBox: 160,           // size of the cube of dust around the ship
     asteroidCount: 90,
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
-    gateCount: 8,           // glowing rings to fly through (landmarks)
-    planetDistance: 3300,
-    planetRadius: 650,
     sunDistance: 4300,
+  },
+
+  // --- The planet (src/world/planet.js): a real, huge world you can fly toward ---
+  // Positions are metres from where you start. Altitude = distance above the surface.
+  planet: {
+    enabled: true,
+    direction: [0.35, -0.45, -0.82], // where it sits, seen from the start (unit vector is made from this)
+    centerDistance: 5600,    // start-to-centre distance; surface starts centerDistance - radius away
+    radius: 3200,
+    entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
+    damageAlt: 650,          // below this the hull starts burning
+    damageMin: 1.2,          // damage per second just inside the burn zone...
+    damageMax: 10,           // ...rising toward this the deeper (and longer) you stay (shields 10 + hull 10 = 20 points)
+    rampSeconds: 8,          // how long in the burn zone for the exposure part of the ramp to reach full
+    tickSeconds: 0.4,        // damage lands in ticks this far apart (keeps sound and rumble sane)
+    aiMargin: 500,           // AI ships start steering away this far above the atmosphere top
+    aiLookSeconds: 3,        // ...looking this many seconds ahead
+    textureSize: [1024, 512],// painted once at start-up
+    heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)
+    atmosphereColor: 0x58a8ff,
   },
 
   // --- Cockpit instruments (src/ship/instruments.js) ---

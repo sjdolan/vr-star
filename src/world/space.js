@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// space.js - landmarks: a distant planet, a sun, asteroids and glowing gates.
+// space.js - landmarks: a sun and asteroids (the planet is in planet.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -55,34 +55,14 @@ function rockGeometry() {
   return g;
 }
 
-function createPlanet() {
-  const g = new THREE.IcosahedronGeometry(W.planetRadius, 4);
-  const p = g.attributes.position;
-  const colors = new Float32Array(p.count * 3);
-  const a = new THREE.Color(0x2a5d8f), b = new THREE.Color(0xc9b27a), c = new THREE.Color(0xf2f2f2), tmp = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / W.planetRadius, y = p.getY(i) / W.planetRadius, z = p.getZ(i) / W.planetRadius;
-    const land = Math.sin(x * 5 + Math.sin(y * 4)) + Math.sin(z * 6 - y * 3) * 0.7 + Math.sin(y * 11 + x * 3) * 0.3;
-    tmp.copy(land > 0.35 ? b : a);
-    if (Math.abs(y) > 0.85) tmp.copy(c); // polar caps
-    tmp.offsetHSL(0, 0, (Math.sin(x * 23 + z * 17) * 0.03));
-    tmp.toArray(colors, i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.position.copy(PLANET_DIR).multiplyScalar(W.planetDistance);
-  return m;
-}
-
 export function createSpace(scene) {
   // Light: the sun, plus a faint blue fill so shadowed sides are not pure black.
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   sun.position.copy(SUN_DIR).multiplyScalar(100);
   scene.add(sun, new THREE.HemisphereLight(0x6677aa, 0x151018, 0.7));
 
-  // Sky group: planet + sun glow ride along with the ship so they stay "infinitely" far away.
+  // Sky group: the sun glow rides along with the ship so they stay "infinitely" far away.
   const sky = new THREE.Group();
-  sky.add(createPlanet());
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
   glow.scale.setScalar(1100);
@@ -110,16 +90,6 @@ export function createSpace(scene) {
   }
   scene.add(rocks);
   for (const r of rock) r.radius = r.scale * CONFIG.asteroids.solidRadius;
-
-  // Gates: glowing rings in a winding line ahead of the start, easy to see and fly through.
-  const ringGeo = new THREE.TorusGeometry(40, 1.4, 8, 48);
-  const gates = new THREE.Group();
-  for (let i = 0; i < W.gateCount; i++) {
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffa31a : 0x35e0ff }));
-    ring.position.set(Math.sin(i * 0.8) * 180, Math.cos(i * 0.6) * 90, -450 - i * 400);
-    gates.add(ring);
-  }
-  scene.add(gates);
 
   const dummy = new THREE.Object3D();
   const half = field / 2;

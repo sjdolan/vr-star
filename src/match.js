@@ -74,6 +74,7 @@ export function createMatch(ctx, camera) {
     for (let i = 0; i < 30 && !placed; i++) {
       v.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(M.respawnMin, M.respawnMax)).add(base);
       if (ctx.solids && ctx.solids.blocked(v, 60)) continue;
+      if (ctx.planet && ctx.planet.altitude(v) < ctx.planet.entryAlt + 400) continue; // never back in over the planet's atmosphere
       if (ships().some((s) => s !== p && !s.dead && s.position.distanceToSquared(v) < 200 * 200)) continue;
       placed = true;
     }
