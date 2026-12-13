@@ -314,10 +314,31 @@ export const CONFIG = {
     dustBox: 160,           // size of the cube of dust around the ship
     asteroidCount: 90,
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
-    gateCount: 8,           // glowing rings to fly through (landmarks)
-    planetDistance: 3300,
-    planetRadius: 650,
     sunDistance: 4300,
+  },
+
+  // --- The planet (src/world/planet.js): a real, huge world you can fly toward ---
+  // Positions are metres from where you start. Altitude = distance above the surface.
+  planet: {
+    enabled: true,
+    direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
+    radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
+    startAlt: 1200,          // altitude of the fight arena at the start (the surface is this far below)
+    tilt: -0.6, spin: 0.8,    // turns the planet (radians) to choose which part of the world lies below the arena
+    visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
+    entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
+    glow: true,              // blue atmosphere glow around the limb and a blue edge on the surface. It is masked to the horizon and below, so the sky overhead stays black
+    haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
+    damageAlt: 650,          // below this the hull starts burning
+    damageMin: 1.2,          // damage per second just inside the burn zone...
+    damageMax: 10,           // ...rising toward this the deeper (and longer) you stay (shields 10 + hull 10 = 20 points)
+    rampSeconds: 8,          // how long in the burn zone for the exposure part of the ramp to reach full
+    tickSeconds: 0.4,        // damage lands in ticks this far apart (keeps sound and rumble sane)
+    aiMargin: 250,           // AI ships start steering away this far above the atmosphere top
+    aiLookSeconds: 3,        // ...looking this many seconds ahead
+    textureSize: [1024, 512],// painted once at start-up
+    heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)
+    atmosphereColor: 0x4f9bff,
   },
 
   // --- Cockpit instruments (src/ship/instruments.js) ---
@@ -348,7 +369,7 @@ export const CONFIG = {
     perfectMult: 1.5,       // ...times this for a PERFECT shot
     boltScale: 2.0,         // heavy bolts are this much fatter
     aiDamageMult: 3,          // enemy shots (they also fire only on the beat)
-    aiFireChance: 0.6,       // chance an enemy that is lined up actually fires on a given beat
+    aiFireChance: 0.7,       // chance an enemy that is lined up actually fires on a given beat
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
     haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)

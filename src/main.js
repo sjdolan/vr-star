@@ -30,6 +30,7 @@ import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { createSpace } from './world/space.js';
+import { createPlanet } from './world/planet.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
@@ -114,6 +115,7 @@ const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMo
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
+entities.add(createPlanet(scene, ctx));         // the big planet, its atmosphere and the burn damage
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
 ctx.targeting = targeting;
@@ -155,6 +157,7 @@ entities.on('enemyDestroyed', ({ byPlayer, distance }) => {
 entities.on('allyDestroyed', () => audio.explosion());
 // You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
 entities.on('playerHit', (e) => {
+  if (e.planet) { if (e.hullHit) audio.hullHit(); else audio.shieldHit(); desktopInput.rumble(0.25, 0.5, 120); return; } // burning in the atmosphere
   if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
   if (e.hullHit) {
     audio.hullHit();

@@ -104,6 +104,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     for (const s of ctx.ships) if (s !== f && !s.dead && s.position.distanceToSquared(pos) < gap * gap) return true;
     return false;
   }
+  // Too close to the planet's atmosphere to spawn there?
+  function overPlanet(pos) { return !!ctx.planet && ctx.planet.altitude(pos) < ctx.planet.entryAlt + CONFIG.planet.aiMargin; }
   // Put the ship near the player: hostiles far ahead (so the fight starts with a merge), the wingman close by.
   function place(distMin, distMax) {
     const coneDeg = isAlly ? CONFIG.ally.spawnConeDeg : E.spawnConeDeg;
@@ -112,7 +114,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       v1.set(Math.sin(ang) * Math.cos(spin), Math.sin(ang) * Math.sin(spin), -Math.cos(ang))
         .multiplyScalar(rand(distMin, distMax)).applyQuaternion(ctx.ship.quaternion);
       root.position.copy(ctx.ship.position).add(v1);
-      if ((!ctx.solids || !ctx.solids.blocked(root.position, 40)) && !crowded(root.position, 150)) break;
+      if ((!ctx.solids || !ctx.solids.blocked(root.position, 40)) && !crowded(root.position, 150) && !overPlanet(root.position)) break;
     }
     if (isAlly) { // line up beside you, flying the same way
       root.quaternion.copy(ctx.ship.quaternion);
@@ -302,6 +304,28 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     desired.multiplyScalar(1 - k).addScaledVector(slide, k).addScaledVector(fwd, 0.15 * k).normalize();
   }
 
+  // Keep clear of the planet's atmosphere (it burns ships up): look ahead, and bend the heading
+  // away from the planet, harder the closer it gets. Inside the atmosphere: head straight out.
+  const pUp = new THREE.Vector3(), pLook = new THREE.Vector3();
+  function avoidPlanet() {
+    const pl = ctx.planet;
+    if (!pl) return;
+    const safe = pl.entryAlt + CONFIG.planet.aiMargin;
+    const alt = pl.altitude(root.position);
+    pl.up(root.position, pUp);
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    pLook.copy(root.position).addScaledVector(fwd, f.speed * CONFIG.planet.aiLookSeconds);
+    const ahead = pl.altitude(pLook);
+    const low = Math.min(alt, ahead);
+    if (low >= safe) return;
+    const urgency = Math.min(1, (safe - low) / (CONFIG.planet.aiMargin * 0.8));
+    const into = desired.dot(pUp);
+    slide.copy(desired);
+    if (into < 0) slide.addScaledVector(pUp, -into); // keep only the sideways part of the wanted heading
+    slide.addScaledVector(pUp, alt < pl.entryAlt + 100 ? 1.2 : 0.35).normalize();
+    desired.lerp(slide, urgency).normalize();
+  }
+
   function steer(dt) {
     // Turn toward `desired`, no faster than the turn rate. Keeps its own "up" so it never flips.
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
@@ -367,6 +391,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         think(dt, dist, tgt.position);
       } else idle(dt);
       avoidObstacles();
+      avoidPlanet();
       separate();
       steer(dt);
       f.speed += (speedTarget(dist) - f.speed) * Math.min(1, dt * 1.2);

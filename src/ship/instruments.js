@@ -264,15 +264,22 @@ export function createInstruments(ship) {
 
   // ---------- LEFT: speed, throttle, lamps, squad ----------
   let lKey = '';
-  function drawLeft(s, throttle, others, matchOn) {
+  function drawLeft(s, throttle, others, matchOn, alt, P) {
     const sq = others.map((f) => `${f.name}${f.lives}${f.out ? 'o' : ''}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
-    const key = `${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 40)}|${s.boosting}|${s.drift}|${s.realigning}|${sq}`;
+    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 40)}|${s.boosting}|${s.drift}|${s.realigning}|${sq}`;
     if (key === lKey) return;
     lKey = key;
     const g = left.g;
     frame(left, 'FLIGHT');
     text(g, String(Math.round(s.velSpeed)), 22, 68, 46, COL.main);
     text(g, 'm/s', 22 + g.measureText(String(Math.round(s.velSpeed))).width + 8, 78, 20, COL.dim);
+    if (alt !== null) { // altitude above the planet: amber near the atmosphere, red inside it
+      const col = alt < P.entryAlt ? COL.warn : alt < P.entryAlt + 500 ? '#ffd34a' : COL.main;
+      const a = Math.max(0, alt), v = a >= 10000 ? (a / 1000).toFixed(1) : String(Math.round(a)), u = a >= 10000 ? 'km' : 'm';
+      text(g, 'ALT', 362, 40, 16, COL.dim, 'right');
+      text(g, u, 362, 78, 20, col, 'right');
+      text(g, v, 362 - g.measureText(u).width - 8, 70, 34, col, 'right');
+    }
     text(g, 'THR', 22, 112, 20, COL.main);
     segBar(g, 80, 100, 282, 24, throttle, COL.main, 20);
     const lamp = (x, label, on, col) => {
@@ -393,7 +400,7 @@ export function createInstruments(ship) {
 
       // ---- left panel ----
       const others = ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
-      drawLeft(flight, flight.throttle, others, matchOn);
+      drawLeft(flight, flight.throttle, others, matchOn, ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
 
       // ---- target display ----
       const sel = ctx.targeting ? ctx.targeting.selected : null;
