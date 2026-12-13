@@ -23,6 +23,7 @@ import { createDebris } from './world/debris.js';
 import { createSolids } from './world/solids.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
+import { createComfort } from './effects/comfort.js';
 import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
@@ -105,6 +106,7 @@ ctx.enemy = ctx.fighters.foes[0];
 for (const x of [ally, ...foes]) entities.add(x);
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
+entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);

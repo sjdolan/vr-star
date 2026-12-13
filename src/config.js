@@ -142,10 +142,25 @@ export const CONFIG = {
     damagePer100: 4,        // damage per 100 m/s of impact speed (full throttle head-on is about 9; afterburner kills)
     bounceSpeed: 1.0,       // rebound push, as a fraction of the impact speed (it fades out over about a second)
     speedLoss: 0.7,         // you lose this fraction of your speed on impact
-    bounceTurnDeg: 90,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    bounceTurnDeg: 60,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    bounceTurnRate: 3.5,    // how quickly that knock plays out (per second; lower = slower, gentler swing; was 8)
     grace: 0.8,             // seconds after one impact before another can hurt
     avoidSeconds: 2.0,      // the Talon looks this many seconds ahead for rocks and steers around them
     avoidMargin: 25,        // ...and tries to miss them by this many metres
+  },
+
+  // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
+  comfort: {
+    enabled: true,
+    openDeg: 100,            // clear half-angle with no effect (beyond the edge of any headset view)
+    closedDeg: 22,           // clear half-angle at the hardest hit
+    softDeg: 20,             // width of the soft edge
+    maxDarkness: 0.95,       // how dark the edge gets (1 = black)
+    minStrength: 0.5,        // even a light bump narrows the view this much
+    fullImpactSpeed: 160,    // impact speed (m/s into the rock) that gives the full effect
+    holdSeconds: 0.3,        // stays narrow this long after the hit (re-armed by each bump)
+    fadeOutSeconds: 1.1,     // then eases back out over this long
+    riseRate: 14, fallRate: 5,
   },
 
   // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
