@@ -98,7 +98,7 @@ export function stationNear(ctx, from, out) {
 }
 // Fills out = { centre, axis, scale, exit } for the tunnel mouth that is best lined up ahead of `from`; the ship then flies the whole way through
 // the station along that axis (axis points from the station towards the ship; `exit` = how far past the middle it has to get).
-export function findTunnel(ctx, from, fwd, maxDist, minDist, out) {
+export function findTunnel(ctx, from, fwd, maxDist, minDist, out, wide = false) {
   if (!stationNear(ctx, from, sc)) return false;
   const T = CONFIG.ai.thread;
   let best = Infinity, found = false;
@@ -110,8 +110,8 @@ export function findTunnel(ctx, from, fwd, maxDist, minDist, out) {
     sto.divideScalar(d);
     const rel = toC.copy(from).sub(sc), along = rel.dot(sax);
     const lat = rel.addScaledVector(sax, -along).length();
-    if (along < 500 || lat > Math.min(220, along * 0.5)) continue;       // must be outside the mouth and not far off its axis
-    if (-sto.dot(sax) < 0.9 || sto.dot(fwd) < 0.3) continue;              // lined up, and roughly where we are looking
+    if (along < 500 || lat > (wide ? Math.min(350, along * 0.6) : Math.min(220, along * 0.5))) continue;       // must be outside the mouth and not far off its axis
+    if (-sto.dot(sax) < (wide ? 0.8 : 0.9) || sto.dot(fwd) < (wide ? -0.3 : 0.3)) continue;              // lined up, and roughly where we are looking
     if (ctx.planet && ctx.planet.altitude(sc.clone().addScaledVector(sax, -446)) < ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60) continue;
     const score = d * (2 + lat / 200);
     if (score < best) { best = score; out.centre.copy(sc); out.axis.copy(sax); out.scale = 0; out.exit = 640; found = true; }

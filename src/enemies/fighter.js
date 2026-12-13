@@ -62,7 +62,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     drift: false, realigning: false,
     ctl: { thrustX: 0, thrustY: 0 }, // thruster inputs, the same names the player's controls use
     hitAge: 99, lastHitBy: null,
-    stats: { drift: 0, flips: 0, covers: 0, coverReached: 0, ambushes: 0, threads: 0, threadsDone: 0, crashes: 0, driftAborts: 0, damageTaken: 0, shots: 0, hits: 0, time: 0, hidden: 0 },
+    stats: { drift: 0, flips: 0, covers: 0, coverReached: 0, ambushes: 0, threads: 0, threadsDone: 0, rechargeRuns: 0, rechargeTime: 0, crashes: 0, driftAborts: 0, damageTaken: 0, shots: 0, hits: 0, time: 0, hidden: 0 },
     get shield() { return defenses.shield; }, get maxShield() { return defenses.maxShield; },
     get hull() { return defenses.hull; }, get maxHull() { return defenses.maxHull; },
     state: 'attack', speed: E.cruiseSpeed,
@@ -111,7 +111,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
   const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
-  let chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
+  let rechargeAfter = false, rechargeCool = 0, chaserShip = null, skipAvoid = false; const tr = new THREE.Vector3(), carrot = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), qTarget = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -308,11 +308,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   }
 
   // Dive through the hole of a nearby arch (to shake a pursuer). Returns false if no arch is lined up. Also used by tests.
-  f.startThread = (threat, kind) => {
-    const T = AI.thread;
+  f.startThread = (threat, kind, recharge = false) => {
+    const T = AI.thread; rechargeAfter = recharge;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     let ok = false, tunnel = false;
-    if (kind !== 'arch' && (kind === 'tunnel' || Math.random() < 0.6)) { ok = findTunnel(ctx, root.position, fwd, T.tunnelRange, T.tunnelMin, archInfo); tunnel = ok; }
+    if (kind !== 'arch' && (kind === 'tunnel' || Math.random() < 0.6)) { ok = findTunnel(ctx, root.position, fwd, recharge ? 1700 : T.tunnelRange, T.tunnelMin, archInfo, recharge); tunnel = ok; }
     if (!ok && kind !== 'tunnel') ok = findArch(ctx, root.position, fwd, T.range, T.minDist, archInfo);
     if (!ok) return false;
     if (!tunnel) archInfo.exit = T.entry * 0.6;
@@ -325,7 +325,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
 
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
-    coverCool -= dt; threadCool -= dt; flipCool -= dt; decideClock -= dt;
+    coverCool -= dt; rechargeCool -= dt; threadCool -= dt; flipCool -= dt; decideClock -= dt;
     const st = f.state;
     // 1) decide whether to start a manoeuvre
     if ((st === 'attack' || st === 'extend' || st === 'evade') && decideClock <= 0) {
@@ -335,7 +335,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
       const threat = chased ? chaserShip : (f.lastHitBy && !f.lastHitBy.dead && f.hitAge < 3 ? f.lastHitBy : tgt);
       const td = threat ? threat.position.distanceTo(root.position) : 0;
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      if (pressured && threat) {
+      if (defenses.shield < defenses.maxShield * 0.5 && rechargeCool <= 0 && threat && (pressured || f.hitAge < 8) && f.startThread(threat, 'tunnel', true)) {
+        f.stats.rechargeRuns = (f.stats.rechargeRuns || 0) + 1; rechargeCool = 20;
+      } else if (pressured && threat) {
         if (threadCool <= 0 && Math.random() < T.chance && f.startThread(threat)) {
           // diving through an arch (see startThread)
         } else if (coverCool <= 0 && defenses.shield < defenses.maxShield * C.shieldFrac && findHide(ctx, root.position, fwd, threat.position, C.maxDist, hideP)) {
@@ -385,11 +387,24 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         jink(dt, 0.8);
         return true;
       }
+      case 'recharge': {
+        // Loiter in the station hub until the shields are back (or someone finds us).
+        timer -= dt; f.stats.rechargeTime = (f.stats.rechargeTime || 0) + dt;
+        if (timer <= 0 || defenses.shield >= defenses.maxShield * 0.85) { endManoeuvre(1); break; }
+        // orbit the middle of the hub, well inside the four columns, at a crawl
+        tr.copy(root.position).sub(archInfo.centre); const rr = tr.length(); tr.y = 0 * tr.y;
+        v1.set(-tr.z, 0, tr.x); if (v1.lengthSq() < 1) v1.set(1, 0, 0); v1.normalize();
+        v2.copy(archInfo.centre).sub(root.position).normalize().multiplyScalar(Math.max(-1, Math.min(1, (rr - 45) / 45)));
+        desired.copy(v1).add(v2).normalize();
+        speedMode = 'loiter';
+        return true;
+      }
       case 'thread': {
         timer -= dt;
         if (timer <= 0) { endManoeuvre(2); break; }
         tr.copy(root.position).sub(archInfo.centre);
         const along = tr.dot(archInfo.axis);                 // + = still on the side we came from
+        if (rechargeAfter && along < 40) { rechargeAfter = false; enter('recharge', 30); break; }   // inside the hub: stop and hide
         if (along < -archInfo.exit) {                        // out the other side
           f.stats.threadsDone++;
           const who = flipTarget;
@@ -401,7 +416,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
         if (along > 10) carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, Math.max(0, along * 0.5 - 30));
         else carrot.copy(archInfo.centre).addScaledVector(archInfo.axis, -Math.max(T.entry, archInfo.exit + 60));
         desired.copy(carrot).sub(root.position).normalize();
-        speedMode = 'thread'; skipAvoid = archInfo.scale > 0 || along < 650; // (a long tunnel run keeps its normal avoidance until it is near the mouth)
+        speedMode = (rechargeAfter && along < 380) ? 'loiter' : 'thread'; skipAvoid = archInfo.scale > 0 || along < 650; // (a long tunnel run keeps its normal avoidance until it is near the mouth)
         return true;
       }
     }
@@ -642,6 +657,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
+    if (speedMode === 'loiter') return 32;
     const ps = tgt.speed || E.cruiseSpeed;
     let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
     if (f.state === 'extend' || f.state === 'evade') s = E.maxSpeed * 0.9;

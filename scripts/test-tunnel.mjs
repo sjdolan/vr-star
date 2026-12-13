@@ -6,7 +6,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForTimeout(5000);
-const r = await p.evaluate((N) => {
+const r = await p.evaluate(([N, RC]) => {
   const c = window.__vrstar; c.renderer.setAnimationLoop(null); c.game.state = 'playing';
   const [A, B] = c.fighters.foes;
   for (const f of c.fighters.all) f.configure(null);
@@ -25,15 +25,15 @@ const r = await p.evaluate((N) => {
     A.position.copy(start); B.position.copy(start).addScalar(3000);
     const look = st.center.clone().sub(start).normalize(); look.x += (Math.random() - 0.5) * 0.2; look.y += (Math.random() - 0.5) * 0.2; look.normalize();
     A.quaternion.setFromRotationMatrix(new c.ship.matrix.constructor().lookAt(new V(), look, new V(0, 1, 0)));
-    A.speed = 160; A.defenses.reset(); A.dead = false; A.hitAge = 99; A.vel.copy(look).multiplyScalar(160); A.velocity.copy(A.vel); A.nudge.set(0, 0, 0); A.drift = false;
+    A.speed = 160; A.defenses.reset(); if (RC) A.defenses.shield = 0.5; A.dead = false; A.hitAge = 99; A.vel.copy(look).multiplyScalar(160); A.velocity.copy(A.vel); A.nudge.set(0, 0, 0); A.drift = false;
     const before = { done: A.stats.threadsDone, crashes: A.stats.crashes }; A.state = 'attack';
-    if (!A.startThread(B, 'tunnel')) { out.noTunnel++; continue; }
-    for (let i = 0; i < 60 * 14 && A.state === 'thread'; i++) { B.position.copy(A.position).addScalar(3000); c.entities.update(1 / 60, c); if (A.dead) break; }
+    if (!A.startThread(B, 'tunnel', !!RC)) { out.noTunnel++; continue; }
+    for (let i = 0; i < 60 * 45 && (A.state === 'thread' || A.state === 'recharge'); i++) { B.position.copy(A.position).addScalar(3000); c.entities.update(1 / 60, c); if (A.dead) break; }
     { const d = A.position.clone().sub(st.center), al = d.dot(ax), rad = d.clone().addScaledVector(ax, -al).length(); A._end = { al: Math.round(al), rad: Math.round(rad), st: A.state, sp: Math.round(A.speed), tn: tunnelIdx(t) }; }
-    const done = A.stats.threadsDone > before.done, crashed = A.stats.crashes > before.crashes;
+    const done = RC ? (A.stats.rechargeTime > 3 && !A.dead) : A.stats.threadsDone > before.done, crashed = A.stats.crashes > before.crashes;
     if (done && !crashed) out.ok++; else { out.notes.push((crashed?'C':'T')+JSON.stringify(A._end)); if (crashed) out.crash++; else out.timeout++; }
   }
   return out;
-}, N);
+}, [N, !!process.env.RECHARGE]);
 console.log(JSON.stringify(r)); console.error(errs.slice(0, 3));
 await b.close();
