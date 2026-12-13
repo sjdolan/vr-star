@@ -1,0 +1,214 @@
+// ---------------------------------------------------------------------------
+// rhythm.js - rhythm mode: you (and the AI) can only fire on the beat of the music.
+//
+// ctx.rhythm = {
+//   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
+//   takeShot()  lasers.js calls this each frame: null, or { damage, perfect } for one heavy shot to fire now
+//   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
+//   begin(on) / stop()  the launch screen starts / ends it
+// }
+//
+// How a shot works (strict, "Crypt of the NecroDancer" style): each trigger press is compared with the
+// nearest beat. Inside the window it fires ONE heavy shot (PERFECT inside the tight inner window);
+// outside it, the guns misfire and jam for half a beat. One shot per beat.
+// All the numbers are in CONFIG.rhythm. The timing maths is in judge.js, the music in music.js.
+// Beat indicator: a ring that closes on the crosshair, four bar pips, cockpit light strips that
+// pulse, HIT / PERFECT / MISS text, and a tick in the Quest controllers (and Xbox pad).
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { judgePress, beatPhase } from './judge.js';
+import { createMusic } from './music.js';
+
+export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput }) {
+  const R = CONFIG.rhythm;
+  const spb = 60 / R.bpm;
+
+  // --- Settings the player can nudge (remembered) ---
+  let latencyMs = R.latencyMs;
+  try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
+
+  // --- State ---
+  const api = { enabled: false, started: false, spb, cfg: R, get latencyMs() { return latencyMs; } };
+  let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
+  let ac = null, music = null;
+  let t0 = 0, lastUsed = -1, lockUntil = -Infinity, combo = 0;
+  let wasFire = false, fireArmed = false, lastTickK = -1;
+  let shot = null;
+
+  const rawNow = () => (ac ? ac.currentTime : performance.now() / 1000);
+  // Model time: what the player is hearing / seeing right now (audio output delay and the latency setting removed).
+  const outLat = () => (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0);
+  const modelNow = () => rawNow() - outLat() - latencyMs / 1000;
+
+  // --- The beat indicator, drawn around the crosshair (children of the reticle so they follow its gimbal slide) ---
+  const r = CONFIG.weapons.convergence * Math.tan(Math.PI / 180); // metres (at the crosshair distance) per degree of view: sizes below are in degrees
+  const hud = new THREE.Group();
+  hud.visible = false;
+  reticle.object.add(hud);
+  const mk = (color, opacity = 1) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthTest: false, depthWrite: false, toneMapped: false, fog: false, blending: THREE.AdditiveBlending });
+  const ringGeo = new THREE.RingGeometry(0.88, 1, 72);
+  const closeMat = mk(0x35e0ff), shockMat = mk(0xffffff);
+  const closing = new THREE.Mesh(ringGeo, closeMat), shock = new THREE.Mesh(ringGeo, shockMat);
+  for (const m of [closing, shock]) { m.renderOrder = 1001; hud.add(m); }
+  // four pips = the four beats of the bar (the one that just landed is lit)
+  const pipGeo = new THREE.CircleGeometry(r * 0.32, 14);
+  const pipOff = mk(0x2a6a80, 0.5), pipOn = mk(0x9ff6ff, 1), pipHome = mk(0xff5cf0, 1);
+  const pips = [0, 1, 2, 3].map((i) => {
+    const m = new THREE.Mesh(pipGeo, pipOff); m.position.set((i - 1.5) * r * 1.1, -r * 3.3, 0); m.renderOrder = 1001; hud.add(m); return m;
+  });
+  // feedback text: a canvas on a plane under the pips
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const g2 = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const fbMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const fb = new THREE.Mesh(new THREE.PlaneGeometry(r * 14, r * 3.5), fbMat);
+  fb.position.set(0, r * 6.5, 0); fb.renderOrder = 1002; hud.add(fb);
+  let fbT = 0, fbDur = 0.8;
+  function say(main, color, sub = '') {
+    g2.clearRect(0, 0, 512, 128);
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = 'bold 64px system-ui, "Segoe UI", sans-serif';
+    g2.shadowColor = color; g2.shadowBlur = 18; g2.fillStyle = color;
+    g2.fillText(main, 256, sub ? 48 : 64);
+    if (sub) { g2.shadowBlur = 0; g2.font = 'bold 34px system-ui, "Segoe UI", sans-serif'; g2.fillStyle = '#d6ecfa'; g2.fillText(sub, 256, 100); }
+    tex.needsUpdate = true; fbT = fbDur;
+  }
+
+  // --- Cockpit light strips: pulse with the beat (warm orange normally) ---
+  const baseGlow = glowMat.color.clone();
+  const hot = new THREE.Color(0x35e0ff), hotBar = new THREE.Color(0xff3df0);
+  const glowNow = new THREE.Color();
+
+  // [ and ] nudge the latency setting by 10 ms (in game, rhythm mode only)
+  window.addEventListener('keydown', (e) => {
+    if (!api.enabled || e.repeat) return;
+    if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
+    latencyMs += e.code === 'BracketRight' ? 10 : -10;
+    try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (err) { /* fine */ }
+    say(`SYNC ${latencyMs > 0 ? '+' : ''}${latencyMs} ms`, '#ffd34a', 'called EARLY? press [   LATE? press ]');
+  });
+
+  function tickHaptics(bar) {
+    if (!R.haptics) return;
+    const k = R.hapticStrength;
+    if (bar) { xrInput.pulse('right', k * 1.6, 30); xrInput.pulse('left', k * 1.6, 30); } else xrInput.pulse('right', k, 18);
+    if (R.padRumble) desktopInput.rumble(0, bar ? 0.35 : 0.18, 40);
+  }
+
+  // --- Easier pacing: swap CONFIG.rhythm.overrides into CONFIG while rhythm mode runs, restore afterwards ---
+  const saved = [];
+  function applyPace() {
+    for (const [path, value] of Object.entries(R.overrides || {})) {
+      const keys = path.split('.'), last = keys.pop();
+      let o = CONFIG; for (const k of keys) o = o[k];
+      saved.push([o, last, o[last]]); o[last] = value;
+    }
+  }
+  function restorePace() { while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; } }
+
+  function actuallyStart() {
+    pending = false;
+    ac = null;
+    const rig = audio.rig();
+    if (rig && rig.ac.state === 'running') ac = rig.ac;
+    t0 = rawNow() + R.startDelay;
+    if (ac) {
+      if (!music) music = createMusic(rig);
+      music.start(t0);
+    }
+    lastUsed = -1; lockUntil = -Infinity; combo = 0; lastTickK = -1; shot = null;
+    fireArmed = false; wasFire = true;      // the trigger that launched the game is probably still down: it must be let go first
+    api.started = true;
+    hud.visible = true;
+    say('FIRE ON THE BEAT', '#35e0ff', 'press as the ring closes');
+  }
+
+  Object.assign(api, {
+    // The launch screen calls this when a sortie starts (on = the switch is on).
+    begin(on) {
+      api.stop();
+      if (!on) return;
+      api.enabled = true; pending = true; pendingFor = 0;
+      applyPace();
+    },
+    stop() {
+      api.enabled = false; api.started = false; pending = false; shot = null;
+      restorePace();
+      if (music) music.stop();
+      hud.visible = false;
+      glowMat.color.copy(baseGlow);
+    },
+    clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
+    // lasers.js: one heavy shot to fire this frame, or null.
+    takeShot() { const s = shot; shot = null; return s; },
+    // fighter.js: may this ship fire right now? True once per beat, just after it lands (and only sometimes, so they are not machines).
+    aiBeatReady(ship) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / spb, k = Math.floor(x);
+      if (k < 0 || (x - k) * spb > 0.06 || ship.__rhBeat === k) return false;
+      ship.__rhBeat = k;
+      return Math.random() < R.aiFireChance;
+    },
+    update(dt, ctx) {
+      if (!api.enabled) return;
+      if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
+        pendingFor += dt;
+        const rig = audio.rig();
+        if ((rig && rig.ac.state === 'running') || pendingFor > 1.5) actuallyStart();
+        else return;
+      }
+      const m = modelNow();
+      const { k, p } = beatPhase(m, t0, spb);
+
+      // --- Beat indicator ---
+      const close = Math.pow(p, 2.2);                              // 0 just after a beat .. 1 on the next one
+      const locked = m < lockUntil;
+      const inWindow = (p * spb <= R.window) || ((1 - p) * spb <= R.window);
+      const cs = r * (1.7 + 5.3 * (1 - p));                          // ring radius: wide just after a beat, on the crosshair as the next lands
+      closing.scale.setScalar(cs);
+      closeMat.opacity = k < 0 ? 0.2 : (locked ? 0.25 : 0.15 + 0.85 * close);
+      closeMat.color.setHex(locked ? 0xff3a2a : inWindow ? 0xbaffc9 : 0x35e0ff);
+      const sp = p * spb / 0.22;                                    // the shock ring: a quick flash outward when a beat lands
+      shock.visible = k >= 0 && sp < 1;
+      if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * 0.9; shockMat.color.setHex(k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
+      const bar = ((k % 4) + 4) % 4;
+      for (let i = 0; i < 4; i++) pips[i].material = (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
+      if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
+      else fbMat.opacity = 0;
+      // cockpit strips: a flash on each beat that decays (magenta on the bar line)
+      const pulse = k >= 0 ? Math.pow(1 - p, 3) : 0;
+      glowNow.copy(baseGlow).lerp(k % 4 === 0 ? hotBar : hot, pulse * 0.9);
+      glowMat.color.copy(glowNow);
+      // haptic tick as each beat lands
+      if (k >= 0 && k !== lastTickK) { lastTickK = k; tickHaptics(bar === 0); }
+
+      // --- Trigger ---
+      const fire = ctx.controls.fire;
+      if (!fire) fireArmed = true;
+      if (fire && !wasFire && fireArmed) {
+        if (m < lockUntil) { say('GUNS JAMMED', '#ff3a2a'); audio.misfire(); }
+        else {
+          const j = judgePress(m, t0, spb, lastUsed, R);
+          if (j.grade === 'miss') {
+            lockUntil = m + R.lockBeats * spb; combo = 0;
+            const used = j.k === lastUsed && Math.abs(j.err) <= R.window;
+            say(used ? 'ONE SHOT PER BEAT' : j.err < 0 ? 'TOO EARLY' : 'TOO LATE', '#ff3a2a', `${Math.round(Math.abs(j.err) * 1000)} ms off`);
+            audio.misfire();
+            xrInput.pulse('right', 0.7, 80); desktopInput.rumble(0.5, 0, 90);
+            ctx.entities.emit('rhythmMiss', {});
+          } else {
+            lastUsed = j.k; combo++;
+            const perfect = j.grade === 'perfect';
+            shot = { perfect, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
+            const ms = Math.round(j.err * 1000);
+            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+          }
+        }
+      }
+      wasFire = fire;
+    },
+  });
+  return api;
+}

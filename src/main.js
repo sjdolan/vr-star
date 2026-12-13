@@ -12,6 +12,7 @@ import { createInstruments } from './ship/instruments.js';
 import { createReticle } from './ship/reticle.js';
 import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
+import { createRhythm } from './rhythm/rhythm.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
@@ -93,6 +94,9 @@ const explosions = createExplosions(scene);
 ctx.explosions = explosions;
 entities.add(reticle);
 entities.add(explosions);
+// Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
+ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
+entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
 entities.add(createLasers(scene, ship, ctx.warmMeshes));
 entities.add(createDrones(scene, ctx));
@@ -112,7 +116,13 @@ entities.add(createHud(ship, entities));
 const targeting = createTargeting(ship);
 ctx.targeting = targeting;
 entities.add(targeting);
-entities.on('fire', () => {
+entities.on('fire', (e) => {
+  if (e && e.heavy) { // rhythm mode's heavy shot
+    audio.heavyLaser(e.perfect);
+    xrInput.pulse('right', e.perfect ? 0.9 : 0.6, 70);
+    desktopInput.rumble(e.perfect ? 0.6 : 0.4, 0.4, 90);
+    return;
+  }
   audio.laser();
   xrInput.pulse('right', 0.25, 25);
   desktopInput.rumble(0.0, 0.25, 40);
