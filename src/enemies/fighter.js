@@ -19,7 +19,7 @@ import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre } from './shipModels.js';
-import { findHide, findArch, findTunnel, insideStation, stationExit } from './cover.js';
+import { findHide, findArch, findTunnel, insideStation, stationExit, stationNear } from './cover.js';
 
 const E = CONFIG.enemy;
 const DEG = Math.PI / 180;
@@ -152,8 +152,30 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
   }
-  function spawn(wide = false) {
-    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
+  // Start of a match: each opposing team gathers on its own side of the station (spread round it), its ships next to each other, a good way from you.
+  const startC = new THREE.Vector3(), startD = new THREE.Vector3();
+  function placeTeamStart() {
+    if (isAlly || !ctx.station || !ctx.player || !stationNear(ctx, ctx.ship.position, startC)) return false;
+    const mine = ctx.player.team, others = [];
+    for (const sh of ctx.ships) if (sh.team !== mine && !others.includes(sh.team)) others.push(sh.team);
+    const k = others.indexOf(f.team);
+    if (k < 0) return false;
+    startD.copy(ctx.ship.position).sub(startC); const R = Math.max(startD.length(), 1000); startD.y = 0; if (startD.lengthSq() < 1) startD.set(0, 0, 1); startD.normalize();
+    const ang = Math.PI * 2 * (k + 1) / (others.length + 1);
+    startD.applyAxisAngle(UP, ang);
+    for (let tries = 0; tries < 40; tries++) {
+      root.position.copy(startC).addScaledVector(startD, R); root.position.y += rand(-60, 60);
+      root.position.x += rand(-140, 140); root.position.z += rand(-140, 140);
+      if ((!ctx.solids || !ctx.solids.blocked(root.position, 40)) && !crowded(root.position, 120) && !overPlanet(root.position)) break;
+    }
+    v2.copy(startC).sub(root.position).normalize();
+    m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+    return true;
+  }
+  function spawn(wide = false, start = false) {
+    if (start && placeTeamStart()) { /* placed on its team's side of the station */ }
+    else    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
     else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
     resetMotion();
@@ -175,7 +197,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E.boltColor }
   }
   root.visible = false;
   // After the player respawns, the fight restarts with a fresh enemy.
-  ctx.entities.on('matchStart', () => { if (f.active) spawn(); });
+  ctx.entities.on('matchStart', () => { if (f.active) spawn(false, true); });
   // The launch screen is up: stand everyone down until the next launch.
   ctx.entities.on('menuOpen', () => {
     f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
