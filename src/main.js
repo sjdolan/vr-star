@@ -89,7 +89,10 @@ entities.add(cockpit);
 const instruments = createInstruments(ship);
 entities.add(instruments);               // dash panels, flight stick and throttle
 const interior = [instruments.object];   // things hidden while you sit in a corvette turret
-if (CONFIG.cockpit.detail) { const detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }   // small lived-in details: switches, dials, screens, fan, dog tag...
+let detail = null;
+if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
+// each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
+entities.on('shipClass', ({ key }) => { cockpit.setVariant(key); if (detail) detail.setVariant(key); });   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();

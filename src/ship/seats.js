@@ -86,6 +86,9 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       if (!ctx.renderer.xr.isPresenting) camera.position.copy(seats.eye);
     }
     for (const part of interior) part.visible = name === 'pilot';
+    // the gunner's pod replaces the dome of the turret you sit in, so you can see out through its glass floor
+    const ext = ctx.classes && ctx.classes.exterior;
+    if (ext) for (const tp of ext.turrets) if (tp.dome) tp.dome.visible = tp.id !== name;
     if (ctx.renderer.xr.isPresenting) seatCal.restart();
     ctx.entities.emit('seatChanged', { seat: name });
   }

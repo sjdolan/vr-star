@@ -41,7 +41,7 @@ function turretGroup(hullMat, darkMat, up) {
   g.add(yawGroup);
   // muzzles in pitchGroup space (two barrels)
   const muzzles = [new THREE.Vector3(-0.85, 0, -5.0), new THREE.Vector3(0.85, 0, -5.0)];
-  return { yawGroup, pitchGroup, muzzles, group: g };
+  return { yawGroup, pitchGroup, muzzles, group: g, dome };
 }
 
 export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
@@ -102,7 +102,7 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
     t.group.position.set(...m.pos);
     if (m.up < 0) t.group.rotation.x = Math.PI;   // hangs under the belly: its "up" points down
     out.body.add(t.group);
-    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group });
+    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
   }
   return { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
 }
