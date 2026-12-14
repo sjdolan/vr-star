@@ -17,7 +17,7 @@ export function avoidShips(me, desired, ctx) {
   const K = CONFIG.shipCollisions && CONFIG.shipCollisions.avoid;
   if (!K || !K.enabled || !CONFIG.shipCollisions.enabled || !ctx.ships) return 0;
   const myR = shipShape(me.cls).bound;
-  const T = K.seconds * (myR > 20 ? 2 : 1);   // a corvette turns slowly: it has to start its swerve twice as early
+  const T = K.seconds * (myR > 40 ? 3 : myR > 20 ? 2 : 1);   // a corvette turns slowly: it has to start its swerve twice as early (a destroyer three times)
   let worst = 0;
   push.set(0, 0, 0);
   for (const s of ctx.ships) {

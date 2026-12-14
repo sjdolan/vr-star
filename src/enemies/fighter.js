@@ -21,6 +21,7 @@ import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
+import { buildDestroyer } from './destroyerModels.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
@@ -38,6 +39,8 @@ function makeE(cls) {
   for (const [k, val] of Object.entries(spec.abs || {})) Object.defineProperty(v, k, { value: val });
   return v;
 }
+// a big ship (corvette or destroyer): scripted pilot, turrets, fighters attack it through its blind spots
+const isBig = (cls) => cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -112,7 +115,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         markerMat = isAlly ? allyMarkerMat : foeMarkerMat; marker.material = markerMat;
         lasers.setColor(isAlly ? CONFIG.ally.boltColor : accent);
         showClass(slot.cls);
-        const bw = netName && f.cls !== 'corvette' && BRAINS[netName];
+        const bw = netName && !isBig(f.cls) && BRAINS[netName];
         f.setBrain(bw || null);   // (corvettes keep the scripted pilot)
       }
     },
@@ -131,9 +134,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       const key = cls + '|' + (isAlly ? 'ally' : accent);   // (one model per class and colour, built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        m = (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
         models[key] = m; root.add(m.root);
-        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9 });
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
+          fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
       }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null;
       bubble.scale.setScalar(E.hitRadius * 1.5 / 9);
@@ -310,6 +314,27 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     desired.lerp(v1, k).normalize();
   }
 
+  // Blind spots of a destroyer (CONFIG.classes.list[cls].blindSpots): already inside one? attack. Otherwise head for
+  // the nearest, a point `dist` out along it.
+  function blindSpotAimBig(dist) {
+    const spots = (CONFIG.classes.list[tgt.cls] || {}).blindSpots;
+    if (!spots) return;
+    bsRel.copy(root.position).sub(tgt.position).normalize();
+    let goal = null, bestD = Infinity;
+    for (const b of spots) {
+      bsAft.set(b.dir[0], b.dir[1], b.dir[2]).normalize().applyQuaternion(tgt.quaternion);
+      if (Math.acos(clamp(bsRel.dot(bsAft), -1, 1)) / DEG < b.deg * 0.8) { f.hiding = 'blind'; return; }
+      bsGoalN.copy(tgt.position).addScaledVector(bsAft, b.dist);
+      const d2 = root.position.distanceToSquared(bsGoalN);
+      if (d2 < bestD) { bestD = d2; bsGoalA.copy(bsGoalN); goal = bsGoalA; }
+    }
+    f.hiding = null;
+    if (!goal) return;
+    v1.copy(goal).sub(root.position).normalize();
+    // from a distance, swing round toward the blind spot; inside ~400 m just attack (a long run round a destroyer under fire is suicide)
+    desired.lerp(v1, clamp((1200 - dist) / 350, 0, 1) * clamp((dist - 380) / 250, 0, 1) * 0.95).normalize();
+  }
+
   // Pick where to point the nose this frame (fills `desired`). `p` / `dist` = where the target is.
   function think(dt, dist, p) {
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
@@ -359,6 +384,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       desired.copy(aim).sub(root.position).normalize();
       // Fighters facing a corvette sneak in through its blind spots: dead astern, or tucked in under its nose.
       if (tgt.cls === 'corvette' && E.hitRadius < 10 && dist < 1000) blindSpotAim(dist);
+      else if (E.hitRadius < 10 && dist < 1200 && isBig(tgt.cls)) blindSpotAimBig(dist);   // destroyers: their own blind spots (CONFIG.classes)
       // Corvette with a fighter tucked in behind it (the turrets' blind spot): throttle right back so it overshoots,
       // slide sideways on the thrusters and swing round toward it, so a turret can see it again.
       cvBrake = false;
@@ -373,12 +399,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         }
       }
       // Orbiting (corvettes): inside ~450 m it swings its nose off the target so the turrets see it. The closer, the more broadside.
-      if (f.orbitK > 0 && dist < 450 && !cvBrake) {
-        const k = clamp((450 - dist) / 200, 0, 1) * f.orbitK;
+      const orR = E.orbitRange || 450;   // (destroyers start their broadside further out: CONFIG.classes ai.abs.orbitRange)
+      if (f.orbitK > 0 && dist < orR && !cvBrake) {
+        const k = clamp((orR - dist) / 200, 0, 1) * f.orbitK;
         right.set(1, 0, 0).applyQuaternion(root.quaternion);
         v1.copy(desired).cross(up.set(0, 1, 0)).normalize();               // sideways, perpendicular to the line to the target
         if (v1.dot(right) < 0) v1.negate();                                  // keep turning the way the nose is already turning
         desired.lerp(v1, k).normalize();
+        // a destroyer also keeps its distance (it is too big and slow to brawl): inside `standoff` it turns away
+        if (E.standoff && dist < E.standoff) {
+          v2.copy(root.position).sub(p).normalize();
+          desired.lerp(v2.add(v1).normalize(), clamp((E.standoff - dist) / (E.standoff * 0.5), 0, 1)).normalize();
+        }
       }
     } else if (f.state === 'extend') {
       desired.copy(extendDir);
@@ -857,6 +889,30 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }
+  // Destroyers are too big and slow to weave through rocks, wrecks or the station, so they simply keep away:
+  // spheres probed now and along the flight path (1.5 s .. 9 s ahead) push the wanted heading out, harder the
+  // deeper they reach into something. The push is smoothed so the heading never flickers (no shaking).
+  const kcPush = new THREE.Vector3(), kcSum = new THREE.Vector3(), kcP = new THREE.Vector3(), kcHit = { normal: new THREE.Vector3(), depth: 0 };
+  let kcClock = 0;
+  function keepClear(dt) {
+    if (!ctx.solids) return;
+    const K = CONFIG.destroyer.keepClear;
+    kcClock -= dt;
+    if (kcClock <= 0) {
+      kcClock = 0.1;
+      kcSum.set(0, 0, 0);
+      const R = E.hitRadius + K.margin;
+      for (const sec of K.ahead) {
+        kcP.copy(root.position).addScaledVector(f.velocity, sec);
+        if (ctx.solids.contact(kcP, R, kcHit)) kcSum.addScaledVector(kcHit.normal, clamp(kcHit.depth / (R * 0.5), 0, 2) / (1 + sec * 0.25));
+      }
+    }
+    kcPush.lerp(kcSum, Math.min(1, dt * 2));
+    const k = kcPush.length();
+    if (k > 0.02) desired.addScaledVector(kcPush, K.gain).normalize();
+    f.keepClearK = k;
+  }
+
   let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
   const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
 
@@ -893,9 +949,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
     const maxRate = E.turnRate * DEG;
     wAxis.set(0, 0, 0);
-    if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(clamp(ang * AI.turnGain, 0, maxRate));
+    // Heavy ships have a fixed, slow angular acceleration (turnAccelDeg). The turn rate asked for is capped
+    // so the ship can always brake to a stop exactly on target (rate <= sqrt(2 * accel * angle left));
+    // without that cap a slow-accelerating ship overshoots, swings back, and shakes on the spot.
+    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * DEG;
+    if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(Math.min(ang * AI.turnGain, maxRate, Math.sqrt(2 * acc * 0.8 * ang)));
     wAxis.sub(angVel);                                                  // change of spin wanted
-    const maxD = AI.turnAccel * (E.turnAccelMul || 1) * DEG * dt, dl = wAxis.length();
+    const maxD = acc * dt, dl = wAxis.length();
     if (dl > maxD) wAxis.multiplyScalar(maxD / dl);
     angVel.add(wAxis);
     const sp = angVel.length();
@@ -989,6 +1049,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
     if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
+    if (E.noGuns) return;                          // a destroyer: turrets only (turrets.js)
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
     if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
     v1.copy(aim).sub(root.position).normalize();
@@ -1019,6 +1080,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       think(dt, dist, tgt.position);
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
+    if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
     if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
     avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
@@ -1032,7 +1094,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       root.position.addScaledVector(fwd, f.speed * dt);
       f.velocity.copy(fwd).multiplyScalar(f.speed);
     }
-    if (tgt && tgt.cls === 'corvette' && E.hitRadius < 10) { f.stats.vsCorvetteTime = (f.stats.vsCorvetteTime || 0) + dt; if (f.hiding) f.stats.blindTime = (f.stats.blindTime || 0) + dt; }
+    if (tgt && isBig(tgt.cls) && E.hitRadius < 10) { f.stats.vsCorvetteTime = (f.stats.vsCorvetteTime || 0) + dt; if (f.hiding) f.stats.blindTime = (f.stats.blindTime || 0) + dt; }
     if (tgt) shoot(dt, dist);
     if (turretSys) turretSys.update(dt);
     if (possess) return;
@@ -1062,6 +1124,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     angVel.set(0, 0, 0); coverCool = threadCool = flipCool = 2; decideClock = 0.3; f.hitAge = 99; relightWait = 0;
     f.ctl.thrustX = f.ctl.thrustY = 0; f.stats = { ...f.stats, time: 0 };
   };
+  f.useClass = (cls) => showClass(cls);   // the autopilot: fly with the numbers of the player's ship class
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   const impulseStep = new THREE.Vector3();
   function drive(dt) {

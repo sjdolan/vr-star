@@ -16,7 +16,12 @@ export function createAudio() {
       ac = new AC();
       master = ac.createGain();
       master.gain.value = CONFIG.audio.volume;
-      master.connect(ac.destination);
+      // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
+      // this their sum clips (harsh distortion). Fast attack, high ratio, just under full scale.
+      const limiter = ac.createDynamicsCompressor();
+      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+      limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      master.connect(limiter); limiter.connect(ac.destination);
       // One second of white noise, reused for explosions.
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = noise.getChannelData(0);
@@ -50,6 +55,15 @@ export function createAudio() {
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start);
 
   const ready = () => ac && ac.state === 'running';
+  // Busy sounds (other ships' shots, bolt splats, hit ticks) can fire dozens of times a second in a
+  // 5v5. Each one builds a few audio nodes, so cap how many of each start per 100 ms.
+  const recent = {};
+  const room = (kind, max) => {
+    const now = ac.currentTime, r = recent[kind] || (recent[kind] = []);
+    while (r.length && now - r[0] > 0.1) r.shift();
+    if (r.length >= max) return false;
+    r.push(now); return true;
+  };
 
   return {
     start,
@@ -143,6 +157,7 @@ export function createAudio() {
     // Small "tick" when a bolt hits a drone.
     hit() {
       if (!ready()) return;
+      if (!room('hit', 2)) return;
       const t = ac.currentTime;
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'square';
@@ -198,6 +213,7 @@ export function createAudio() {
     // Enemy cannon: a lower, softer "pew". `closeness` 0..1 (louder when the enemy is near).
     enemyLaser(closeness = 1) {
       if (!ready() || closeness <= 0.02) return;
+      if (!room('enemyLaser', 3)) return;
       const t = ac.currentTime;
       const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
       o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 2500;
@@ -282,6 +298,7 @@ export function createAudio() {
     // Quiet little "tck" when a bolt splats on a rock. `vol` 0..1 (fainter when far away).
     rockHit(vol = 1) {
       if (!ready() || vol <= 0.03) return;
+      if (!room('rockHit', 2)) return;
       const t = ac.currentTime;
       const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
       src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 0.8;

@@ -119,7 +119,7 @@ export function createCollisions(ctx) {
   // corvette feels a nudge.
   const S = CONFIG.shipCollisions;
   const bodies = [];
-  for (let i = 0; i < 8; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
+  for (let i = 0; i < 12; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
   const hitOut = { depth: 0, normal: new THREE.Vector3(), point: new THREE.Vector3() }, nb = new THREE.Vector3();
   const massOf = (cls) => S.mass[cls] || 1;
   function gather() {

@@ -101,7 +101,8 @@ export function createDesktopInput(element) {
       controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
       controls.menuSelect = keys.has('Enter') || keys.has('Space');
       controls.seatCycle = keys.has('Tab') || (pad ? pad.seat : false);                       // corvette: next seat
-      controls.seatPick = keys.has('Digit1') ? 1 : keys.has('Digit2') ? 2 : keys.has('Digit3') ? 3 : 0;   // corvette: pilot / dorsal / ventral
+      controls.seatPick = 0;                                                                   // big ships: 1 = bridge, 2.. = the turrets
+      for (let k = 1; k <= 7; k++) if (keys.has('Digit' + k)) { controls.seatPick = k; break; }
       controls.weaponSwap = keys.has('KeyX');                                                 // corvette turret: plasma / flak
       controls.targetNext = keys.has('KeyT') || (pad ? pad.target : false);
       controls.fire = mouseFire || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight')

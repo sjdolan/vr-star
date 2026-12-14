@@ -2,7 +2,7 @@
 // Scenarios: cvt (corvette v Talon), cv2t (corvette v 2 Talons), cvcv (corvette v corvette), fleet (corvette+Talon v corvette+Talon)
 // Needs a dev server (npx vite --port 5199) and playwright (PW_PATH). Runs about one sim second per real second, one page per scenario in parallel.
 const PW = process.env.PW_PATH || 'playwright';
-const { chromium } = await import(PW);
+const PWM = await import(PW); const { chromium } = PWM.default || PWM;
 const SECS = +process.argv[2] || 120;
 const names = process.argv.slice(3).length ? process.argv.slice(3) : ['cvt', 'cv2t', 'cvcv', 'fleet'];
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });

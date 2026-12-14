@@ -21,26 +21,25 @@ const PALETTES = {
   player: { hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x2a3648 },
 };
 
-function turretGroup(hullMat, darkMat, up) {
-  // base ring + dome + twin barrels, pointing -z at yaw 0; local +y is "out of the hull".
+// A ball turret: base ring + dome + barrels, pointing -z at yaw 0; local +y is "out of the hull".
+// scale: 1 = the corvette's; barrels: 2 (twin) or 3 (a heavy triple). Exported for the destroyers.
+export function turretGroup(hullMat, darkMat, scale = 1, barrels = 2) {
+  const s = scale;
   const yawGroup = new THREE.Group(), pitchGroup = new THREE.Group();
-  const baseGeo = mergeGeometries([
-    new THREE.CylinderGeometry(1.7, 2.0, 0.6, 14).translate(0, 0.3, 0),
-  ]);
-  yawGroup.add(new THREE.Mesh(baseGeo, darkMat));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), hullMat);
-  dome.position.y = 0.6;
-  pitchGroup.position.y = 1.15;
-  const barrels = [];
-  for (const s of [-1, 1]) {
-    barrels.push(new THREE.CylinderGeometry(0.11, 0.15, 3.6, 8).rotateX(Math.PI / 2).translate(s * 0.85, 0, -3.3));
+  yawGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(1.7 * s, 2.0 * s, 0.6 * s, 14).translate(0, 0.3 * s, 0), darkMat));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.15 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), hullMat);
+  dome.position.y = 0.6 * s;
+  pitchGroup.position.y = 1.15 * s;
+  const geos = [], muzzles = [];
+  for (let i = 0; i < barrels; i++) {
+    const x = (i - (barrels - 1) / 2) * (barrels > 2 ? 0.75 : 1.7) * s;
+    geos.push(new THREE.CylinderGeometry(0.11 * s, 0.15 * s, 3.6 * s, 8).rotateX(Math.PI / 2).translate(x, 0, -3.3 * s));
+    muzzles.push(new THREE.Vector3(x, 0, -5.0 * s));
   }
-  pitchGroup.add(new THREE.Mesh(mergeGeometries(barrels.map((g) => g.index ? g.toNonIndexed() : g)), darkMat));
+  pitchGroup.add(new THREE.Mesh(mergeGeometries(geos.map((g) => g.index ? g.toNonIndexed() : g)), darkMat));
   yawGroup.add(dome, pitchGroup);
   const g = new THREE.Group();
   g.add(yawGroup);
-  // muzzles in pitchGroup space (two barrels)
-  const muzzles = [new THREE.Vector3(-0.85, 0, -5.0), new THREE.Vector3(0.85, 0, -5.0)];
   return { yawGroup, pitchGroup, muzzles, group: g, dome };
 }
 
@@ -101,9 +100,9 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
     { id: 'ventral', pos: [0, Y - 3.95, -1.5], up: -1 },
   ];
   for (const m of mounts) {
-    const t = turretGroup(hull, dark, m.up);
+    const t = turretGroup(hull, dark);
     t.group.position.set(...m.pos);
-    if (m.up < 0) t.group.rotation.x = Math.PI;   // hangs under the belly: its "up" points down
+    if (m.up < 0) t.group.rotation.z = Math.PI;   // hangs under the belly: its "up" points down (turned over sideways, so its "forward" still faces the bow)
     out.body.add(t.group);
     turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
   }
