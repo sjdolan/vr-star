@@ -15,12 +15,14 @@ import { CONFIG } from '../config.js';
 import { buildCorvette } from '../enemies/corvetteModel.js';
 import { buildDestroyer } from '../enemies/destroyerModels.js';
 import { createBridge } from './bridge.js';
+import { createDestroyerBridge } from './destroyerBridge.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 
 export function createClasses(ctx, { ship, cockpit, lasers }) {
   const saved = []; // [object, key, oldValue]
   const set = (o, k, v) => { saved.push([o, k, o[k]]); o[k] = v; };
   let bridge = null, exterior = null;
+  const bridges = {};   // one bridge per big class: the corvette's, and a glass battleship bridge per destroyer
   const exteriors = {};   // one hull per big class, built the first time you fly it
   const isBig = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   ctx.shipClass = CONFIG.classes.default;
@@ -54,7 +56,9 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       set(ctx.player, 'cls', ctx.shipClass);   // (the AI looks at this: fighters sneak in behind a corvette)
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (isBig(ctx.shipClass)) {
-        if (!bridge) bridge = createBridge(ship, cockpit.glowMat);
+        const k0 = ctx.shipClass;
+        bridge = bridges[k0] || (bridges[k0] = k0 === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, k0));
+        for (const b2 of Object.values(bridges)) b2.root.visible = false;
         exterior = exteriors[ctx.shipClass];
         if (!exterior) {
           const k = ctx.shipClass;
@@ -76,7 +80,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
     },
     restore() {
       while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; }
-      if (bridge) bridge.root.visible = false;
+      for (const b2 of Object.values(bridges)) b2.root.visible = false;
       for (const e of Object.values(exteriors)) e.root.visible = false;
       if (ctx.seats) ctx.seats.reset();
       cockpit.object.visible = true;

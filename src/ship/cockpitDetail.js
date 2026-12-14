@@ -448,7 +448,10 @@ export function createCockpitDetail(ship, glowMat) {
     // 'kestrel': bubble canopy, so the roof-mounted panel, pipes, globe screen and overhead lamps go away
     setVariant(key) {
       const roof = key !== 'kestrel';
-      roofGroup.visible = roof;
+      // the destroyers' glass bridge has its own consoles: the fighter's side consoles and roof pieces would only block the glass
+      const capital = !!(CONFIG.classes.list[key] || {}).capital;
+      for (const ch of root.children) ch.visible = !capital;
+      roofGroup.visible = roof && !capital;
       layBars(roof ? BAR_LINES.pillar : BAR_LINES.dash);
       // the Kestrel's lighter, pale-painted interior vs the Talon's dark armour
       hullMat.color.setRGB(roof ? 1 : 1.45, roof ? 1 : 1.55, roof ? 1 : 1.7);
