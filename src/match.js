@@ -38,7 +38,7 @@ export function createMatch(ctx, camera) {
   match.start = (lives) => {
     match.lives = lives; match.active = true; match.over = false; match.result = null;
     match.phase = 'alive'; finishAfterDeath = false; t = 0; step = 0;
-    for (const s of ships()) { s.lives = lives; s.out = false; }
+    for (const s of ships()) { s.lives = s.startLives || lives; s.out = false; }   // (startLives: this ship's own lives, from the lobby card)
     ctx.player.spectator = false; ctx.player.protect = 0;
     fade.set(0);
     if (ctx.spawns) {   // every team in its own group, the groups well apart; you go to your team's place

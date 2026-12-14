@@ -514,6 +514,9 @@ export const CONFIG = {
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
   match: {
     livesDefault: 3, livesMin: 1, livesMax: 9,
+    // Big ships get fewer lives: a share of the LIVES setting (rounded, at least 1). Any card's lives can also be
+    // set by hand on the launch screen (click the heart in the card's top bar, L key, or pad d-pad up / down on the card).
+    livesByClass: { corvette: 0.67, lance: 0.34, bastion: 0.34 },
     // Your ship is destroyed: a warm glow fills the cockpit, then it fades gently to black. No shake, no spin.
     deathGlowSeconds: 0.8,      // fade up to the glow
     deathGlowAlpha: 0.7,        // how strong the glow gets (0..1)
