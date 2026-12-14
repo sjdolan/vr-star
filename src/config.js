@@ -417,7 +417,10 @@ export const CONFIG = {
     gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much
     corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
     pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
-    jinkInterval: 0.45,     // thruster jinks: how often it changes direction (seconds)
+    jinkInterval: 0.45,
+    // HUNTER personality (lobby: P / pad X / click the pilot name): the test bot as an AI pilot. Works a stick like yours (your Rhythm-mode rates),
+    // aims at where you were `lag` seconds ago, never breaks off, fires on every beat it has a shot.
+    hunter: { lag: 0.25, pitchRate: 85, yawRate: 45, rollRate: 90, smoothing: 8, bankDeg: 20, farDist: 500, boostAt: 900, closeDist: 180, fightThrottle: 0.7, closeThrottle: 0.35 },     // thruster jinks: how often it changes direction (seconds)
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---

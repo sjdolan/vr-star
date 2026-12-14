@@ -69,7 +69,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   if (!possess) root.add(marker);
 
   const f = {
-    name: E.name, team: possess ? 'player' : 'red', cls: 'talon', kind, active: false, lives: 0, out: false, grace: 0, target: null,
+    name: E.name, team: possess ? 'player' : 'red', cls: 'talon', pilot: 'ace', kind, active: false, lives: 0, out: false, grace: 0, target: null,
     position: root.position, quaternion: root.quaternion, radius: E.hitRadius, dead: true,
     defenses,
     model: root, // the 3D model of the current class (the cockpit target display draws a wireframe copy)
@@ -105,6 +105,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         f.team = slot.team; f.name = slot.name;
         isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
         if (slot.accent !== undefined) accent = slot.accent;
+        f.pilot = slot.pilot === 'hunter' ? 'hunter' : 'ace';   // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot
         markerMat = isAlly ? allyMarkerMat : foeMarkerMat; marker.material = markerMat;
         lasers.setColor(isAlly ? CONFIG.ally.boltColor : accent);
         showClass(slot.cls);
@@ -335,6 +336,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     tailTimer = chased ? tailTimer + dt : Math.max(0, tailTimer - dt * 2);
     calm -= dt;
+    // HUNTER personality: flies like the test bot (your own stick limits, bank-and-pull, a reaction lag), never breaks off. The script still gets it out of the station.
+    if (f.pilot === 'hunter' && f.smart && E.hitRadius < 10) {
+      if (!inStationVoid(ctx, root.position) && f.state !== 'leave') { hunterThink(dt, dist); return; }
+      if (f.state === 'hunt') f.state = 'attack';
+    }
     // Neural-net pilot (brain.js): it makes the combat decisions; the script only takes over inside the station (to get out).
     if (f.brain && f.smart) {
       if (!inStationVoid(ctx, root.position) && f.state !== 'leave') { brainThink(dt, dist, p); return; }
@@ -415,6 +421,44 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         desired.multiplyScalar(0.45).addScaledVector(v2, 0.55).normalize();
       }
     }
+  }
+
+  // --- HUNTER personality: the test bot from scripts/sim/runMatch.mjs as an AI pilot ---
+  // It aims at where its target WAS a moment ago (reaction lag), moved on by the speed it had then, plus the lead for the bolts.
+  // Steering works a stick like yours (steerHunter): roll the target "overhead" and pull when it is well off the nose, fine pitch / yaw near it.
+  const hist = [], hP = new THREE.Vector3(), hV = new THREE.Vector3(), hStick = { pitch: 0, yaw: 0, roll: 0 };
+  let huntSpeed = 60;
+  function hunterThink(dt, dist) {
+    const H = AI.hunter;
+    if (f.state !== 'hunt') { f.state = 'hunt'; hist.length = 0; }
+    const now = ctx.elapsed || 0;
+    hist.push({ t: now, who: tgt, p: tgt.position.clone(), v: tgt.velocity.clone() });
+    while (hist.length > 2 && hist[1].t <= now - H.lag) hist.shift();
+    const h = hist[0];
+    if (h.who === tgt) { hP.copy(h.p).addScaledVector(h.v, now - h.t); hV.copy(h.v); } else { hP.copy(tgt.position); hV.copy(tgt.velocity); }
+    if (solveLead(leadV, root.position, f.velocity, hP, hV, E.boltSpeed, E.boltLife) > 0) desired.copy(leadV).normalize();
+    else desired.copy(hP).addScaledVector(hV, dist / E.boltSpeed).sub(root.position).normalize();
+    // throttle like the bot: flat out when far (afterburner past boostAt), cruise in a fight, ease off when close
+    const lo = E.minSpeed, hi = E.maxSpeed;
+    huntSpeed = dist > H.farDist ? hi * (dist > H.boostAt ? E.boostMultiplier : 1) : dist < H.closeDist ? lo + (hi - lo) * H.closeThrottle : lo + (hi - lo) * H.fightThrottle;
+    speedMode = 'hunt'; f.ctl.thrustX = f.ctl.thrustY = 0;
+    if (f.drift) relight();
+  }
+  const sQ = new THREE.Quaternion(), sAx = new THREE.Vector3();
+  function steerHunter(dt) {
+    const H = AI.hunter, k = E.turnRate / 85;                     // its stick rates are yours in Rhythm mode (scaled for faster ship classes / normal pacing)
+    v1.copy(desired).applyQuaternion(qTmp.copy(root.quaternion).invert());   // the wanted heading in the ship's own axes
+    const off = Math.acos(clamp(-v1.z, -1, 1));
+    let pitch = clamp(Math.atan2(v1.y, -v1.z) * 3, -1, 1), yaw = clamp(Math.atan2(v1.x, -v1.z) * 4, -1, 1), roll = 0;
+    if (off > H.bankDeg * DEG) { roll = clamp(Math.atan2(v1.x, v1.y) * 1.5, -1, 1); if (v1.y < 0 && Math.abs(v1.x) < 0.3 * Math.abs(v1.y) && v1.z > -0.2) pitch = 1; }
+    const e = 1 - Math.exp(-H.smoothing * dt);
+    hStick.pitch += (pitch - hStick.pitch) * e; hStick.yaw += (yaw - hStick.yaw) * e; hStick.roll += (roll - hStick.roll) * e;
+    sQ.setFromAxisAngle(sAx.set(1, 0, 0), hStick.pitch * H.pitchRate * k * DEG * dt); root.quaternion.multiply(sQ);
+    sQ.setFromAxisAngle(sAx.set(0, 1, 0), -hStick.yaw * H.yawRate * k * DEG * dt); root.quaternion.multiply(sQ);
+    sQ.setFromAxisAngle(sAx.set(0, 0, 1), -hStick.roll * H.rollRate * k * DEG * dt); root.quaternion.multiply(sQ);
+    root.quaternion.normalize();
+    angVel.set(0, 0, 0);
+    bank += (0 - bank) * Math.min(1, dt * 5); body.rotation.z = -bank;   // (it really rolls now, so no fake banking)
   }
 
   // --- Neural-net pilot ---
@@ -887,6 +931,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
 
   function steer(dt) {
+    if (f.smart && f.state === 'hunt') return steerHunter(dt);
     if (f.smart) return steerSmart(dt);
     // Turn toward `desired`, no faster than the turn rate. Keeps its own "up" so it never flips.
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
@@ -903,6 +948,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function speedTarget(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'brain') return brainSpeed;
+    if (speedMode === 'hunt') return huntSpeed;
     if (cvBrake && f.state === 'attack') return E.minSpeed;
     if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
@@ -930,7 +976,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt;
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
-    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain') || !gunTgt) return;
+    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
     if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
@@ -938,7 +984,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
     if (ctx.solids && ctx.solids.segmentHit(root.position, gunTgt.position) >= 0) return; // something solid is in the way: hold fire
-    if (rh && !ctx.rhythm.aiBeatReady(f)) return;
+    if (rh && !ctx.rhythm.aiBeatReady(f, f.state === 'hunt' ? 1 : undefined)) return;   // (the hunter never skips a beat it has a shot on)
     fireCool = 1 / E.fireRate;
     const mz = E.muzzle || MUZZLE_TALON;
     v2.set(gunSide * mz.x, mz.y, mz.z).applyQuaternion(root.quaternion).add(root.position);

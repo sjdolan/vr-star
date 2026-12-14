@@ -2,7 +2,7 @@
 // Reports kills each way, crashes, how long each side had a shot lined up, where the AI's time went.
 // Needs vite dev on :5199 and PW_PATH.
 //   node scripts/ai-eval.mjs [seconds] [scenario] [maps...]      scenario: 1v1 (default) | 2v2 | ffa | aivai
-//   env: SEED=n  SKILL=1 (bot skill; 0.6 = sloppier)  CFG='{"ai.flip.chance":0}'  CFGB='{...}' (aivai: pilot B's numbers)  TRACE=1  RUNS=n (seeds per map)  CLS=corvette|kestrel (1v1 AI ship)
+//   env: SEED=n  SKILL=1 (bot skill; 0.6 = sloppier)  CFG='{"ai.flip.chance":0}'  CFGB='{...}' (aivai: pilot B's numbers)  TRACE=1  RUNS=n (seeds per map)  CLS=corvette|kestrel (1v1 AI ship)  PILOT=hunter (AI personality; aivai: pilot A)  PILOTB=hunter (aivai pilot B)
 import { runMatch } from './sim/runMatch.mjs';
 const { chromium } = await import(process.env.PW_PATH);
 const SECS = +process.argv[2] || 180;
@@ -20,7 +20,7 @@ for (const id of maps) {
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id);
   await p.reload(); await p.waitForTimeout(3000);
   for (let run = 0; run < RUNS; run++) {
-    const r = await p.evaluate(runMatch, { secs: SECS, scen: SCEN, seed: SEED + run * 7919, skill: SKILL, cfg: CFG, cfgB: CFGB, trace: !!process.env.TRACE, aiCls: process.env.CLS });
+    const r = await p.evaluate(runMatch, { secs: SECS, scen: SCEN, seed: SEED + run * 7919, skill: SKILL, cfg: CFG, cfgB: CFGB, trace: !!process.env.TRACE, aiCls: process.env.CLS, pilotA: process.env.PILOT, pilotB: process.env.PILOTB });
     if (r.trace.length) console.log(r.trace.join('\n'));
     delete r.trace;
     console.log(JSON.stringify(r));

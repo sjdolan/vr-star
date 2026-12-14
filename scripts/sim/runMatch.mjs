@@ -35,9 +35,9 @@ export function runMatch(opts) {
   const F = c.fighters.all;
   for (const f of F) f.configure(null);
   let ai = [];
-  if (scen === '1v1') { F[0].configure({ team: 'red', name: 'AI0', cls: opts.aiCls || 'talon' }); ai = [F[0]]; }
-  else if (scen === '2v2') { F[0].configure({ team: 'player', name: 'WING', friendly: true }); F[1].configure({ team: 'red', name: 'AI1' }); F[2].configure({ team: 'red', name: 'AI2' }); ai = [F[1], F[2]]; }
-  else if (scen === 'aivai') { F[0].configure({ team: 'A', name: 'A' }); F[1].configure({ team: 'B', name: 'B' }); ai = [F[0], F[1]]; }
+  if (scen === '1v1') { F[0].configure({ team: 'red', name: 'AI0', cls: opts.aiCls || 'talon', pilot: opts.pilotA }); ai = [F[0]]; }
+  else if (scen === '2v2') { F[0].configure({ team: 'player', name: 'WING', friendly: true }); F[1].configure({ team: 'red', name: 'AI1', pilot: opts.pilotA }); F[2].configure({ team: 'red', name: 'AI2', pilot: opts.pilotA }); ai = [F[1], F[2]]; }
+  else if (scen === 'aivai') { F[0].configure({ team: 'A', name: 'A', pilot: opts.pilotA }); F[1].configure({ team: 'B', name: 'B', pilot: opts.pilotB }); ai = [F[0], F[1]]; }
   else { for (let i = 0; i < 3; i++) F[i].configure({ team: 'T' + i, name: 'AI' + i }); ai = F.slice(0, 3); }
   const active = F.filter((f) => f.active);
   c.ships = [c.player, ...active];
