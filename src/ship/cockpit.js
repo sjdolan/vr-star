@@ -58,7 +58,7 @@ const mirrorX = (v) => [-v[0], v[1], v[2]];
 
 // Each fighter has its own canopy shell (the dash, panels, stick and throttle are shared, see instruments.js):
 //   talon   - heavy and armoured: thick ribbed struts, a visor brow, cheek armour, an armoured skylight
-//   kestrel - a light fighter's bubble: slim front bow, one rear hoop and a glass dome, nothing else overhead
+//   kestrel - a light fighter's frameless bubble: no A-pillars, a glass dome, one rear hoop, pale paint, lit bars on the dash
 // Both have glass under and around the seat (a see-through floor) so you can feel where "down" is in VR.
 export function createCockpit(ship) {
   const root = new THREE.Group();
@@ -67,7 +67,7 @@ export function createCockpit(ship) {
   const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xf0f8f6, emissive: 0x1d2625 });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false });
   // the Kestrel's frame is pale, light-alloy blue-grey; the Talon keeps the dark green-grey armour
-  const kestrelMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xd8ecff, emissive: 0x1e2a36 });
+  const kestrelMat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), color: 0xc9d6e6, emissive: 0x1a2230 });
   const shells = { talon: buildShell('talon', hullMat, glowMat), kestrel: buildShell('kestrel', kestrelMat, glowMat) };
   for (const k in shells) root.add(shells[k]);
   let variant = 'talon';
@@ -86,9 +86,10 @@ function buildShell(kind, hullMat, glowMat) {
   const k = heavy ? 1.2 : 0.85;   // strut thickness: the Talon is armoured, the Kestrel is light
   // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
-    [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], heavy ? 0.085 : 0.048],  // front pillar (left): A-pillar (the lit bars sit on it)
     [[-1.0, -0.4, -0.85], [-0.9, -0.4, 0.62], 0.075 * k],                // side sill (left)
   ];
+  // the Talon's armoured A-pillars carry the lit bars; the Kestrel has none: its windscreen is the frameless bubble
+  if (heavy) struts.push([[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.085]);
   if (heavy) struts.push([[-0.42, 0.52, -0.30], [0.42, 0.52, -0.30], 0.055 * k]);   // brow (joins the pillar tops, above the view)
   if (heavy) struts.push(
     [[0, 0.58, -0.30], [0, 0.58, 0.62], 0.05 * k],            // roof spine
@@ -98,6 +99,8 @@ function buildShell(kind, hullMat, glowMat) {
     [[-0.5, 0.40, 0.0], [0.5, 0.40, 0.0], 0.035],             // roof rib (middle)
     [[-0.5, 0.35, 0.3], [0.5, 0.35, 0.3], 0.035],             // roof rib (rear)
     [[-0.9, -0.4, 0.0], [-0.47, 0.42, 0.0], 0.07],            // mid side pillar (left)
+    [[-0.748, 0, -0.61], [-0.69, 0, 0], 0.05],                // armoured side-window rails (left), front pane
+    [[-0.69, 0, 0], [-0.666, 0, 0.62], 0.05],                 // ...and rear pane
   );
   for (const [a, b, t] of struts) {
     hull.push(...tube(a, b, t));
@@ -164,12 +167,12 @@ function buildShell(kind, hullMat, glowMat) {
     const gh = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gp), 24, 0.006, 4, false);
     glow.push(gh.index ? gh.toNonIndexed() : gh);
     hull.push(box([0, 0.66, 0.92], [1.9, 0.08, 0.12]));                        // turtle-deck cap on the bulkhead
-    // the front bow: a slim arch over the windscreen joining the pillar tops (instead of the Talon's straight brow)
-    const bow = [V(-0.42, 0.52, -0.30), V(-0.22, 0.6, -0.33), V(0, 0.63, -0.34), V(0.22, 0.6, -0.33), V(0.42, 0.52, -0.30)];
-    const bg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bow), 20, 0.028, 8, false);
-    hull.push(bg.index ? bg.toNonIndexed() : bg);
-    const bgl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bow.map((p) => p.clone().add(V(0, -0.03, 0.022)))), 20, 0.006, 4, false);
-    glow.push(bgl.index ? bgl.toNonIndexed() : bgl);
+    // a low coaming round the dash top where the bubble meets the nose, with a light strip
+    const co = [V(-0.95, -0.36, -0.6), V(-0.8, -0.27, -0.98), V(0, -0.22, -1.08), V(0.8, -0.27, -0.98), V(0.95, -0.36, -0.6)];
+    const cg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(co), 28, 0.035, 8, false);
+    hull.push(cg.index ? cg.toNonIndexed() : cg);
+    const cgl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(co.map((p) => p.clone().add(V(0, 0.035, 0.02)))), 28, 0.006, 4, false);
+    glow.push(cgl.index ? cgl.toNonIndexed() : cgl);
   }
   const flat = (g) => (g.index ? g.toNonIndexed() : g);
   group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat));
