@@ -185,7 +185,7 @@ export function createInkStyle(scene, renderer) {
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
       if (o.material.isMeshLambertMaterial) patchMaterial(o.material, geo.boundingSphere.radius);
       const m = o.material;
-      if (C.outlines && !m.transparent && m.opacity >= 1) addOutline(o);
+      if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) addOutline(o);   // inkNoOutline: shells you sit inside
     }
   }
 
