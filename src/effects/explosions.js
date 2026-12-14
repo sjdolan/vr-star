@@ -8,6 +8,7 @@
 // garbage collector (more stalls). Small puffs (rock splats) use the same slots.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { CONFIG } from '../config.js';
 
 function dotTexture() {
   const c = document.createElement('canvas');
@@ -69,9 +70,13 @@ export function createExplosions(scene) {
     s.points.visible = true;
     s.flash.position.copy(position);
     s.flash.visible = true;
+    // A ship blowing up also throws out a multicolour firework shell (src/effects/sparks.js).
+    if (api.sparks && size >= 0.8 && !s.small) api.sparks.burst(position, Math.round(CONFIG.fx.boom.stars * Math.min(size, 2) / 1.8), 90 * size, c, { size: CONFIG.fx.boom.size * Math.min(size, 2) / 1.8, life: CONFIG.fx.boom.life, drag: 1.6, spread: 0.3, palette: shell });
   }
+  const shell = [0xff5030, 0xffc040, 0xffffff, 0x60c0ff, 0xff60d0].map((h) => new THREE.Color(h));
 
-  return {
+  const api = {
+    sparks: null,
     spawn,
     update(dt) {
       for (const s of slots) {
@@ -89,4 +94,5 @@ export function createExplosions(scene) {
       }
     },
   };
+  return api;
 }

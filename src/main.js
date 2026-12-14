@@ -27,6 +27,7 @@ import { createMatch } from './match.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
+import { createSparks } from './effects/sparks.js';
 import { createComfort } from './effects/comfort.js';
 import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
@@ -100,6 +101,9 @@ driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopI
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
 ctx.explosions = explosions;
+ctx.sparks = createSparks(scene, renderer);     // the fireworks: bolt trails, hit sprays, flak star-shells (one draw call)
+explosions.sparks = ctx.sparks;
+entities.add(ctx.sparks);
 ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
