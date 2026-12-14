@@ -21,9 +21,12 @@ import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
-import { findHide, findArch, findTunnel, insideStation, stationExit, arenaNear } from './cover.js';
+import { createNet, brainStep } from './brain.js';
+import { findHide, findArch, findTunnel, insideStation, inStationVoid, stationExit, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
+// Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json. CONFIG.ai.brain picks the one the AI fighters fly with.
+const BRAINS = import.meta.glob('./brains/*.json', { eager: true, import: 'default' });
 const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
 // The AI numbers for a ship class: CONFIG.enemy with the class's multipliers (read live, so Rhythm mode's pacing still applies) and fixed extras.
 function makeE(cls) {
@@ -105,6 +108,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         markerMat = isAlly ? allyMarkerMat : foeMarkerMat; marker.material = markerMat;
         lasers.setColor(isAlly ? CONFIG.ally.boltColor : accent);
         showClass(slot.cls);
+        const bw = CONFIG.ai.brain && f.cls !== 'corvette' && BRAINS[`./brains/${CONFIG.ai.brain}.json`];
+        f.setBrain(bw || null);   // (corvettes keep the scripted pilot)
       }
     },
   };
@@ -151,7 +156,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const fwd = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3(), playerVel = new THREE.Vector3();
   const chaserPos = new THREE.Vector3(), tf = new THREE.Vector3();
-  const aim = new THREE.Vector3(), leadV = new THREE.Vector3();
+  const aim = new THREE.Vector3(), leadV = new THREE.Vector3(), trueAim = new THREE.Vector3(), shotDir = new THREE.Vector3();
   const coverC = new THREE.Vector3(), coverP = new THREE.Vector3();
   const angVel = new THREE.Vector3(), qErr = new THREE.Quaternion(), dq = new THREE.Quaternion(), wAxis = new THREE.Vector3();
   const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
@@ -281,6 +286,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     errNext -= dt;
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }
     err.lerp(errGoal, Math.min(1, dt * 4));
+    trueAim.copy(aim);   // the gimbal swings the bolts onto the real lead point, like the player's (only a small error left)
+    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg || 0) * DEG));
     aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * DEG));
     f.aimPoint = aim;
   }
@@ -328,13 +335,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     tailTimer = chased ? tailTimer + dt : Math.max(0, tailTimer - dt * 2);
     calm -= dt;
+    // Neural-net pilot (brain.js): it makes the combat decisions; the script only takes over inside the station (to get out).
+    if (f.brain && f.smart) {
+      if (!inStationVoid(ctx, root.position) && f.state !== 'leave') { brainThink(dt, dist, p); return; }
+      if (f.state === 'brain') f.state = 'attack';
+    }
     if (f.smart && smartStates(dt, dist, p, chased)) return;
 
     if (f.state === 'attack') {
-      if (dist < E.extendDistance) {
+      if (dist < E.extendDistance && E.hitRadius < 10) {   // (a corvette never breaks away: it turns to bring its turrets round)
         f.state = 'extend'; timer = E.extendTime;
         extendDir.copy(fwd).add(v2.set(rand(-0.5, 0.5), rand(-0.5, 0.5), 0).applyQuaternion(root.quaternion)).normalize();
-      } else if (tailTimer > E.tailTime && calm <= 0) {
+      } else if (tailTimer > E.tailTime && calm <= 0 && E.hitRadius < 10) {   // (a corvette never breaks and runs: it keeps its broadside on and lets the turrets work)
         f.state = 'evade'; timer = E.evadeTime; evadeFlip = 0; evadeAngle = rand(0, Math.PI * 2); evadeSide = 1;
       }
     }
@@ -347,8 +359,21 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       desired.copy(aim).sub(root.position).normalize();
       // Fighters facing a corvette sneak in through its blind spots: dead astern, or tucked in under its nose.
       if (tgt.cls === 'corvette' && E.hitRadius < 10 && dist < 1000) blindSpotAim(dist);
+      // Corvette with a fighter tucked in behind it (the turrets' blind spot): throttle right back so it overshoots,
+      // slide sideways on the thrusters and swing round toward it, so a turret can see it again.
+      cvBrake = false;
+      if (E.hitRadius >= 10 && dist < 500) {
+        v1.copy(p).sub(root.position).normalize();
+        if (fwd.dot(v1) < -0.5) {
+          cvBrake = true; f.stats.cvBrake = (f.stats.cvBrake || 0) + dt;
+          right.set(1, 0, 0).applyQuaternion(root.quaternion); up.set(0, 1, 0).applyQuaternion(root.quaternion);
+          const side = Math.sign(v1.dot(right)) || 1;
+          desired.copy(fwd).multiplyScalar(0.3).addScaledVector(right, side).addScaledVector(up, 0.25 * (Math.sign(v1.dot(up)) || 1)).normalize();
+          f.ctl.thrustX = side; f.ctl.thrustY = 0;
+        }
+      }
       // Orbiting (corvettes): inside ~450 m it swings its nose off the target so the turrets see it. The closer, the more broadside.
-      if (f.orbitK > 0 && dist < 450) {
+      if (f.orbitK > 0 && dist < 450 && !cvBrake) {
         const k = clamp((450 - dist) / 200, 0, 1) * f.orbitK;
         right.set(1, 0, 0).applyQuaternion(root.quaternion);
         v1.copy(desired).cross(up.set(0, 1, 0)).normalize();               // sideways, perpendicular to the line to the target
@@ -359,6 +384,19 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       desired.copy(extendDir);
     } else { // evade: a hard break
       if (f.smart) jink(dt, 0.6); // evade: a hard break that flips direction every ~0.7 s, bending away from the chaser
+      if (f.smart && AI.breakTurn) {
+        // Break turn: pull as hard as possible across the chaser's line of fire, toward the side it is on, so it cannot keep its nose on us and overshoots.
+        const from = chased ? chaserPos : p;
+        v1.copy(from).sub(root.position);
+        v1.addScaledVector(fwd, -v1.dot(fwd));                       // the part of "toward the chaser" that is across our nose
+        if (v1.lengthSq() < 1) v1.set(1, 0, 0).applyQuaternion(root.quaternion);
+        v1.normalize();
+        evadeFlip -= dt; if (evadeFlip <= 0) { evadeFlip = rand(1.2, 2); evadeSide = Math.random() < 0.8 ? 1 : -1; }   // mostly into it, sometimes a reversal
+        desired.copy(fwd).multiplyScalar(0.15).addScaledVector(v1, evadeSide).normalize();
+        // the chaser has slid out in front of us: done, go and attack it
+        if (chased) { v2.copy(chaserPos).sub(root.position).normalize(); if (fwd.dot(v2) > 0.5) { timer = 0; } }
+        return;
+      }
       evadeFlip -= dt;
       if (evadeFlip <= 0) { evadeFlip = 0.7; evadeSide = -evadeSide; evadeAngle += rand(0.5, 1.5); }
       right.set(1, 0, 0).applyQuaternion(root.quaternion);
@@ -379,8 +417,30 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
   }
 
+  // --- Neural-net pilot ---
+  let brainSpeed = 60; const brainDir = new THREE.Vector3(), bUp = new THREE.Vector3(), bRight = new THREE.Vector3();
+  const bIn = { pos: root.position, quat: root.quaternion, vel: f.velocity, fwd, up: bUp, right: bRight, tgt: null, aim, dist: 0, shieldF: 1, hullF: 1, beatSin: 0, beatCos: 1, avoid: 0, drift: false, desired };
+  f.setBrain = (weights) => { f.brain = weights ? createNet(weights) : null; brainDir.set(0, 0, 0); };
+  function brainThink(dt, dist, p) {
+    if (f.state !== 'brain') { f.state = 'brain'; brainDir.copy(fwd); }
+    bUp.set(0, 1, 0).applyQuaternion(root.quaternion); bRight.set(1, 0, 0).applyQuaternion(root.quaternion);
+    bIn.tgt = tgt; bIn.dist = dist; bIn.shieldF = defenses.shield / defenses.maxShield; bIn.hullF = defenses.hull / defenses.maxHull;
+    bIn.avoid = f.avoidUrgency || 0; bIn.drift = f.drift;
+    const ck = ctx.rhythm && ctx.rhythm.started ? ctx.rhythm.clock() : null;
+    const ph = ck ? (((ck.m - ck.t0) / ck.spb) % 1 + 1) % 1 : 0;
+    bIn.beatSin = Math.sin(ph * Math.PI * 2); bIn.beatCos = Math.cos(ph * Math.PI * 2);
+    const o = brainStep(f.brain, bIn);
+    // a touch of smoothing so the blend of manoeuvres cannot make the nose twitch
+    brainDir.lerp(desired, 1 - Math.exp(-dt / 0.1)).normalize(); desired.copy(brainDir);
+    speedMode = 'brain'; brainSpeed = E.minSpeed + (E.maxSpeed - E.minSpeed) * o.speed01;
+    f.ctl.thrustX = Math.abs(o.thrustX) > 0.3 ? o.thrustX : 0; f.ctl.thrustY = Math.abs(o.thrustY) > 0.3 ? o.thrustY : 0;
+    if (o.drift > 0 && !f.drift && E.hitRadius < 10 && f.speed > 50) { cutEngine(); f.stats.brainDrifts = (f.stats.brainDrifts || 0) + 1; }
+    else if (o.drift < 0 && f.drift && relightSafe()) relight();
+    const st = f.stats; st.mixN = (st.mixN || 0) + 1; ['lead', 'lag', 'brk', 'ext', 'up'].forEach((k, i) => { st['mix_' + k] = (st['mix_' + k] || 0) + o.mix[i]; });
+  }
+
   // --- Smart pilot: cover, ambush, drift flips, arch threading, thruster jinks ---
-  let flipTarget = null, coverThreat = null, hiddenT = 0;
+  let flipTarget = null, coverThreat = null, hiddenT = 0, cvBrake = false;
   const relight = () => { if (f.drift) { f.drift = false; f.realigning = true; realignT = 0; f.speed = f.vel.length(); } };
   const cutEngine = () => { if (!f.drift) { f.drift = true; f.realigning = false; } };
   const enter = (state, t) => { f.state = state; timer = t; };
@@ -439,7 +499,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
     coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
-    confined = insideStation(ctx, root.position, v3);
+    confined = inStationVoid(ctx, root.position);   // (really inside: the hub or a tunnel, not just close to the outside walls)
     // Pinned against a wall (barely moving while everything is blocked): a burst from the side thrusters shoves it off and swings the nose out.
     stuckT = (f.speed < 8 && (f.avoidUrgency || 0) > 0.8 && wallK > 0 && !f.drift) ? stuckT + dt : 0;
     if (stuckT > 0.6) {
@@ -461,7 +521,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       const weak = defenses.hull < defenses.maxHull * CONFIG.ai.fleeHullFrac;       // nearly dead: no more fighting until the shields are back
-      if (weak && defenses.shield < defenses.maxShield * 0.15 && !confined && tgt && fleeCool <= 0) {
+      if (weak && defenses.shield < defenses.maxShield * 0.15 && !confined && tgt && fleeCool <= 0 && E.hitRadius < 10 && !(chased && td < AI.fleeChaseRange)) {
         if (!(rechargeCool <= 0 && f.startThread(threat || tgt, 'tunnel', true))) { enter('flee', 45); fleeFrom = threat || tgt; }
         f.stats.flees = (f.stats.flees || 0) + 1; fleeCool = 6;
       } else if (confined && leaveCool <= 0 && (((pressured || defenses.shield < defenses.maxShield * 0.5 || defenses.hull < defenses.maxHull * 0.6) && f.hitAge < 6) || confinedT > 2.5) && stationExit(ctx, root.position, fwd, leaveInfo)) {
@@ -471,7 +531,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       } else if (pressured && threat) {
         if (threadCool <= 0 && Math.random() < T.chance && f.startThread(threat)) {
           // diving through an arch (see startThread)
-        } else if (coverCool <= 0 && defenses.shield < defenses.maxShield * C.shieldFrac && findHide(ctx, root.position, fwd, threat.position, C.maxDist, hideP)) {
+        } else if (coverCool <= 0 && E.hitRadius < 10 && defenses.shield < defenses.maxShield * C.shieldFrac && findHide(ctx, root.position, fwd, threat.position, C.maxDist, hideP)) {
           enter('cover', C.maxTime); coverCool = C.cooldown; f.stats.covers++; coverThreat = threat; hiddenT = 0;
         } else if (flipCool <= 0 && E.hitRadius < 10 && chased && td > F.minDist && td < F.maxDist && f.speed > F.minSpeed && Math.random() < F.chance) {
           cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = chaserShip; f.stats.flips++;
@@ -523,6 +583,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         timer -= dt; f.stats.fleeTime = (f.stats.fleeTime || 0) + dt;
         if (timer <= 0 || defenses.shield >= defenses.maxShield * CONFIG.ai.fleeBackFrac || !fleeFrom || fleeFrom.dead) { endManoeuvre(1); break; }
         tr.copy(root.position).sub(fleeFrom.position); const fd = tr.length();
+        if (chased && chaserPos.distanceTo(root.position) < AI.fleeChaseRange) { f.stats.fleeTurns = (f.stats.fleeTurns || 0) + 1; fleeCool = 8; endManoeuvre(0); break; }   // caught: running is suicide, turn and fight
         tr.normalize();
         if (ctx.station && fd < 1500) {     // if the station is near, the tunnels are the best place to go
           fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
@@ -841,16 +902,27 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   function speedTarget(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
+    if (speedMode === 'brain') return brainSpeed;
+    if (cvBrake && f.state === 'attack') return E.minSpeed;
     if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
     if (speedMode === 'loiter') return 32;
     if (speedMode === 'tight') return 40;
     const ps = tgt.speed || E.cruiseSpeed;
-    let s = clamp(ps + (dist - 250) * 0.3, E.minSpeed, E.maxSpeed);
+    const P = AI.pursuit;
+    let s = clamp(ps + (dist - P.standoff) * P.gain, E.minSpeed, E.maxSpeed);
     if (f.state === 'extend' || f.state === 'evade') s = E.maxSpeed * 0.9;
     // Right behind it? Slow down so it does not overshoot.
-    if (f.state === 'attack' && dist < 150) s = Math.min(s, ps * 0.9);
+    if (f.state === 'attack' && dist < P.closeDist) s = Math.min(s, ps * P.closeMul);
     if (f.state === 'attack' && dist > E.boostRange) s = Math.max(s, E.maxSpeed) * E.boostMultiplier;
+    // Turning fight: the turn RATE is fixed, so the slower it flies the tighter it turns. When the target is well off the nose
+    // (or it is breaking away from a chaser), it throttles back to its corner speed to get its nose round first.
+    if (f.smart && AI.corner && (f.state === 'attack' || f.state === 'evade')) {
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      const off = Math.acos(clamp(fwd.dot(v1.copy(tgt.position).sub(root.position).normalize()), -1, 1)) / DEG;
+      const k = f.state === 'evade' ? 1 : clamp((off - AI.corner.fromDeg) / (AI.corner.fullDeg - AI.corner.fromDeg), 0, 1);
+      if (dist < AI.corner.range) s += (E.minSpeed * AI.corner.speedMul - s) * k;
+    }
     return s;
   }
 
@@ -858,7 +930,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt;
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
-    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip') || !gunTgt) return;
+    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
     if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
@@ -874,6 +946,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     v3.copy(f.velocity);
     f.stats.shots++; { const k = 'shots_' + f.state; f.stats[k] = (f.stats[k] || 0) + 1; }
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
+    if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
     lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
     ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
@@ -963,7 +1036,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(true); // (wait while your ship is a wreck)
         return;
       }
-      live(dt);
+      if (f.pre) { f.pre(); try { live(dt); } finally { f.post(); } }   // (training scripts: swap in this pilot's own numbers around its update)
+      else live(dt);
     },
   };
 }

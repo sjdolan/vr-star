@@ -246,13 +246,13 @@ export const CONFIG = {
     leadAccuracy: 0.95,     // 1 = perfect lead, 0 = shoots where you are right now
     aimErrorDeg: 1.0,       // random aiming error (bigger = worse shot)
     // Defence: when YOU are on ITS tail it throws the ship around.
-    tailConeDeg: 14,        // you are "on its tail" when your nose is within this angle of it...
+    tailConeDeg: 12,        // you are "on its tail" when your nose is within this angle of it...
     tailRange: 800,         // ...and closer than this
-    tailTime: 0.7,          // ...for this many seconds in a row
-    evadeTime: 2.2,         // how long one evasive break lasts
+    tailTime: 0.55,         // ...for this many seconds in a row
+    evadeTime: 3.0,         // how long one evasive break lasts
     evadeCooldown: 2.5,     // minimum calm time between breaks
-    extendDistance: 60,     // after flying this close it breaks away for a moment, then turns back
-    extendTime: 1.8,
+    extendDistance: 20,     // after flying this close it breaks away for a moment, then turns back (evolved: breaking away early just gives you its tail)
+    extendTime: 0.4,
     spawnMin: 700,          // appears this far away
     spawnMax: 1000,
     spawnConeDeg: 35,       // inside this cone around your nose
@@ -380,13 +380,14 @@ export const CONFIG = {
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
     smart: true,            // false = the old simple pilot (kept for comparison tests)
+    brain: null,            // name of a trained neural-net pilot in src/enemies/brains/ (null = the scripted pilot only)
     // Smooth turning: the turn rate ramps up and down instead of snapping.
     turnAccel: 1800,         // degrees per second per second (the turn rate takes about 0.2 s to build)
-    turnGain: 11,          // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
+    turnGain: 12.7,        // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
     // Using cover: when it is being shot, it dives behind a wreck / rock / arch, then ambushes from there.
     cover: {
       hitWindow: 1.2,       // seconds after a hit during which it counts as "under fire"
-      shieldFrac: 0.4,      // ...and it only runs for cover when its shields are below this fraction
+      shieldFrac: 0,        // ...and it only runs for cover when its shields are below this fraction (0 = never: evolution found cover runs only hand you its tail)
       maxDist: 260,         // looks for cover this far away
       cooldown: 10,         // minimum seconds between cover runs
       maxTime: 3.5,         // gives up the run after this long
@@ -396,22 +397,27 @@ export const CONFIG = {
     // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
     flip: {
       minDist: 130, maxDist: 380, minSpeed: 90,
-      time: 3.2, cooldown: 5, chance: 0.7,
+      time: 3.2, cooldown: 5, chance: 0.1,
     },
     // Thread: dive through the hole of an arch to shake a pursuer.
     thread: {
-      range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.4, maxTime: 7, speed: 150, minAlign: 0.85,
+      range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.1, maxTime: 7, speed: 150, minAlign: 0.85,
     },
-    fleeHullFrac: 0.3,      // below this much hull the AI will not fight once its shields are drained...
+    fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
     fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
+    fleeChaseRange: 600,    // ...but not while someone is on its tail closer than this (it turns and fights instead); corvettes never run
+    breakTurn: false,       // evading: true = a hard break turn across the chaser's line of fire, false = the weaving break (evolution preferred the weave)
     realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
     avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
     avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
-    strafe: { range: 280, aimedRange: 650, aimedConeDeg: 14 },
-    jinkInterval: 0.55,     // thruster jinks: how often it changes direction (seconds)
+    strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },
+    gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much
+    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
+    pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
+    jinkInterval: 0.45,     // thruster jinks: how often it changes direction (seconds)
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
@@ -534,8 +540,8 @@ export const CONFIG = {
     damageMult: 3,          // one on-beat shot hits this hard (normal bolts do 1)
     perfectMult: 1.5,       // ...times this for a PERFECT shot
     boltScale: 2.0,         // heavy bolts are this much fatter
-    aiDamageMult: 3,          // enemy shots (they also fire only on the beat)
-    aiFireChance: 0.7,       // chance an enemy that is lined up actually fires on a given beat
+    aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
+    aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
     haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)
@@ -549,7 +555,7 @@ export const CONFIG = {
       'flight.maxPitchRate': 85, 'flight.maxYawRate': 45, 'flight.maxRollRate': 90,
       'enemy.cruiseSpeed': 60, 'enemy.minSpeed': 40, 'enemy.maxSpeed': 110, 'enemy.boostMultiplier': 1.3, 'enemy.boostRange': 600,
       'enemy.turnRate': 85, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
-      'weapons.gimbal.coneDeg': 10, 'enemy.gimbalDeg': 10, 'enemy.fireConeDeg': 9,
+      'weapons.gimbal.coneDeg': 10, 'enemy.gimbalDeg': 10, 'enemy.fireConeDeg': 9, 'enemy.fireRange': 850,
     },
   },
 };
