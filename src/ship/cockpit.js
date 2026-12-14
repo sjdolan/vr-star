@@ -231,7 +231,10 @@ export function createSeatCalibration(rig, camera) {
       if (requested) pending = true;
       if (!pending) return;
       if (camera.position.y < 0.3) return; // headset not tracking yet; try next frame
-      rig.position.set(seat.x - camera.position.x, seat.y - camera.position.y, seat.z - camera.position.z);
+      // turn the play-space to face the way the seat faces (a turret pod), then slide it so the head lands on the seat
+      if (seat.q) rig.quaternion.copy(seat.q); else rig.quaternion.identity();
+      const h = camera.position.clone().applyQuaternion(rig.quaternion);
+      rig.position.set(seat.x - h.x, seat.y - h.y, seat.z - h.z);
       pending = false;
     },
   };

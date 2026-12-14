@@ -14,11 +14,15 @@ function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[
 
 // flank: 0 = a top / belly turret; +1 / -1 = a flank turret (Bastion): the pod stays upright, faces outboard and
 // sits lower, so its rim ring is under your eye line when you look out sideways.
-export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null) {
+// face: +1 = the seat faces the bow, -1 = the stern (a top / belly turret faces away from the middle of the ship, like its gun at rest).
+// root.userData.head = where a VR player's head goes (ship space); root.quaternion = which way they face.
+export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null, face = 1) {
   const root = new THREE.Group(); root.name = 'turretPod';
   root.position.copy(eye);
   if (flank) { root.rotation.y = -flank * Math.PI / 2; root.position.y -= 0.75; }
-  else if (up < 0) root.rotation.z = Math.PI;
+  else root.rotation.set(0, face < 0 ? Math.PI : 0, up < 0 ? Math.PI : 0);
+  // VR head: a seated eye height above the cushion (the desktop camera of a flank pod sits higher, to see over the rim)
+  root.userData.head = root.position.clone().add(new THREE.Vector3(0, flank ? 0.2 : 0, 0).applyQuaternion(root.quaternion));
   ship.add(root);
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xdfe8f2, emissive: 0x1a2028 });
   const parts = [], glow = [];

@@ -15,7 +15,7 @@ const R = (h) => `window.__iwer.controllers.${h}`;
 const btn = (h, id, v) => p.evaluate(([h, id, v]) => window.__iwer.controllers[h].updateButtonValue(id, v), [h, id, v]);
 const axes = (h, x, y) => p.evaluate(([h, x, y]) => window.__iwer.controllers[h].updateAxes('thumbstick', x, y), [h, x, y]);
 const tap = async (h, id) => { await btn(h, id, 1); await p.waitForTimeout(250); await btn(h, id, 0); await p.waitForTimeout(250); };
-const st = () => p.evaluate(() => { const c = window.__vrstar; return { vr: c.renderer.xr.isPresenting, state: c.game.state, rhythm: c.game.rhythm, paused: !!c.paused, throttle: +c.controls.throttle.toFixed(2), pitch: c.controls.pitch, yaw: c.controls.yaw, roll: +(c.controls.roll||0).toFixed(2), thrustX: c.controls.thrustX, fire: c.controls.fire, drift: c.flight.state.drift, t: +c.elapsed.toFixed(1), ink: c.ink && c.ink.on, lobbyShip: c.lobby().slots[0].ship, team1: c.lobby().slots[1].team }; });
+const st = () => p.evaluate(() => { const c = window.__vrstar; return { vr: c.renderer.xr.isPresenting, state: c.game.state, rhythm: c.game.rhythm, paused: !!c.paused, throttle: +c.controls.throttle.toFixed(2), pitch: c.controls.pitch, yaw: c.controls.yaw, roll: +(c.controls.roll||0).toFixed(2), thrustX: c.controls.thrustX, throttleShip: 0, fire: c.controls.fire, drift: c.flight.state.drift, t: +c.elapsed.toFixed(1), ink: c.ink && c.ink.on, lobbyShip: c.lobby().slots[0].ship, team1: c.lobby().slots[1].team }; });
 console.log('entered', JSON.stringify(await st()));
 // point the right controller at the panel (straight ahead), then trigger on things
 await p.evaluate(() => { const d = window.__iwer; d.controllers.right.position.set(0.2, 1.4, -0.3); d.controllers.right.quaternion.set(Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)); d.controllers.left.position.set(-0.2, 1.4, -0.3); });
@@ -31,15 +31,15 @@ await axes('left', 1, 0); await p.waitForTimeout(250); await axes('left', 0, 0);
 await tap('right', 'b-button'); console.log('after right + B (team card1)', JSON.stringify(await st()));
 await tap('left', 'y-button'); // back to... cycle ships on card 1
 // launch: move cursor to LAUNCH with stick then A
-for (let i = 0; i < 12; i++) { await axes('left', 1, 0); await p.waitForTimeout(120); await axes('left', 0, 0); await p.waitForTimeout(120); }
+for (let i = 0; i < 2; i++) { await axes('left', -1, 0); await p.waitForTimeout(120); await axes('left', 0, 0); await p.waitForTimeout(120); }
 await tap('right', 'a-button');
 await p.waitForTimeout(1500);
 console.log('after LAUNCH + A', JSON.stringify(await st()));
 // flight
-await btn('left', 'y-button', 1); await p.waitForTimeout(1500); await btn('left', 'y-button', 0); await axes('right', 0.9, 0);
-await axes('left', 0.8, -0.8); await btn('right', 'squeeze', 1); await btn('right', 'trigger', 1); await p.waitForTimeout(300);
+await axes('right', 0, -1); await p.waitForTimeout(1500); await axes('right', 0.9, 0); await btn('left', 'squeeze', 1);
+await axes('left', 0.8, -0.8); await btn('right', 'trigger', 1); await p.waitForTimeout(300);
 console.log('flying', JSON.stringify(await st()));
-await axes('left', 0, 0); await axes('right', 0, 0); await btn('right', 'squeeze', 0); await btn('right', 'trigger', 0);
+await axes('left', 0, 0); await axes('right', 0, 0); await btn('left', 'squeeze', 0); await btn('right', 'trigger', 0);
 await tap('right', 'b-button'); console.log('B drift', JSON.stringify(await st()));
 await tap('right', 'b-button');
 await tap('right', 'thumbstick'); await p.waitForTimeout(300);

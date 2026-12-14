@@ -30,7 +30,7 @@ export const CONFIG = {
 
   // --- Where the pilot's eyes sit inside the ship (ship-local metres) ---
   // In VR the game moves the play-space so your real head ends up here.
-  seat: { x: 0, y: 0, z: 0 },
+  seat: { x: 0, y: 0, z: 0, q: null },   // where your head goes in VR (ship space) and which way you face (a quaternion; null = forward)
 
   // --- Flight model ---
   flight: {
@@ -68,17 +68,17 @@ export const CONFIG = {
   xr: {
     // QUEST LAYOUT (Stephen's, 14 Dec):
     //   left stick = pitch + yaw   grips = roll (left grip rolls left, right grip rolls right; how hard you squeeze = how fast)
-    //   left trigger = boost       right trigger = fire        right stick = thrusters (up / down / left / right)
-    //   Y / X = throttle up / down   A = next target   B = drift
+    //   left trigger = boost       right trigger = fire        right stick = roll (left / right) + throttle (up / down)
+    //   grips = slide left / right   Y / X = throttle up / down too   A = next target   B = drift
     //   left stick click = weapon swap (hold = next seat)   right stick click = pause   both stick clicks = recentre view
     thumbDeadZone: 0.15,        // for thumbsticks
     thumbCurve: 1.5,            // 1 = linear, higher = gentler near the centre
     invertThumbPitch: false,    // false: push the left stick forward = nose DOWN (like a plane). true: forward = nose up.
-    gripDeadZone: 0.08,         // grips (roll): a resting finger is ignored
+    gripDeadZone: 0.08,         // grips (thrusters): a resting finger is ignored
     gripCurve: 1.3,
-    throttleRate: 0.6,          // Y / X held: throttle change per second
+    throttleRate: 0.6,          // right stick full push / Y / X held: throttle change per second
     holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
-    turretAim: 'stick',         // in a turret: 'stick' (left stick, like the Xbox pad) or 'point' (point the right controller)
+    turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (left stick, like the Xbox pad)
   },
 
   // --- Desktop keyboard/mouse testing ---

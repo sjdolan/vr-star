@@ -251,7 +251,7 @@ renderer.xr.addEventListener('sessionend', () => {
   updateHelp();
   camera.rotation.set(0, 0, 0);
   camera.position.set(...CONFIG.render.desktopEye); // back to the desktop view
-  rig.position.set(0, 0, 0);
+  rig.position.set(0, 0, 0); rig.quaternion.identity();
 });
 
 window.addEventListener('resize', () => {
