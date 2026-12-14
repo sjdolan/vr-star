@@ -12,28 +12,23 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { solveLead } from './lead.js';
+import { createBoltLook } from '../effects/boltLook.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
 export function createLasers(scene, ship, warmMeshes = []) {
   const W = CONFIG.weapons;
 
-  // One shared bolt shape: a bright core inside a softer glow, both pointing along -Z.
-  const coreGeo = new THREE.BoxGeometry(0.1, 0.1, W.boltLength);
-  const glowGeo = new THREE.BoxGeometry(0.4, 0.4, W.boltLength * 1.1);
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: W.boltColor, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  // One shared bolt look (src/effects/boltLook.js): white core, thick throbbing glow streak, faint halo, spark trail.
+  const look = createBoltLook(W.boltLength, W.boltColor, warmMeshes);
 
   const free = [];  // recycled bolt objects
   const live = [];
   function makeBolt() {
-    const m = new THREE.Group();
-    m.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
-    return { mesh: m, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1 };
+    const b = { vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1 };
+    b.mesh = look.make(b);
+    return b;
   }
-
-  warmMeshes.push([coreGeo, coreMat], [glowGeo, glowMat]); // (start-up shader warm-up, see main.js)
   let cooldown = 0;
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -132,6 +127,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player });
             ctx.entities.emit('hit', { target: t, point: closest.clone() });
+            look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;
             break;
           }
@@ -142,6 +138,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
           ctx.entities.emit('rockHit', { point: closest.clone() });
           hit = true;
         }
+        if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }
         if (hit || b.life <= 0) retire(i);
       }
     },

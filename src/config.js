@@ -96,6 +96,32 @@ export const CONFIG = {
   },
 
   // --- Weapons: twin laser cannons ---
+  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js ---
+  fx: {
+    sparkBudget: 6000,      // sparks alive at once (one draw call); the oldest are reused when it runs out
+    bolt: {
+      core: 0.18,           // laser core thickness (m) (was 0.1)
+      glow: 0.9,            // coloured glow thickness (was 0.4)
+      glowTail: 2.4,        // glow length as a multiple of the bolt length: a long streak trailing behind the bolt
+      halo: 2.2,            // faint wide outer halo thickness
+      haloTail: 3.4,
+      pulseHz: 11, pulseAmp: 0.35,   // the glow throbs as it flies
+      trailRate: 40,        // sparks per second shed by each bolt
+      trailLife: 0.45, trailSize: 2.0,   // trail spark size (m)
+      farDist: 110,         // beyond this distance bolts are drawn proportionally thicker, so they stay visible
+      hitSize: 3.2,
+      fizzle: 7,            // sparks when a bolt burns out at the end of its range
+      hitSparks: 22,        // sparks sprayed where a bolt hits a ship
+    },
+    plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
+    flak: {
+      flashTime: 0.7,       // the burst's fireball (was 0.25 s)
+      ringTime: 0.9,        // the shock ring that shows the blast radius
+      stars: 90, starLife: 1.6, starSize: 14,      // the firework shell: sparks thrown out to about the blast radius
+      crackle: 40, crackleSize: 8,                 // late white crackles
+    },
+    boom: { stars: 110, life: 1.8, size: 7 },   // ships blowing up throw out a multicolour shell too
+  },
   weapons: {
     fireRate: 6,            // shots per second (cannons alternate left / right)
     pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
