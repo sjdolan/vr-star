@@ -3,10 +3,10 @@
 //
 // Stephen's layout (14 Dec), all tuning in CONFIG.xr:
 //   LEFT stick        pitch (push forward = nose down) and yaw
-//   GRIPS             roll: left grip rolls left, right grip rolls right (analogue: squeeze harder = faster)
+//   RIGHT stick       left / right = roll, up / down = throttle up / down
+//   GRIPS             thrusters: left grip slides left, right grip slides right (analogue: squeeze harder = stronger)
 //   LEFT trigger      boost                      RIGHT trigger   fire
-//   RIGHT stick       thrusters: slide up / down / left / right
-//   Y / X             throttle up / down (hold)
+//   Y / X             throttle up / down (hold), as well
 //   A next target     B drift on / off
 //   LEFT stick click  turret weapon swap; HOLD it (CONFIG.xr.holdSeconds) = next seat (big ships)
 //   RIGHT stick click pause          BOTH stick clicks together = recentre your view
@@ -86,13 +86,13 @@ export function createXRInput(xr, rig) {
     // --- flight ---
     controls.pitch = thumb(ls.y) * (cfg.invertThumbPitch ? -1 : 1);   // push forward (y < 0) = nose down
     controls.yaw = thumb(ls.x);
-    controls.roll = Math.max(-1, Math.min(1, grip(raw.rg) - grip(raw.lg)));
+    controls.roll = thumb(rs.x);
     controls.boost = raw.lt;
     controls.fire = raw.rt;
-    controls.thrustX = thumb(rs.x);
-    controls.thrustY = thumb(-rs.y);   // push up = slide up
+    controls.thrustX = Math.max(-1, Math.min(1, grip(raw.rg) - grip(raw.lg)));
+    controls.thrustY = 0;
     controls.thrustZ = 0;
-    const thr = (raw.y ? 1 : 0) - (raw.x ? 1 : 0);
+    const thr = Math.max(-1, Math.min(1, thumb(-rs.y) + (raw.y ? 1 : 0) - (raw.x ? 1 : 0)));   // right stick forward / Y = more
     controls.throttle = Math.max(0, Math.min(1, controls.throttle + thr * cfg.throttleRate * dt));
     controls.targetNext = raw.a;
     controls.driftToggle = raw.b;
@@ -137,11 +137,11 @@ export function createXRInput(xr, rig) {
     controllers,
     pulse,
     byHand,
-    // Where the right controller points, in rig space. False if there is no right controller.
+    // Where the right controller points, in ship space. False if there is no right controller.
     pointer(out) {
       const c = byHand('right');
       if (!c) return false;
-      out.set(0, 0, -1).applyQuaternion(c.quaternion);
+      out.set(0, 0, -1).applyQuaternion(c.quaternion).applyQuaternion(rig.quaternion);   // rig space -> ship space (the rig turns with a turret seat)
       return true;
     },
     update,

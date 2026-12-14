@@ -42,9 +42,13 @@ for (let i = 0; i < 120; i++) input.update(controls, 1 / 60);
 check('X held lowers throttle to 0', controls.throttle === 0);
 btn(lp, 4, false);
 rp.axes[2] = 1; input.update(controls, 0.016);
-check('right stick right = slide right', controls.thrustX > 0.9);
-rp.axes[2] = 0; rp.axes[3] = -1; input.update(controls, 0.016);
-check('right stick up = slide up', controls.thrustY > 0.9 && controls.throttle === 0);
+check('right stick right = roll right', controls.roll > 0.9 && controls.thrustX === 0);
+rp.axes[2] = 0; rp.axes[3] = -1;
+for (let i = 0; i < 60; i++) input.update(controls, 1 / 60);
+check('right stick forward raises throttle', controls.throttle > 0.4, `(throttle=${controls.throttle.toFixed(2)})`);
+rp.axes[3] = 1;
+for (let i = 0; i < 120; i++) input.update(controls, 1 / 60);
+check('right stick back lowers throttle', controls.throttle === 0);
 rp.axes[3] = 0; input.update(controls, 0.016);
 
 // Left stick: pitch and yaw
@@ -54,13 +58,13 @@ check('left stick forward -> nose down', controls.pitch < -0.5);
 lp.axes[2] = 0; lp.axes[3] = 0; input.update(controls, 0.016);
 check('left stick centred -> no turn', controls.pitch === 0 && controls.yaw === 0);
 
-// Grips: roll (analogue)
+// Grips: slide left / right (analogue)
 btn(lp, 1, true, 1); input.update(controls, 0.016);
-check('left grip -> roll left', controls.roll < -0.9);
+check('left grip -> slide left', controls.thrustX < -0.9 && controls.roll === 0);
 btn(lp, 1, false, 0); btn(rp, 1, false, 0.5); input.update(controls, 0.016);
-check('half right grip -> gentle roll right', controls.roll > 0.2 && controls.roll < 0.8, `(${controls.roll.toFixed(2)})`);
+check('half right grip -> gentle slide right', controls.thrustX > 0.2 && controls.thrustX < 0.8, `(${controls.thrustX.toFixed(2)})`);
 btn(rp, 1, false, 0.04); input.update(controls, 0.016);
-check('resting finger on grip ignored', controls.roll === 0);
+check('resting finger on grip ignored', controls.thrustX === 0);
 btn(rp, 1, false, 0);
 
 // Triggers

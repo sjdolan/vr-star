@@ -57,7 +57,8 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
 
   const pods = {};   // the gunner's cockpit round each turret seat
   const podKey = (t) => (ctx.shipClass || '') + ':' + t.id;
-  function podFor(t) { const k = podKey(t); return pods[k] || (pods[k] = createTurretPod(ship, glowMat, eyeOf(t, new THREE.Vector3()), t.up, t.flank, t.label)); }
+  const faceOf = (t) => (t.flank ? 1 : t.base.z > 0.5 ? -1 : 1);   // top / belly seats face away from the middle of the ship (aft turrets face aft)
+  function podFor(t) { const k = podKey(t); return pods[k] || (pods[k] = createTurretPod(ship, glowMat, eyeOf(t, new THREE.Vector3()), t.up, t.flank, t.label, faceOf(t))); }
   const eyeOf = (t, out) => out.copy(t.base).addScaledVector(t.U, T.eyeLift[t.up >= 0 ? 0 : 1] * (t.scale || 1));
 
   function enter(name) {
@@ -72,7 +73,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       autopilot.release();
       classes.setInteriorVisible(true);
       ctx.controls.throttle = ctx.flight.state.throttle;     // carry on at the speed the autopilot left us at
-      CONFIG.seat.x = CONFIG.seat.y = CONFIG.seat.z = 0;
+      CONFIG.seat.x = CONFIG.seat.y = CONFIG.seat.z = 0; CONFIG.seat.q = null;
       camera.position.set(...CONFIG.render.desktopEye);
       reticle.setHidden(false);
     } else {
@@ -82,9 +83,17 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       if (prev === 'pilot') { autopilot.useClass(ctx.shipClass); autopilot.engage(); autopilot.orbitK = Math.max(T.autopilotOrbit, autopilot.orbitK || 0); }
       classes.setInteriorVisible(false);
       eyeOf(t, seats.eye);
-      CONFIG.seat.x = seats.eye.x; CONFIG.seat.y = seats.eye.y; CONFIG.seat.z = seats.eye.z;
+      const pod = podFor(t);
+      pod.visible = true;
+      // VR: sit in the pod's seat, facing the way it faces
+      const hd = pod.userData.head;
+      CONFIG.seat.x = hd.x; CONFIG.seat.y = hd.y; CONFIG.seat.z = hd.z; CONFIG.seat.q = pod.quaternion.clone();
+      // the gun starts out pointing the way the seat faces (if it can)
+      if (!t.flank) {
+        const az = faceOf(t) < 0 ? Math.PI : 0, el = 15 * DEG;
+        if (turretAllows(t, dirOf(t, az, el, v))) { t.az = az; t.el = el; turrets.pose(t); }
+      }
       const bd = blindDots(t); bd.position.copy(seats.eye); bd.visible = true;
-      podFor(t).visible = true;
       reticle.setHidden(true);
       // start looking where the turret points
       if (!ctx.renderer.xr.isPresenting) camera.position.copy(seats.eye);
