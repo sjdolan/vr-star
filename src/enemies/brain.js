@@ -49,8 +49,9 @@ export function unflatten(flat, nIn = BRAIN_INPUTS, nHid = 16, nOut = BRAIN_OUTP
 const qi = new THREE.Quaternion(), toT = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), lead = new THREE.Vector3();
 const dLead = new THREE.Vector3(), dLag = new THREE.Vector3(), dBreak = new THREE.Vector3(), dExt = new THREE.Vector3(), dUp = new THREE.Vector3(), dFree = new THREE.Vector3();
 const X = new Float32Array(BRAIN_INPUTS);
-export function brainStep(net, s) {
-  // s = { pos, quat, vel, fwd, up, right, tgt, aim, dist, shieldF, hullF, beatSin, beatCos, avoid, drift, maxSpeed, desired }
+// What the net sees (fills and returns X). Also used to record a scripted pilot's decisions for behaviour cloning.
+export function brainInputs(s) {
+  // s = { pos, quat, vel, fwd, up, right, tgt, aim, dist, shieldF, hullF, beatSin, beatCos, avoid, drift, desired }
   qi.copy(s.quat).invert();
   toT.copy(s.tgt.position).sub(s.pos);
   const d = Math.max(1, toT.length());
@@ -71,7 +72,20 @@ export function brainStep(net, s) {
   const al = lead.copy(s.aim).sub(s.pos).normalize().applyQuaternion(qi);
   X[18] = al.x; X[19] = al.y; X[20] = al.z;
   X[21] = s.drift ? 1 : -1;
+  return X;
+}
+// A "direct" net (behaviour-cloned from the Ace pilot, then evolved) answers with the heading itself, in the ship's own axes,
+// plus speed, thrusters and drift: outputs [dirX, dirY, dirZ, speed, thrustX, thrustY, drift].
+export const DIRECT_OUTPUTS = 7;
+export function brainStep(net, s) {
+  brainInputs(s);
   const o = net.run(X);
+  if (net.w.kind === 'direct') {
+    tmp.set(o[0], o[1], o[2]);
+    if (tmp.lengthSq() < 1e-3) tmp.set(0, 0, -1);
+    s.desired.copy(tmp.normalize()).applyQuaternion(s.quat);
+    return { speed01: Math.min(1, Math.max(0, (o[3] + 1) * 0.5)), thrustX: o[4], thrustY: o[5], drift: o[6] > 0.3 ? 1 : o[6] < -0.3 ? -1 : 0, mix: [0, 0, 0, 0, 0] };
+  }
   // the five manoeuvres (world directions)
   dLead.copy(s.aim).sub(s.pos).normalize();
   dLag.copy(s.tgt.position).addScaledVector(tmp.set(0, 0, -1).applyQuaternion(s.tgt.quaternion), -90).sub(s.pos).normalize();

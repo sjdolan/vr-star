@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
 import { MAPS, MAP_KEYS } from '../maps.js';
+import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -41,7 +42,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   let lobby = fromPreset(LB.defaultPreset);
   try {
     const saved = JSON.parse(load('vrstar.lobby') || 'null');
-    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: x.pilot === 'hunter' ? 'hunter' : 'ace' })) };
+    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: PERSONALITIES.includes(x.pilot) ? x.pilot : 'ace' })) };
   } catch (e) { /* a bad save: use the preset */ }
   let preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null;
   let cursor = 0;
@@ -154,9 +155,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         text(ship2.label, c.x + c.w / 2, c.y + 84, 38, corv ? '#ffd9a0' : '#cfeaff');
         if (you || corv) text(corv ? 'big, tough, 2 turrets' + (you ? '' : '  |  scripted pilot') : ship2.label === 'KESTREL' ? 'light, agile, thin armour' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
         else {   // AI personality (P / pad X / click here)
-          const hunter = sl.pilot === 'hunter', r = pilotRect(i);
-          g.fillStyle = hunter ? 'rgba(255,120,60,0.22)' : 'rgba(120,200,255,0.16)'; rrect(r.x, r.y, r.w, r.h, 9); g.fill();
-          text(hunter ? 'HUNTER  -  never lets go' : 'ACE  -  tuned dogfighter', c.x + c.w / 2, r.y + r.h / 2 + 1, 17, hunter ? '#ffb48a' : '#9fdcff', 'center', 'normal');
+          const kind = sl.pilot === 'hunter' ? 1 : sl.pilot && sl.pilot.startsWith('net:') ? 2 : 0, r = pilotRect(i), [lab, blurb] = personalityLabel(sl.pilot);
+          g.fillStyle = ['rgba(120,200,255,0.16)', 'rgba(255,120,60,0.22)', 'rgba(190,120,255,0.24)'][kind]; rrect(r.x, r.y, r.w, r.h, 9); g.fill();
+          text(`${lab}  -  ${blurb}`, c.x + c.w / 2, r.y + r.h / 2 + 1, 17, ['#9fdcff', '#ffb48a', '#d8b8ff'][kind], 'center', 'normal');
         }
         // team chips (or FFA)
         if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 19, '#9fb4c4', 'center', 'normal');
@@ -271,7 +272,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
   function cycleShip(i) { const sl = lobby.slots[i]; if (!sl || !sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; changed(); }
   function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl || !sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
-  function cyclePilot(i) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || sl.ship === 'corvette') return; sl.pilot = sl.pilot === 'hunter' ? 'ace' : 'hunter'; changed(); }
+  function cyclePilot(i) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || sl.ship === 'corvette') return; sl.pilot = PERSONALITIES[(PERSONALITIES.indexOf(sl.pilot) + 1) % PERSONALITIES.length]; changed(); }
   function toggleOn(i) { if (i === 0 || i >= N) return; lobby.slots[i].on = !lobby.slots[i].on; changed(); }
   function toggleFfa() { lobby.ffa = !lobby.ffa; changed(); }
   function setLives(n) {
