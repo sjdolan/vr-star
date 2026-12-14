@@ -204,30 +204,21 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
   }
-  // Start of a match: each opposing team gathers on its own side of the station (spread round it), its ships next to each other, a good way from you.
-  const startC = new THREE.Vector3(), startD = new THREE.Vector3();
+  // Start of a match: every team in its own group, the groups well apart (src/spawns.js).
   function placeTeamStart() {
-    if (isAlly || !ctx.player || !arenaNear(ctx, ctx.ship.position, startC)) return false;   // (maps without a tunnel station: round the drum station, or a fixed point)
-    const mine = ctx.player.team, others = [];
-    for (const sh of ctx.ships) if (sh.team !== mine && !others.includes(sh.team)) others.push(sh.team);
-    const k = others.indexOf(f.team);
-    if (k < 0) return false;
-    startD.copy(ctx.ship.position).sub(startC); const R = Math.max(startD.length(), 1000); startD.y = 0; if (startD.lengthSq() < 1) startD.set(0, 0, 1); startD.normalize();
-    const ang = Math.PI * 2 * (k + 1) / (others.length + 1);
-    startD.applyAxisAngle(UP, ang);
-    for (let tries = 0; tries < 40; tries++) {
-      root.position.copy(startC).addScaledVector(startD, R); root.position.y += rand(-60, 60);
-      root.position.x += rand(-140, 140); root.position.z += rand(-140, 140);
-      if ((!ctx.solids || !ctx.solids.blocked(root.position, 40)) && !crowded(root.position, 120) && !overPlanet(root.position)) break;
-    }
-    v2.copy(startC).sub(root.position).normalize();
-    m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    if (!ctx.spawns || !ctx.spawns.startFor(f, root.position, root.quaternion)) return false;
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     return true;
   }
+  // Back on a new life (or brought back after straying far away): the clear spot furthest from every enemy.
+  function placeSafe() {
+    if (!ctx.spawns) { place(Math.max(E.spawnMin, 800), 1800, true); return; }
+    ctx.spawns.respawnFor(f, root.position, root.quaternion);
+    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+  }
   function spawn(wide = false, start = false) {
     if (start && placeTeamStart()) { /* placed on its team's side of the station */ }
-    else    if (wide) place(Math.max(E.spawnMin, 800), 1800, true);   // coming back after a kill: anywhere in the arena
+    else if (wide) placeSafe();                                         // coming back after a kill: well away from the fighting
     else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
     resetMotion();
@@ -1037,7 +1028,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
 
     // You flew far away: bring this ship back near you (keeps its health).
-    if (pd > E.leaveDistance && !ctx.player.dead) { if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(800, 1000); }
+    if (pd > E.leaveDistance && !ctx.player.dead) { placeSafe(); resetMotion(); }
   }
 
   // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
