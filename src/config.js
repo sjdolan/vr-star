@@ -323,7 +323,8 @@ export const CONFIG = {
       corvette: {
         label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
-        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.42, maxYawRate: 0.45, maxRollRate: 0.4, speedEase: 0.7 },
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.34, maxYawRate: 0.36, maxRollRate: 0.32, speedEase: 0.7 },
+        turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
         thrusters: { accel: 0.6, maxNudge: 0.6 },
         defenses: { maxShield: 2.6, maxHull: 3 },
         weapons: { fireRate: 0.85, damage: 1.5 },
@@ -331,8 +332,8 @@ export const CONFIG = {
         asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
         // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
         ai: {
-          mult: { turnRate: 0.5, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
-          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelMul: 0.3, orbitK: 0.3 },
+          mult: { turnRate: 0.4, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelDeg: 34, orbitK: 0.3 },   // turnAccelDeg: deg/s2, about 1 s to full turn rate
         },
       },
       // --- Destroyers (src/enemies/destroyerModels.js): NO forward guns, turrets only. From the bridge you fly it and lock
@@ -344,28 +345,30 @@ export const CONFIG = {
         label: 'LANCE', blurb: 'Destroyer, 113 m. No forward guns: a heavy triple turret and three twins on the centre line. Fly it from the bridge (lock a target = focus fire) or take any turret.',
         capital: true, noGuns: true,
         hitRadius: 24, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.3, maxYawRate: 0.32, maxRollRate: 0.3, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.18, maxYawRate: 0.2, maxRollRate: 0.18, speedEase: 0.55 },
+        turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },   // 3 x the corvette
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 260, deg: 22 }],
         ai: {
-          mult: { turnRate: 0.35, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
-          abs: { hitRadius: 24, boomScale: 6, turnAccelMul: 0.2, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
+          mult: { turnRate: 0.2, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
+          abs: { hitRadius: 24, boomScale: 6, turnAccelDeg: 10, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
         },
       },
       bastion: {
         label: 'BASTION', blurb: 'Destroyer, 90 m broadside. No forward guns: three turrets down each flank (the middle ones heavy), blind off the nose and tail. It fights side-on.',
         capital: true, noGuns: true,
         hitRadius: 22, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.3, maxYawRate: 0.32, maxRollRate: 0.3, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.18, maxYawRate: 0.2, maxRollRate: 0.18, speedEase: 0.55 },
+        turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 240, deg: 25 }, { dir: [0, 0, -1], dist: 240, deg: 25 }],
         ai: {
-          mult: { turnRate: 0.35, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
-          abs: { hitRadius: 22, boomScale: 6, turnAccelMul: 0.2, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+          mult: { turnRate: 0.2, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
+          abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 10, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
         },
       },
     },
@@ -398,6 +401,9 @@ export const CONFIG = {
 
   // --- Destroyers (Lance, Bastion): see CONFIG.classes.list for their numbers ---
   destroyer: {
+    // AI destroyers keep a wide berth from the station, rocks and wrecks (src/enemies/fighter.js keepClear):
+    // margin = metres of clearance beyond the hull, ahead = seconds along the flight path that are probed, gain = how hard it turns away
+    keepClear: { margin: 220, ahead: [0, 1.5, 4, 9], gain: 2.5 },
     // the heavy triple turret: a flak shell (airburst, area damage, CONFIG.turretGuns.flak's blast) instead of bolts.
     // Rhythm mode: it fires only on the bar line, and the other turrets take turns over the bar (a rolling broadside).
     heavy: { damage: 2.5, rhythmDamage: 6, cooldown: 1.6 },

@@ -870,6 +870,30 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }
+  // Destroyers are too big and slow to weave through rocks, wrecks or the station, so they simply keep away:
+  // spheres probed now and along the flight path (1.5 s .. 9 s ahead) push the wanted heading out, harder the
+  // deeper they reach into something. The push is smoothed so the heading never flickers (no shaking).
+  const kcPush = new THREE.Vector3(), kcSum = new THREE.Vector3(), kcP = new THREE.Vector3(), kcHit = { normal: new THREE.Vector3(), depth: 0 };
+  let kcClock = 0;
+  function keepClear(dt) {
+    if (!ctx.solids) return;
+    const K = CONFIG.destroyer.keepClear;
+    kcClock -= dt;
+    if (kcClock <= 0) {
+      kcClock = 0.1;
+      kcSum.set(0, 0, 0);
+      const R = E.hitRadius + K.margin;
+      for (const sec of K.ahead) {
+        kcP.copy(root.position).addScaledVector(f.velocity, sec);
+        if (ctx.solids.contact(kcP, R, kcHit)) kcSum.addScaledVector(kcHit.normal, clamp(kcHit.depth / (R * 0.5), 0, 2) / (1 + sec * 0.25));
+      }
+    }
+    kcPush.lerp(kcSum, Math.min(1, dt * 2));
+    const k = kcPush.length();
+    if (k > 0.02) desired.addScaledVector(kcPush, K.gain).normalize();
+    f.keepClearK = k;
+  }
+
   let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
   const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
 
@@ -906,9 +930,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
     const maxRate = E.turnRate * DEG;
     wAxis.set(0, 0, 0);
-    if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(clamp(ang * AI.turnGain, 0, maxRate));
+    // Heavy ships have a fixed, slow angular acceleration (turnAccelDeg). The turn rate asked for is capped
+    // so the ship can always brake to a stop exactly on target (rate <= sqrt(2 * accel * angle left));
+    // without that cap a slow-accelerating ship overshoots, swings back, and shakes on the spot.
+    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * DEG;
+    if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(Math.min(ang * AI.turnGain, maxRate, Math.sqrt(2 * acc * 0.8 * ang)));
     wAxis.sub(angVel);                                                  // change of spin wanted
-    const maxD = AI.turnAccel * (E.turnAccelMul || 1) * DEG * dt, dl = wAxis.length();
+    const maxD = acc * dt, dl = wAxis.length();
     if (dl > maxD) wAxis.multiplyScalar(maxD / dl);
     angVel.add(wAxis);
     const sp = angVel.length();
@@ -1032,6 +1060,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       dist = tgt.position.distanceTo(root.position);
       think(dt, dist, tgt.position);
     } else idle(dt);
+    if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
     if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
     avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)

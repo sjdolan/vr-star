@@ -51,10 +51,21 @@ export function createFlight(ship, onToggle) {
       smooth.pitch = smooth.yaw = smooth.roll = 0;
     },
     update(dt, controls) {
-      const k = ease(f.inputSmoothing, dt);
-      smooth.pitch += (controls.pitch - smooth.pitch) * k;
-      smooth.yaw += (controls.yaw - smooth.yaw) * k;
-      smooth.roll += (controls.roll - smooth.roll) * k;
+      if (f.turnRamp > 0) {
+        // Heavy ships (corvette, destroyers): the turn and roll rates build up gradually, taking
+        // turnRamp seconds to reach full rate from rest, and wind down a bit quicker when you let go.
+        const up = dt / f.turnRamp, down = up * 1.5;
+        for (const a of ['pitch', 'yaw', 'roll']) {
+          const want = controls[a], d = want - smooth[a];
+          const step = Math.abs(want) < Math.abs(smooth[a]) || want * smooth[a] < 0 ? down : up;
+          smooth[a] += Math.max(-step, Math.min(step, d));
+        }
+      } else {
+        const k = ease(f.inputSmoothing, dt);
+        smooth.pitch += (controls.pitch - smooth.pitch) * k;
+        smooth.yaw += (controls.yaw - smooth.yaw) * k;
+        smooth.roll += (controls.roll - smooth.roll) * k;
+      }
 
       // Turn: rotations are applied in the ship's OWN axes.
       // pitch + = nose up, yaw + = nose right, roll + = right wing down.

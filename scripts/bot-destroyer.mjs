@@ -40,10 +40,22 @@ async function run(name) {
     const t0 = c.elapsed, dt = 1 / 60, steps = Math.round(secs / dt);
     const w0 = performance.now();
     res.trace = [];
+    // shake meter for big ships: how often the spin flips direction (angular velocity reverses), per minute
+    const big = ships.filter((f) => f.cls !== 'talon' && f.cls !== 'kestrel'), Q = c.ship.quaternion.constructor, V = c.ship.position.constructor;
+    const prevQ = big.map((f) => f.quaternion.clone()), prevW = big.map(() => new V()), flips = big.map(() => 0), peak = big.map(() => 0), dq = new Q(), w = new V();
     for (let i = 0; i < steps; i++) {
       c.elapsed += dt; c.match.update(dt); c.entities.update(dt, c);
+      big.forEach((f, j) => {
+        dq.copy(prevQ[j]).invert().premultiply(f.quaternion); if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }
+        const ang = 2 * Math.acos(Math.min(1, dq.w)), sn = Math.sqrt(Math.max(0, 1 - dq.w * dq.w));
+        w.set(0, 0, 0); if (sn > 1e-6 && ang / dt < 1) w.set(dq.x / sn, dq.y / sn, dq.z / sn).multiplyScalar(ang / dt);   // (skip respawn jumps)
+        const deg = w.length() * 57.3; if (deg > peak[j]) peak[j] = deg;
+        if (w.length() > 0.03 && prevW[j].length() > 0.03 && w.dot(prevW[j]) < 0) flips[j]++;
+        prevW[j].copy(w); prevQ[j].copy(f.quaternion);
+      });
       if (spec.length === 2 && i % 300 === 0) { const [a, b2] = ships; res.trace.push([Math.round(a.position.distanceTo(b2.position)), Math.round(a.velocity.length()), Math.round(b2.velocity.length()), a.state, b2.state]); }
     }
+    res.shake = big.map((f, j) => ({ who: f.name, flipsPerMin: +(flips[j] / (secs / 60)).toFixed(1), peakDegS: Math.round(peak[j]) }));
     res.msPerStep = +((performance.now() - w0) / steps).toFixed(2);
     for (const f of ships) {
       const s = f.stats;

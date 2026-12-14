@@ -42,6 +42,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       const mul = (obj, mults) => { for (const k of Object.keys(mults || {})) set(obj, k, obj[k] * mults[k]); };
       mul(CONFIG.flight, C.flight);
       mul(CONFIG.thrusters, C.thrusters);
+      set(CONFIG.flight, 'turnRamp', C.turnRamp || 0);   // heavy ships: seconds for the turn rate to build up
       mul(CONFIG.weapons, C.weapons);
       set(CONFIG.asteroids, 'shipRadius', C.crashRadius);
       if (C.asteroidDamage) set(CONFIG.asteroids, 'damagePer100', CONFIG.asteroids.damagePer100 * C.asteroidDamage);
