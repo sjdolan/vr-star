@@ -24,19 +24,24 @@ export function createMusic({ ac, master, noise }) {
   comp.threshold.value = -20; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
   bus.connect(comp); comp.connect(master);
 
-  // Reverb: a synthetic room (decaying noise).
-  const irLen = Math.floor(ac.sampleRate * 2.4), ir = ac.createBuffer(2, irLen, ac.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = ir.getChannelData(c);
-    for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
-  }
-  const reverb = ac.createConvolver(); reverb.buffer = ir;
+  // Reverb: a synthetic room (decaying noise). Convolution is the heaviest thing on the audio
+  // thread, so the tails are kept short: 1.6 s for the room, 0.4 s for the gated snare (its gate
+  // closes after 0.3 s anyway). Longer tails made the music crackle and drag on a busy PC.
+  const makeIR = (sec) => {
+    const n = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(2, n, ac.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6);
+    }
+    return b;
+  };
+  const reverb = ac.createConvolver(); reverb.buffer = makeIR(1.6);
   const reverbOut = ac.createGain(); reverbOut.gain.value = 0.5;
   reverb.connect(reverbOut); reverbOut.connect(bus);
   const reverbIn = ac.createGain(); reverbIn.gain.value = 1; reverbIn.connect(reverb);
   // Gated reverb for the snare: the tail is chopped off after a moment (that 80s sound).
   const gate = ac.createGain(); gate.gain.value = 0;
-  const gateVerb = ac.createConvolver(); gateVerb.buffer = ir;
+  const gateVerb = ac.createConvolver(); gateVerb.buffer = makeIR(0.4);
   gate.connect(gateVerb); gateVerb.connect(bus);
   // Dotted-eighth echo for the arpeggio.
   const echo = ac.createDelay(2); echo.delayTime.value = sixteenth * 3;
@@ -224,7 +229,9 @@ export function createMusic({ ac, master, noise }) {
   // --- Scheduler ---
   let t0 = 0, nextStep = 0, timer = null;
   function pump() {
-    const horizon = ac.currentTime + 0.25;
+    // Schedule 0.6 s ahead: a slow frame or a garbage-collection pause on the main thread then
+    // cannot make notes arrive late (they would be skipped, and the music would stumble).
+    const horizon = ac.currentTime + 0.6;
     while (t0 + nextStep * sixteenth < horizon) {
       const t = t0 + nextStep * sixteenth;
       if (t > ac.currentTime - 0.03) schedule(nextStep, t); // (after a long stall, skip what is already past)
