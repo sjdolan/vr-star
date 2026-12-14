@@ -132,7 +132,21 @@ export function stationHideSpots(ctx, from, fn) {
   for (const a of AXES) { sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat); fn(sto.copy(sc).addScaledVector(sax, 260)); }
 }
 
-// Is `pos` inside the station (hub or tunnels)? Fills out with the station centre (the copy nearest to `pos`).
+// Really inside the station: in the hub cavern or down one of the tunnels (not just flying past close to its outside walls).
+export function inStationVoid(ctx, pos) {
+  if (!insideStation(ctx, pos, sc)) return false;
+  rel.copy(pos).sub(sc);
+  let hubMax = 0;
+  for (const a of AXES) {
+    sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
+    const along = rel.dot(sax);
+    sto.copy(rel).addScaledVector(sax, -along);
+    hubMax = Math.max(hubMax, Math.abs(along));
+    if (along > 85 && sto.length() < 56) return true;   // in this tunnel
+  }
+  return hubMax < 105;                                  // in the hub
+}
+// Is `pos` near the station (within 440 m of its middle)? Fills out with the station centre (the copy nearest to `pos`).
 export function insideStation(ctx, pos, out) {
   if (!stationNear(ctx, pos, out)) return false;
   return pos.distanceTo(out) < 440;

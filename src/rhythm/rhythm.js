@@ -153,12 +153,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     // lasers.js: one heavy shot to fire this frame, or null.
     takeShot() { const s = shot; shot = null; return s; },
     // fighter.js: may this ship fire right now? True once per beat, just after it lands (and only sometimes, so they are not machines).
-    aiBeatReady(ship) {
+    aiBeatReady(ship, chance = R.aiFireChance) {
       if (!api.started) return false;
       const x = (rawNow() - t0) / spb, k = Math.floor(x);
       if (k < 0 || (x - k) * spb > 0.06 || ship.__rhBeat === k) return false;
       ship.__rhBeat = k;
-      return Math.random() < R.aiFireChance;
+      return Math.random() < chance;
     },
     // turretGuns.js: true once per half beat (on the beat and on the "and"), just after it lands. `owner` remembers which one it last gave.
     halfBeatReady(owner) {

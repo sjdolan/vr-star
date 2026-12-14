@@ -7,10 +7,10 @@
 //   Then pick the lives (the same for every pilot) and launch. When the match is over (see match.js) the screen
 //   fades back in with the result.
 //
-//   Keyboard: Left / Right move between cards, C ship, T team, O pilot on / off, 1-4 presets, G teams / free-for-all,
+//   Keyboard: Left / Right move between cards, C ship, T team, P AI personality (Ace / Hunter), O pilot on / off, 1-4 presets, G teams / free-for-all,
 //             Up / Down (or + / -) lives, R rhythm, M music track, N map. Click anything.
 //   Map (src/maps.js): N key, Xbox Start, Quest left stick click, or click the MAP button. The world is rebuilt a moment after you stop changing it.
-//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm, Start map.
+//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, X AI personality, R stick click on / off, LB / RB presets, d-pad up / down lives, Back rhythm, Start map.
 //   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives, left grip on / off.
 //   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A on the LAUNCH button, or either Quest trigger.
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
@@ -36,12 +36,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // --- Lobby state: 8 pilot cards (slot 0 = you) ---
   const fromPreset = (key) => {
     const P = LB.presets[key];
-    return { ffa: P.ffa, slots: Array.from({ length: N }, (_, i) => P.pilots[i] ? { on: true, ship: P.pilots[i][0], team: P.pilots[i][1] } : { on: i === 0, ship: 'talon', team: Math.min(LB.teams, 1 + (i % 2)) }) };
+    return { ffa: P.ffa, slots: Array.from({ length: N }, (_, i) => P.pilots[i] ? { on: true, ship: P.pilots[i][0], team: P.pilots[i][1], pilot: 'ace' } : { on: i === 0, ship: 'talon', team: Math.min(LB.teams, 1 + (i % 2)), pilot: 'ace' }) };
   };
   let lobby = fromPreset(LB.defaultPreset);
   try {
     const saved = JSON.parse(load('vrstar.lobby') || 'null');
-    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team })) };
+    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: x.pilot === 'hunter' ? 'hunter' : 'ace' })) };
   } catch (e) { /* a bad save: use the preset */ }
   let preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null;
   let cursor = 0;
@@ -106,6 +106,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const mapRect = { x: 40, y: 722, w: 330, h: 76 };   // beside the launch button
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
+  const pilotRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 103, w: c.w - 40, h: 26 }; };   // the AI personality strip
   const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
   function draw(pulse) {
@@ -151,7 +152,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (sl.on) {
         // ship
         text(ship2.label, c.x + c.w / 2, c.y + 84, 38, corv ? '#ffd9a0' : '#cfeaff');
-        text(corv ? 'big, tough, 2 turrets' : ship2.label === 'KESTREL' ? 'light, agile, thin armour' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
+        if (you || corv) text(corv ? 'big, tough, 2 turrets' + (you ? '' : '  |  scripted pilot') : ship2.label === 'KESTREL' ? 'light, agile, thin armour' : 'fast fighter', c.x + c.w / 2, c.y + 116, 17, '#7fb6d6', 'center', 'normal');
+        else {   // AI personality (P / pad X / click here)
+          const hunter = sl.pilot === 'hunter', r = pilotRect(i);
+          g.fillStyle = hunter ? 'rgba(255,120,60,0.22)' : 'rgba(120,200,255,0.16)'; rrect(r.x, r.y, r.w, r.h, 9); g.fill();
+          text(hunter ? 'HUNTER  -  never lets go' : 'ACE  -  tuned dogfighter', c.x + c.w / 2, r.y + r.h / 2 + 1, 17, hunter ? '#ffb48a' : '#9fdcff', 'center', 'normal');
+        }
         // team chips (or FFA)
         if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 19, '#9fb4c4', 'center', 'normal');
         else for (let t = 0; t < LB.teams; t++) {
@@ -208,7 +214,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Arrows move  |  C ship  |  T team  |  O on / off  |  1-4 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: LAUNCH + A', W / 2, 818, 18, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  T team  |  P pilot  |  O on / off  |  1-4 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: LAUNCH + A', W / 2, 818, 18, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
@@ -227,7 +233,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
 
   // --- State changes ---
-  let lastMapBtn = true, sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true;
+  let lastMapBtn = true, sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true, lastPilotBtn = true;
   function openMenu(result) {
     game.state = 'menu';
     game.result = result;
@@ -265,6 +271,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
   function cycleShip(i) { const sl = lobby.slots[i]; if (!sl || !sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; changed(); }
   function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl || !sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
+  function cyclePilot(i) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || sl.ship === 'corvette') return; sl.pilot = sl.pilot === 'hunter' ? 'ace' : 'hunter'; changed(); }
   function toggleOn(i) { if (i === 0 || i >= N) return; lobby.slots[i].on = !lobby.slots[i].on; changed(); }
   function toggleFfa() { lobby.ffa = !lobby.ffa; changed(); }
   function setLives(n) {
@@ -286,6 +293,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (e.code === 'KeyN') cycleMap(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyC') cycleShip(cursor);
     else if (e.code === 'KeyT') cycleTeam(cursor);
+    else if (e.code === 'KeyP') cyclePilot(cursor);
     else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
     else if (e.code === 'KeyG') toggleFfa();
     else if (e.code === 'ArrowLeft') moveCursor(-1);
@@ -319,7 +327,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       else {
         let hitChip = -1;
         if (!lobby.ffa) for (let t = 0; t < LB.teams; t++) if (inR(chipRect(i, t), p)) hitChip = t;
-        if (hitChip >= 0) { sl.team = hitChip + 1; changed(); } else cycleShip(i);
+        if (hitChip >= 0) { sl.team = hitChip + 1; changed(); } else if (i > 0 && sl.ship !== 'corvette' && inR(pilotRect(i), p)) cyclePilot(i); else cycleShip(i);
       }
       return;
     }
@@ -365,6 +373,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       lastTarget = !!teamBtn;
       if (shipBtn && !lastDrift) cycleShip(cursor);
       lastDrift = !!shipBtn;
+      if (!inVR && c.fire && !lastPilotBtn) cyclePilot(cursor);           // Xbox X: AI personality
+      lastPilotBtn = !inVR && !!c.fire;
       if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
       lastHelp = !!c.helpToggle;
       if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest right stick click: rhythm; Xbox right stick click: pilot on / off

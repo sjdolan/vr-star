@@ -301,3 +301,4 @@ ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;
+ctx.CONFIG = CONFIG;   // (tests and the AI training scripts tweak numbers through this)
