@@ -24,6 +24,7 @@ import { createTurretGuns } from './weapons/turretGuns.js';
 import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
+import { createSpawns } from './spawns.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
@@ -125,6 +126,7 @@ entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
 entities.add(seats.proxy);                       // (its bolts in flight)
 entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
+createSpawns(ctx);                              // where ships start (team groups) and come back (far from enemies)
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids

@@ -256,7 +256,7 @@ export const CONFIG = {
     spawnMin: 700,          // appears this far away
     spawnMax: 1000,
     spawnConeDeg: 35,       // inside this cone around your nose
-    leaveDistance: 2400,    // if you fly this far away it is brought back to ~900 m
+    leaveDistance: 4500,    // if you fly this far away it is brought back to a safe spot (src/spawns.js)
     markerSizeDeg: 2.2,
   },
 
@@ -434,9 +434,23 @@ export const CONFIG = {
     blackHoldSeconds: 0.7,      // fully black before the next life / spectator view appears
     respawnFadeSeconds: 2.2,    // slow fade back in
     respawnProtect: 3,          // seconds you cannot be hurt after coming back
-    respawnMin: 800, respawnMax: 1800, // you come back this far (spread right across the arena) from the nearest opponent, facing it
     endDelay: 2.5,              // seconds between the last kill and the fade to the results screen
     endFadeSeconds: 1.2,
+  },
+
+  // --- Where ships appear (src/spawns.js): team groups at the start, safe spots on a new life ---
+  spawns: {
+    teamRadius: 1150,       // each team's group starts this far from the arena centre (2 teams = ~2.3 km apart)
+    minTeamGap: 1100,       // with many groups (free-for-all) the circle grows so neighbours are at least this far apart
+    ffaHeight: 140,         // with more than 4 groups, alternate ones sit this far above / below
+    formationGap: 90,       // side-by-side spacing inside a team's group (corvettes get 1.6x)
+    formationStagger: 25,   // outer ships sit this much further back per place
+    altMargin: 120,         // spawns stay this far above where the AI starts steering away from the planet
+    respawnTries: 80,       // candidate spots tried for each respawn
+    respawnMin: 900, respawnMax: 2200, // candidates are this far from the middle of the fight / the arena centre
+    respawnHeight: 350,     // and up to this far above or below it
+    scoreCap: 2000,         // further than this from every enemy counts as "safe enough"
+    lineOfFirePenalty: 900, // a candidate an enemy is pointing straight at scores this much worse
   },
 
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
