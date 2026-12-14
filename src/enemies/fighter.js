@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { avoidShips } from './shipAvoid.js';
 import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
@@ -999,6 +1000,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       think(dt, dist, tgt.position);
     } else idle(dt);
     if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
+    avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
     separate();
     steer(dt);

@@ -8,9 +8,11 @@
 //   - it loses speed, gets a rebound push away from the rock, and its nose is
 //     knocked away (smoothly, over about a second (CONFIG.asteroids.bounceTurnRate), so VR stays comfy)
 // The player and the Talon follow the same rules (CONFIG.asteroids).
+// Ships also crash into EACH OTHER (CONFIG.shipCollisions, shapes in shipShapes.js): the same bounce, shared by mass.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { shipShape, shipContact } from './shipShapes.js';
 
 const A = CONFIG.asteroids;
 const DEG = Math.PI / 180;
@@ -109,11 +111,98 @@ export function createCollisions(ctx) {
     }
   }
 
+  // ---- Ship against ship (CONFIG.shipCollisions) ----
+  // Every live ship is a body: you (whatever you fly, also while the autopilot flies it from a turret) and every AI ship.
+  // On contact they are pushed apart, and if they were closing they bounce. The crash is shared by MASS: each ship gets
+  // the other's share (m_other / (m_a + m_b)) of the closing speed as its "impact", and takes the same bounce, speed loss,
+  // nose knock and damage as hitting a rock at that speed. So a Talon ramming a corvette is like hitting a wall; the
+  // corvette feels a nudge.
+  const S = CONFIG.shipCollisions;
+  const bodies = [];
+  for (let i = 0; i < 8; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
+  const hitOut = { depth: 0, normal: new THREE.Vector3(), point: new THREE.Vector3() }, nb = new THREE.Vector3();
+  const massOf = (cls) => S.mass[cls] || 1;
+  function gather() {
+    let k = 0;
+    const p = ctx.player;
+    if (p && !p.dead && (!ctx.game || ctx.game.state === 'playing')) {
+      const b = bodies[k++]; b.e = null; b.pos = ctx.ship.position; b.quat = ctx.ship.quaternion;
+      const cls = ctx.shipClass || 'talon'; b.shape = shipShape(cls); b.mass = massOf(cls); b.vel.copy(ctx.flight.state.velocity);
+    }
+    for (const e of ctx.fighters.all) {
+      if (!e || e.dead || !e.active || k >= bodies.length) continue;
+      const b = bodies[k++]; b.e = e; b.pos = e.position; b.quat = e.quaternion;
+      b.shape = shipShape(e.cls); b.mass = massOf(e.cls); b.vel.copy(e.velocity);
+    }
+    return k;
+  }
+  // The bounce for one ship of the pair. dir = unit normal pushing it away from the other ship; share = m_other / (m_a + m_b).
+  function respond(b, dir, share, closing, depth, point) {
+    b.pos.addScaledVector(dir, depth * share + 0.05);   // out of each other (the lighter ship moves more)
+    if (closing <= 1) return;
+    const impact = closing * share;
+    if (impact < 0.5) return;
+    const loss = 1 - A.speedLoss * share;
+    const dmgRaw = impact < S.minImpactSpeed ? 0 : (impact / 100) * A.damagePer100 * S.damageScale;
+    if (!b.e) {   // you
+      const fl = ctx.flight.state, ship = ctx.ship;
+      fl.speed *= loss; fl.vel.multiplyScalar(loss);
+      fl.impulse.addScaledVector(dir, impact * S.bounce);
+      // nose knocked away from the other ship (smoothly, the same queue as a rock bounce)
+      v.copy(fl.velocity); const into = -v.dot(dir);
+      if (into > 1) {
+        r.copy(v).addScaledVector(dir, 2 * into).normalize(); f.copy(fl.forward); knockAxis(ship.quaternion);
+        const ang = Math.min(f.angleTo(r), A.bounceTurnDeg * DEG * share);
+        if (ang > 1e-3) { turn.axis.copy(axis); turn.left = Math.max(turn.left, ang); }
+      }
+      ctx.entities.emit('asteroidBump', { impact, ship: true });   // crunch, rumble and the comfort vignette, like a rock
+      if (playerGrace <= 0 && dmgRaw > 0) {
+        playerGrace = A.grace;
+        ctx.player.hit(dmgRaw, point, { asteroid: true, ship: true, impact, shake: Math.min(1, 0.4 + impact / 250) });
+      }
+    } else {
+      const e = b.e;
+      e.speed *= loss;
+      if (e.vel) { e.vel.multiplyScalar(loss); e.nudge.addScaledVector(dir, impact * S.bounce); }
+      f.set(0, 0, -1).applyQuaternion(e.quaternion);
+      if (f.dot(dir) < 0) {
+        r.copy(f).addScaledVector(dir, 2 * -f.dot(dir)).normalize(); knockAxis(e.quaternion);
+        const ang = Math.min(f.angleTo(r), A.bounceTurnDeg * DEG * share);
+        if (ang > 1e-3) { qd.setFromAxisAngle(axis, ang); e.quaternion.premultiply(qd).normalize(); }
+      }
+      if (e.stats) { e.stats.shipCrashes = (e.stats.shipCrashes || 0) + 1; }
+      if (e.grace <= 0 && dmgRaw > 0) {
+        e.grace = A.grace;
+        if (e.stats) e.stats.shipCrashDamage = (e.stats.shipCrashDamage || 0) + dmgRaw;
+        e.hit(dmgRaw, point);
+      }
+    }
+  }
+  function updateShips() {
+    const k = gather();
+    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+      const a = bodies[i], b = bodies[j];
+      if ((a.e && a.e.dead) || (b.e && b.e.dead) || (!a.e && ctx.player.dead)) continue;   // (one may have just been destroyed)
+      if (!shipContact(a, b, hitOut)) continue;
+      const n0 = hitOut.normal;   // points from b toward a
+      const closing = -nb.copy(a.vel).sub(b.vel).dot(n0);
+      const mt = a.mass + b.mass;
+      ctx.entities.emit('shipCollision', { a: a.e || ctx.player, b: b.e || ctx.player, closing });
+      if (closing > 1) ctx.explosions.spawn(hitOut.point.clone(), 0.25 + Math.min(0.6, closing / 400));
+      const pt = hitOut.point.clone(), depth = hitOut.depth;
+      nb.copy(n0);
+      respond(a, nb, b.mass / mt, closing, depth, pt);
+      nb.copy(n0).negate();
+      respond(b, nb, a.mass / mt, closing, depth, pt);
+    }
+  }
+
   return {
     update(dt) {
       if (!ctx.solids) return;
       updatePlayer(dt);
       for (const e of ctx.fighters.all) updateEnemy(e, dt); // every AI ship crashes like you do
+      if (S.enabled) updateShips();
     },
   };
 }

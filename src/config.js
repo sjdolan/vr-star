@@ -223,6 +223,19 @@ export const CONFIG = {
     avoidMargin: 25,        // ...and tries to miss them by this many metres
   },
 
+  // --- Ship-to-ship collisions (src/world/shipCollisions.js + collisions.js): ships are solid to each other ---
+  // Same feel as hitting a rock (bounce, crash damage, comfort vignette, slow nose knock), but shared by MASS:
+  // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
+  shipCollisions: {
+    enabled: true,
+    mass: { talon: 1, kestrel: 0.6, corvette: 12 },
+    damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
+    minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
+    bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
+    // AI pilots look ahead for other ships (any team, their target too) and swerve so they do not ram
+    avoid: { enabled: true, seconds: 1.6, margin: 14, gain: 1.6 },
+  },
+
   // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
   comfort: {
     enabled: true,
