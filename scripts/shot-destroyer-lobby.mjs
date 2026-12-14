@@ -5,7 +5,7 @@ const OUT = process.env.OUT || '/tmp';
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-await p.addInitScript(() => { localStorage.setItem('vrstar.rhythm', '1'); localStorage.removeItem('vrstar.lobby'); });
+await p.addInitScript(() => { localStorage.setItem('vrstar.rhythmOn', '1'); localStorage.removeItem('vrstar.lobby'); });
 await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4000);
 await p.keyboard.press('Digit5'); await p.waitForTimeout(500);
 await p.screenshot({ path: OUT + '/lobby-5v5.png' });

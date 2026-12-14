@@ -124,7 +124,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
 
   api.update = (dt) => {
     // --- swapping ---
-    const sw = ctx.controls.weaponSwap || (ctx.seats && ctx.seats.gunner && ctx.controls.targetNext);
+    const sw = ctx.controls.weaponSwap || (!ctx.controls.vr && ctx.seats && ctx.seats.gunner && ctx.controls.targetNext);
     if (sw && !wasSwap && ctx.seats && ctx.seats.gunner) api.swap();
     wasSwap = !!sw;
 

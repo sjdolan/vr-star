@@ -75,6 +75,7 @@ export function createDesktopInput(element) {
   return {
     update(controls, dt) {
       const pad = readPad();
+      controls.vr = false; controls.xr = null;
       // "Down" on the stick (arrow down / mouse down) pulls back = nose up.
       const invert = CONFIG.desktop.invertPitch ? -1 : 1;
       const pitchDown = axis('ArrowUp', 'ArrowDown') + mouse.y + (pad && !pad.lookHeld ? pad.ry : 0); // + = stick pulled back

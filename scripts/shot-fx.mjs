@@ -19,7 +19,7 @@ const slot = (ship, team) => ({ on: true, ship, team });
 // --- A: Rhythm battle. Park the foes in front of the player so the bolts fly across the view. ---
 for (const look of ['classic', 'ink']) {
   const p = await page((lk) => {
-    localStorage.setItem('vrstar.look', lk); localStorage.setItem('vrstar.rhythm', '1'); localStorage.removeItem('vrstar.map');
+    localStorage.setItem('vrstar.look', lk); localStorage.setItem('vrstar.rhythmOn', '1'); localStorage.removeItem('vrstar.map');
     const s = (ship, team) => ({ on: true, ship, team });
     localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [s('talon', 1), s('talon', 1), s('talon', 1), s('kestrel', 1), s('talon', 2), s('talon', 2), s('kestrel', 2), s('talon', 2)] }));
   }, look);
@@ -35,7 +35,7 @@ for (const look of ['classic', 'ink']) {
 // --- B: corvette turret guns (normal mode so holding fire works) ---
 {
   const p = await page(() => {
-    localStorage.setItem('vrstar.look', 'classic'); localStorage.setItem('vrstar.rhythm', '0'); localStorage.removeItem('vrstar.map');
+    localStorage.setItem('vrstar.look', 'classic'); localStorage.setItem('vrstar.rhythmOn', '0'); localStorage.removeItem('vrstar.map');
     localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'corvette', team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] }));
   });
   await p.keyboard.press('Digit2'); await p.waitForTimeout(1500);

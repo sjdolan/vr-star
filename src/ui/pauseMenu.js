@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// pauseMenu.js - the pause menu (Esc, Xbox Start, Quest left thumbstick click).
+// pauseMenu.js - the pause menu (Esc, Xbox Start, Quest right stick click; also when the Quest's own Menu button opens the browser overlay).
 //
 // While it is up the whole game stands still (main.js stops updating) and the music / sound is suspended.
 // RESUME carries on; QUIT TO MAIN MENU ends the sortie and brings back the lobby (ctx.openMenu).
@@ -44,7 +44,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       if (label === 'LOOK') label = `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`;
       text(label, W / 2, r.y + r.h / 2 + 2, 40, on ? '#ffffff' : '#9fd8ec');
     });
-    text('Up / down choose   Fire / Enter / A select   Esc / Start resume', W / 2, H - 40, 18, '#7fb6d6', 'normal');
+    text('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18, '#7fb6d6', 'normal');
     tex.needsUpdate = true;
   }
 
@@ -70,13 +70,22 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObject(panel)[0];
     if (!hit || !hit.uv) return;
-    const p = { x: hit.uv.x * W, y: (1 - hit.uv.y) * H };
-    const i = rects.findIndex((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
-    if (i >= 0) choose(i);
+    clickAt({ x: hit.uv.x * W, y: (1 - hit.uv.y) * H });
   });
+  const itemAt = (p) => rects.findIndex((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
+  function clickAt(p) { const i = itemAt(p); if (i >= 0) choose(i); }
 
   const api = {
     get paused() { return paused; },
+    // Pause from outside (main.js: the Quest browser overlay took focus).
+    pause(inVR) { if (ctx.game && ctx.game.state === 'playing') setPaused(true, inVR); },
+    // For the Quest pointer (vrPointer.js).
+    pointerTarget: {
+      panel, W, H,
+      active: () => paused,
+      click: (p) => { if (armed) clickAt(p); },
+      hover: (p) => { const i = itemAt(p); if (i >= 0 && i !== sel) { sel = i; draw(); } },
+    },
     // main.js, every frame, right after the input is read. Returns true while paused (the game should not update).
     update(dt, controls, inVR) {
       const playing = ctx.game && ctx.game.state === 'playing';
@@ -87,7 +96,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       const nav = Math.abs(controls.pauseNavY || 0) > 0.6 ? Math.sign(controls.pauseNavY) : 0;
       if (nav && nav !== lastNav) { sel = (sel - nav + ITEMS.length) % ITEMS.length; audio.select && audio.select(); }
       lastNav = nav;
-      const press = controls.fire || controls.boost || controls.menuSelect;
+      const press = inVR ? (controls.menuA || controls.menuSelect) : (controls.fire || controls.boost || controls.menuSelect);   // Quest: A or right trigger
       if (!press) armed = true;
       if (armed && press && !lastSel) choose(sel);
       lastSel = !!press;

@@ -66,23 +66,19 @@ export const CONFIG = {
 
   // --- VR controllers ---
   xr: {
-    // HOW THE RIGHT CONTROLLER STEERS. Change this one word to switch:
-    //   'motion'     = tilt/point the controller like a joystick (default)
-    //   'thumbstick' = use the right thumbstick for pitch + yaw, left thumbstick
-    //                  left/right for roll (comfortable fallback)
-    rightStickMode: 'motion',
-
-    // Motion mode: how far (degrees) you tilt the controller for FULL deflection.
-    motionRangeDeg: { pitch: 35, yaw: 35, roll: 50 },
-    motionDeadZone: 0.12,       // 0..1 fraction of full range that is ignored near the neutral pose
-    motionCurve: 1.6,           // 1 = linear, higher = gentler near the centre, stronger at the edge
-    neutralWarmupSeconds: 0.75, // neutral pose is captured this long after the controller appears
-
-    thumbDeadZone: 0.15,        // for thumbsticks (both modes)
-    thumbCurve: 1.5,
-    invertThumbPitch: false,    // false: push stick forward = nose DOWN (like a plane). true: forward = nose up.
-
-    throttleRate: 0.6,          // left thumbstick: throttle change per second at full push
+    // QUEST LAYOUT (Stephen's, 14 Dec):
+    //   left stick = pitch + yaw   grips = roll (left grip rolls left, right grip rolls right; how hard you squeeze = how fast)
+    //   left trigger = boost       right trigger = fire        right stick = thrusters (up / down / left / right)
+    //   Y / X = throttle up / down   A = next target   B = drift
+    //   left stick click = weapon swap (hold = next seat)   right stick click = pause   both stick clicks = recentre view
+    thumbDeadZone: 0.15,        // for thumbsticks
+    thumbCurve: 1.5,            // 1 = linear, higher = gentler near the centre
+    invertThumbPitch: false,    // false: push the left stick forward = nose DOWN (like a plane). true: forward = nose up.
+    gripDeadZone: 0.08,         // grips (roll): a resting finger is ignored
+    gripCurve: 1.3,
+    throttleRate: 0.6,          // Y / X held: throttle change per second
+    holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
+    turretAim: 'stick',         // in a turret: 'stick' (left stick, like the Xbox pad) or 'point' (point the right controller)
   },
 
   // --- Desktop keyboard/mouse testing ---
@@ -641,7 +637,7 @@ export const CONFIG = {
   // --- Rhythm mode (src/rhythm/*): an optional on-beat firing game, switched on from the launch screen ---
   // Everything about it lives here. With the launch-screen switch off, none of this runs.
   rhythm: {
-    enabled: false,         // the launch-screen switch starts here (your choice is then remembered)
+    enabled: true,          // the launch-screen switch starts here (your choice is then remembered; Rhythm is the default since 14 Dec)
     bpm: 84,                // fallback only: each track in src/rhythm/tracks.js sets its own BPM (kept at 80-90)
     window: 0.14,           // seconds either side of a beat that still counts as "on the beat"
     perfect: 0.05,          // ...and inside this it is PERFECT
