@@ -21,12 +21,12 @@ import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
-import { createNet, brainStep } from './brain.js';
+import { createNet, brainStep, brainInputs } from './brain.js';
+import { BRAINS } from './brains.js';
 import { findHide, findArch, findTunnel, insideStation, inStationVoid, stationExit, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
-// Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json. CONFIG.ai.brain picks the one the AI fighters fly with.
-const BRAINS = import.meta.glob('./brains/*.json', { eager: true, import: 'default' });
+// Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json (see brains.js). A lobby personality 'net:<name>' flies one.
 const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
 // The AI numbers for a ship class: CONFIG.enemy with the class's multipliers (read live, so Rhythm mode's pacing still applies) and fixed extras.
 function makeE(cls) {
@@ -105,11 +105,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         f.team = slot.team; f.name = slot.name;
         isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
         if (slot.accent !== undefined) accent = slot.accent;
-        f.pilot = slot.pilot === 'hunter' ? 'hunter' : 'ace';   // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot
+        // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot, 'net:<name>' = a trained neural pilot
+        f.pilot = slot.pilot === 'hunter' ? 'hunter' : 'ace';
+        const netName = typeof slot.pilot === 'string' && slot.pilot.startsWith('net:') ? slot.pilot.slice(4) : CONFIG.ai.brain;
         markerMat = isAlly ? allyMarkerMat : foeMarkerMat; marker.material = markerMat;
         lasers.setColor(isAlly ? CONFIG.ally.boltColor : accent);
         showClass(slot.cls);
-        const bw = CONFIG.ai.brain && f.cls !== 'corvette' && BRAINS[`./brains/${CONFIG.ai.brain}.json`];
+        const bw = netName && f.cls !== 'corvette' && BRAINS[netName];
         f.setBrain(bw || null);   // (corvettes keep the scripted pilot)
       }
     },
@@ -461,6 +463,23 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     bank += (0 - bank) * Math.min(1, dt * 5); body.rotation.z = -bank;   // (it really rolls now, so no fake banking)
   }
 
+  // Behaviour cloning (scripts/clone-brain.mjs): what the net would see, and what the scripted pilot decided (before obstacle avoidance).
+  const recLocal = new THREE.Vector3();
+  function record(dist) {
+    if (['leave', 'recharge', 'thread'].includes(f.state)) return;   // (station navigation stays scripted)
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    bUp.set(0, 1, 0).applyQuaternion(root.quaternion); bRight.set(1, 0, 0).applyQuaternion(root.quaternion);
+    bIn.tgt = tgt; bIn.dist = dist; bIn.shieldF = defenses.shield / defenses.maxShield; bIn.hullF = defenses.hull / defenses.maxHull;
+    bIn.avoid = f.avoidUrgency || 0; bIn.drift = f.drift;
+    const ck = ctx.rhythm && ctx.rhythm.started ? ctx.rhythm.clock() : null;
+    const ph = ck ? (((ck.m - ck.t0) / ck.spb) % 1 + 1) % 1 : 0;
+    bIn.beatSin = Math.sin(ph * Math.PI * 2); bIn.beatCos = Math.cos(ph * Math.PI * 2);
+    const X = brainInputs(bIn);
+    recLocal.copy(desired).applyQuaternion(qTmp.copy(root.quaternion).invert());
+    const sp = speedTarget(dist), s01 = clamp((sp - E.minSpeed) / Math.max(1, E.maxSpeed * E.boostMultiplier - E.minSpeed), 0, 1);
+    f.recorder(Array.from(X), [recLocal.x, recLocal.y, recLocal.z, s01 * 2 - 1, f.ctl.thrustX || 0, f.ctl.thrustY || 0, f.drift ? 1 : -1]);
+  }
+
   // --- Neural-net pilot ---
   let brainSpeed = 60; const brainDir = new THREE.Vector3(), bUp = new THREE.Vector3(), bRight = new THREE.Vector3();
   const bIn = { pos: root.position, quat: root.quaternion, vel: f.velocity, fwd, up: bUp, right: bRight, tgt: null, aim, dist: 0, shieldF: 1, hullF: 1, beatSin: 0, beatCos: 1, avoid: 0, drift: false, desired };
@@ -476,7 +495,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const o = brainStep(f.brain, bIn);
     // a touch of smoothing so the blend of manoeuvres cannot make the nose twitch
     brainDir.lerp(desired, 1 - Math.exp(-dt / 0.1)).normalize(); desired.copy(brainDir);
-    speedMode = 'brain'; brainSpeed = E.minSpeed + (E.maxSpeed - E.minSpeed) * o.speed01;
+    speedMode = 'brain'; brainSpeed = E.minSpeed + (E.maxSpeed * E.boostMultiplier - E.minSpeed) * o.speed01;   // (up to the afterburner)
     f.ctl.thrustX = Math.abs(o.thrustX) > 0.3 ? o.thrustX : 0; f.ctl.thrustY = Math.abs(o.thrustY) > 0.3 ? o.thrustY : 0;
     if (o.drift > 0 && !f.drift && E.hitRadius < 10 && f.speed > 50) { cutEngine(); f.stats.brainDrifts = (f.stats.brainDrifts || 0) + 1; }
     else if (o.drift < 0 && f.drift && relightSafe()) relight();
@@ -1006,6 +1025,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (tgt) {
       dist = tgt.position.distanceTo(root.position);
       think(dt, dist, tgt.position);
+      if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
     if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)

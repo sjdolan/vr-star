@@ -45,6 +45,9 @@ export function runMatch(opts) {
   // neural pilots: brainA flies the opposing AI (1v1 / 2v2 / ffa: every AI not on your side; aivai: pilot A), brainB flies aivai pilot B
   if (opts.brainA) { if (scen === 'aivai') F[0].setBrain(opts.brainA); else for (const f of ai) f.setBrain(opts.brainA); }
   if (opts.brainB && scen === 'aivai') F[1].setBrain(opts.brainB);
+  // behaviour cloning: record what every Ace pilot sees and decides (every `every`-th frame)
+  const samples = [];
+  for (const f of active) { f.recorder = null; if (opts.record) { let k = 0; f.recorder = (x, y) => { if (k++ % (opts.every || 6) === 0) samples.push(x.concat(y)); }; } }
   // per-pilot overrides for AI-vs-AI (pilot B flies with cfgB swapped in around its own update)
   const res = H.res = { map: c.map, scen, playerKills: 0, aiKills: 0, crashDeaths: 0, playerDeaths: 0, playerCrashDeaths: 0, aiDmgToPlayer: 0, playerDmgToAi: 0, playerShots: 0, aiHasShotSec: 0, playerHasShotSec: 0, closeSec: 0, tooCloseSec: 0, farSec: 0, byShip: new Map(), trace: [] };
   for (const f of active) res.byShip.set(f, { name: f.name, kills: 0, deaths: 0, crashes: 0, dealt: 0, taken: 0, onSec: 0 });
@@ -139,9 +142,9 @@ export function runMatch(opts) {
   const out = { map: res.map, scen, playerKills: res.playerKills, aiKills: res.aiKills, crashDeaths: res.crashDeaths, playerDeaths: res.playerDeaths, playerCrashDeaths: res.playerCrashDeaths,
     aiDmgToPlayer: Math.round(res.aiDmgToPlayer), playerDmgToAi: Math.round(res.playerDmgToAi), playerShots: res.playerShots, aiHasShotSec: Math.round(res.aiHasShotSec), playerHasShotSec: Math.round(res.playerHasShotSec), closeSec: Math.round(res.closeSec), tooCloseSec: Math.round(res.tooCloseSec), farSec: Math.round(res.farSec),
     aiStatePct: tt, aiShots: st.shots || 0, aiCrashes: st.crashes || 0, ships: [...res.byShip.values()].map((x) => ({ ...x, dealt: Math.round(x.dealt), taken: Math.round(x.taken), onSec: Math.round(x.onSec) })),
-    mix: st.mixN ? Object.fromEntries(['lead', 'lag', 'brk', 'ext', 'up'].map((k) => [k, Math.round(100 * st['mix_' + k] / st.mixN) / 100])) : null, brainDrifts: st.brainDrifts || 0, extra: { flips: st.flips, threads: st.threads, covers: st.covers, flees: st.flees, leaves: st.leaves, unstuck: st.unstuck, driftAborts: st.driftAborts }, trace: res.trace };
+    mix: st.mixN ? Object.fromEntries(['lead', 'lag', 'brk', 'ext', 'up'].map((k) => [k, Math.round(100 * st['mix_' + k] / st.mixN) / 100])) : null, brainDrifts: st.brainDrifts || 0, samples, extra: { flips: st.flips, threads: st.threads, covers: st.covers, flees: st.flees, leaves: st.leaves, unstuck: st.unstuck, driftAborts: st.driftAborts }, trace: res.trace };
   H.res = null;
-  for (const f of F) { f.configure(null); f.pre = f.post = null; f.setBrain(null); }
+  for (const f of F) { f.configure(null); f.pre = f.post = null; f.setBrain(null); f.recorder = null; }
   c.ships = [c.player];
   return out;
 }
