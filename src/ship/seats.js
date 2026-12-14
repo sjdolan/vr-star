@@ -3,7 +3,7 @@
 //   Corvette: pilot, dorsal, ventral.  Lance: pilot + 4 turrets.  Bastion: pilot + 6 (3 per flank).
 //   A destroyer's bridge has no guns: you fly it and lock targets, and its AI-crewed turrets focus on your lock.
 //
-//   Swap with: keys 1-7 (or Tab = next), Xbox right stick click (cycles), Quest: click the right thumbstick (cycles).
+//   Swap with: keys 1-7 (or Tab = next), Xbox right stick click (cycles), Quest: hold the left thumbstick click (cycles).
 //   Changing seat dips the screen to black briefly (CONFIG.turrets.viewFadeSeconds), moves you, and fades back in.
 //   Pilot: you fly (flight.js) and fire the bow cannons; the AI crews both turrets.
 //   In a turret: the AI flies the ship (the autopilot: the same smart pilot the AI corvettes use, orbiting so the
@@ -118,7 +118,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   function aim(dt, inVR, xrInput) {
     const t = seats.gunner, c = ctx.controls;
     let az = t.az, el = t.el;
-    if (inVR) {
+    if (inVR && CONFIG.xr.turretAim === 'point') {
       if (!xrInput.pointer(want)) return;
       const d = want.normalize();
       const taz = azOf(t, d), tel = elOf(t, d);

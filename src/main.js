@@ -20,6 +20,7 @@ import { createPlayer } from './ship/player.js';
 import { createClasses } from './ship/classes.js';
 import { createSeats } from './ship/seats.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
+import { createVRPointer } from './ui/vrPointer.js';
 import { createTurretGuns } from './weapons/turretGuns.js';
 import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
@@ -216,6 +217,8 @@ const launchScreen = createLaunchScreen({
     updateHelp();
   },
 });
+// Quest: a laser from the right controller to point and click on the lobby / pause panels.
+const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -237,7 +240,13 @@ let helpOpen = false, helpWas = false; // the info panel starts closed: H or the
 function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
 entities.on('menuOpen', updateHelp);
 updateHelp();
-renderer.xr.addEventListener('sessionstart', () => { audio.start(); seat.restart(); updateHelp(); });
+renderer.xr.addEventListener('sessionstart', () => {
+  audio.start(); seat.restart(); updateHelp();
+  // The Quest's Menu (and Meta) button never reaches the page: the browser opens its own overlay and the session
+  // loses focus ('visible-blurred' or 'hidden'). Pause the game when that happens, so Menu works as pause.
+  const session = renderer.xr.getSession();
+  if (session) session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') pauseMenu.pause(true); });
+});
 renderer.xr.addEventListener('sessionend', () => {
   updateHelp();
   camera.rotation.set(0, 0, 0);
@@ -262,6 +271,7 @@ renderer.setAnimationLoop(() => {
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
+  vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }

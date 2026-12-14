@@ -10,7 +10,7 @@ const errs = [];
 p.on('pageerror', (e) => errs.push(String(e)));
 p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await p.goto('http://127.0.0.1:5199/');
-await p.evaluate(() => { localStorage.setItem('vrstar.rhythm', '1'); localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'talon', team: 1 }, { on: true, ship: 'talon', team: 1 }, { on: true, ship: 'talon', team: 2 }, { on: true, ship: 'talon', team: 2 }, ...Array.from({ length: 4 }, () => ({ on: false, ship: 'talon', team: 2 }))] })); });
+await p.evaluate(() => { localStorage.setItem('vrstar.rhythmOn', '1'); localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'talon', team: 1 }, { on: true, ship: 'talon', team: 1 }, { on: true, ship: 'talon', team: 2 }, { on: true, ship: 'talon', team: 2 }, ...Array.from({ length: 4 }, () => ({ on: false, ship: 'talon', team: 2 }))] })); });
 for (const id of maps) {
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id);
   await p.reload();

@@ -4,7 +4,7 @@ const PWM = await import(process.env.PW_PATH); const { chromium } = PWM.default 
 const port = process.env.PORT || 5199;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
-await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => localStorage.setItem('vrstar.rhythm', '1'));
+await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => localStorage.setItem('vrstar.rhythmOn', '1'));
 for (const [key, label] of (process.env.SCEN || 'Digit1:duel,Digit5:fleet5').split(',').map((s) => s.split(':'))) {
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(3500);
   await p.keyboard.press(key); await p.waitForTimeout(300);

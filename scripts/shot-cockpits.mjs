@@ -24,7 +24,7 @@ for (const look of looks) {
     p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
     await p.addInitScript(([look, ship]) => {
       localStorage.setItem('vrstar.look', look);
-      localStorage.setItem('vrstar.rhythm', '1');
+      localStorage.setItem('vrstar.rhythmOn', '1');
       localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship, team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] }));
     }, [look, ship]);
     await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);

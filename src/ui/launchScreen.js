@@ -11,8 +11,9 @@
 //             Up / Down (or + / -) lives for everyone, L (shift+L down) the selected card's own lives, R rhythm, M music track, N map. Click anything.
 //   Map (src/maps.js): N key, Xbox Start, Quest left stick click, or click the MAP button. The world is rebuilt a moment after you stop changing it.
 //   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, X AI personality, R stick click on / off, LB / RB presets, d-pad up / down lives (on a card: that card; on LAUNCH: everyone), Back rhythm, Start map.
-//   Quest:    stick left / right cards, X / Y ship, A / B team, stick click rhythm, stick up / down lives (as the Xbox d-pad), left grip on / off.
-//   Launch: Enter / Space / F / Ctrl / mouse click, Xbox A on the LAUNCH button, or either Quest trigger.
+//   Quest:    as the Xbox pad: either stick moves (cards, LAUNCH, lives), A or right trigger clicks, B team, Y ship, X AI personality,
+//             right stick click on / off, grips presets, left stick click map. Or point the right controller and pull the trigger.
+//   Launch: Enter / Space / F / Ctrl / mouse click, Xbox / Quest A on the LAUNCH button, or point at LAUNCH and pull the Quest trigger.
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
 // Emits: menuOpen, launch.
 // ---------------------------------------------------------------------------
@@ -50,7 +51,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const saveLobby = () => { store('vrstar.lobby', JSON.stringify(lobby)); preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null; game.ship = lobby.slots[0].ship; };
 
   const savedLives = parseInt(load('vrstar.lives'), 10);
-  const savedRhythm = load('vrstar.rhythm');
+  const savedRhythm = load('vrstar.rhythmOn');
   const nTracks = TRACKS.length, savedTrack = load('vrstar.rhythmTrack');
   const trackOk = (v) => v === 'shuffle' || (Number.isInteger(v) && v >= 0 && v < nTracks);
   // game.result is null on a fresh start, or { outcome: 'win' | 'lose' | 'draw', names } after a match.
@@ -198,7 +199,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
       text(`RHYTHM: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
-      text('R  |  Xbox Back  |  Quest stick click', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+      text('R  |  Xbox Back  |  Quest: point + trigger', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
     {
       const r = trackRect, on = game.rhythm, tr = game.track === 'shuffle' ? null : TRACKS[game.track];
@@ -222,13 +223,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Arrows move  |  C ship  |  T team  |  P pilot  |  L lives  |  O on / off  |  1-5 presets  |  N map   -   Launch: Enter / Space  |  Quest trigger  |  Xbox: LAUNCH + A', W / 2, 818, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  T team  |  P pilot  |  L lives  |  O on / off  |  1-5 presets  |  N map   -   Launch: Enter / Space  |  Xbox / Quest: LAUNCH + A  |  Quest: point + trigger', W / 2, 818, 16, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
       ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Big ships: 1-7 or Tab = seats    Esc = pause']],
       ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / CLICK    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Big ships: R stick click = next seat    Start = pause']],
-      ['QUEST', ['Right hand aim = steer    trigger fire', 'Left stick throttle    left trigger boost', 'X / Y drift    A / B target', 'Big ships: R stick click = seat    L stick click = pause']],
+      ['QUEST', ['L stick steer    grips roll    RT fire    LT boost', 'Y / X throttle    R stick thrusters    A target    B drift', 'R stick click pause    both clicks recentre', 'L stick click weapon    hold it = next seat']],
     ];
     const cw = (W - 80) / 3, top = 840;
     cols.forEach(([head, lines], i) => {
@@ -300,7 +301,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function cycleTrack() { const i = game.track === 'shuffle' ? -1 : game.track; game.track = i + 1 >= nTracks ? 'shuffle' : i + 1; store('vrstar.rhythmTrack', String(game.track)); tick(); }
   let mapTimer = 0;   // the world is rebuilt this long after the last change (so stepping through the maps stays quick)
   function cycleMap(d = 1) { game.map = MAP_KEYS[(MAP_KEYS.indexOf(game.map) + d + MAP_KEYS.length) % MAP_KEYS.length]; store('vrstar.map', game.map); mapTimer = 0.45; tick(); }
-  function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythm', on ? '1' : '0'); tick(); }
+  function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythmOn', on ? '1' : '0'); tick(); }
   const moveCursor = (d) => { cursor = (cursor + d + N + 1) % (N + 1); tick(); };   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
@@ -334,6 +335,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (e.button !== 0 || game.state !== 'menu' || !armed) return;
     const p = panelPoint(e);
     if (!p) { launch(); return; }
+    clickAt(p);
+  });
+  // A click at canvas point p (from the mouse, or the Quest pointer laser: vrPointer.js).
+  function clickAt(p) {
     const pi = presetRects.findIndex((r) => inR(r, p));
     if (pi >= 0) { setPreset(pi); return; }
     for (let i = 0; i < N; i++) {
@@ -358,7 +363,16 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
     else if (inR(trackRect, p)) cycleTrack();
     else if (p.y > 700) launch();   // the launch button area (or below it)
-  });
+  }
+  // The Quest pointer resting on a pilot card (or the launch button) moves the highlight there.
+  function hoverAt(p) {
+    let c = -1;
+    for (let i = 0; i < N; i++) if (inR(cardRect(i), p)) c = i;
+    if (c < 0 && p.y > 722) c = N;
+    if (c !== lastHover && c >= 0) cursor = c;   // only when the beam moves onto a new card, so the sticks still work
+    lastHover = c;
+  }
+  let lastHover = -1;
   // Browsers want a real click / key press before they allow sound: any of them unlocks it.
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => audio.start());
 
@@ -366,6 +380,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
 
   return {
     game,
+    // For the Quest pointer (vrPointer.js): the panel mesh, its canvas size, and what a click / hover there does.
+    pointerTarget: {
+      panel, W, H,
+      active: () => game.state === 'menu',
+      click: (p) => { if (armed) clickAt(p); },
+      hover: (p) => hoverAt(p),
+    },
     // Called every frame (from main.js, before flight). Returns true while the launch screen owns the controls.
     update(dt, inVR) {
       if (game.state === 'playing') {
@@ -375,8 +396,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       sinceMenu += dt;
       const c = ctx.controls;
       if (mapTimer > 0 && (mapTimer -= dt) <= 0 && ctx.setMap) ctx.setMap(game.map);
-      if (c.pauseToggle && !lastMapBtn) cycleMap();                      // Xbox Start / Quest left stick click (Esc too): next map
-      lastMapBtn = !!c.pauseToggle;
+      const q = inVR && c.xr ? c.xr : null;   // Quest: raw buttons, mapped like the Xbox pad
+      const mapBtn = q ? q.ls : c.pauseToggle;
+      if (mapBtn && !lastMapBtn) cycleMap();                             // Xbox Start / Quest left stick click (Esc too): next map
+      lastMapBtn = !!mapBtn;
       // Pad / Quest: edges (once per push, then back to centre).
       const nav = Math.abs(c.menuNav) > 0.6 ? Math.sign(c.menuNav) : 0;
       if (nav && nav !== lastNav) moveCursor(nav);
@@ -387,22 +410,22 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const pre = c.menuPreset > 0.5 ? 1 : c.menuPreset < -0.5 ? -1 : 0;
       if (pre && pre !== lastPre) setPreset(presetKeys.indexOf(preset || presetKeys[0]) + pre);
       lastPre = pre;
-      // Xbox: A launches, B picks the team, Y picks the ship.  Quest: A / B pick the team, X / Y the ship, trigger launches.
-      const teamBtn = inVR ? c.targetNext : c.driftToggle, shipBtn = inVR ? c.driftToggle : c.targetNext;
+      // Xbox and Quest alike: A (Quest: or right trigger) clicks, B picks the team, Y picks the ship, X the AI personality.
+      const teamBtn = q ? q.b : c.driftToggle, shipBtn = q ? q.y : c.targetNext;
       if (teamBtn && !lastTarget) cycleTeam(cursor);
       lastTarget = !!teamBtn;
       if (shipBtn && !lastDrift) cycleShip(cursor);
       lastDrift = !!shipBtn;
-      if (!inVR && c.fire && !lastPilotBtn) cyclePilot(cursor);           // Xbox X: AI personality
-      lastPilotBtn = !inVR && !!c.fire;
+      const pilotBtn = q ? q.x : (!inVR && c.fire);
+      if (pilotBtn && !lastPilotBtn) cyclePilot(cursor);                 // Xbox / Quest X: AI personality
+      lastPilotBtn = !!pilotBtn;
       if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
       lastHelp = !!c.helpToggle;
-      if (c.seatCycle && !lastSeat) { if (inVR) setRhythm(!game.rhythm); else toggleOn(cursor); }   // Quest right stick click: rhythm; Xbox right stick click: pilot on / off
-      lastSeat = !!c.seatCycle;
-      if (c.recenterSeat && !lastGrip) { toggleOn(cursor); }              // Quest left grip: pilot on / off
-      lastGrip = !!c.recenterSeat;
+      const onBtn = q ? q.rs : c.seatCycle;
+      if (onBtn && !lastSeat) toggleOn(cursor);                          // right stick click (Xbox and Quest): pilot on / off
+      lastSeat = !!onBtn;
       // Launch: Quest trigger, or keyboard / mouse. On the Xbox pad A is a CLICK: on LAUNCH it launches, on a pilot card it changes that pilot's ship (or adds the pilot).
-      const pressed = inVR ? (c.fire || c.boost) : c.keyLaunch;
+      const pressed = inVR ? false : c.keyLaunch;   // (Quest: A / right trigger click, like the Xbox A, or point and pull the trigger)
       if (!pressed && !c.menuA && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }
       if (armed && c.menuA && !lastA) {

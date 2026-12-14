@@ -15,24 +15,27 @@ Tip: bookmark the page so you can open it again quickly.
 
 | Control | What it does |
 |---|---|
-| **Right controller, tilt up / down** | Pitch: nose up / down |
-| **Right controller, point left / right** | Yaw: turn left / right |
-| **Right controller, twist your wrist** | Roll: bank left / right |
-| **Right grip button (squeeze)** | Re-centre the stick: whatever way you hold the controller right now becomes "no steering" |
-| **Left thumbstick forward / back** | Throttle up / down (it stays where you leave it) |
+| **Left thumbstick** | Steer: push forward = nose down, pull back = nose up, left / right = turn |
+| **Grips (squeeze)** | Roll: left grip banks left, right grip banks right (squeeze harder = roll faster) |
+| **Y / X (hold)** | Throttle up / down (it stays where you leave it) |
+| **Right thumbstick** | Thrusters: slide up / down / left / right |
 | **Left trigger** | Afterburner boost while held |
-| **Left X or Y button** | Drift mode on / off (engine off, keep your momentum, turn freely) |
-| **Right trigger** | Fire the laser cannons (hold for continuous fire; the controller buzzes) |
-| **Right A or B button** | Lock a target / cycle to the next |
-| **Left grip button (squeeze)** | Re-centre your seat position (use if your head is not in the cockpit) |
+| **Right trigger** | Fire (hold for continuous fire; the controller buzzes) |
+| **A** | Lock a target / cycle to the next |
+| **B** | Drift mode on / off (engine off, keep your momentum, turn freely) |
+| **Left thumbstick click** | Turret weapon swap (plasma / flak). **Hold** it = big ships: next seat (bridge / turrets) |
+| **Right thumbstick click** | Pause menu (the Quest's own Menu button also pauses) |
+| **Both thumbstick clicks together** | Re-centre your view (use if your head is not in the cockpit) |
 
-Hold the right controller like a joystick, pointing forward. The game remembers that pose a moment after you enter VR, and small movements around it are ignored so the ship flies straight.
+In a turret the left stick aims, like the Xbox pad.
 
-Prefer thumbsticks? Open `src/config.js` and change `rightStickMode` to `'thumbstick'`. Then: right thumbstick = pitch and yaw, left thumbstick left/right = roll. (Throttle stays on the left stick forward/back.)
+Menus (lobby and pause) work like the Xbox pad: either thumbstick moves, **A** or the **right trigger** clicks, **B** team, **Y** ship, **X** AI personality, right stick click pilot on / off, grips presets, left stick click map. You can also **point the right controller** at the panel and pull the trigger, like a mouse.
+
+Tuning is in `src/config.js` under `xr` (dead zones, throttle rate, the hold time for the seat change).
 
 ## Rhythm mode (experimental)
 
-On the launch screen there is a **RHYTHM MODE** switch (key **R**, Xbox **Y**, Quest **A / B**, or click it). It is off by default and the normal game is untouched when it is off.
+On the launch screen there is a **RHYTHM MODE** switch (key **R**, Xbox **Back**, or click / point at it). It is ON by default.
 
 With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot (about 3x damage, 4.5x for a PERFECT); off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Rhythm mode also slows every ship down and widens the cannon auto-aim cone (CONFIG.rhythm.overrides) so the fight matches the pulse. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
 
@@ -99,8 +102,7 @@ Everything adjustable (speeds, turn rates, dead zones, graphics quality, number 
 - **No "Enter VR" button / it says VR not supported:** WebXR needs a secure (**https**) page. The GitHub Pages address is https, so use that. On a PC, `localhost` is also allowed. A plain `http://192.168...` address will not work in the headset.
 - **Button still missing on the Quest:** update the headset and the Meta Quest Browser (Settings > System > Software Update, and the browser's about page). Old versions lack WebXR features.
 - **Controllers do nothing / hands show instead:** put the controllers in your hands and wake them (press a button). If the Quest is in hand-tracking mode, pick up the controllers so it switches back.
-- **Stick feels off-centre:** squeeze the right grip while holding the controller in a relaxed pose to re-centre it.
-- **Cockpit seems too high or too low:** sit how you like, then squeeze the left grip to re-seat.
+- **Cockpit seems too high or too low:** sit how you like, then click both thumbsticks together to re-seat.
 - **Choppy frame rate:** lower `xrFramebufferScale` (for example 0.8) or `asteroidCount` / `starCount` in `src/config.js`.
 - **Page looks old after an update:** reload it (the Quest browser caches pages).
 
@@ -125,4 +127,4 @@ All art is made from code: there are no model or image files, and all names and 
 
 ## Drift mode
 
-Press **V** (Xbox **B**, Quest **left X or Y**) to cut the engine. The ship keeps flying exactly the way it was going while you turn freely, so you can spin round and shoot back along your path. A cyan **DRIFT** label shows under the crosshair and a ring-with-wings marker shows where you are really travelling (it pins to the edge of the view and blinks when it is behind you). Engine hum drops to a faint rumble and the afterburner is off. Press the button again to relight: the travel direction swings round to your nose over a second or two (it shows REALIGNING). Bumps off rocks still bounce you, and the bounce sticks in drift. Tunables are under `drift` in `src/config.js` (`realignRate`, `drag`, marker size).
+Press **V** (Xbox **B**, Quest **B**) to cut the engine. The ship keeps flying exactly the way it was going while you turn freely, so you can spin round and shoot back along your path. A cyan **DRIFT** label shows under the crosshair and a ring-with-wings marker shows where you are really travelling (it pins to the edge of the view and blinks when it is behind you). Engine hum drops to a faint rumble and the afterburner is off. Press the button again to relight: the travel direction swings round to your nose over a second or two (it shows REALIGNING). Bumps off rocks still bounce you, and the bounce sticks in drift. Tunables are under `drift` in `src/config.js` (`realignRate`, `drag`, marker size).
