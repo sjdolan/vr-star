@@ -529,6 +529,8 @@ export const CONFIG = {
     throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
     wireRadius: 0.05,        // size (metres) of the target hologram
     colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
+    // see-through glass above and below the seat in every cockpit (src/ship/glass.js), for spatial awareness in VR
+    glass: { tint: 0x9fd8ff, opacity: 0.06, edge: 0.45 },
   },
 
   // --- Rhythm mode (src/rhythm/*): an optional on-beat firing game, switched on from the launch screen ---

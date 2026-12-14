@@ -67,6 +67,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       if (ctx.seats) ctx.seats.reset();
       cockpit.object.visible = true;
       ctx.shipClass = CONFIG.classes.default;
+      ctx.entities.emit('shipClass', { key: ctx.shipClass });
     },
   };
   ctx.classes = api;

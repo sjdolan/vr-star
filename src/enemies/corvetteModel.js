@@ -41,7 +41,7 @@ function turretGroup(hullMat, darkMat, up) {
   g.add(yawGroup);
   // muzzles in pitchGroup space (two barrels)
   const muzzles = [new THREE.Vector3(-0.85, 0, -5.0), new THREE.Vector3(0.85, 0, -5.0)];
-  return { yawGroup, pitchGroup, muzzles, group: g };
+  return { yawGroup, pitchGroup, muzzles, group: g, dome };
 }
 
 export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
@@ -62,8 +62,10 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
   // armour ribs round the hull
   for (let k = 0; k < 7; k++) b.add('dark', torusZ(6.0 - Math.abs(k - 3) * 0.12, 0.28, 6, 22), 0, Y, -10 + k * 5.2, 0, 0, 0, 1, 0.62, 1);
   // bridge tower: the pilot sits in the front of it (inner faces are culled from inside, so it reads as windows)
-  b.add('hull', rbox(5.2, 3.6, 7.5, 0.35), 0, -0.4, 1.6);
-  b.add('dark', rbox(5.6, 0.5, 8.0, 0.2), 0, 1.5, 1.7);                 // roof plate
+  // (its own mesh, 'tower', with no ink outline: an outline is a black back-face shell, which from inside would
+  // paint over the windows. On the player's own corvette the roof plate is left off so the bridge skylight sees out.)
+  b.add('tower', rbox(5.2, 3.6, 7.5, 0.35), 0, -0.4, 1.6);
+  if (kind !== 'player') b.add('dark', rbox(5.6, 0.5, 8.0, 0.2), 0, 1.5, 1.7);   // roof plate
   b.add('dark', cylZ(0.05, 0.05, 3, 5), 1.4, 3.0, 3.6); b.add('accent', new THREE.SphereGeometry(0.14, 6, 4), 1.4, 4.5, 3.6);
   b.add('dark', rbox(0.6, 2.0, 0.5, 0.1), -1.8, 2.4, 4.0);               // sensor mast
   // forward deck + sponsons carrying the pilot's guns (muzzles near x = +/-3.2, y = -2.6, z = -16)
@@ -90,6 +92,7 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
   // little greebles: vents and plates along the back
   for (let k = 0; k < 5; k++) b.add('dark', rbox(2.0, 0.14, 1.3, 0.04), 0, Y + 3.97, 3.5 + k * 2.1);
   const out = finish(b, hull, dark, glow, fire, acc);
+  const tower = b.build('tower', hull); tower.userData.inkNoOutline = true; out.body.add(tower);
 
   // --- turrets: separate groups so they can swing ---
   const turrets = [];
@@ -102,7 +105,7 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
     t.group.position.set(...m.pos);
     if (m.up < 0) t.group.rotation.x = Math.PI;   // hangs under the belly: its "up" points down
     out.body.add(t.group);
-    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group });
+    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
   }
   return { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
 }
