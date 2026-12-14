@@ -96,6 +96,32 @@ export const CONFIG = {
   },
 
   // --- Weapons: twin laser cannons ---
+  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js ---
+  fx: {
+    sparkBudget: 6000,      // sparks alive at once (one draw call); the oldest are reused when it runs out
+    bolt: {
+      core: 0.18,           // laser core thickness (m) (was 0.1)
+      glow: 0.9,            // coloured glow thickness (was 0.4)
+      glowTail: 2.4,        // glow length as a multiple of the bolt length: a long streak trailing behind the bolt
+      halo: 2.2,            // faint wide outer halo thickness
+      haloTail: 3.4,
+      pulseHz: 11, pulseAmp: 0.35,   // the glow throbs as it flies
+      trailRate: 40,        // sparks per second shed by each bolt
+      trailLife: 0.45, trailSize: 2.0,   // trail spark size (m)
+      farDist: 110,         // beyond this distance bolts are drawn proportionally thicker, so they stay visible
+      hitSize: 3.2,
+      fizzle: 7,            // sparks when a bolt burns out at the end of its range
+      hitSparks: 22,        // sparks sprayed where a bolt hits a ship
+    },
+    plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
+    flak: {
+      flashTime: 0.7,       // the burst's fireball (was 0.25 s)
+      ringTime: 0.9,        // the shock ring that shows the blast radius
+      stars: 90, starLife: 1.6, starSize: 14,      // the firework shell: sparks thrown out to about the blast radius
+      crackle: 40, crackleSize: 8,                 // late white crackles
+    },
+    boom: { stars: 110, life: 1.8, size: 7 },   // ships blowing up throw out a multicolour shell too
+  },
   weapons: {
     fireRate: 6,            // shots per second (cannons alternate left / right)
     pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
@@ -256,7 +282,7 @@ export const CONFIG = {
     spawnMin: 700,          // appears this far away
     spawnMax: 1000,
     spawnConeDeg: 35,       // inside this cone around your nose
-    leaveDistance: 2400,    // if you fly this far away it is brought back to ~900 m
+    leaveDistance: 4500,    // if you fly this far away it is brought back to a safe spot (src/spawns.js)
     markerSizeDeg: 2.2,
   },
 
@@ -434,9 +460,23 @@ export const CONFIG = {
     blackHoldSeconds: 0.7,      // fully black before the next life / spectator view appears
     respawnFadeSeconds: 2.2,    // slow fade back in
     respawnProtect: 3,          // seconds you cannot be hurt after coming back
-    respawnMin: 800, respawnMax: 1800, // you come back this far (spread right across the arena) from the nearest opponent, facing it
     endDelay: 2.5,              // seconds between the last kill and the fade to the results screen
     endFadeSeconds: 1.2,
+  },
+
+  // --- Where ships appear (src/spawns.js): team groups at the start, safe spots on a new life ---
+  spawns: {
+    teamRadius: 1150,       // each team's group starts this far from the arena centre (2 teams = ~2.3 km apart)
+    minTeamGap: 1100,       // with many groups (free-for-all) the circle grows so neighbours are at least this far apart
+    ffaHeight: 140,         // with more than 4 groups, alternate ones sit this far above / below
+    formationGap: 90,       // side-by-side spacing inside a team's group (corvettes get 1.6x)
+    formationStagger: 25,   // outer ships sit this much further back per place
+    altMargin: 120,         // spawns stay this far above where the AI starts steering away from the planet
+    respawnTries: 80,       // candidate spots tried for each respawn
+    respawnMin: 900, respawnMax: 2200, // candidates are this far from the middle of the fight / the arena centre
+    respawnHeight: 350,     // and up to this far above or below it
+    scoreCap: 2000,         // further than this from every enemy counts as "safe enough"
+    lineOfFirePenalty: 900, // a candidate an enemy is pointing straight at scores this much worse
   },
 
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
@@ -529,6 +569,8 @@ export const CONFIG = {
     throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
     wireRadius: 0.05,        // size (metres) of the target hologram
     colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
+    // see-through glass above and below the seat in every cockpit (src/ship/glass.js), for spatial awareness in VR
+    glass: { tint: 0x9fd8ff, opacity: 0.06, edge: 0.45 },
   },
 
   // --- Rhythm mode (src/rhythm/*): an optional on-beat firing game, switched on from the launch screen ---

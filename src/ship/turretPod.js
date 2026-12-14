@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metalTexture, uvBox } from './textures.js';
+import { glassPane, glassMesh } from './glass.js';
 
 const flat = (g) => (g.index ? g.toNonIndexed() : g);
 function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]); g.translate(p[0], p[1], p[2]); return flat(g); }
@@ -28,15 +29,46 @@ export function createTurretPod(ship, glowMat, eye, up) {
   }
   for (const a of [0.55, top]) { const g = new THREE.TorusGeometry(R * Math.cos(a), 0.025, 5, 24); g.rotateX(Math.PI / 2); g.translate(0, R * Math.sin(a), 0); parts.push(flat(g)); }
   { const g = new THREE.TorusGeometry(R, 0.05, 6, 28); g.rotateX(Math.PI / 2); parts.push(flat(g)); }   // rim ring
-  // floor, seat, armrests, side consoles with light strips
-  parts.push(box([0, -0.82, 0.05], [1.5, 0.05, 1.5]), box([0, -0.55, 0.2], [0.5, 0.08, 0.5]), box([0, -0.2, 0.5], [0.46, 0.7, 0.08]), box([0, 0.2, 0.52], [0.26, 0.2, 0.08]));
+  // floor: a glass disc in a ring frame with a cross-brace, so you can see the hull (or space) under your feet
+  { const g = new THREE.TorusGeometry(0.8, 0.04, 6, 28); g.rotateX(Math.PI / 2); g.translate(0, -0.82, 0.05); parts.push(flat(g)); }
+  parts.push(box([0, -0.84, 0.05], [1.6, 0.04, 0.08]), box([0, -0.84, 0.05], [0.08, 0.04, 1.6]));
+  const glassGeo = new THREE.CircleGeometry(0.8, 28); glassGeo.rotateX(-Math.PI / 2); glassGeo.translate(0, -0.85, 0.05);
+  // the gunner's seat on a post: cushion, high back with wings, headrest
+  parts.push(box([0, -0.55, 0.2], [0.5, 0.08, 0.5]), box([0, -0.2, 0.5], [0.46, 0.7, 0.08]), box([0, 0.2, 0.52], [0.26, 0.2, 0.08]));
+  parts.push(box([0, -0.7, 0.25], [0.12, 0.26, 0.12]));
+  for (const s of [-1, 1]) parts.push(box([s * 0.25, -0.2, 0.47], [0.06, 0.6, 0.14]));
+  // gun yoke: a column up from the floor, a crossbar, two grips with trigger guards, a scope display between them
+  parts.push(box([0, -0.62, -0.42], [0.08, 0.42, 0.08]), box([0, -0.4, -0.42], [0.5, 0.05, 0.06]));
+  for (const s of [-1, 1]) {
+    { const g = new THREE.CylinderGeometry(0.024, 0.028, 0.16, 10); g.translate(s * 0.24, -0.32, -0.42); parts.push(flat(g)); }
+    parts.push(box([s * 0.24, -0.23, -0.42], [0.06, 0.03, 0.06]), box([s * 0.24, -0.33, -0.45], [0.012, 0.06, 0.04]));
+    glow.push(box([s * 0.24, -0.213, -0.42], [0.03, 0.006, 0.03]));
+  }
+  parts.push(box([0, -0.27, -0.47], [0.3, 0.2, 0.03]));     // display housing
   for (const s of [-1, 1]) {
     parts.push(box([s * 0.62, -0.5, -0.1], [0.22, 0.3, 0.9]), box([s * 0.62, -0.33, -0.1], [0.24, 0.04, 0.9]));
     glow.push(box([s * 0.62, -0.3, -0.1], [0.12, 0.012, 0.6]));
   }
   glow.push(box([0, -0.8, -0.5], [0.9, 0.012, 0.012]));
   const gm = new THREE.Mesh(mergeGeometries(glow), glowMat);
-  root.add(new THREE.Mesh(mergeGeometries(parts), mat), gm);
+  root.add(new THREE.Mesh(mergeGeometries(parts), mat), gm, glassMesh(glassGeo));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scopeScreen(up < 0 ? 'VENTRAL' : 'DORSAL'), toneMapped: false }));
+  scr.position.set(0, -0.27, -0.453); scr.rotation.x = -0.35; root.add(scr);
   root.visible = false;
   return root;
+}
+
+// The gunner's little scope display: range rings, a crosshair and which turret this is.
+function scopeScreen(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0703'; g.fillRect(0, 0, 256, 160);
+  g.strokeStyle = 'rgba(255,157,46,0.75)'; g.lineWidth = 2;
+  for (const r of [22, 44, 66]) { g.beginPath(); g.arc(128, 88, r, 0, Math.PI * 2); g.stroke(); }
+  g.beginPath(); g.moveTo(128, 14); g.lineTo(128, 158); g.moveTo(40, 88); g.lineTo(216, 88); g.stroke();
+  g.fillStyle = '#ff4a3a'; g.fillRect(160, 60, 6, 6); g.fillRect(96, 118, 6, 6);
+  g.fillStyle = '#ff9d2e'; g.font = 'bold 18px monospace'; g.fillText(name + ' GUN', 8, 20);
+  g.strokeStyle = '#ff9d2e'; g.strokeRect(2, 2, 252, 156);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

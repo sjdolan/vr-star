@@ -15,11 +15,8 @@
 //   Emits: matchStart, shipOut { ship }, playerReturned { lives }, spectate, matchOver { outcome }, matchEnd.
 // All timings live in CONFIG.match.
 // ---------------------------------------------------------------------------
-import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { createFade } from './effects/fade.js';
-
-const rand = (a, b) => a + Math.random() * (b - a);
 
 export function createMatch(ctx, camera) {
   const M = CONFIG.match;
@@ -44,6 +41,10 @@ export function createMatch(ctx, camera) {
     for (const s of ships()) { s.lives = lives; s.out = false; }
     ctx.player.spectator = false; ctx.player.protect = 0;
     fade.set(0);
+    if (ctx.spawns) {   // every team in its own group, the groups well apart; you go to your team's place
+      ctx.spawns.plan();
+      if (ctx.spawns.startFor(ctx.player, ctx.ship.position, ctx.ship.quaternion)) { ctx.flight.reset(); ctx.controls.throttle = 0; }
+    }
     ctx.entities.emit('matchStart', { lives });
   };
 
@@ -63,24 +64,10 @@ export function createMatch(ctx, camera) {
     match.phase = 'dying'; t = 0; step = 0;
   });
 
-  // Where to bring you back: a clear spot, facing an opponent.
-  const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+  // Where to bring you back: the clear spot furthest from every living enemy, facing the nearest (src/spawns.js).
   function respawnPlayer() {
     const p = ctx.player;
-    const foes = ships().filter((s) => s !== p && !s.dead && s.team !== p.team);
-    const focus = foes.length ? foes[Math.floor(Math.random() * foes.length)] : null;
-    const base = focus ? focus.position : ctx.ship.position;
-    let placed = false;
-    for (let i = 0; i < 30 && !placed; i++) {
-      v.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(M.respawnMin, M.respawnMax)).add(base);
-      if (ctx.solids && ctx.solids.blocked(v, 60)) continue;
-      if (ctx.planet && ctx.planet.altitude(v) < ctx.planet.entryAlt + 200) continue; // never back in over the planet's atmosphere
-      if (ships().some((s) => s !== p && !s.dead && s.position.distanceToSquared(v) < 200 * 200)) continue;
-      placed = true;
-    }
-    if (!placed) v.copy(base).add(new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)).normalize().multiplyScalar(M.respawnMax));
-    ctx.ship.position.copy(v);
-    if (focus) { m4.lookAt(v, focus.position, UP); ctx.ship.quaternion.setFromRotationMatrix(m4); }
+    ctx.spawns.respawnFor(p, ctx.ship.position, ctx.ship.quaternion);
     ctx.flight.reset();
     ctx.controls.throttle = 0;
     p.respawn();

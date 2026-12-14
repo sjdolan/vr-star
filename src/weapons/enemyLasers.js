@@ -7,27 +7,24 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 
+import { createBoltLook } from '../effects/boltLook.js';
+
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
 export function createEnemyLasers(scene, opts, warmMeshes = []) {
-  const coreGeo = new THREE.BoxGeometry(0.1, 0.1, 7);
-  const glowGeo = new THREE.BoxGeometry(0.4, 0.4, 7.7);
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: opts.boltColor, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  warmMeshes.push([coreGeo, coreMat], [glowGeo, glowMat]);
+  const look = createBoltLook(7, opts.boltColor, warmMeshes);   // src/effects/boltLook.js (looks only)
   const free = [], live = [];
   const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
 
   return {
-    setColor(hex) { glowMat.color.setHex(hex); },   // (a ship can change team colour between matches)
+    setColor(hex) { look.setColor(hex); },   // (a ship can change team colour between matches)
     // origin/dir in world space, inherit = the firing ship's velocity.
     // dmgMult / scale: rhythm mode makes the shots heavier (and fatter).
     fire(origin, dir, inherit, dmgMult = 1, scale = 1) {
       const b = free.pop() || (() => {
-        const m = new THREE.Group();
-        m.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
-        return { mesh: m, vel: new THREE.Vector3(), life: 0, dmg: 1 };
+        const nb = { vel: new THREE.Vector3(), life: 0, dmg: 1 };
+        nb.mesh = look.make(nb);
+        return nb;
       })();
       b.mesh.position.copy(origin);
       b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
@@ -59,6 +56,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
           closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
           if (closest.distanceToSquared(p.position) <= p.radius * p.radius && !(rockU >= 0 && rockU < u)) {
             p.hit(b.dmg, closest, { source: owner });
+            look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;
             break;
           }
@@ -69,6 +67,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
           ctx.entities.emit('rockHit', { point: closest.clone() });
           hit = true;
         }
+        if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }
         if (hit || b.life <= 0) {
           scene.remove(b.mesh);
           free.push(b);

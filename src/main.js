@@ -24,9 +24,11 @@ import { createTurretGuns } from './weapons/turretGuns.js';
 import { createTurretCams } from './ship/turretCams.js';
 import { createModes } from './modes.js';
 import { createMatch } from './match.js';
+import { createSpawns } from './spawns.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
+import { createSparks } from './effects/sparks.js';
 import { createComfort } from './effects/comfort.js';
 import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
@@ -89,7 +91,10 @@ entities.add(cockpit);
 const instruments = createInstruments(ship);
 entities.add(instruments);               // dash panels, flight stick and throttle
 const interior = [instruments.object];   // things hidden while you sit in a corvette turret
-if (CONFIG.cockpit.detail) { const detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }   // small lived-in details: switches, dials, screens, fan, dog tag...
+let detail = null;
+if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
+// each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
+entities.on('shipClass', ({ key }) => { cockpit.setVariant(key); if (detail) detail.setVariant(key); });   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
@@ -97,6 +102,9 @@ driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopI
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
 ctx.explosions = explosions;
+ctx.sparks = createSparks(scene, renderer);     // the fireworks: bolt trails, hit sprays, flak star-shells (one draw call)
+explosions.sparks = ctx.sparks;
+entities.add(ctx.sparks);
 ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
@@ -122,6 +130,7 @@ entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
 entities.add(seats.proxy);                       // (its bolts in flight)
 entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
+createSpawns(ctx);                              // where ships start (team groups) and come back (far from enemies)
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids

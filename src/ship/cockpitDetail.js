@@ -107,6 +107,8 @@ export function createCockpitDetail(ship, glowMat) {
   root.name = 'cockpitDetail';
   ship.add(root);
   const B = makeBuilder();
+  const R = makeBuilder();   // roof-mounted pieces: hidden in the Kestrel's bubble canopy (setVariant)
+  const roofGroup = new THREE.Group(); root.add(roofGroup);
   const hullCols = [0x2a313c, 0x333b48, 0x1c2129, 0x3d4655];
   const hc = (i) => hullCols[Math.abs(i) % hullCols.length];
 
@@ -150,14 +152,15 @@ export function createCockpitDetail(ship, glowMat) {
 
   // ===== OVERHEAD PANEL + HEADER LAMPS ==========================================================
   {
-    const M = T(0, 0.535, 0.1).multiply(new THREE.Matrix4().makeRotationX(Math.PI)); // face points down
-    B.setMatrix(M);
-    B.box(0, 0, 0, 0.52, 0.04, 0.34, 0x2a313c);
-    B.box(0, 0.021, 0, 0.5, 0.004, 0.32, 0x151a21);
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) B.toggle(-0.2 + k * 0.05, 0.023, -0.1 + r * 0.07, Math.random() < 0.5 ? 0.5 : -0.5);
-    B.box(0, 0.024, 0.14, 0.5, 0.004, 0.012, 0xe0b020);
-    B.setMatrix(new THREE.Matrix4());
-    B.box(0, 0.508, -0.285, 0.9, 0.03, 0.035, 0x1c2129);  // header lamp rail (under the windscreen top bar)
+    // (sits behind the skylight on the Talon; the Kestrel's bubble has no roof, so it lives in the roof builder R)
+    const M = T(0, 0.535, 0.44).multiply(new THREE.Matrix4().makeRotationX(Math.PI)); // face points down
+    R.setMatrix(M);
+    R.box(0, 0, 0, 0.52, 0.04, 0.34, 0x2a313c);
+    R.box(0, 0.021, 0, 0.5, 0.004, 0.32, 0x151a21);
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) R.toggle(-0.2 + k * 0.05, 0.023, -0.1 + r * 0.07, Math.random() < 0.5 ? 0.5 : -0.5);
+    R.box(0, 0.024, 0.14, 0.5, 0.004, 0.012, 0xe0b020);
+    R.setMatrix(new THREE.Matrix4()); B.setMatrix(new THREE.Matrix4());
+    R.box(0, 0.508, -0.285, 0.9, 0.03, 0.035, 0x1c2129);  // header lamp rail (under the windscreen top bar)
   }
 
   // ===== WALLS: plates, rivets, hazard stripes, pipes ===========================================
@@ -195,9 +198,9 @@ export function createCockpitDetail(ship, glowMat) {
   for (let k = 0; k < 29; k++) B.box(-0.84 + k * 0.06, -0.222, -0.98, 0.022, 0.008, 0.052, 0x3d4655);
   // roof: pipe along the spine and a cable loom
   B.setMatrix(new THREE.Matrix4());
-  B.cyl(-0.16, 0.555, 0.3, 0.012, 1.3, 0x5a6578, Math.PI / 2, 0, 0, 10);
-  B.cyl(0.16, 0.555, 0.3, 0.008, 1.3, 0x1c2129, Math.PI / 2, 0, 0, 8);
-  for (let k = 0; k < 6; k++) B.box(0, 0.55, -0.2 + k * 0.22, 0.4, 0.02, 0.025, 0x1c2129);
+  R.cyl(-0.16, 0.555, 0.3, 0.012, 1.3, 0x5a6578, Math.PI / 2, 0, 0, 10);
+  R.cyl(0.16, 0.555, 0.3, 0.008, 1.3, 0x1c2129, Math.PI / 2, 0, 0, 8);
+  for (let k = 0; k < 4; k++) R.box(0, 0.55, 0.3 + k * 0.2, 0.4, 0.02, 0.025, 0x1c2129);
   // dash end-caps: little cable bundles beside the panels
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) B.cyl(sx * (0.78 + k * 0.016), -0.28, -0.72, 0.006, 0.13, [0xff8c1a, 0x58d8ff, 0x1c2129][k], 0.6, sx * 0.4, 0);
 
@@ -231,12 +234,13 @@ export function createCockpitDetail(ship, glowMat) {
   // seat stitching lines
   for (let k = 0; k < 5; k++) B.box(0, -0.45 + k * 0.17, 0.494, 0.42, 0.004, 0.004, 0x14171d);
 
-  // ===== FLOOR: grating =========================================================================
-  for (let k = 0; k < 16; k++) B.box(0, -1.075, -0.12 + k * 0.1, 1.7, 0.012, 0.03, 0x3d4655);
-  for (let k = 0; k < 4; k++) B.box(-0.7 + k * 0.47, -1.07, 0.35, 0.03, 0.02, 1.5, 0x1c2129);
+  // ===== FLOOR: grating on the keel under the pedals (the rest of the floor is glass) ===============
+  for (let k = 0; k < 9; k++) B.box(0, -1.075, -1.0 + k * 0.1, 0.46, 0.012, 0.03, 0x3d4655);
+  for (const x of [-0.2, 0.2]) B.box(x, -1.07, -0.62, 0.03, 0.02, 0.9, 0x1c2129);
 
   const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), vertexColors: true, emissive: 0x222c2a });
   root.add(new THREE.Mesh(B.merge(), hullMat));
+  roofGroup.add(new THREE.Mesh(R.merge(), hullMat));
 
   // ===== DIAL FACES + NEEDLES ===================================================================
   const atlas = dialAtlas();
@@ -286,7 +290,7 @@ export function createCockpitDetail(ship, glowMat) {
   const addLamp = (x, y, z, kind, col, phase = 0, face = 0) => lamps.push({ x, y, z, kind, col: new THREE.Color(col), phase, face });
   for (let k = 0; k < 7; k++) addLamp(-0.27 + k * 0.09, 0.485, -0.268, 'header', 0xff8c1a, k);   // header lamp row (accent colour)
   for (let k = 0; k < 3; k++) addLamp(-0.12 + k * 0.12, 0.485, -0.268, 'caution', 0xff2a1a);      // master caution trio (red)
-  for (let k = 0; k < 8; k++) addLamp(-0.2 + k * 0.057, 0.51, 0.26, 'over', [0x7dff6b, 0x58d8ff, 0xff8c1a, 0xff8c1a][k % 4], k * 1.7); // overhead rows
+  for (let k = 0; k < 8; k++) addLamp(-0.2 + k * 0.057, 0.51, 0.59, 'over', [0x7dff6b, 0x58d8ff, 0xff8c1a, 0xff8c1a][k % 4], k * 1.7); // overhead rows
   for (let k = 0; k < 8; k++) addLamp(-0.22 + k * 0.063, 0.14, zr - 0.02, 'rack', [0x7dff6b, 0xff8c1a, 0x58d8ff][k % 3], k * 2.3);
   const lampGeo = new THREE.SphereGeometry(0.0075, 8, 6);
   const lampMesh = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), lamps.length);
@@ -345,24 +349,31 @@ export function createCockpitDetail(ship, glowMat) {
   }
 
   // ===== LIT BARS ON THE BIG A-PILLARS: left = speed, right = shields ===========================
-  const PILLAR = [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30]];
+  // (the Kestrel has no A-pillars: there the bars stand on short posts at the ends of the dash)
+  const BAR_LINES = { pillar: [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.088, 0.22, 0.56], dash: [[-0.9, -0.26, -0.93], [-0.84, 0.16, -0.86], 0.03, 0.08, 0.84] };
   const barN = 12, bars = [];
   const barMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.012, 0.034), new THREE.MeshBasicMaterial({ toneMapped: false }), barN * 2);
-  { const A = new THREE.Vector3(...PILLAR[0]), Bp = new THREE.Vector3(...PILLAR[1]), dir = Bp.clone().sub(A).normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), mm = new THREE.Matrix4(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-    const norm = new THREE.Vector3(0.0, 0.0, 1);
-    for (const sx of [-1, 1]) for (let i = 0; i < barN; i++) {
-      const t = 0.22 + (i / (barN - 1)) * 0.56;
-      v.copy(A).lerp(Bp, t); if (sx > 0) v.x *= -1; v.add(norm.clone().multiplyScalar(0.088));
-      const qq = q.clone(); if (sx > 0) { const mir = new THREE.Vector3(-dir.x, dir.y, dir.z); qq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), mir); }
-      mm.compose(v.clone(), qq, one); barMesh.setMatrixAt(bars.length, mm); barMesh.setColorAt(bars.length, new THREE.Color(0x222222)); bars.push({ sx, i });
+  const rails = [-1, 1].map(() => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, 1), new THREE.MeshLambertMaterial({ color: 0x151a1a })); root.add(r); return r; });
+  function layBars(line) {
+    const [a, b, off, t0, span] = line;
+    const A = new THREE.Vector3(...a), Bp = new THREE.Vector3(...b), dir = Bp.clone().sub(A).normalize();
+    const mm = new THREE.Matrix4(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), qq = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
+    bars.length = 0;
+    for (const sx of [-1, 1]) {
+      const d = new THREE.Vector3(sx > 0 ? -dir.x : dir.x, dir.y, dir.z);
+      qq.setFromUnitVectors(Z, d);
+      for (let i = 0; i < barN; i++) {
+        v.copy(A).lerp(Bp, t0 + (i / (barN - 1)) * span); if (sx > 0) v.x *= -1; v.z += off;
+        mm.compose(v, qq, one); barMesh.setMatrixAt(bars.length, mm); barMesh.setColorAt(bars.length, new THREE.Color(0x222222)); bars.push({ sx, i });
+      }
+      // a thin dark backing rail so the bars look mounted (on the dash it is the post they stand on)
+      const rail = rails[sx < 0 ? 0 : 1], len = A.distanceTo(Bp) * (line === BAR_LINES.dash ? 1.05 : 0.62);
+      const mid = A.clone().lerp(Bp, line === BAR_LINES.dash ? 0.48 : 0.5); if (sx > 0) mid.x *= -1; mid.z += off - 0.004;
+      rail.position.copy(mid); rail.quaternion.setFromUnitVectors(Z, d); rail.scale.set(1, 1, len);
     }
-    for (const sx of [-1, 1]) { // a thin dark backing rail so the bars look mounted
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, A.distanceTo(Bp) * 0.62), new THREE.MeshLambertMaterial({ color: 0x151a1a }));
-      const mid = A.clone().lerp(Bp, 0.5); if (sx > 0) mid.x *= -1; mid.z += 0.084;
-      rail.position.copy(mid); rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(sx > 0 ? -dir.x : dir.x, dir.y, dir.z)); root.add(rail);
-    }
+    barMesh.instanceMatrix.needsUpdate = true; if (barMesh.instanceColor) barMesh.instanceColor.needsUpdate = true;
   }
+  layBars(BAR_LINES.pillar);
   root.add(barMesh);
   const barVal = { l: 0, r: 0 };
 
@@ -370,9 +381,9 @@ export function createCockpitDetail(ship, glowMat) {
   const globeCv = canvas(256, 128);
   { const g = new THREE.PlaneGeometry(0.3, 0.15);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: globeCv.tex, toneMapped: false }));
-    m.position.set(0, 0.565, -0.17); m.rotation.x = 1.25; root.add(m);
+    m.position.set(0, 0.565, -0.17); m.rotation.x = 1.25; roofGroup.add(m);
     const fr = new THREE.Mesh(uvBox(new THREE.BoxGeometry(0.33, 0.015, 0.18), 0.33, 0.015, 0.18), new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0x9aa8a4 }));
-    fr.position.set(0, 0.585, -0.165); fr.rotation.x = 0.0; root.add(fr); }
+    fr.position.set(0, 0.585, -0.165); fr.rotation.x = 0.0; roofGroup.add(fr); }
   function drawGlobe() {
     const g = globeCv.g; g.fillStyle = '#0d0504'; g.fillRect(0, 0, 256, 128);
     g.fillStyle = 'rgba(255,60,40,0.05)'; for (let y = 0; y < 128; y += 4) g.fillRect(0, y, 256, 1);
@@ -434,6 +445,16 @@ export function createCockpitDetail(ship, glowMat) {
 
   return {
     object: root,
+    // 'kestrel': bubble canopy, so the roof-mounted panel, pipes, globe screen and overhead lamps go away
+    setVariant(key) {
+      const roof = key !== 'kestrel';
+      roofGroup.visible = roof;
+      layBars(roof ? BAR_LINES.pillar : BAR_LINES.dash);
+      // the Kestrel's lighter, pale-painted interior vs the Talon's dark armour
+      hullMat.color.setRGB(roof ? 1 : 1.45, roof ? 1 : 1.55, roof ? 1 : 1.7);
+      lamps.forEach((l, i) => { if (l.kind === 'over' || l.kind === 'header' || l.kind === 'caution') { lm.makeTranslation(l.x, l.y, l.z); if (!roof) lm.scale(new THREE.Vector3(0, 0, 0)); lampMesh.setMatrixAt(i, lm); } });
+      lampMesh.instanceMatrix.needsUpdate = true;
+    },
     update(dt, ctx) {
       if (dt <= 0) return;
       time += dt;
