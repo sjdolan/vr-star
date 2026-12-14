@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 
 import { createBoltLook } from '../effects/boltLook.js';
+import { segmentHitShip } from '../world/shipShapes.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
@@ -51,10 +52,9 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
         const len2 = seg.lengthSq();
         for (const p of ctx.ships) {
           if (p.dead || p === owner || p.team === owner.team) continue;
-          toC.set(p.position.x - prevX, p.position.y - prevY, p.position.z - prevZ);
-          const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
-          closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
-          if (closest.distanceToSquared(p.position) <= p.radius * p.radius && !(rockU >= 0 && rockU < u)) {
+          const u = segmentHitShip(p, prevV.set(prevX, prevY, prevZ), seg);   // (big ships: their real box shape)
+          if (u >= 0 && !(rockU >= 0 && rockU < u)) {
+            closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
             p.hit(b.dmg, closest, { source: owner });
             look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;

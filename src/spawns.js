@@ -83,9 +83,10 @@ export function createSpawns(ctx) {
       const side = new THREE.Vector3().crossVectors(inward, upAt(anchor, new THREE.Vector3())).normalize();
       const upA = new THREE.Vector3().crossVectors(side, inward).normalize();
       members.forEach((s, i) => {
-        const big = s.cls === 'corvette' || (s === ctx.player && ctx.shipClass === 'corvette');
+        const cls = s === ctx.player ? ctx.shipClass : s.cls;
+        const big = cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
         const lane = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1);
-        const pos = new THREE.Vector3().copy(anchor).addScaledVector(side, lane * S.formationGap * (big ? 1.6 : 1))
+        const pos = new THREE.Vector3().copy(anchor).addScaledVector(side, lane * S.formationGap * (big ? 1.6 : 1) * (members.length > 4 ? 1.15 : 1))
           .addScaledVector(inward, -Math.abs(lane) * S.formationStagger);
         // nudge it until it is clear of rocks and wrecks (small moves only, so the group stays together)
         const base = pos.clone();

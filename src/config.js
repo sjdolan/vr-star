@@ -228,7 +228,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, corvette: 12 },
+    mass: { talon: 1, kestrel: 0.6, corvette: 12, lance: 45, bastion: 45 },
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -335,6 +335,39 @@ export const CONFIG = {
           abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelMul: 0.3, orbitK: 0.3 },
         },
       },
+      // --- Destroyers (src/enemies/destroyerModels.js): NO forward guns, turrets only. From the bridge you fly it and lock
+      // a target (every turret that can reach it switches to it: focus fire); swap into any turret with the seat button.
+      // capital: a big ship (spawn spacing, the AI's blind-spot attack runs, bolt hits against its box shape)
+      // hitRadius: its size for AI avoidance; bolts test its real box shape (src/world/shipShapes.js)
+      // blindSpots: where fighters attacking it head for ([x, y, z] ship-space direction, how far out, cone in degrees)
+      lance: {
+        label: 'LANCE', blurb: 'Destroyer, 113 m. No forward guns: a heavy triple turret and three twins on the centre line. Fly it from the bridge (lock a target = focus fire) or take any turret.',
+        capital: true, noGuns: true,
+        hitRadius: 24, crashRadius: 20,
+        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.3, maxYawRate: 0.32, maxRollRate: 0.3, speedEase: 0.55 },
+        thrusters: { accel: 0.45, maxNudge: 0.5 },
+        defenses: { maxShield: 7.8, maxHull: 9 },   // 3 x the corvette
+        asteroidDamage: 0.4,
+        blindSpots: [{ dir: [0, 0, 1], dist: 260, deg: 22 }],
+        ai: {
+          mult: { turnRate: 0.35, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
+          abs: { hitRadius: 24, boomScale: 6, turnAccelMul: 0.2, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
+        },
+      },
+      bastion: {
+        label: 'BASTION', blurb: 'Destroyer, 90 m broadside. No forward guns: three turrets down each flank (the middle ones heavy), blind off the nose and tail. It fights side-on.',
+        capital: true, noGuns: true,
+        hitRadius: 22, crashRadius: 20,
+        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.3, maxYawRate: 0.32, maxRollRate: 0.3, speedEase: 0.55 },
+        thrusters: { accel: 0.45, maxNudge: 0.5 },
+        defenses: { maxShield: 7.8, maxHull: 9 },
+        asteroidDamage: 0.4,
+        blindSpots: [{ dir: [0, 0, 1], dist: 240, deg: 25 }, { dir: [0, 0, -1], dist: 240, deg: 25 }],
+        ai: {
+          mult: { turnRate: 0.35, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
+          abs: { hitRadius: 22, boomScale: 6, turnAccelMul: 0.2, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+        },
+      },
     },
   },
 
@@ -363,6 +396,15 @@ export const CONFIG = {
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 
+  // --- Destroyers (Lance, Bastion): see CONFIG.classes.list for their numbers ---
+  destroyer: {
+    // the heavy triple turret: a flak shell (airburst, area damage, CONFIG.turretGuns.flak's blast) instead of bolts.
+    // Rhythm mode: it fires only on the bar line, and the other turrets take turns over the bar (a rolling broadside).
+    heavy: { damage: 2.5, rhythmDamage: 6, cooldown: 1.6 },
+    turretDamage: 0.6,      // the twin turrets' bolts hit this hard compared with a corvette turret's (there are more of them)
+    seatLabel: 'BRIDGE',
+  },
+
   // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
   turretGuns: {
     plasma: {
@@ -383,24 +425,25 @@ export const CONFIG = {
     },
   },
 
-  // --- The lobby (launch screen): up to 8 pilots (you + 7 AI), each with a ship and a team ---
+  // --- The lobby (launch screen): up to 10 pilots (you + 9 AI), each with a ship and a team (two rows of five cards) ---
   // Presets fill the lobby: [ship, team] per pilot, in order (the first is YOU); anyone not listed is off.
   // With free-for-all on, teams are ignored and every pilot fights alone.
   lobby: {
-    maxPilots: 8, teams: 4,
+    maxPilots: 10, teams: 4,
     defaultPreset: 'duel',
     presets: {
       duel: { label: '1v1 DUEL', ffa: false, pilots: [['talon', 1], ['talon', 2]] },
       team: { label: '2v2 TEAM', ffa: false, pilots: [['talon', 1], ['talon', 1], ['talon', 2], ['talon', 2]] },
       ffa: { label: 'FREE-FOR-ALL', ffa: true, pilots: [['talon', 1], ['talon', 2], ['talon', 3], ['talon', 4]] },
       fleet: { label: 'FLEET 4v4', ffa: false, pilots: [['corvette', 1], ['talon', 1], ['talon', 1], ['talon', 1], ['corvette', 2], ['talon', 2], ['talon', 2], ['talon', 2]] },
+      fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
     },
     // team colours (the AI's lights and bolts; your own team always shows in friendly green)
     teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
     teamNames: ['BLUE', 'RED', 'VIOLET', 'AMBER'],
   },
   // light and bolt colours for AI pilots in free-for-all (one each)
-  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a],
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // 9 = one per AI pilot (the pool size)
 
   // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
   ally: {

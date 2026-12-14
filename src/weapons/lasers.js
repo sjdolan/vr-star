@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { segmentHitShip } from '../world/shipShapes.js';
 import { solveLead } from './lead.js';
 import { createBoltLook } from '../effects/boltLook.js';
 
@@ -91,6 +92,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
       // --- Firing ---
       cooldown -= dt;
       if (ctx.seats && ctx.seats.gunner) { /* in a turret: turretGuns.js works the guns */ }
+      else if (ctx.classes && ctx.classes.spec().noGuns) { /* a destroyer's bridge: no forward guns (its turrets do the shooting) */ }
       else if (ctx.rhythm && ctx.rhythm.enabled) {
         // Rhythm mode: the rhythm module decides when a shot is allowed (on the beat); both cannons fire one heavy bolt each.
         const shot = ctx.rhythm.takeShot();
@@ -120,10 +122,9 @@ export function createLasers(scene, ship, warmMeshes = []) {
         const len2 = seg.lengthSq();
         for (const t of ctx.targets) {
           if (t.dead || (t.team && t.team === ctx.player.team)) continue; // bolts pass through your wingman
-          toC.copy(t.position).sub(b.prev);
-          const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
-          closest.copy(b.prev).addScaledVector(seg, u);
-          if (closest.distanceToSquared(t.position) <= t.radius * t.radius) {
+          const u = segmentHitShip(t, b.prev, seg);   // (big ships: their real box shape)
+          if (u >= 0) {
+            closest.copy(b.prev).addScaledVector(seg, u);
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player });
             ctx.entities.emit('hit', { target: t, point: closest.clone() });

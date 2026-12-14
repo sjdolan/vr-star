@@ -10,9 +10,11 @@
 //           (the rhythm module judges the press: a bad press jams the gun). Normal mode: a slow cooldown.
 //           The shell bursts near any enemy or at the end of its flight, hurting everything inside the blast.
 // The AI gunners on your corvette still use the heavy bolts (turrets.js). Numbers: CONFIG.turretGuns.
+// The destroyers' heavy triple turrets (any side, AI-crewed) fire these same flak shells: api.fireAI(...).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { segmentHitShip, distanceToShip } from '../world/shipShapes.js';
 
 export function createTurretGuns(scene, ctx, warmMeshes = []) {
   const G = CONFIG.turretGuns, P = G.plasma, F = G.flak, FX = CONFIG.fx;
@@ -46,13 +48,14 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
     g.add(glow, core);
     let halo = null;
     if (p) { glow.visible = false; halo = new THREE.Sprite(plasmaHalo); halo.scale.setScalar(P.size * L * 3.2); g.add(halo); }
-    return { kind, mesh: g, glow, halo, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1, phase: Math.random() * 6.28, trail: 0 };
+    return { kind, mesh: g, glow, halo, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1, phase: Math.random() * 6.28, trail: 0, owner: null };
   }
-  function launch(kind, pos, dir, dmg) {
+  // owner: null = yours; else the AI ship that fired it (its team is spared, everyone else, you included, can be hit)
+  function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity) {
     const s = free[kind].pop() || make(kind), C = kind === 'plasma' ? P : F;
     s.mesh.position.copy(pos); s.prev.copy(pos);
-    s.vel.copy(dir).multiplyScalar(C.speed).add(ctx.flight.state.velocity);
-    s.life = C.life; s.dmg = dmg;
+    s.vel.copy(dir).multiplyScalar(C.speed).add(inherit);
+    s.life = C.life; s.dmg = dmg; s.owner = owner;
     scene.add(s.mesh); shells.push(s);
   }
   function retire(i) { const s = shells[i]; scene.remove(s.mesh); free[s.kind].push(s); shells[i] = shells[shells.length - 1]; shells.pop(); }
@@ -66,7 +69,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
   })();
   const burstPool = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     const m = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ color: F.color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0xffe0a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     m.visible = ring.visible = false; scene.add(m, ring);
@@ -88,17 +91,22 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
     }
   }
   const d = new THREE.Vector3();
-  function explode(pos, dmg) {
+  // Who a shell can hurt: yours hit ctx.targets (not your team); an AI ship's hit every ship not on its team (you too).
+  const victims = (owner) => (owner ? ctx.ships : ctx.targets);
+  const spared = (t, owner) => t.dead || t === owner || (owner ? t.team === owner.team : t.team && t.team === ctx.player.team);
+  function explode(pos, dmg, owner = null) {
     burst(pos, F.blast);
-    for (const t of ctx.targets) {
-      if (t.dead || (t.team && t.team === ctx.player.team)) continue;
-      const dist = Math.max(0, pos.distanceTo(t.position) - (t.radius || 0));
+    for (const t of victims(owner)) {
+      if (spared(t, owner)) continue;
+      const dist = distanceToShip(t, pos);
       if (dist > F.blast) continue;
       const k = 1 - 0.6 * (dist / F.blast);          // full damage at the shell, 40% at the edge of the blast
-      t.hit(dmg * k, pos, { source: ctx.player });
-      ctx.entities.emit('hit', { target: t, point: pos.clone() });
+      t.hit(dmg * k, pos, { source: owner || ctx.player });
+      if (!owner) ctx.entities.emit('hit', { target: t, point: pos.clone() });
     }
   }
+  // A destroyer's heavy turret (AI): one flak shell from pos along dir, inheriting the ship's velocity.
+  api.fireAI = (pos, dir, inherit, dmg, owner) => launch('flak', pos, dir, dmg, owner, inherit);
 
   // --- firing ---
   const muz = new THREE.Vector3(), aim = new THREE.Vector3();
@@ -148,15 +156,13 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
       const len2 = seg.lengthSq();
       const rockU = ctx.solids ? ctx.solids.segmentHit(s.prev, s.mesh.position, hitN) : -1;
       let done = false;
-      for (const t of ctx.targets) {
-        if (t.dead || (t.team && t.team === ctx.player.team)) continue;
-        toC.copy(t.position).sub(s.prev);
-        const u = len2 > 0 ? Math.max(0, Math.min(1, toC.dot(seg) / len2)) : 0;
-        closest.copy(s.prev).addScaledVector(seg, u);
-        const reach = (t.radius || 0) + (flak ? F.fuse : P.size);   // flak goes off when it passes near; plasma must actually touch
-        if (closest.distanceToSquared(t.position) <= reach * reach) {
+      for (const t of victims(s.owner)) {
+        if (spared(t, s.owner)) continue;
+        const u = segmentHitShip(t, s.prev, seg, flak ? F.fuse : P.size);   // flak goes off when it passes near; plasma must actually touch
+        if (u >= 0) {
+          closest.copy(s.prev).addScaledVector(seg, u);
           if (rockU >= 0 && rockU < u) continue;
-          if (flak) explode(closest, s.dmg);
+          if (flak) explode(closest, s.dmg, s.owner);
           else {
             t.hit(s.dmg, closest, { source: ctx.player }); ctx.entities.emit('hit', { target: t, point: closest.clone() });
             if (ctx.sparks) ctx.sparks.burst(closest, FX.plasma.hitSparks, 50, plasmaCol, { size: 4, life: 0.9, drag: 2.5, hueJitter: 0.06 });
@@ -166,10 +172,10 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
       }
       if (!done && rockU >= 0) {
         closest.copy(s.prev).addScaledVector(seg, rockU);
-        if (flak) explode(closest, s.dmg); else ctx.explosions && ctx.explosions.spawn(closest, 0.15, 8, 0.35);
+        if (flak) explode(closest, s.dmg, s.owner); else ctx.explosions && ctx.explosions.spawn(closest, 0.15, 8, 0.35);
         done = true;
       }
-      if (!done && s.life <= 0) { if (flak) explode(s.mesh.position, s.dmg); done = true; }   // the airburst at the end of its flight
+      if (!done && s.life <= 0) { if (flak) explode(s.mesh.position, s.dmg, s.owner); done = true; }   // the airburst at the end of its flight
       if (done) retire(i);
       else if (!flak) {   // plasma: throb and shed a green spark trail (looks only)
         s.phase += dt * 9;

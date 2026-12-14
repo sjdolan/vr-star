@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// turretPod.js - the gunner's cockpit round your eyes in a corvette turret (same style as the bridge: armoured
+// turretPod.js - the gunner's cockpit round your eyes in a big ship's turret (same style as the bridge: armoured
 // ribs, light strips, a seat). It is fixed to the ship (not to the swinging barrels), so in VR it never moves with
 // the gun, and from inside the turret dome it frames your view. One pod per turret, shown only while you sit in it.
 // Built in "up" space (+y = away from the hull); the ventral pod is turned upside down.
@@ -12,10 +12,13 @@ import { glassPane, glassMesh } from './glass.js';
 const flat = (g) => (g.index ? g.toNonIndexed() : g);
 function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]); g.translate(p[0], p[1], p[2]); return flat(g); }
 
-export function createTurretPod(ship, glowMat, eye, up) {
+// flank: 0 = a top / belly turret; +1 / -1 = a flank turret (Bastion): the pod stays upright, faces outboard and
+// sits lower, so its rim ring is under your eye line when you look out sideways.
+export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null) {
   const root = new THREE.Group(); root.name = 'turretPod';
   root.position.copy(eye);
-  if (up < 0) root.rotation.z = Math.PI;
+  if (flank) { root.rotation.y = -flank * Math.PI / 2; root.position.y -= 0.75; }
+  else if (up < 0) root.rotation.z = Math.PI;
   ship.add(root);
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xdfe8f2, emissive: 0x1a2028 });
   const parts = [], glow = [];
@@ -52,7 +55,7 @@ export function createTurretPod(ship, glowMat, eye, up) {
   glow.push(box([0, -0.8, -0.5], [0.9, 0.012, 0.012]));
   const gm = new THREE.Mesh(mergeGeometries(glow), glowMat);
   root.add(new THREE.Mesh(mergeGeometries(parts), mat), gm, glassMesh(glassGeo));
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scopeScreen(up < 0 ? 'VENTRAL' : 'DORSAL'), toneMapped: false }));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL')), toneMapped: false }));
   scr.position.set(0, -0.27, -0.453); scr.rotation.x = -0.35; root.add(scr);
   root.visible = false;
   return root;

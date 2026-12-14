@@ -117,7 +117,7 @@ entities.add(lasers);
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
 // AI pilots (up to 7), built once; the lobby sets each one's ship, team and colour (see modes.js).
-const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 7): the lobby sets each one's ship, team and colour
+const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 9): the lobby sets each one's ship, team and colour
 ctx.fighters = { all: pool.map((x) => x.enemy) };
 ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
 ctx.enemy = ctx.fighters.all[0];
@@ -128,7 +128,7 @@ const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video 
 ctx.turretGuns = createTurretGuns(scene, ctx, ctx.warmMeshes);   // the guns you work from a turret: plasma / flak
 entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
 entities.add(seats.proxy);                       // (its bolts in flight)
-entities.add({ update(dt) { if (ctx.turrets && ctx.shipClass === 'corvette' && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
+entities.add({ update(dt) { if (ctx.turrets && ctx.classes.big() && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 createSpawns(ctx);                              // where ships start (team groups) and come back (far from enemies)
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end

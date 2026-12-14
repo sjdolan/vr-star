@@ -167,6 +167,14 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (k < 0 || (x - k) * (spb / 2) > 0.08 || owner.k === k) return false;
       owner.k = k; return true;
     },
+    // turrets.js (destroyers' rolling broadside): true once, just after one of this owner's half beats of the bar lands.
+    // slots = which of the bar's 8 half beats (0 = the bar line) belong to it.
+    slotReady(owner, slots) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / (spb / 2), k = Math.floor(x);
+      if (k < 0 || (x - k) * (spb / 2) > 0.08 || owner.__rhSlot === k || !slots.includes(k % 8)) return false;
+      owner.__rhSlot = k; return true;
+    },
     say(main, color, sub) { say(main, color, sub); },
     update(dt, ctx) {
       if (!api.enabled) return;
@@ -204,7 +212,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       // --- Trigger ---
       const fire = ctx.controls.fire;
       if (!fire) fireArmed = true;
-      if (fire && !wasFire && fireArmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
+      const unarmed = ctx.classes && ctx.classes.spec().noGuns && !(ctx.seats && ctx.seats.gunner);   // a destroyer's bridge has no guns: nothing to judge
+      if (fire && !wasFire && fireArmed && !unarmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
         if (m < lockUntil) { say('GUNS JAMMED', '#ff3a2a'); audio.misfire(); }
         else {
           const j = judgePress(m, t0, spb, lastUsed, R);
