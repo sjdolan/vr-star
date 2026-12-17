@@ -103,11 +103,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const presetRects = presetKeys.map((k, i) => ({ x: 40 + i * STEP, y: 128, w: CARD.w, h: 62 }));
   const cardRect = (i) => ({ x: 40 + (i % COLS) * STEP, y: 214 + Math.floor(i / COLS) * 205, w: CARD.w, h: CARD.h });
   const livesDown = { x: 150, y: 646, w: 56, h: 52 }, livesUp = { x: 285, y: 646, w: 56, h: 52 };
-  const ffaRect = { x: 370, y: 640, w: 330, h: 64 };
-  const rhythmRect = { x: 720, y: 640, w: 300, h: 64 };
+  const ffaRect = { x: 370, y: 640, w: 250, h: 64 };
+  const rhythmRect = { x: 780, y: 640, w: 240, h: 64 };
   const trackRect = { x: 1030, y: 640, w: 210, h: 64 };
-  const mapRect = { x: 40, y: 722, w: 330, h: 76 };
-  const perfRect = { x: 910, y: 722, w: 330, h: 76 };   // right of the launch button   // beside the launch button
+  const mapRect = { x: 40, y: 722, w: 330, h: 76 };   // beside the launch button
+  const runRect = { x: 910, y: 722, w: 330, h: 76 };   // the campaign run (src/run/)
+  const perfRect = { x: 630, y: 640, w: 140, h: 64 };   // FPS readout switch (src/perf.js), in the row above LAUNCH
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const pilotRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 103, w: c.w - 40, h: 26 }; };   // the AI personality strip
@@ -118,7 +119,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
   function draw(pulse) {
-    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${ctx.perf && ctx.perf.on}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}`;
+    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${ctx.perf && ctx.perf.on}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}|${ctx.run && ctx.run.hasSave()}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -200,7 +201,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
       text(`RHYTHM: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
-      text('R  |  Xbox Back  |  Quest: point + trigger', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
+      text('R  |  Back  |  point', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
     {
       const r = trackRect, on = game.rhythm, tr = game.track === 'shuffle' ? null : TRACKS[game.track];
@@ -219,11 +220,19 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     }
 
     {
+      const r = runRect, has = ctx.run && ctx.run.hasSave();
+      g.fillStyle = cursor === N + 1 ? 'rgba(255,226,122,0.30)' : 'rgba(255,226,122,0.12)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = cursor === N + 1 ? '#ffffff' : '#ffe27a'; g.lineWidth = cursor === N + 1 ? 6 : 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      text(has ? 'CONTINUE RUN' : 'CAMPAIGN RUN', r.x + r.w / 2, r.y + 28, 27, '#ffffff');
+      text(has ? 'saved on the sector map  |  U' : 'missions, credits, a sector map  |  U', r.x + r.w / 2, r.y + 57, 15, '#ffe9a0', 'center', 'normal');
+    }
+
+    {
       const r = perfRect, on = !!(ctx.perf && ctx.perf.on);
       g.fillStyle = on ? 'rgba(157,255,176,0.2)' : 'rgba(53,224,255,0.06)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#9dffb0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 4 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`FPS READOUT: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 28, 26, on ? '#ffffff' : '#8fc4dc');
-      text('Y  |  Xbox L-stick click  |  pause menu', r.x + r.w / 2, r.y + 57, 15, on ? '#c8ffd4' : '#5f8aa0', 'center', 'normal');
+      text(`FPS: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 26, 26, on ? '#ffffff' : '#8fc4dc');
+      text('Y  |  L-click', r.x + r.w / 2, r.y + 50, 15, on ? '#c8ffd4' : '#5f8aa0', 'center', 'normal');
     }
     // launch button
     const bx = W / 2 - 250, by = 722, bw = 500, bh = 76;
@@ -252,32 +261,41 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // --- State changes ---
   let lastPerfBtn = true, lastMapBtn = true, sinceMenu = 0, armed = false, lastNav = 0, lastNavY = 0, lastTarget = true, lastDrift = true, lastSeat = true, lastHelp = true, lastGrip = true, lastPre = 0, lastA = true, lastPilotBtn = true;
   function openMenu(result) {
-    game.state = 'menu';
-    game.result = result;
-    if (result) game.best = Math.max(game.best, game.kills);
+    const missionOver = !!(ctx.run && ctx.run.inMission);   // a campaign mission ended (or you quit it): the run screens take over
+    game.state = missionOver ? 'run' : 'menu';
+    game.result = missionOver ? null : result;
+    if (result && !missionOver) game.best = Math.max(game.best, game.kills);
     sinceMenu = 0; armed = false; drawnKey = '';
     lastMapBtn = true;   // (Esc / Start may still be held from the pause menu)
-    panel.visible = true;
+    panel.visible = !missionOver;
     if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();
+    if (ctx.match) ctx.match.endOnPlayerOut = false;
     ctx.entities.emit('menuOpen', {});
+    if (missionOver) ctx.run.endMission(result);   // (run/run.js, then run/runScreen.js shows the results)
   }
-  function launch() {
+  // spec = a campaign mission (run/missions.js): its own lobby, map and rules, flown in Rhythm mode. No spec = the lobby as set up.
+  function launch(spec) {
     audio.start(); // a click / key press is the browser's cue that sound is allowed
-    if (ctx.setMap) ctx.setMap(game.map); mapTimer = 0;   // (a map change still waiting to be built)
+    const lb = spec ? spec.lobby : lobby, map = spec ? spec.map : game.map, rhythmOn = spec ? true : game.rhythm;
+    if (ctx.setMap) ctx.setMap(map); mapTimer = 0;   // (a map change still waiting to be built)
     game.state = 'playing';
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
     onLaunch();                                   // main.js: put the ship back at the start
-    ctx.applyLobby({ ...lobby, slots: lobby.slots.map((sl) => ({ ...sl, lives: livesFor(sl) })) });                        // switch on the pilots the lobby asks for (ships, teams, colours)
+    ctx.applyLobby({ ...lb, slots: lb.slots.map((sl) => ({ ...sl, lives: livesFor(sl) })) });                        // switch on the pilots the lobby asks for (ships, teams, colours)
     ctx.player.respawn();                         // full shields + hull
+    match.endOnPlayerOut = !!(spec && spec.endOnPlayerOut);
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
-    ctx.rhythm.begin(game.rhythm, game.track);                // rhythm mode: start the music and the beat clock (or leave it off)
-    ctx.classes.apply(lobby.slots[0].ship);       // your ship's class numbers go on top of the pacing
+    ctx.rhythm.begin(rhythmOn, game.track);                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.classes.apply(lb.slots[0].ship);          // your ship's class numbers go on top of the pacing
+    if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over
     ctx.entities.emit('launch', {});
   }
 
   ctx.entities.on('playerDestroyed', () => { if (game.state === 'playing') game.livesLost++; });
+  ctx.launchMission = (spec) => launch(spec);
+  function openRun() { if (ctx.openRun) { audio.start(); panel.visible = false; ctx.openRun(); } }
   ctx.openMenu = openMenu;                         // pauseMenu.js: quit to the lobby
   ctx.finishMatch = (result) => openMenu(result); // match.js calls this when the match is over
   ctx.entities.on('enemyDestroyed', (e) => { if (game.state === 'playing' && e.byPlayer) game.kills++; });
@@ -311,7 +329,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function cycleMap(d = 1) { game.map = MAP_KEYS[(MAP_KEYS.indexOf(game.map) + d + MAP_KEYS.length) % MAP_KEYS.length]; store('vrstar.map', game.map); mapTimer = 0.45; tick(); }
   function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythmOn', on ? '1' : '0'); tick(); }
   function togglePerf() { if (ctx.perf) { ctx.perf.toggle(); tick(); } }
-  const moveCursor = (d) => { cursor = (cursor + d + N + 1) % (N + 1); tick(); };   // the pilot cards, then the LAUNCH button (cursor === N)
+  const moveCursor = (d) => { cursor = (cursor + d + N + 2) % (N + 2); tick(); };   // + the RUN button after LAUNCH   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -326,6 +344,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (e.code === 'KeyL') stepLives(cursor, e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
     else if (e.code === 'KeyG') toggleFfa();
+    else if (e.code === 'KeyU') openRun();
     else if (e.code === 'ArrowLeft') moveCursor(-1);
     else if (e.code === 'ArrowRight') moveCursor(1);
     else if (e.code === 'ArrowUp' || e.code === 'Equal' || e.code === 'NumpadAdd') setLives(game.lives + 1);
@@ -371,6 +390,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(ffaRect, p)) toggleFfa();
     else if (inR(mapRect, p)) cycleMap();
     else if (inR(perfRect, p)) togglePerf();
+    else if (inR(runRect, p)) openRun();
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
     else if (inR(trackRect, p)) cycleTrack();
     else if (p.y > 700) launch();   // the launch button area (or below it)
@@ -379,7 +399,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function hoverAt(p) {
     let c = -1;
     for (let i = 0; i < N; i++) if (inR(cardRect(i), p)) c = i;
-    if (c < 0 && p.y > 722) c = N;
+    if (c < 0 && inR(runRect, p)) c = N + 1;
+    else if (c < 0 && p.y > 722) c = N;
     if (c !== lastHover && c >= 0) cursor = c;   // only when the beam moves onto a new card, so the sticks still work
     lastHover = c;
   }
@@ -404,6 +425,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
+      if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;
       if (mapTimer > 0 && (mapTimer -= dt) <= 0 && ctx.setMap) ctx.setMap(game.map);
@@ -443,7 +465,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (armed && pressed) { launch(); return false; }
       if (armed && c.menuA && !lastA) {
         if (cursor === N) { launch(); return false; }
-        if (lobby.slots[cursor].on) cycleShip(cursor); else toggleOn(cursor);
+        if (cursor === N + 1) { openRun(); return false; }
+        if (lobby.slots[cursor] && lobby.slots[cursor].on) cycleShip(cursor); else toggleOn(cursor);
       }
       lastA = !!c.menuA;
       size(inVR);
