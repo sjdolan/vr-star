@@ -128,6 +128,7 @@ export function createHud(ship, entities) {
   });
   entities.on('playerDestroyed', () => showMessage('Ship Destroyed', '#ff4a3a', 0));
   entities.on('playerRespawn', () => { msg.visible = false; msgHold = false; });
+  entities.on('menuOpen', () => { msg.visible = false; msgHold = false; });   // (the lobby / run screens cover the view: no ghost "VICTORY" behind them)
   entities.on('enemyDestroyed', (e) => { if (e.byPlayer) showMessage('Enemy Destroyed', '#7dff6b', 2.2); });
   entities.on('playerReturned', (e) => showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3));
   entities.on('spectate', () => showMessage('OUT OF LIVES - SPECTATING', '#9fd8ee', 5));

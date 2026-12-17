@@ -570,6 +570,29 @@ export const CONFIG = {
   // --- Sound ---
   audio: { enabled: true, volume: 0.35 },
 
+  // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
+  run: {
+    startShip: 'talon',
+    playerLives: 1,          // death ends the run (a Teleporter item will change that later)
+    allyLives: 2, enemyLives: 2,
+    repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
+    // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
+    money: { hit: 1, onBeat: 4, perfect: 8, kill: 40 },
+    // The sectors of a run, in order (phase 1 ships just the first). rows = columns of mission choices before the boss.
+    sectors: [
+      { id: 'rim', name: 'THE RIM', map: 'orbit', rows: 3, width: 3 },
+    ],
+    // Mission types. A pilot entry is [ship, personality].
+    missions: {
+      patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
+      skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
+      elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
+      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+    },
+    // Which mission types can appear in each row of a sector (rows count from 0).
+    rowKinds: [['patrol', 'skirmish'], ['patrol', 'skirmish', 'elite'], ['skirmish', 'elite']],
+  },
+
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
   maps: { default: 'orbit' },
 
