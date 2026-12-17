@@ -13,7 +13,7 @@ export function createBeamLog() {
   return {
     add(a, b, t) { log.push([a.isVector3 ? a.clone() : V(...a), b.isVector3 ? b.clone() : V(...b), t]); },
     // minT: thinnest beam that gets a strip; skip(a, b): true for beams that should stay dark (floor frames etc.)
-    strips(minT = 0.07, skip = null, eye = V(0, 0, 0)) {
+    strips(minT = 0.07, skip = null, eye = V(0, 0, 0), lift = 0.5) {
       const out = [];
       for (const [a, b, t] of log) {
         if (t < minT || (skip && skip(a, b, t))) continue;
@@ -26,7 +26,7 @@ export function createBeamLog() {
         const g = new THREE.BoxGeometry(w, w, len * 0.94);
         const up = Math.abs(dir.y) > 0.98 ? V(0, 0, 1) : V(0, 1, 0);
         const m = new THREE.Matrix4().lookAt(b, a, up);
-        g.applyMatrix4(m.setPosition(mid.addScaledVector(toEye, t * 0.5 + w * 0.3)));
+        g.applyMatrix4(m.setPosition(mid.addScaledVector(toEye, t * lift + w * 0.3)));
         out.push(g);
       }
       return out;

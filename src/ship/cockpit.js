@@ -10,6 +10,7 @@
 // the seat) and simple hand models that follow the controllers.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { createBeamLog } from './litStrip.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { metalTexture, uvBox } from './textures.js';
@@ -83,6 +84,7 @@ function buildShell(kind, hullMat, glowMat) {
   // --- Hull: canopy beams, seat, walls, merged into ONE mesh ---
   // Built so it looks right in every direction in VR, with nothing in the forward view.
   const hull = [], glow = [], glass = [];
+  const beamLog = createBeamLog();
   const k = heavy ? 1.2 : 0.85;   // strut thickness: the Talon is armoured, the Kestrel is light
   // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
@@ -107,13 +109,18 @@ function buildShell(kind, hullMat, glowMat) {
     const cross = a[0] === -b[0] && a[1] === b[1]; // centre cross-pieces are not mirrored
     if (!cross && (a[0] !== 0 || b[0] !== 0)) hull.push(...tube(mirrorX(a), mirrorX(b), t));
     // A thin glowing light strip along the inside of the big beams (toward the pilot).
-    if (t >= 0.06 || (!heavy && t >= 0.045)) {
+    if (heavy) {
+      // the Talon's chunky ribbed tubes: the strip is laid on the pilot-facing side, clear of the collars
+      beamLog.add(a, b, t);
+      if (!cross && (a[0] !== 0 || b[0] !== 0)) beamLog.add(mirrorX(a), mirrorX(b), t);
+    } else if (t >= 0.045) {
       const o = t * 0.6; // sits on the skin of the thicker tube, facing the pilot
       const off = (v, sx) => [v[0] + sx * o * 0.75, v[1], v[2] + o * 0.65];
       glow.push(strut(off(a, 1), off(b, 1), 0.008));
       if (!cross && (a[0] !== 0 || b[0] !== 0)) glow.push(strut(off(mirrorX(a), -1), off(mirrorX(b), -1), 0.008));
     }
   }
+  if (heavy) glow.push(...beamLog.strips(0.05, null, V(0, 0, 0.15), 0.72));
   // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
   const bulkTop = heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
   hull.push(
