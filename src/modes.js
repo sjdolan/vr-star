@@ -25,7 +25,7 @@ export function createModes(ctx) {
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
       const base = { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
-      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot });
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level });
       f.startLives = s.lives || 0;
     });
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];

@@ -44,7 +44,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   try {
     const saved = JSON.parse(load('vrstar.lobby') || 'null');
     if (saved && Array.isArray(saved.slots) && saved.slots.length < N) while (saved.slots.length < N) saved.slots.push({ on: false, ship: 'talon', team: 1 + (saved.slots.length % 2) });   // an 8-pilot save: add empty cards
-    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: PERSONALITIES.includes(x.pilot) ? x.pilot : 'ace', ...(Number.isInteger(x.lives) && x.lives >= MC.livesMin && x.lives <= MC.livesMax ? { lives: x.lives } : {}) })) };
+    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: PERSONALITIES.includes(x.pilot) ? x.pilot : 'ace', ...(Number.isInteger(x.level) && x.level >= 1 && x.level <= CONFIG.difficulty.levels.length && x.level !== CONFIG.difficulty.default ? { level: x.level } : {}), ...(Number.isInteger(x.lives) && x.lives >= MC.livesMin && x.lives <= MC.livesMax ? { lives: x.lives } : {}) })) };
   } catch (e) { /* a bad save: use the preset */ }
   let preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null;
   let cursor = 0;
@@ -112,6 +112,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const pilotRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 103, w: c.w - 40, h: 26 }; };   // the AI personality strip
+  const levelRect = (i) => { const r = pilotRect(i); return { x: r.x + r.w - 66, y: r.y + 3, w: 62, h: r.h - 6 }; };   // AI level 1-5 pips at the right end of the strip
   const heartRect = (i) => { const c = cardRect(i); return { x: c.x + c.w - (i === 0 ? 76 : 96), y: c.y + 6, w: 56, h: 38 }; };   // the card's lives (top bar)
   // A card's lives: its own number if set by hand, else the LIVES setting (big ships get a share of it: CONFIG.match.livesByClass)
   const autoLives = (ship) => Math.max(MC.livesMin, Math.round(game.lives * ((MC.livesByClass || {})[ship] ?? 1)));
@@ -167,7 +168,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         else {   // AI personality (P / pad X / click here)
           const kind = sl.pilot === 'hunter' ? 1 : sl.pilot && sl.pilot.startsWith('net:') ? 2 : 0, r = pilotRect(i), [lab, blurb] = personalityLabel(sl.pilot);
           g.fillStyle = ['rgba(120,200,255,0.16)', 'rgba(255,120,60,0.22)', 'rgba(190,120,255,0.24)'][kind]; rrect(r.x, r.y, r.w, r.h, 9); g.fill();
-          text(`${lab}  -  ${blurb}`, c.x + c.w / 2, r.y + r.h / 2 + 1, 14, ['#9fdcff', '#ffb48a', '#d8b8ff'][kind], 'center', 'normal');
+          { g.font = font(13, 'normal'); const room = r.w - 78, full = `${lab}  -  ${blurb}`; let t = g.measureText(full).width <= room ? full : lab; while (t.length > 3 && g.measureText(t).width > room) t = t.slice(0, -2);
+            text(t, r.x + 10, r.y + r.h / 2 + 1, 13, ['#9fdcff', '#ffb48a', '#d8b8ff'][kind], 'left', 'normal'); }
+          { const lr = levelRect(i), lv = levelOf(sl); g.fillStyle = 'rgba(0,0,0,0.35)'; rrect(lr.x, lr.y, lr.w, lr.h, 7); g.fill(); text(`L${lv}`, lr.x + 12, lr.y + lr.h / 2 + 1, 12, lv === DL.default ? '#cfeaff' : '#ffd24a'); for (let k = 0; k < DL.levels.length; k++) { g.fillStyle = k < lv ? (lv === DL.default ? '#9fdcff' : '#ffd24a') : 'rgba(159,220,255,0.2)'; g.fillRect(lr.x + 24 + k * 7, lr.y + 8, 5, lr.h - 16); } }
         }
         // team chips (or FFA)
         if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 16, '#9fb4c4', 'center', 'normal');
@@ -240,7 +243,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Arrows move  |  C ship  |  T team  |  P pilot  |  L lives  |  O on / off  |  1-5 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  Xbox / Quest: LAUNCH + A  |  Quest: point + trigger', W / 2, 818, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-5 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  Xbox / Quest: LAUNCH + A  |  Quest: point + trigger', W / 2, 818, 16, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
@@ -330,6 +333,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   let mapTimer = 0;   // the world is rebuilt this long after the last change (so stepping through the maps stays quick)
   function cycleMap(d = 1) { game.map = MAP_KEYS[(MAP_KEYS.indexOf(game.map) + d + MAP_KEYS.length) % MAP_KEYS.length]; store('vrstar.map', game.map); mapTimer = 0.45; tick(); }
   function setRhythm(on) { if (on === game.rhythm) return; game.rhythm = on; store('vrstar.rhythmOn', on ? '1' : '0'); tick(); }
+  // AI level 1-5 on a card (CONFIG.difficulty; 3 = the AI as tuned): V key (shift = down), or click the pips on the card
+  const DL = CONFIG.difficulty;
+  const levelOf = (sl) => sl.level || DL.default;
+  function stepLevel(i, d) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || bigShip(sl.ship)) return; const n = levelOf(sl) + d; sl.level = n > DL.levels.length ? 1 : n < 1 ? DL.levels.length : n; if (sl.level === DL.default) delete sl.level; changed(); }
   function togglePerf() { if (ctx.perf) { ctx.perf.toggle(); tick(); } }
   const moveCursor = (d) => { cursor = (cursor + d + N + 2) % (N + 2); tick(); };   // + the RUN button after LAUNCH   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
@@ -338,6 +345,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (n && +n[1] <= presetKeys.length) setPreset(+n[1] - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
     else if (e.code === 'KeyM') cycleTrack();
+    else if (e.code === 'KeyV') stepLevel(cursor, e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyY') togglePerf();
     else if (e.code === 'KeyN') cycleMap(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyC') cycleShip(cursor);
@@ -383,7 +391,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       else {
         let hitChip = -1;
         if (!lobby.ffa) for (let t = 0; t < LB.teams; t++) if (inR(chipRect(i, t), p)) hitChip = t;
-        if (hitChip >= 0) { sl.team = hitChip + 1; changed(); } else if (i > 0 && !bigShip(sl.ship) && inR(pilotRect(i), p)) cyclePilot(i); else cycleShip(i);
+        if (hitChip >= 0) { sl.team = hitChip + 1; changed(); } else if (i > 0 && !bigShip(sl.ship) && inR(levelRect(i), p)) stepLevel(i, 1); else if (i > 0 && !bigShip(sl.ship) && inR(pilotRect(i), p)) cyclePilot(i); else cycleShip(i);
       }
       return;
     }

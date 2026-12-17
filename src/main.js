@@ -114,6 +114,8 @@ ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
+import { createDifficulty } from './difficulty.js';
+ctx.difficulty = createDifficulty();   // how good the foe pilots are (lobby DIFFICULTY button / campaign row)
 ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
 entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
