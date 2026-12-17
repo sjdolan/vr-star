@@ -56,7 +56,7 @@ export const CONFIG = {
       { beat: 1.3,  aim: 0.35, lead: 1.05, dmg: 1.4,  turn: 1.18, speed: 1.1 },
     ],
     // The campaign sets the foes' level per mission: by the row on the sector map, plus a bonus for elite hunts and bosses (wingmen stay at the default).
-    runRows: [1, 2, 2, 3],  // row 0 level 1, rows 1-2 level 2, further rows level 3 (the last entry repeats)
+    runRows: [1, 2, 3, 3],  // row 0 level 1, row 1 level 2, rows 2+ level 3 (the last entry repeats); elites and the boss are one higher
     runBonus: { elite: 1, boss: 1 },
   },
 
