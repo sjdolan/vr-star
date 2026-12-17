@@ -19,12 +19,29 @@ function make(size, draw) {
   return t;
 }
 
+// Cockpit colour schemes (try one with localStorage 'vrstar.cockpitPalette' = name, or ?cockpit=name).
+// base = flat plate tones (ink look), chip = worn-edge flakes, stripe = stencil stripe, tint = material tint,
+// glow = emissive lift, classic = plate tones for the classic look. 'default' is the current dark green-grey.
+export const COCKPIT_PALETTES = {
+  default: null,
+  sand: { base: ['#e8d9b4', '#dccb9f', '#f0e3c2', '#d3c18f'], chip: '#fffaf0', stripe: 'rgba(214,92,40,0.7)', tint: 0xffffff, glow: 0x7a6c4c, classic: ['#cdbd92', '#c2b184', '#d6c79c', '#b9a878', '#ddd0a8'] },
+  arctic: { base: ['#cfe0ee', '#c0d4e6', '#dbe8f3', '#b4cadf'], chip: '#ffffff', stripe: 'rgba(40,130,210,0.7)', tint: 0xffffff, glow: 0x56718f, classic: ['#a9c0d6', '#9db5cc', '#b7cce0', '#92aac3', '#c2d4e5'] },
+  teal: { base: ['#6fd0c4', '#62c4b8', '#7edcd0', '#58b8ac'], chip: '#e6fff9', stripe: 'rgba(255,200,40,0.8)', tint: 0xffffff, glow: 0x2f7a70, classic: ['#4fa89e', '#479c92', '#59b4a9', '#40918a', '#62bdb2'] },
+  lilac: { base: ['#c9b8e6', '#bda9dc', '#d6c8ee', '#b09bd2'], chip: '#fff5ff', stripe: 'rgba(255,110,160,0.75)', tint: 0xffffff, glow: 0x65559a, classic: ['#9c8bc0', '#9180b6', '#a899cb', '#8574aa', '#b3a5d4'] },
+};
+export function cockpitPalette() {
+  let n = 'default';
+  try { n = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
+  return COCKPIT_PALETTES[n] || null;
+}
+
 let tread = null;
 const metalCache = {};
 // variant 'cockpit' = green-grey armour; 'ship' = light neutral paint (tinted by the material colour)
 export function metalTexture(variant = 'cockpit') {
   if (metalCache[variant]) return metalCache[variant];
-  const tones = variant === 'ship' ? ['#dfe3ea', '#d3d8e0', '#e6e9ee', '#c8ced8', '#ecefF3'] : ['#6b7d79', '#627370', '#74857f', '#586965', '#7c8e89'];
+  const P = variant === 'cockpit' ? cockpitPalette() : null;
+  const tones = P ? P.classic : variant === 'ship' ? ['#dfe3ea', '#d3d8e0', '#e6e9ee', '#c8ced8', '#ecefF3'] : ['#6b7d79', '#627370', '#74857f', '#586965', '#7c8e89'];
   metalCache[variant] = make(256, (g, S) => {
     // 2 x 2 plates with slightly different paint
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
@@ -103,8 +120,9 @@ function inkMetalCanvas(variant) {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   const ship = variant === 'ship';
-  const tones = ship ? ['#e9e4d8', '#dcd6c8', '#f1ece2', '#d2cbbb'] : ['#6f8a7a', '#66806f', '#7a9483', '#5d7565'];
-  const chip = ship ? '#fffaf0' : '#a8c2b0', ink = '#121016', h = S / 2;
+  const P = ship ? null : cockpitPalette();
+  const tones = P ? P.base : ship ? ['#e9e4d8', '#dcd6c8', '#f1ece2', '#d2cbbb'] : ['#6f8a7a', '#66806f', '#7a9483', '#5d7565'];
+  const chip = P ? P.chip : ship ? '#fffaf0' : '#a8c2b0', ink = '#121016', h = S / 2;
   // flat painted plates, each with a soft hand-brushed shade along one side
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
     const x = i * h, y = j * h;
@@ -118,7 +136,7 @@ function inkMetalCanvas(variant) {
   // an inset hatch-plate and a stencil stripe on two of the plates
   g.strokeStyle = ink;
   inkLine(g, 40, 40, h - 40, 40, 5); inkLine(g, h - 40, 40, h - 40, h - 40, 5); inkLine(g, h - 40, h - 40, 40, h - 40, 5); inkLine(g, 40, h - 40, 40, 40, 5);
-  g.fillStyle = ship ? 'rgba(200,70,40,0.55)' : 'rgba(230,180,60,0.45)'; g.fillRect(h + 30, h + 30, h - 60, 26);
+  g.fillStyle = P ? P.stripe : ship ? 'rgba(200,70,40,0.55)' : 'rgba(230,180,60,0.45)'; g.fillRect(h + 30, h + 30, h - 60, 26);
   inkLine(g, h + 30, h + 30, S - 30, h + 30, 2.5); inkLine(g, h + 30, h + 56, S - 30, h + 56, 2.5);
   // worn edge chips: light paint flakes with an ink rim
   for (let k = 0; k < 26; k++) {
