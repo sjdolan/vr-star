@@ -3,7 +3,9 @@
 //
 //   ctx.game.state is 'run' while these are showing (the lobby panel hides itself, see launchScreen.js).
 //   SECTOR MAP  nodes left to right (patrol / skirmish / elite / boss). The glowing ones are your next choices.
-//   RESULTS     after a mission: credits earned, hull, then back to the map - or the end of the run.
+//   RESULTS     after a mission: credits earned, hull, then the reward pick, then back to the map - or the end of the run.
+//   REWARD      pick 1 of 3 upgrades (or skip for credits).   TRADER  spend credits on upgrades and a hull repair.
+//   REPAIR DOCK a free hull repair, or overhaul one upgrade you own to the next level.
 //
 //   Keyboard: arrows / Tab choose a node, Enter / Space fly it, Esc back to the lobby (the run stays saved). Click works too.
 //   Xbox:     d-pad / left stick choose, A fly it / continue, Start or B back to the lobby.
@@ -12,11 +14,12 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nodeById } from './map.js';
+import { ITEMS, CAT_COL, levelName } from './items.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { patrol: '#35e0ff', skirmish: '#6aa8ff', elite: '#ff9a3a', boss: '#ff4ad8' };
-const KIND_MARK = { patrol: 'P', skirmish: 'S', elite: '!', boss: '\u2605' };
+const KIND_COL = { patrol: '#35e0ff', skirmish: '#6aa8ff', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
+const KIND_MARK = { patrol: 'P', skirmish: 'S', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -65,6 +68,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     return null;
   };
 
+  const info = (kind) => R.missions[kind] || R.nodes[kind];
+  const combat = (kind) => !!R.missions[kind];
   function foeText(kind) {
     const M = R.missions[kind], names = {};
     for (const [s] of M.foes) names[s] = (names[s] || 0) + 1;
@@ -81,6 +86,20 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const hc = d.hullFrac > 0.6 ? '#7dff6b' : d.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a';
     g.fillStyle = hc; rrect(W - 340, 96, Math.max(10, 300 * d.hullFrac), 22, 10); g.fill();
     text(`HULL ${Math.round(d.hullFrac * 100)}%`, W - 350, 108, 18, '#cfe8ff', 'right');
+    // the upgrades you carry
+    let tx = 40, ty = 158;
+    const owned = Object.entries(d.items || {}).filter(([id]) => ITEMS[id]);
+    if (!owned.length) text('no upgrades yet: win a mission and pick one', 42, 158, 18, '#5f8aa0', 'left', 'normal');
+    for (const [id, l] of owned) {
+      const label = `${ITEMS[id].name} ${levelName(l)}`;
+      g.font = 'bold 16px system-ui, sans-serif';
+      const w = g.measureText(label).width + 22;
+      if (tx + w > W - 40) { tx = 40; ty += 32; }
+      g.fillStyle = 'rgba(255,255,255,0.07)'; rrect(tx, ty - 13, w, 26, 13); g.fill();
+      g.strokeStyle = CAT_COL[ITEMS[id].cat]; g.lineWidth = 2; rrect(tx, ty - 13, w, 26, 13); g.stroke();
+      text(label, tx + 11, ty + 1, 16, '#e8f8ff', 'left');
+      tx += w + 8;
+    }
     // edges
     g.lineWidth = 5;
     for (const row of d.sector.rows) for (const n of row) for (const id of n.next) {
@@ -102,21 +121,26 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (isSel) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, r + 12, 0, Math.PI * 2); g.stroke(); }
       text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y + 2, n.kind === 'boss' ? 56 : 44, n.done ? '#7dff6b' : col);
       g.globalAlpha = 1;
-      text(R.missions[n.kind].label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
+      text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
     }
     // the chosen mission
     const n = av[sel];
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 668, W - 80, 128, 16); g.fill();
-    if (n) {
+    if (n && combat(n.kind)) {
       const M = R.missions[n.kind], col = KIND_COL[n.kind];
       text(M.label, 70, 702, 36, col, 'left');
       text(`${M.blurb}`, 70, 740, 22, '#d6ecfa', 'left', 'normal');
       text(`Enemy: ${foeText(n.kind)}${M.allies.length ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 772, 20, '#9fd8ee', 'left', 'normal');
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text('+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
-      text('hull damage carries over', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
+      text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
+    } else if (n) {
+      const M = R.nodes[n.kind], col = KIND_COL[n.kind];
+      text(M.label, 70, 702, 36, col, 'left');
+      text(M.blurb, 70, 740, 22, '#d6ecfa', 'left', 'normal');
+      text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
-    button(launchBtn, 'FLY MISSION', '#35e0ff', false, 44);
+    button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
     button(lobbyBtn, 'LOBBY', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
     text('Arrows choose  |  Enter / Space fly  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
@@ -153,43 +177,132 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
+  // --- Card screens: reward pick, trader, repair dock ---
+  // entries(): what can be chosen on the screen now. { type: 'item' | 'repair' | 'button', id, label, ... }; cards are laid out in a grid, the button sits below.
+  function entries() {
+    const d = run.data, p = d.pending, out = [];
+    if (!p) return out;
+    if (mode === 'reward') { for (const id of p.offers) out.push({ type: 'item', id, level: (d.items[id] || 0) + 1 }); out.push({ type: 'button', label: `SKIP  (+${R.skipCredits} credits)` }); }
+    else if (mode === 'shop') {
+      p.stock.forEach((e, i) => out.push({ type: 'item', id: e.id, level: (d.items[e.id] || 0) + 1, price: run.itemPrice(e.id), sold: e.sold, index: i }));
+      out.push({ type: 'repair', price: R.repairPrice, sold: p.repairSold || d.hullFrac >= 0.999, label: 'HULL REPAIR', lines: [`+${Math.round(R.repairShare * 100)}% hull`, `now ${Math.round(d.hullFrac * 100)}%`] });
+      out.push({ type: 'button', label: 'LEAVE' });
+    } else if (mode === 'dock') {
+      out.push({ type: 'repair', price: 0, sold: d.hullFrac >= 0.999, label: 'REPAIR HULL', lines: [`+${Math.round(R.dockRepairShare * 100)}% hull`, `now ${Math.round(d.hullFrac * 100)}%`] });
+      for (const id of run.upgradableOwned()) out.push({ type: 'item', id, level: d.items[id] + 1, price: 0, overhaul: true });
+      out.push({ type: 'button', label: 'LEAVE' });
+    }
+    return out;
+  }
+  function layout(list) {   // card rects + the button rect
+    const cards = list.filter((e) => e.type !== 'button'), n = cards.length, cols = Math.min(n, 5), rows = Math.ceil(n / cols);
+    const cw = Math.min(270, (W - 80 - (cols - 1) * 16) / cols), ch = rows > 1 ? 215 : 300, x0 = (W - (cols * cw + (cols - 1) * 16)) / 2, y0 = rows > 1 ? 215 : 270;
+    let i = 0;
+    for (const e of list) {
+      if (e.type === 'button') e.rect = { x: W / 2 - 230, y: 820, w: 460, h: 70 };
+      else { e.rect = { x: x0 + (i % cols) * (cw + 16), y: y0 + Math.floor(i / cols) * (ch + 16), w: cw, h: ch }; i++; }
+    }
+  }
+  function wrap(str, maxW, px) {
+    g.font = `normal ${px}px system-ui, sans-serif`;
+    const lines = []; let cur = '';
+    for (const w of str.split(' ')) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function drawCards() {
+    const d = run.data, list = entries();
+    layout(list);
+    const head = mode === 'reward' ? 'CHOOSE AN UPGRADE' : mode === 'shop' ? 'TRADER' : 'REPAIR DOCK';
+    const sub = mode === 'reward' ? `reward for ${d.pending.from}: pick one, or skip for credits` : mode === 'shop' ? 'click a card to select it, click again (or Enter / A) to buy' : 'one free choice: repair, or take an upgrade you own to the next level';
+    g.save(); g.shadowColor = mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.shadowBlur = 20; text(head, W / 2, 72, 64, '#e8f8ff'); g.restore();
+    text(sub, W / 2, 128, 22, '#9fd8ee', 'center', 'normal');
+    if (mode !== 'dock') text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
+    list.forEach((e, i) => {
+      const r = e.rect, on = i === sel;
+      if (e.type === 'button') { button(r, e.label, '#7fb6d6', on, 30); return; }
+      const broke = e.price > d.money, dim = e.sold || (mode === 'shop' && broke);
+      const cat = e.type === 'item' ? ITEMS[e.id].cat : 'HULL', col = CAT_COL[cat];
+      g.globalAlpha = dim ? 0.45 : 1;
+      g.fillStyle = on ? 'rgba(53,224,255,0.20)' : 'rgba(20,50,80,0.75)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
+      g.strokeStyle = on ? '#ffffff' : col; g.lineWidth = on ? 6 : 3; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
+      g.fillStyle = col; g.globalAlpha = (dim ? 0.45 : 1) * 0.3; rrect(r.x + 4, r.y + 4, r.w - 8, 32, 12); g.fill(); g.globalAlpha = dim ? 0.45 : 1;
+      text(cat, r.x + r.w / 2, r.y + 21, 16, '#ffffff');
+      const nm = e.type === 'item' ? ITEMS[e.id].name : e.label;
+      const nl = wrap(nm, r.w - 24, 24); g.font = 'bold 24px system-ui, sans-serif';
+      nl.forEach((ln, k) => text(ln, r.x + r.w / 2, r.y + 62 + k * 28, 24, '#ffffff'));
+      let y = r.y + 62 + nl.length * 28 + 8;
+      if (e.type === 'item') {
+        const owned = d.items[e.id] || 0;
+        text(owned ? `${levelName(owned)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, r.x + r.w / 2, y, 20, owned ? '#ffd34a' : '#7dff9a'); y += 30;
+        for (const ln of wrap(ITEMS[e.id].blurb(e.level), r.w - 28, 17).slice(0, r.h > 250 ? 5 : 3)) { text(ln, r.x + r.w / 2, y, 17, '#cfe8ff', 'center', 'normal'); y += 22; }
+      } else for (const ln of e.lines) { text(ln, r.x + r.w / 2, y + 6, 20, '#cfe8ff', 'center', 'normal'); y += 28; }
+      const priceTxt = e.sold ? (e.type === 'repair' && d.hullFrac >= 0.999 ? 'FULL' : 'SOLD') : mode === 'reward' ? 'PICK' : e.price === 0 ? 'FREE' : `${e.price} cr`;
+      text(priceTxt, r.x + r.w / 2, r.y + r.h - 28, 30, e.sold ? '#9aa8b0' : mode === 'shop' && broke ? '#ff7a6a' : '#ffe27a');
+      g.globalAlpha = 1;
+    });
+  }
+
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${d ? d.money + '|' + d.current + '|' + d.hullFrac : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
+    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
     const bg = g.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    if (mode === 'map') drawMap(pulse); else drawResult();
+    g.strokeStyle = mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
+    if (mode === 'map') drawMap(pulse); else if (mode === 'result') drawResult(); else drawCards();
     tex.needsUpdate = true;
   }
 
   // --- Actions ---
   function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; ctx.entities.emit('menuOpen', {}); }
+  const showNext = () => show(run.data.pending ? run.data.pending.type : 'map');   // (a reward, shop or dock waiting? else the map)
   function toLobby() { panel.visible = false; ctx.openMenu(null); }
   function startNew() { run.abandon(); run.newRun(); show('map'); }
   function fly() {
     const n = run.available()[sel];
     if (!n) return;
+    if (!combat(n.kind)) { tick(); run.visit(n); showNext(); return; }   // a trader or repair dock: no fight
     panel.visible = false;
     audio.start();
     run.startMission(n);
+  }
+  function pick() {   // activate the selected entry of a card screen
+    const list = entries(), e = list[sel];
+    if (!e) return;
+    const stay = () => { drawnKey = ''; const l2 = entries(); if (sel >= l2.length) sel = l2.length - 1; };
+    if (mode === 'reward') { run.takeReward(e.type === 'item' ? e.id : null); tick(); show('map'); return; }
+    if (mode === 'shop') {
+      if (e.type === 'button') { run.leave(); tick(); show('map'); return; }
+      const done = e.type === 'repair' ? run.buyRepair() : run.buy(e.index);
+      if (done) { audio.start(); tick(); } stay(); return;
+    }
+    if (mode === 'dock') {
+      if (e.type === 'button') { run.leave(); show('map'); return; }
+      const done = e.type === 'repair' ? run.dockRepair() : run.dockUpgrade(e.id);
+      if (done) { tick(); show('map'); } return;
+    }
   }
   function ok() {
     if (mode === 'map') fly();
     else if (mode === 'result') {
       const o = run.last;
-      if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { show('map'); tick(); }
+      if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { showNext(); tick(); }
       else if (sel === 0) startNew(); else toLobby();
-    }
+    } else pick();
   }
-  function back() { if (mode === 'map') toLobby(); else if (mode === 'result') { const o = run.last; if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') show('map'); else toLobby(); } }
+  function back() {
+    if (mode === 'map') toLobby();
+    else if (mode === 'result') { const o = run.last; if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') showNext(); else toLobby(); }
+    else if (mode === 'shop' || mode === 'dock') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
+  }
   function move(d) {
     if (mode === 'map') { const n = run.available().length; if (n) { sel = (sel + d + n) % n; confirmAbandon = false; tick(); } }
     else if (mode === 'result' && (run.last.outcome === 'lose' || run.last.victory)) { sel = 1 - sel; tick(); }
+    else if (mode === 'reward' || mode === 'shop' || mode === 'dock') { const n = entries().length; if (n) { sel = (sel + d + n) % n; tick(); } }
   }
   function clickAt(p) {
     if (mode === 'map') {
@@ -202,6 +315,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const o = run.last;
       if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { if (inR(contBtn, p)) ok(); }
       else if (inR(newBtn, p)) { sel = 0; ok(); } else if (inR(lobbyBtn2, p)) { sel = 1; ok(); }
+    } else {
+      const list = entries(); layout(list);
+      const i = list.findIndex((e) => inR(e.rect, p));
+      if (i < 0) return;
+      if (i === sel || list[i].type === 'button') { sel = i; pick(); } else { sel = i; tick(); }
     }
   }
 
@@ -226,16 +344,16 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   ctx.entities.on('runMissionEnd', () => show('result'));
   ctx.openRun = () => {     // the lobby's RUN button
     if (run.hasSave()) run.resume(); else run.newRun();
-    show('map');
+    showNext();
   };
-  ctx.runScreen = { show };
+  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; } };
 
   return {
     pointerTarget: {
       panel, W, H,
       active: () => game.state === 'run',
       click: (p) => { if (armed) clickAt(p); },
-      hover: (p) => { if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
+      hover: (p) => { if (mode === 'reward' || mode === 'shop' || mode === 'dock') { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0) sel = i; } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
     },
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {

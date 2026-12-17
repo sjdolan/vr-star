@@ -20,6 +20,7 @@
 import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
 import { missionSpec } from './missions.js';
+import { upgradable, priceOf, creditMult } from './items.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 1;
 
@@ -41,7 +42,7 @@ export function createRun(ctx) {
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
-    return { v: VERSION, seed, sectorIdx: 0, sector: null, current: null, ship: R.startShip, money: 0, hullFrac: 1, over: false,
+    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: R.startShip, money: 0, hullFrac: 1, over: false, items: {}, pending: null,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
   function buildSector() {
@@ -63,6 +64,7 @@ export function createRun(ctx) {
     const d = run.summary();
     if (!d) { run.newRun(); return; }
     data = d; run.last = null;
+    data.items = data.items || {}; data.pending = data.pending || null; data.rs = data.rs || 1;   // (saves from the first build have no items yet)
   };
   run.available = () => {
     if (!data) return [];
@@ -75,6 +77,7 @@ export function createRun(ctx) {
   // --- Money ---
   function pay(amount) {
     if (!mission || amount <= 0) return;
+    amount *= creditMult(data.items);
     mission.money += amount;
     ctx.entities.emit('runMoney', { amount, total: data.money + mission.money });
   }
@@ -89,20 +92,21 @@ export function createRun(ctx) {
     if (!run.inMission || !mission || !e.byPlayer) return;
     mission.kills++; pay(R.money.kill);
   });
-  run.currentMoney = () => (data ? data.money : 0) + (mission ? mission.money : 0);
+  run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
-    ctx.launchMission({ ...missionSpec(node.kind, data.ship, run.sectorDef), hullFrac: data.hullFrac, endOnPlayerOut: true });
-    ctx.entities.emit('runMoney', { amount: 0, total: data.money });
+    ctx.launchMission({ ...missionSpec(node.kind, data.ship, run.sectorDef), hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
   run.endMission = (result) => {
     const m = mission, node = m.node;
     run.inMission = false;
     const def = R.missions[node.kind];
+    m.money = Math.round(m.money);
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false };
     if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
       out.outcome = 'retreat'; out.earned = 0;
@@ -118,6 +122,7 @@ export function createRun(ctx) {
         if (data.sectorIdx + 1 < R.sectors.length) { data.sectorIdx++; data.current = null; buildSector(); }
         else { out.victory = true; data.over = true; }
       }
+      if (!out.victory) data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
       if (out.victory) finishRun(true); else save();
     } else {                                                  // beaten (or a draw): the run is over
       out.outcome = 'lose';
@@ -136,5 +141,43 @@ export function createRun(ctx) {
     store(BEST, JSON.stringify(b));
     ctx.entities.emit('runOver', { won });
   }
+
+  // --- Items: rewards, the trader and the repair dock ---
+  const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
+  function shuffled(arr) { const r = rng(), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function pickOffers(n) { return shuffled(upgradable(data.items)).slice(0, n); }
+  run.itemPrice = (id) => priceOf(id, (data.items[id] || 0) + 1, data.sectorIdx);
+  const give = (id) => { data.items[id] = Math.min(R.maxLevel, (data.items[id] || 0) + 1); };
+  const clearPending = () => { data.pending = null; save(); };
+
+  // the reward after a won mission: take one (id), or skip (null) for a few credits
+  run.takeReward = (id) => {
+    if (!data.pending || data.pending.type !== 'reward') return;
+    if (id && data.pending.offers.includes(id)) give(id); else data.money += R.skipCredits;
+    clearPending();
+  };
+  // choosing a non-combat node: its screen opens (saved, so a reload comes back to it)
+  run.visit = (node) => {
+    data.current = node.id; node.done = true;
+    if (node.kind === 'trader') data.pending = { type: 'shop', stock: pickOffers(R.shopItems).map((id) => ({ id, sold: false })), repairSold: false };
+    else data.pending = { type: 'dock', used: false };
+    save();
+  };
+  run.buy = (i) => {
+    const p = data.pending, e = p && p.type === 'shop' && p.stock[i];
+    if (!e || e.sold) return false;
+    const price = run.itemPrice(e.id);
+    if (data.money < price) return false;
+    data.money -= price; give(e.id); e.sold = true; save(); return true;
+  };
+  run.buyRepair = () => {
+    const p = data.pending;
+    if (!p || p.type !== 'shop' || p.repairSold || data.money < R.repairPrice || data.hullFrac >= 0.999) return false;
+    data.money -= R.repairPrice; data.hullFrac = Math.min(1, data.hullFrac + R.repairShare); p.repairSold = true; save(); return true;
+  };
+  run.dockRepair = () => { const p = data.pending; if (!p || p.type !== 'dock' || p.used) return false; data.hullFrac = Math.min(1, data.hullFrac + R.dockRepairShare); clearPending(); return true; };
+  run.dockUpgrade = (id) => { const p = data.pending; if (!p || p.type !== 'dock' || p.used || !data.items[id] || data.items[id] >= R.maxLevel) return false; give(id); clearPending(); return true; };
+  run.leave = () => { if (data && data.pending && data.pending.type !== 'reward') clearPending(); };
+  run.upgradableOwned = () => Object.keys(data.items).filter((id) => data.items[id] < R.maxLevel);
   return run;
 }

@@ -39,6 +39,7 @@ import { createWorld } from './world/world.js';
 import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
+import { createItems } from './run/items.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createXRInput } from './input/xrInput.js';
@@ -209,6 +210,7 @@ entities.on('playerDestroyed', () => {
 const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
+createItems(ctx);               // campaign upgrades: ctx.items.apply / restore
 const run = createRun(ctx);   // the campaign run: state, money, saving (src/run/)
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---

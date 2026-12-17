@@ -573,6 +573,18 @@ export const CONFIG = {
   // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
   run: {
     startShip: 'talon',
+    maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II)
+    sectorPriceRise: 0.25,   // prices rise this much per sector
+    skipCredits: 30,         // credits for skipping a reward pick
+    rewardChoices: 3,        // pick 1 of this many after a won mission
+    shopItems: 4,            // items on a trader's shelf
+    repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
+    dockRepairShare: 0.6,    // repair dock: free hull repair
+    services: ['trader', 'repair'],   // non-combat nodes every sector map gets (see run/map.js)
+    nodes: {
+      trader: { label: 'TRADER', blurb: 'spend credits: upgrades and repairs' },
+      repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
+    },
     playerLives: 1,          // death ends the run (a Teleporter item will change that later)
     allyLives: 2, enemyLives: 2,
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
