@@ -41,6 +41,7 @@ export function runMatch(opts) {
   else { for (let i = 0; i < 3; i++) F[i].configure({ team: 'T' + i, name: 'AI' + i }); ai = F.slice(0, 3); }
   const active = F.filter((f) => f.active);
   c.ships = [c.player, ...active];
+  if (opts.level !== undefined) for (const f of ai) f.level = opts.level;
   for (const f of active) { f.smart = c.CONFIG.ai.smart; for (const k of Object.keys(f.stats)) f.stats[k] = 0; f.setBrain(null); }
   // neural pilots: brainA flies the opposing AI (1v1 / 2v2 / ffa: every AI not on your side; aivai: pilot A), brainB flies aivai pilot B
   if (opts.brainA) { if (scen === 'aivai') F[0].setBrain(opts.brainA); else for (const f of ai) f.setBrain(opts.brainA); }
@@ -127,6 +128,7 @@ export function runMatch(opts) {
       const fw = sh === c.player ? fl.state.forward : sh.forward;
       if (offDeg(sh.position, fw, tg.position) < 10) { res.byShip.get(sh).onSec += dt; if (sh === c.player) res.playerHasShotSec += dt; else if (tg === c.player) res.aiHasShotSec += dt; }
       if (d < 250 && sh !== c.player) res.closeSec += dt / Math.max(1, ai.length);
+      if (d < 250 && sh !== c.player) { const w = dt / Math.max(1, ai.length); res.closeSpdSum = (res.closeSpdSum || 0) + sh.velocity.length() * w; res.closeDriftSec = (res.closeDriftSec || 0) + (sh.drift ? w : 0); res.closeSlowSec = (res.closeSlowSec || 0) + (sh.speed < c.CONFIG.enemy.minSpeed * 1.25 ? w : 0); }
       if (d < 70 && sh !== c.player) res.tooCloseSec += dt / Math.max(1, ai.length);
     }
     if (trace && i % 30 === 0 && ai[0] && !ai[0].dead) {
@@ -140,7 +142,7 @@ export function runMatch(opts) {
   const tt = {}; let tot = 0; for (const [k, v] of Object.entries(st)) if (k.startsWith('t_')) { tt[k.slice(2)] = v; tot += v; }
   for (const k of Object.keys(tt)) tt[k] = Math.round(100 * tt[k] / tot);
   const out = { map: res.map, scen, playerKills: res.playerKills, aiKills: res.aiKills, crashDeaths: res.crashDeaths, playerDeaths: res.playerDeaths, playerCrashDeaths: res.playerCrashDeaths,
-    aiDmgToPlayer: Math.round(res.aiDmgToPlayer), playerDmgToAi: Math.round(res.playerDmgToAi), playerShots: res.playerShots, aiHasShotSec: Math.round(res.aiHasShotSec), playerHasShotSec: Math.round(res.playerHasShotSec), closeSec: Math.round(res.closeSec), tooCloseSec: Math.round(res.tooCloseSec), farSec: Math.round(res.farSec),
+    aiDmgToPlayer: Math.round(res.aiDmgToPlayer), playerDmgToAi: Math.round(res.playerDmgToAi), playerShots: res.playerShots, aiHasShotSec: Math.round(res.aiHasShotSec), playerHasShotSec: Math.round(res.playerHasShotSec), closeSec: Math.round(res.closeSec), closeAvgSpd: res.closeSec ? Math.round((res.closeSpdSum||0) / res.closeSec) : 0, closeDriftPct: res.closeSec ? Math.round(100*(res.closeDriftSec||0)/res.closeSec) : 0, closeSlowPct: res.closeSec ? Math.round(100*(res.closeSlowSec||0)/res.closeSec) : 0, tooCloseSec: Math.round(res.tooCloseSec), farSec: Math.round(res.farSec),
     aiStatePct: tt, aiShots: st.shots || 0, aiCrashes: st.crashes || 0, ships: [...res.byShip.values()].map((x) => ({ ...x, dealt: Math.round(x.dealt), taken: Math.round(x.taken), onSec: Math.round(x.onSec) })),
     mix: st.mixN ? Object.fromEntries(['lead', 'lag', 'brk', 'ext', 'up'].map((k) => [k, Math.round(100 * st['mix_' + k] / st.mixN) / 100])) : null, brainDrifts: st.brainDrifts || 0, samples, extra: { flips: st.flips, threads: st.threads, covers: st.covers, flees: st.flees, leaves: st.leaves, unstuck: st.unstuck, driftAborts: st.driftAborts }, trace: res.trace };
   H.res = null;

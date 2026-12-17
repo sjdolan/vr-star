@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { avoidShips } from './shipAvoid.js';
+import { turnMul, cornerSpeed } from '../ship/cornering.js';
 import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
@@ -52,6 +53,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   let E = E0;
   let isAlly = kind === 'ally';   // (can change between matches: anyone on your team flies as a friend)
   const AI = CONFIG.ai;
+  const skill = () => ctx.difficulty.vals(f.level);   // difficulty.js: this pilot's level 1-5 (3 = as tuned)
   const defenses = possess ? ctx.player.defenses : createDefenses();
   const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
   const root = possess ? ctx.ship : new THREE.Group();
@@ -106,7 +108,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       f.active = !!slot; f.out = false;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
-        f.team = slot.team; f.name = slot.name;
+        f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level);
         isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
         if (slot.accent !== undefined) accent = slot.accent;
         // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot, 'net:<name>' = a trained neural pilot
@@ -278,16 +280,17 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     playerVel.copy(who.velocity);
 
     // Lead the shot: which way must the bolt point to meet the target? (leadAccuracy < 1 = a lazier lead)
-    const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, E.leadAccuracy);
+    const sk = skill(), leadAcc = Math.min(1, E.leadAccuracy * sk.lead);
+    const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, leadAcc);
     if (tHit > 0) aim.copy(root.position).add(leadV);
-    else aim.copy(p).addScaledVector(playerVel, (dist / (E.boltSpeed + f.speed)) * E.leadAccuracy); // too far for a bolt: just aim ahead of it
+    else aim.copy(p).addScaledVector(playerVel, (dist / (E.boltSpeed + f.speed)) * leadAcc); // too far for a bolt: just aim ahead of it
     // Imperfect aim: a wobble that changes every half second.
     errNext -= dt;
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }
     err.lerp(errGoal, Math.min(1, dt * 4));
     trueAim.copy(aim);   // the gimbal swings the bolts onto the real lead point, like the player's (only a small error left)
-    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg || 0) * DEG));
-    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * DEG));
+    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg || 0) * sk.aim * DEG));
+    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * DEG));
     f.aimPoint = aim;
   }
 
@@ -472,7 +475,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   const sQ = new THREE.Quaternion(), sAx = new THREE.Vector3();
   function steerHunter(dt) {
-    const H = AI.hunter, k = E.turnRate / 85;                     // its stick rates are yours in Rhythm mode (scaled for faster ship classes / normal pacing)
+    const H = AI.hunter, k = E.turnRate * skill().turn / 85 * turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed);                     // its stick rates are yours in Rhythm mode (scaled for faster ship classes / normal pacing)
     v1.copy(desired).applyQuaternion(qTmp.copy(root.quaternion).invert());   // the wanted heading in the ship's own axes
     const off = Math.acos(clamp(-v1.z, -1, 1));
     let pitch = clamp(Math.atan2(v1.y, -v1.z) * 3, -1, 1), yaw = clamp(Math.atan2(v1.x, -v1.z) * 4, -1, 1), roll = 0;
@@ -947,7 +950,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     qErr.copy(root.quaternion).invert().premultiply(qTarget);          // qTarget * inverse(q): the turn still to make (world frame)
     if (qErr.w < 0) { qErr.x = -qErr.x; qErr.y = -qErr.y; qErr.z = -qErr.z; qErr.w = -qErr.w; }
     const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
-    const maxRate = E.turnRate * DEG;
+    const maxRate = E.turnRate * skill().turn * turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed) * DEG;
     wAxis.set(0, 0, 0);
     // Heavy ships have a fixed, slow angular acceleration (turnAccelDeg). The turn rate asked for is capped
     // so the ship can always brake to a stop exactly on target (rate <= sqrt(2 * accel * angle left));
@@ -1008,7 +1011,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     up.set(0, 1, 0).applyQuaternion(root.quaternion);
     m4.lookAt(ZERO, desired, up);
     qTarget.setFromRotationMatrix(m4);
-    root.quaternion.rotateTowards(qTarget, E.turnRate * DEG * dt);
+    root.quaternion.rotateTowards(qTarget, E.turnRate * skill().turn * turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed) * DEG * dt);
     // Bank into the turn (looks right, no effect on flight).
     v1.copy(desired).applyQuaternion(qTmp.copy(root.quaternion).invert());
     const bankGoal = clamp(v1.x * 4, -1, 1) * 1.0;
@@ -1016,7 +1019,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     body.rotation.z = -bank;
   }
 
-  function speedTarget(dist) {
+  function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
+  function speedTarget0(dist) {
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
@@ -1038,8 +1042,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       const off = Math.acos(clamp(fwd.dot(v1.copy(tgt.position).sub(root.position).normalize()), -1, 1)) / DEG;
       const k = f.state === 'evade' ? 1 : clamp((off - AI.corner.fromDeg) / (AI.corner.fullDeg - AI.corner.fromDeg), 0, 1);
-      if (dist < AI.corner.range) s += (E.minSpeed * AI.corner.speedMul - s) * k;
+      if (dist < AI.corner.range) s += (Math.max(E.minSpeed * AI.corner.speedMul, cornerSpeed(E.minSpeed, E.maxSpeed)) - s) * k;
     }
+    // Never slower than the speed it turns best at (a crawl turns badly: see cornering.js).
+    if (f.smart && (f.state === 'attack' || f.state === 'evade' || f.state === 'extend')) s = Math.max(s, cornerSpeed(E.minSpeed, E.maxSpeed));
     return s;
   }
 
@@ -1056,7 +1062,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
     if (ctx.solids && ctx.solids.segmentHit(root.position, gunTgt.position) >= 0) return; // something solid is in the way: hold fire
-    if (rh && !ctx.rhythm.aiBeatReady(f, f.state === 'hunt' ? 1 : undefined)) return;   // (the hunter never skips a beat it has a shot on)
+    if (rh && !ctx.rhythm.aiBeatReady(f, Math.min(1, (f.state === 'hunt' ? 1 : CONFIG.rhythm.aiFireChance) * skill().beat))) return;   // (the hunter never skips a beat it has a shot on)
     fireCool = 1 / E.fireRate;
     const mz = E.muzzle || MUZZLE_TALON;
     v2.set(gunSide * mz.x, mz.y, mz.z).applyQuaternion(root.quaternion).add(root.position);
@@ -1066,7 +1072,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
     ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
   }
 

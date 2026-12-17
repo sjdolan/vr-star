@@ -45,6 +45,28 @@ export const CONFIG = {
     maxYawRate: 55,         // (was 45)
   },
 
+  // --- Difficulty (src/difficulty.js): a level 1-5 on every AI pilot card (any personality, friend or foe). Level 3 = the AI as tuned (all 1s). ---
+  difficulty: {
+    default: 3,             // a new card starts at this level
+    levels: [               // index 0 = level 1
+      { beat: 0.35, aim: 3.0,  lead: 0.5,  dmg: 0.5,  turn: 0.75, speed: 0.88 },
+      { beat: 0.65, aim: 1.8,  lead: 0.8,  dmg: 0.75, turn: 0.9,  speed: 0.95 },
+      { beat: 1,    aim: 1,    lead: 1,    dmg: 1,    turn: 1,    speed: 1 },
+      { beat: 1.1,  aim: 0.65, lead: 1.05, dmg: 1.15, turn: 1.08, speed: 1.04 },
+      { beat: 1.3,  aim: 0.35, lead: 1.05, dmg: 1.4,  turn: 1.18, speed: 1.1 },
+    ],
+    // The campaign sets the foes' level per mission: by the row on the sector map, plus a bonus for elite hunts and bosses (wingmen stay at the default).
+    runRows: [1, 2, 2, 3],  // row 0 level 1, rows 1-2 level 2, further rows level 3 (the last entry repeats)
+    runBonus: { elite: 1, boss: 1 },
+  },
+
+  // --- Cornering (src/ship/cornering.js): a slow ship turns badly, so crawling is not the best tactic in a close fight ---
+  cornering: {
+    enabled: true,
+    slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
+    cornerFrac: 0.4,        // full turn rate is back at this share of the way from min to max speed (the "corner speed")
+  },
+
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
   // In normal flight the nudge fades after you let go (a sideways slide); in drift mode it sticks, like real RCS.
   thrusters: {

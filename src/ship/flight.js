@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { turnMul } from './cornering.js';
 
 const DEG = Math.PI / 180;
 const X = new THREE.Vector3(1, 0, 0);
@@ -67,11 +68,13 @@ export function createFlight(ship, onToggle) {
         smooth.roll += (controls.roll - smooth.roll) * k;
       }
 
+      // Slow ship = weak control (cornering.js), by real speed, so a fast drift still turns sharply.
+      const cm = turnMul(state.drift ? state.vel.length() : state.speed, f.minSpeed, f.maxSpeed);
       // Turn: rotations are applied in the ship's OWN axes.
       // pitch + = nose up, yaw + = nose right, roll + = right wing down.
-      dq.setFromAxisAngle(X, smooth.pitch * f.maxPitchRate * DEG * dt); ship.quaternion.multiply(dq);
-      dq.setFromAxisAngle(Y, -smooth.yaw * f.maxYawRate * DEG * dt); ship.quaternion.multiply(dq);
-      dq.setFromAxisAngle(Z, -smooth.roll * f.maxRollRate * DEG * dt); ship.quaternion.multiply(dq);
+      dq.setFromAxisAngle(X, smooth.pitch * f.maxPitchRate * cm * DEG * dt); ship.quaternion.multiply(dq);
+      dq.setFromAxisAngle(Y, -smooth.yaw * f.maxYawRate * cm * DEG * dt); ship.quaternion.multiply(dq);
+      dq.setFromAxisAngle(Z, -smooth.roll * f.maxRollRate * cm * DEG * dt); ship.quaternion.multiply(dq);
       ship.quaternion.normalize();
 
       // Drift toggle (edge-triggered: one press = one switch).
