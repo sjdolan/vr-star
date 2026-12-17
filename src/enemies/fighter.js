@@ -168,7 +168,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const chaserPos = new THREE.Vector3(), tf = new THREE.Vector3();
   const aim = new THREE.Vector3(), leadV = new THREE.Vector3(), trueAim = new THREE.Vector3(), shotDir = new THREE.Vector3();
   const coverC = new THREE.Vector3(), coverP = new THREE.Vector3();
-  const angVel = new THREE.Vector3(), qErr = new THREE.Quaternion(), dq = new THREE.Quaternion(), wAxis = new THREE.Vector3();
+  const angVel = new THREE.Vector3(), qErr = new THREE.Quaternion(), dq = new THREE.Quaternion(), wAxis = new THREE.Vector3(), wLoc = new THREE.Vector3();
   const hideP = new THREE.Vector3(), archInfo = { centre: new THREE.Vector3(), axis: new THREE.Vector3(), scale: 0, exit: 120 };
   const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let wpIdx = 0, coverCool = 2, threadCool = 2, flipCool = 2, decideClock = 0.5, jinkClock = 0, avoidWidth = 1, speedMode = null;
@@ -957,6 +957,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // without that cap a slow-accelerating ship overshoots, swings back, and shakes on the spot.
     const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * DEG;
     if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(Math.min(ang * AI.turnGain, maxRate, Math.sqrt(2 * acc * 0.8 * ang)));
+    // Per-axis limits in the ship's own frame: yaw (and roll) are not faster than the player's would be.
+    wLoc.copy(wAxis).applyQuaternion(qTmp.copy(root.quaternion).invert());
+    wLoc.x = clamp(wLoc.x, -maxRate, maxRate); wLoc.y = clamp(wLoc.y, -maxRate * AI.axisRatio.yaw, maxRate * AI.axisRatio.yaw); wLoc.z = clamp(wLoc.z, -maxRate * AI.axisRatio.roll, maxRate * AI.axisRatio.roll);
+    wAxis.copy(wLoc).applyQuaternion(root.quaternion);
     wAxis.sub(angVel);                                                  // change of spin wanted
     const maxD = acc * dt, dl = wAxis.length();
     if (dl > maxD) wAxis.multiplyScalar(maxD / dl);

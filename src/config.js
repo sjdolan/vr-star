@@ -42,7 +42,7 @@ export const CONFIG = {
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
     maxPitchRate: 110,      // degrees per second at full stick (was 90)
     maxRollRate: 110,       // (was 90)
-    maxYawRate: 55,         // (was 45)
+    maxYawRate: 95,         // yaw is within 15% of pitch (was 55)
   },
 
   // --- Difficulty (src/difficulty.js): a level 1-5 on every AI pilot card (any personality, friend or foe). Level 3 = the AI as tuned (all 1s). ---
@@ -282,7 +282,7 @@ export const CONFIG = {
   enemy: {
     name: 'TALON',
     hitRadius: 6,           // size of its hit sphere (metres)
-    turnRate: 105,          // degrees per second it can turn (was 85; the player manages about the same)
+    turnRate: 119,          // degrees per second of PITCH (a bit above the player's 110); yaw is ai.axisRatio.yaw of it
     cruiseSpeed: 150,       // normal speed
     minSpeed: 90,           // slowest it will fly while chasing
     maxSpeed: 260,          // same as the player's top speed without afterburner
@@ -341,7 +341,7 @@ export const CONFIG = {
       corvette: {
         label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
-        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.34, maxYawRate: 0.36, maxRollRate: 0.32, speedEase: 0.7 },
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.3, maxYawRate: 0.3, maxRollRate: 0.3, speedEase: 0.7 },
         turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
         thrusters: { accel: 0.6, maxNudge: 0.6 },
         defenses: { maxShield: 2.6, maxHull: 3 },
@@ -350,7 +350,7 @@ export const CONFIG = {
         asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
         // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
         ai: {
-          mult: { turnRate: 0.4, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          mult: { turnRate: 0.27, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
           abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelDeg: 34, orbitK: 0.3 },   // turnAccelDeg: deg/s2, about 1 s to full turn rate
         },
       },
@@ -363,14 +363,14 @@ export const CONFIG = {
         label: 'LANCE', blurb: 'Destroyer, 113 m. No forward guns: a heavy triple turret and three twins on the centre line. Fly it from the bridge (lock a target = focus fire) or take any turret.',
         capital: true, noGuns: true,
         hitRadius: 24, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.18, maxYawRate: 0.2, maxRollRate: 0.18, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.15, maxYawRate: 0.15, maxRollRate: 0.15, speedEase: 0.55 },
         turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },   // 3 x the corvette
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 260, deg: 22 }],
         ai: {
-          mult: { turnRate: 0.2, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
+          mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
           abs: { hitRadius: 24, boomScale: 6, turnAccelDeg: 10, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
         },
       },
@@ -378,14 +378,14 @@ export const CONFIG = {
         label: 'BASTION', blurb: 'Destroyer, 90 m broadside. No forward guns: three turrets down each flank (the middle ones heavy), blind off the nose and tail. It fights side-on.',
         capital: true, noGuns: true,
         hitRadius: 22, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.18, maxYawRate: 0.2, maxRollRate: 0.18, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.15, maxYawRate: 0.15, maxRollRate: 0.15, speedEase: 0.55 },
         turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 240, deg: 25 }, { dir: [0, 0, -1], dist: 240, deg: 25 }],
         ai: {
-          mult: { turnRate: 0.2, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
+          mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
           abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 10, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
         },
       },
@@ -489,6 +489,7 @@ export const CONFIG = {
     brain: null,            // name of a trained neural-net pilot in src/enemies/brains/ (null = the scripted pilot only)
     // Smooth turning: the turn rate ramps up and down instead of snapping.
     turnAccel: 1800,         // degrees per second per second (the turn rate takes about 0.2 s to build)
+    axisRatio: { yaw: 0.87, roll: 1 },   // its yaw / roll rate as a share of its pitch rate (the player's yaw is within 15% of pitch too); it turns on three axes, no cheating sideways
     turnGain: 12.7,        // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
     // Using cover: when it is being shot, it dives behind a wreck / rock / arch, then ambushes from there.
     cover: {
@@ -526,7 +527,7 @@ export const CONFIG = {
     jinkInterval: 0.45,
     // HUNTER personality (lobby: P / pad X / click the pilot name): the test bot as an AI pilot. Works a stick like yours (your Rhythm-mode rates),
     // aims at where you were `lag` seconds ago, never breaks off, fires on every beat it has a shot.
-    hunter: { lag: 0.25, pitchRate: 85, yawRate: 45, rollRate: 90, smoothing: 8, bankDeg: 20, farDist: 500, boostAt: 900, closeDist: 180, fightThrottle: 0.7, closeThrottle: 0.35 },     // thruster jinks: how often it changes direction (seconds)
+    hunter: { lag: 0.25, pitchRate: 85, yawRate: 74, rollRate: 90, smoothing: 8, bankDeg: 20, farDist: 500, boostAt: 900, closeDist: 180, fightThrottle: 0.7, closeThrottle: 0.35 },     // thruster jinks: how often it changes direction (seconds)
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
@@ -703,9 +704,9 @@ export const CONFIG = {
     // line up and fire on the pulse instead of chasing.
     overrides: {
       'flight.minSpeed': 20, 'flight.maxSpeed': 110, 'flight.boostMultiplier': 1.5,
-      'flight.maxPitchRate': 85, 'flight.maxYawRate': 45, 'flight.maxRollRate': 90,
+      'flight.maxPitchRate': 85, 'flight.maxYawRate': 74, 'flight.maxRollRate': 90,
       'enemy.cruiseSpeed': 60, 'enemy.minSpeed': 40, 'enemy.maxSpeed': 110, 'enemy.boostMultiplier': 1.3, 'enemy.boostRange': 600,
-      'enemy.turnRate': 85, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
+      'enemy.turnRate': 92, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
       'weapons.gimbal.coneDeg': 10, 'enemy.gimbalDeg': 10, 'enemy.fireConeDeg': 9, 'enemy.fireRange': 850,
     },
   },
