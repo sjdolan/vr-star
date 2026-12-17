@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nodeById } from './map.js';
+import { difficultyFor } from './missions.js';
 import { ITEMS, CAT_COL, levelName } from './items.js';
 
 const DEG = Math.PI / 180;
@@ -70,10 +71,20 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   const info = (kind) => R.missions[kind] || R.nodes[kind];
   const combat = (kind) => !!R.missions[kind];
+  // "2 TALON (ACE), 1 KESTREL (HUNTER)": who you fight; big ships are scripted and have no level
+  const bigShip = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   function foeText(kind) {
     const M = R.missions[kind], names = {};
-    for (const [s] of M.foes) names[s] = (names[s] || 0) + 1;
-    return Object.entries(names).map(([s, n]) => `${n} ${CONFIG.classes.list[s].label}`).join(' + ');
+    for (const [s, pilot] of M.foes) { const k = bigShip(s) ? `${CONFIG.classes.list[s].label} (scripted)` : `${CONFIG.classes.list[s].label} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1; }
+    return Object.entries(names).map(([k, n]) => `${n} ${k}`).join(' + ');
+  }
+  const hasLevel = (kind) => R.missions[kind].foes.some(([s]) => !bigShip(s));
+  const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
+  function pips(x, y, lv, alpha) {   // five small bars, lit up to the level
+    const n = CONFIG.difficulty.levels.length;
+    g.globalAlpha = alpha;
+    for (let k = 0; k < n; k++) { g.fillStyle = k < lv ? levelCol(lv) : 'rgba(159,220,255,0.2)'; g.fillRect(x - n * 5 + k * 10, y, 8, 12); }
+    g.globalAlpha = 1;
   }
 
   function drawMap(pulse) {
@@ -122,15 +133,17 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y + 2, n.kind === 'boss' ? 56 : 44, n.done ? '#7dff6b' : col);
       g.globalAlpha = 1;
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
+      if (combat(n.kind) && hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row); pips(q.x, q.y + r + 33, lv, n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
     // the chosen mission
     const n = av[sel];
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 668, W - 80, 128, 16); g.fill();
     if (n && combat(n.kind)) {
       const M = R.missions[n.kind], col = KIND_COL[n.kind];
-      text(M.label, 70, 702, 36, col, 'left');
-      text(`${M.blurb}`, 70, 740, 22, '#d6ecfa', 'left', 'normal');
-      text(`Enemy: ${foeText(n.kind)}${M.allies.length ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 772, 20, '#9fd8ee', 'left', 'normal');
+      text(M.label, 70, 694, 34, col, 'left');
+      text(`${M.blurb}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
+      text(`Enemy: ${foeText(n.kind)}${M.allies.length ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
+      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text('+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
