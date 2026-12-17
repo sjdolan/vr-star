@@ -1,0 +1,22 @@
+// Perf readout: lobby button, in-game box, pause menu item, stats. Needs: vite dev on :5199, PW_PATH set.
+const { chromium } = (await import(process.env.PW_PATH)).default;
+const out = process.argv[2] || '/tmp';
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+const errs = [];
+p.on('pageerror', (e) => errs.push(String(e)));
+p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto('http://127.0.0.1:5199/');
+await p.waitForTimeout(4000);
+const box = () => p.evaluate(() => { const d = [...document.querySelectorAll('div')].find((x) => x.style.whiteSpace === 'pre'); return d ? [d.style.display, d.textContent] : null; });
+console.log('initial', JSON.stringify(await box()));
+await p.keyboard.press('KeyY'); await p.waitForTimeout(800);
+console.log('after Y in lobby', JSON.stringify(await box()));
+await p.screenshot({ path: out + '/perf-lobby.png' });
+await p.keyboard.press('Space'); await p.waitForTimeout(14000);
+console.log('in game', JSON.stringify(await box()));
+await p.screenshot({ path: out + '/perf-game.png' });
+await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+await p.screenshot({ path: out + '/perf-pause.png' });
+console.log('errors:', errs.slice(0, 6).join('\n') || 'none');
+await b.close();
