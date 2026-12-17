@@ -499,6 +499,7 @@ export const CONFIG = {
       cooldown: 10,         // minimum seconds between cover runs
       maxTime: 3.5,         // gives up the run after this long
       arriveDist: 50,
+      minAhead: 0.1,        // a hiding place must be at least this far ahead of the nose (cosine: 0.1 = within about 85 deg), or it can never get there in time
       ambushMin: 1.8, ambushMax: 3.8, // how long it waits (engine cut, drifting) before it pops out
     },
     // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
@@ -518,6 +519,9 @@ export const CONFIG = {
     avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
     avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
     avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
+    marginFans: [1, 0.4],       // feeler widths (x normal margin) avoidance tries in turn: normal, then narrow for tight spaces (a wider first try was no better)
+    wallThrustRange: 50,    // within this many metres of a surface (beyond its own size) it fires its side / vertical thrusters away from it (0 = never)
+    pathTurn: 0.85,         // avoidance checks the arc the ship really flies (nose swinging round at this share of its turn rate), not just a straight line (0 = old straight feelers)
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
     strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },

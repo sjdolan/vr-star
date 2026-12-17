@@ -591,7 +591,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
     confined = inStationVoid(ctx, root.position);   // (really inside: the hub or a tunnel, not just close to the outside walls)
     // Pinned against a wall (barely moving while everything is blocked): a burst from the side thrusters shoves it off and swings the nose out.
-    stuckT = (f.speed < 8 && (f.avoidUrgency || 0) > 0.8 && wallK > 0 && !f.drift) ? stuckT + dt : 0;
+    stuckT = (f.speed < 8 && ((f.avoidUrgency || 0) > 0.8 || skipAvoid) && wallK > 0 && !f.drift) ? stuckT + dt : 0;
     if (stuckT > 0.6) {
       stuckT = 0; f.stats.unstuck = (f.stats.unstuck || 0) + 1;
       root.position.addScaledVector(wallN, 7);
@@ -639,7 +639,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         const dh = hideP.distanceTo(root.position);
         const hid = coverThreat && !coverThreat.dead && losBlocked(coverThreat.position, root.position);
         hiddenT = hid ? hiddenT + dt : 0;
-        if (!coverThreat || coverThreat.dead || timer <= 0) { endManoeuvre(1); break; }
+        if (!coverThreat || coverThreat.dead || timer <= 0) { f.stats.coverFail = (f.stats.coverFail || 0) + 1; f.stats.coverFailDist = (f.stats.coverFailDist || 0) + dh; endManoeuvre(1); break; }
         if (dh < C.arriveDist || hiddenT > 0.6) {
           f.stats.coverReached++; f.stats.ambushes++;
           cutEngine(); enter('ambush', rand(C.ambushMin, C.ambushMax));
@@ -835,28 +835,95 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     return m;
   }
+  // Like clearance(), but along the path the ship will REALLY fly: it cannot turn on the spot, so it first swings its nose round
+  // to `dir` at its current turn rate (an arc of radius speed / turn rate), then flies straight. A wall behind a turn-around,
+  // which a straight feeler along the wanted heading never sees, is on this path. Returns the fraction of `look` flown before the
+  // first hit (1 = clear). Feelers: centre + four across the ship's width; stops at the first step that touches something.
+  const pcH0 = new THREE.Vector3(), pcAxis = new THREE.Vector3(), pcPerp = new THREE.Vector3(), pcH = new THREE.Vector3(), pcP = new THREE.Vector3(), pcQ = new THREE.Vector3(), pcA = new THREE.Vector3(), pcB = new THREE.Vector3();
+  let pcSpd = 60, pcOmega = 1.5;
+  const PC_STEPS = 5;
+  function pathClear(dir, look, w) {
+    const th = Math.acos(clamp(pcH0.dot(dir), -1, 1));
+    const turnLen = th > 1e-3 && pcOmega > 1e-3 ? pcSpd * th / pcOmega : 0;
+    if (th > 1e-3) { pcAxis.copy(pcH0).cross(dir); if (pcAxis.lengthSq() < 1e-6) pcAxis.copy(cR); pcAxis.normalize(); }
+    else pcAxis.copy(cR);
+    pcP.copy(root.position);
+    const step = look / PC_STEPS;
+    for (let k = 0; k < PC_STEPS; k++) {
+      const sMid = (k + 0.5) * step, t = turnLen > 0 ? Math.min(1, sMid / turnLen) : 1, ang = th * t;
+      // heading at the middle of this step: h0 rotated by ang about the axis
+      pcPerp.copy(pcAxis).cross(pcH0);
+      pcH.copy(pcH0).multiplyScalar(Math.cos(ang)).addScaledVector(pcPerp, Math.sin(ang));
+      pcPerp.copy(pcAxis).cross(pcH);
+      pcQ.copy(pcP).addScaledVector(pcH, step);
+      let hitU = -1;
+      for (let o = 0; o < 5; o++) {
+        pcA.copy(pcP); pcB.copy(pcQ);
+        if (o === 1) { pcA.addScaledVector(pcAxis, w); pcB.addScaledVector(pcAxis, w); }
+        else if (o === 2) { pcA.addScaledVector(pcAxis, -w); pcB.addScaledVector(pcAxis, -w); }
+        else if (o === 3) { pcA.addScaledVector(pcPerp, w); pcB.addScaledVector(pcPerp, w); }
+        else if (o === 4) { pcA.addScaledVector(pcPerp, -w); pcB.addScaledVector(pcPerp, -w); }
+        const u = ctx.solids.segmentHit(pcA, pcB, null);
+        if (u >= 0 && (hitU < 0 || u < hitU)) hitU = u;
+      }
+      if (hitU >= 0) return (k + hitU) / PC_STEPS;
+      pcP.copy(pcQ);
+    }
+    return 1;
+  }
+  // Sets up the ship's own frame and the numbers pathClear() needs: where it is heading now and how fast it can swing round.
+  function setupPath() {
+    cFwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    cR.set(1, 0, 0).applyQuaternion(root.quaternion);
+    cU.set(0, 1, 0).applyQuaternion(root.quaternion);
+    pcSpd = Math.max(f.drift ? f.vel.length() : f.speed, 30);
+    if (f.drift && f.vel.lengthSq() > 100) pcH0.copy(f.vel).normalize(); else pcH0.copy(cFwd);
+    pcOmega = AI.pathTurn && !f.drift ? E.turnRate * skill().turn * turnMul(f.speed, E.minSpeed, E.maxSpeed) * AI.axisRatio.yaw * AI.pathTurn * DEG : 0;
+  }
+  // Avoidance is off while it runs a tunnel or an arch (the walls are the road), but it must still not scrape them: near a surface, fire the
+  // side thrusters away from it and slide the heading along it. (A ship pinned at 1 m/s in a tunnel mouth used to crash 25 times in a row.)
+  let wgClock = 0;
+  function wallGuard(dt) {
+    wgClock -= dt;
+    if (wgClock <= 0) {
+      wgClock = 0.05; wallK = 0;
+      if (ctx.solids && !f.drift && ctx.solids.contact(root.position, E.hitRadius + 22, wallHit)) {
+        wallK = clamp(wallHit.depth / 14, 0, 1.4); wallN.copy(wallHit.normal);
+        cR.set(1, 0, 0).applyQuaternion(root.quaternion); cU.set(0, 1, 0).applyQuaternion(root.quaternion);
+        const kT = clamp(wallHit.depth / 12, 0, 1), tx = wallN.dot(cR) * kT, ty = wallN.dot(cU) * kT;
+        if (AI.wallThrustRange > 0) { if (Math.abs(tx) > 0.25) f.ctl.thrustX = Math.sign(tx); if (Math.abs(ty) > 0.25) f.ctl.thrustY = Math.sign(ty); }
+        f.stats.wallGuard = (f.stats.wallGuard || 0) + 0.05;
+      }
+    }
+    if (wallK > 0) { desired.addScaledVector(wallN, wallK * 0.6); const d0 = desired.dot(wallN); if (d0 < 0) desired.addScaledVector(wallN, -d0); desired.normalize(); }
+  }
   function avoidSmart(dt) {
     if (!ctx.solids) return;
     avoidClock -= dt;
     if (avoidClock <= 0) {
       avoidClock = 0.05;
       const A = CONFIG.asteroids;
-      cFwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      cR.set(1, 0, 0).applyQuaternion(root.quaternion);
-      cU.set(0, 1, 0).applyQuaternion(root.quaternion);
+      setupPath();
       const spd = Math.max(f.velocity.length(), 60);
       let look = clamp(spd * A.avoidSeconds * AI.avoidLook, 150, 750), need = Math.min(look, spd * AI.avoidNeed);
       if (confined) { look = Math.min(look, 130); need = Math.min(need, Math.max(45, spd * 0.9)); }   // inside the station: only the next few metres matter
       const w0 = (E.hitRadius + A.avoidMargin) * avoidWidth * 0.8;
       wantDir.copy(desired);
+
       // Hugging a wall? Every feeler starts inside its margin, so nothing looks clear: push the wanted heading off the surface first.
       wallK = 0;
       if (ctx.solids.contact(root.position, E.hitRadius + 20, wallHit)) {
         wallK = clamp(wallHit.depth / 14, 0, 1.4); wallN.copy(wallHit.normal);
         wantDir.addScaledVector(wallN, wallK * 1.2).normalize();
       }
+      // Close to a surface: fire the side / up-down thrusters away from it. Turning takes time, a thruster shove is instant.
+      if (AI.wallThrustRange > 0 && !f.drift && ctx.solids.contact(root.position, E.hitRadius + AI.wallThrustRange, thrHit)) {
+        const kT = clamp(thrHit.depth / (AI.wallThrustRange * 0.6), 0, 1);
+        const tx = thrHit.normal.dot(cR) * kT, ty = thrHit.normal.dot(cU) * kT;
+        if (Math.abs(tx) > 0.25 || Math.abs(ty) > 0.25) { f.ctl.thrustX = Math.abs(tx) > 0.25 ? Math.sign(tx) : 0; f.ctl.thrustY = Math.abs(ty) > 0.25 ? Math.sign(ty) : 0; f.stats.wallThrust = (f.stats.wallThrust || 0) + 0.05; }
+      }
       // How far can it fly along the wanted heading? Fine as long as it is clear for `need` metres (about 2 s of flight).
-      const d0 = clearance(wantDir, look, w0, cR, cU) * look;
+      const d0 = (AI.pathTurn ? pathClear(wantDir, look, w0) : clearance(wantDir, look, w0, cR, cU)) * look;
       f.avoidUrgency = d0 >= need ? 0 : 1 - d0 / need;
       const avoidHeldBefore = avoidHeld; avoidHeld = false;
       if (d0 < need) {
@@ -865,13 +932,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         cHead.copy(wantDir).cross(Math.abs(wantDir.y) > 0.95 ? cR : UP).normalize();      // a perpendicular axis
         const cross2 = candDir.copy(wantDir).cross(cHead).normalize();
         let found = false, bestScore = Infinity, bestDist = -1;
-        for (const wk of [1, 0.4]) {
+        for (const wk of AI.marginFans || [1, 0.4]) {
           const w = w0 * wk;
           for (const ang of FAN) {
             for (let a = 0; a < AZ; a++) {
               const az = (a / AZ) * Math.PI * 2, ca = Math.cos(ang * DEG), sa = Math.sin(ang * DEG);
               candDir.copy(wantDir).multiplyScalar(ca).addScaledVector(cHead, sa * Math.cos(az)).addScaledVector(cross2, sa * Math.sin(az)).normalize();
-              const dd = clearance(candDir, look, w, cR, cU) * look;
+              const dd = (AI.pathTurn ? pathClear(candDir, look, w) : clearance(candDir, look, w, cR, cU)) * look;
               if (dd >= need) {
                 const score = Math.acos(clamp(candDir.dot(cFwd), -1, 1));   // prefer the heading that needs the least turning
                 if (score < bestScore) { bestScore = score; bestDir.copy(candDir); found = true; }
@@ -916,6 +983,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.keepClearK = k;
   }
 
+  const thrHit = { normal: new THREE.Vector3(), depth: 0 };
   let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
   const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
 
@@ -1091,7 +1159,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
     if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
-    if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else f.avoidUrgency = 0;
+    if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
     avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
     separate();
