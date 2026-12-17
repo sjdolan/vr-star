@@ -38,6 +38,9 @@ import { createStars, createDust } from './world/stars.js';
 import { createWorld } from './world/world.js';
 import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
+import { createRun } from './run/run.js';
+import { createRunScreen } from './run/runScreen.js';
+import { createRunHud } from './run/runHud.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 
@@ -206,6 +209,8 @@ entities.on('playerDestroyed', () => {
 const perf = createPerf(renderer);
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
+const run = createRun(ctx);   // the campaign run: state, money, saving (src/run/)
+
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
   ship, camera, element: renderer.domElement, ctx, audio, modes, match,
@@ -218,7 +223,9 @@ const launchScreen = createLaunchScreen({
   },
 });
 // Quest: a laser from the right controller to point and click on the lobby / pause panels.
-const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget] });
+const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
+entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
+const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -291,7 +298,8 @@ renderer.setAnimationLoop(() => {
   if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
-  const inMenu = launchScreen.update(dt, inVR);              // true while the launch screen is up
+  let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
+  if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {

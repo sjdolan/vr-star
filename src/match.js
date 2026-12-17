@@ -23,6 +23,7 @@ export function createMatch(ctx, camera) {
   const fade = createFade(camera);
   const match = {
     active: false, over: false, lives: M.livesDefault, phase: 'idle', result: null,
+    endOnPlayerOut: false,   // set by a campaign run mission (see run/run.js)
     get controlsLocked() { return match.active && match.phase === 'dying'; }, // no steering while your ship is a wreck
     fade,
   };
@@ -62,6 +63,10 @@ export function createMatch(ctx, camera) {
     p.lives = Math.max(0, p.lives - 1);
     if (p.lives <= 0) p.out = true;
     match.phase = 'dying'; t = 0; step = 0;
+    if (match.endOnPlayerOut && p.out && !match.over) {   // a campaign run: when you are out the mission is lost, no spectating
+      match.over = true; match.result = { outcome: 'lose', names: '' }; finishAfterDeath = true;
+      ctx.entities.emit('matchOver', match.result);
+    }
   });
 
   // Where to bring you back: the clear spot furthest from every living enemy, facing the nearest (src/spawns.js).

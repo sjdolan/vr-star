@@ -52,16 +52,16 @@ export function createLasers(scene, ship, warmMeshes = []) {
     dir.copy(aim).sub(gun).normalize(); // both cannons aim at the same point ahead
     nose.set(0, 0, -1).applyQuaternion(ship.quaternion);
     gimbalOnto(ctx, gun, nose, W.gimbal.coneDeg);
-    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot);
+    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, !!(shot && shot.perfect));
   }
   // A turret gun you are sitting in: muzzle i (0 / 1) of the gunner's turret, aimed where the turret points (with a little help onto a locked target).
   function spawnTurret(i, ctx, shot) {
     const sg = ctx.seats.gunner;
     ctx.seats.muzzle(i, gun); dir.copy(ctx.seats.aimDir);
     gimbalOnto(ctx, gun, ctx.seats.aimDir, CONFIG.turrets.gimbalDeg);
-    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot);
+    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, !!(shot && shot.perfect));
   }
-  function launch(gunPos, d, inherit, damage, scale, heavy) {
+  function launch(gunPos, d, inherit, damage, scale, heavy, perfectShot) {
     const b = free.pop() || makeBolt();
     gun.copy(gunPos); dir.copy(d);
     b.mesh.position.copy(gun);
@@ -71,6 +71,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.prev.copy(gun);
     b.life = W.boltLife;
     b.dmg = damage;
+    b.heavy = !!heavy; b.perfect = !!perfectShot;
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
     scene.add(b.mesh);
     live.push(b);
@@ -127,7 +128,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
             closest.copy(b.prev).addScaledVector(seg, u);
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player });
-            ctx.entities.emit('hit', { target: t, point: closest.clone() });
+            ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, perfect: !!b.perfect });
             look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;
             break;
