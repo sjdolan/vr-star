@@ -14,10 +14,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metalTexture, uvBox } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { createBeamLog } from './litStrip.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]); g.translate(p[0], p[1], p[2]); return g; }
+let beamLog = createBeamLog();
 function beam(a, b, t) {
+  beamLog.add(a, b, t);
   const A = a.isVector3 ? a : V(...a), B = b.isVector3 ? b : V(...b), len = A.distanceTo(B);
   const g = uvBox(new THREE.BoxGeometry(t, t, len), t, t, len);
   const up = Math.abs(B.clone().sub(A).normalize().y) > 0.98 ? V(0, 0, 1) : V(0, 1, 0);
@@ -41,6 +44,7 @@ const SPECS = {
 };
 
 export function createDestroyerBridge(ship, glowMat, cls) {
+  beamLog = createBeamLog();
   const S = SPECS[cls] || SPECS.lance;
   const root = new THREE.Group(); root.name = 'destroyerBridge'; ship.add(root);
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xd6dee8, emissive: 0x161b22 });
@@ -165,6 +169,8 @@ export function createDestroyerBridge(ship, glowMat, cls) {
 
   root.add(new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), mat));
   root.add(new THREE.Mesh(mergeGeometries(darks.map((g) => (g.index ? g.toNonIndexed() : g))), dark));
+  // light strips on the frame: pillars, rails and headers (not the pit floor), pulsing with the glow material
+  glow.push(...beamLog.strips(0.08, (a, b) => Math.max(a.y, b.y) < -1.5));
   root.add(new THREE.Mesh(mergeGeometries(glow.map((g) => (g.index ? g.toNonIndexed() : g))), glowMat));
   root.add(glassMesh(mergeGeometries(glass.map((g) => (g.index ? g.toNonIndexed() : g)))));
   for (const [x, y, z, s, rear, side] of screens) {

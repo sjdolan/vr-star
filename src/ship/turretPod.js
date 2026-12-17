@@ -34,6 +34,14 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
     g.rotateY((k / 6) * Math.PI * 2);
     parts.push(flat(g));
   }
+  // thin light strips on the inside of each rib, the rings and the rim (they pulse with the beat in Rhythm mode)
+  for (let k = 0; k < 6; k++) {
+    const g = new THREE.TorusGeometry(R - 0.03, 0.007, 4, 10, top);
+    g.rotateY((k / 6) * Math.PI * 2);
+    glow.push(flat(g));
+  }
+  { const g = new THREE.TorusGeometry(R - 0.045, 0.009, 4, 28); g.rotateX(Math.PI / 2); g.translate(0, 0.01, 0); glow.push(flat(g)); }
+  { const a = 0.55, g = new THREE.TorusGeometry(R * Math.cos(a) - 0.03, 0.007, 4, 24); g.rotateX(Math.PI / 2); g.translate(0, R * Math.sin(a), 0); glow.push(flat(g)); }
   for (const a of [0.55, top]) { const g = new THREE.TorusGeometry(R * Math.cos(a), 0.025, 5, 24); g.rotateX(Math.PI / 2); g.translate(0, R * Math.sin(a), 0); parts.push(flat(g)); }
   { const g = new THREE.TorusGeometry(R, 0.05, 6, 28); g.rotateX(Math.PI / 2); parts.push(flat(g)); }   // rim ring
   // floor: a glass disc in a ring frame with a cross-brace, so you can see the hull (or space) under your feet
