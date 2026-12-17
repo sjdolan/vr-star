@@ -8,10 +8,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metalTexture, uvBox } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { createBeamLog } from './litStrip.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]); g.translate(p[0], p[1], p[2]); return g; }
+let beamLog = createBeamLog();
 function beam(a, b, t) {
+  beamLog.add(a, b, t);
   const A = V(...a), B = V(...b), len = A.distanceTo(B);
   const g = uvBox(new THREE.BoxGeometry(t, t, len), t, t, len);
   const m = new THREE.Matrix4().lookAt(B, A, V(0, 1, 0)); g.applyMatrix4(m.setPosition(A.clone().add(B).multiplyScalar(0.5)));
@@ -19,6 +22,7 @@ function beam(a, b, t) {
 }
 
 export function createBridge(ship, glowMat) {
+  beamLog = createBeamLog();
   const root = new THREE.Group(); root.name = 'bridge'; ship.add(root);
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xdfe8f2, emissive: 0x1a2028 });
   const parts = [], glow = [], glass = [], screens = [];
@@ -72,6 +76,8 @@ export function createBridge(ship, glowMat) {
   }
   glow.push(box([0, 0.95, 1.9], [2.4, 0.012, 0.012]), box([0, 1.08, 1.4], [3.4, 0.01, 0.03]));
   root.add(new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), mat));
+  // light strips along the frame (the chunky pillars, rails and mullions), pulsing with the glow material
+  glow.push(...beamLog.strips(0.07, (a, b) => Math.max(a.y, b.y) < -1.0));
   root.add(new THREE.Mesh(mergeGeometries(glow.map((g) => (g.index ? g.toNonIndexed() : g))), glowMat));
   root.add(glassMesh(mergeGeometries(glass)));
   // crew station screens (tilted up toward their empty seats) and a big tactical plot on the rear bulkhead
