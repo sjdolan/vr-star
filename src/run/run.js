@@ -95,7 +95,7 @@ export function createRun(ctx) {
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
-    ctx.launchMission({ ...missionSpec(node.kind, data.ship, run.sectorDef), hullFrac: data.hullFrac, endOnPlayerOut: true });
+    ctx.launchMission({ ...missionSpec(node.kind, data.ship, run.sectorDef, node.row), hullFrac: data.hullFrac, endOnPlayerOut: true });
     ctx.entities.emit('runMoney', { amount: 0, total: data.money });
   };
 

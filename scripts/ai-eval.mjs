@@ -20,7 +20,7 @@ for (const id of maps) {
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id);
   await p.reload(); await p.waitForTimeout(3000);
   for (let run = 0; run < RUNS; run++) {
-    const r = await p.evaluate(runMatch, { secs: SECS, scen: SCEN, seed: SEED + run * 7919, skill: SKILL, cfg: CFG, cfgB: CFGB, trace: !!process.env.TRACE, aiCls: process.env.CLS, pilotA: process.env.PILOT, pilotB: process.env.PILOTB });
+    const r = await p.evaluate(runMatch, { secs: SECS, scen: SCEN, seed: SEED + run * 7919, skill: SKILL, cfg: CFG, cfgB: CFGB, trace: !!process.env.TRACE, aiCls: process.env.CLS, level: process.env.LEVEL === undefined ? undefined : +process.env.LEVEL, pilotA: process.env.PILOT, pilotB: process.env.PILOTB });
     if (r.trace.length) console.log(r.trace.join('\n'));
     delete r.trace;
     console.log(JSON.stringify(r));
