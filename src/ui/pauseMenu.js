@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 const DEG = Math.PI / 180;
-const W = 800, H = 630;
-const ITEMS = ['RESUME', 'LOOK', 'QUIT TO MAIN MENU'];   // LOOK switches the comic ink style on / off
+const W = 800, H = 720;
+const ITEMS = ['RESUME', 'LOOK', 'PERFORMANCE', 'QUIT TO MAIN MENU'];   // LOOK switches the comic ink style, PERFORMANCE the FPS readout (src/perf.js), on / off
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -22,7 +22,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   panel.position.set(0, 0, -L.panelDistance * 0.9); panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
   ship.add(panel);
 
-  const rects = ITEMS.map((_, i) => ({ x: 150, y: 190 + i * 110, w: 500, h: 84 }));
+  const rects = ITEMS.map((_, i) => ({ x: 150, y: 180 + i * 100, w: 500, h: 84 }));
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
   function size(inVR) {
@@ -42,6 +42,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       g.fillStyle = on ? 'rgba(53,224,255,0.22)' : 'rgba(53,224,255,0.06)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? '#ffffff' : '#2a8aa6'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
       if (label === 'LOOK') label = `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`;
+      if (label === 'PERFORMANCE') label = `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}`;
       text(label, W / 2, r.y + r.h / 2 + 2, 40, on ? '#ffffff' : '#9fd8ec');
     });
     text('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18, '#7fb6d6', 'normal');
@@ -59,6 +60,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   function choose(i) {
     if (i === 0) setPaused(false);
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
+    else if (ITEMS[i] === 'PERFORMANCE') { if (ctx.perf) ctx.perf.toggle(); draw(); }
     else { setPaused(false); if (ctx.openMenu) ctx.openMenu(null); }
   }
   // mouse: click an item (or click anywhere else to do nothing)

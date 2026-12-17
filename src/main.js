@@ -203,7 +203,7 @@ entities.on('playerDestroyed', () => {
   desktopInput.rumble(1.0, 1.0, 600);
 });
 
-const perf = createPerf(renderer);
+const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
