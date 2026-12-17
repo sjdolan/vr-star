@@ -24,8 +24,8 @@ export function createRunHud(ship, ctx) {
     g.clearRect(0, 0, 384, 96);
     g.textBaseline = 'middle';
     g.textAlign = 'right'; g.font = 'bold 44px system-ui, sans-serif'; g.fillStyle = '#ffe27a';
-    g.fillText(`\u00a2 ${total}`, 372, 34);
-    if (gainT > 0 && gain > 0) { g.globalAlpha = Math.min(1, gainT * 2); g.font = 'bold 32px system-ui, sans-serif'; g.fillStyle = bright ? '#ffffff' : '#ffd34a'; g.fillText(`+${gain}`, 372, 74); g.globalAlpha = 1; }
+    g.fillText(`\u00a2 ${Math.round(total)}`, 372, 34);
+    if (gainT > 0 && gain > 0) { g.globalAlpha = Math.min(1, gainT * 2); g.font = 'bold 32px system-ui, sans-serif'; g.fillStyle = bright ? '#ffffff' : '#ffd34a'; g.fillText(`+${Math.max(1, Math.round(gain))}`, 372, 74); g.globalAlpha = 1; }
     tex.needsUpdate = true; dirty = false;
   }
   ctx.entities.on('runMoney', ({ amount, total: t }) => {

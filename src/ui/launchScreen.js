@@ -271,6 +271,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     sinceMenu = 0; armed = false; drawnKey = '';
     lastMapBtn = true;   // (Esc / Start may still be held from the pause menu)
     panel.visible = !missionOver;
+    if (ctx.items) ctx.items.restore();           // (campaign upgrades come off first: they were applied last)
     if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();
     if (ctx.match) ctx.match.endOnPlayerOut = false;
@@ -292,6 +293,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.rhythm.begin(rhythmOn, game.track);                // rhythm mode: start the music and the beat clock (or leave it off)
     ctx.classes.apply(lb.slots[0].ship);          // your ship's class numbers go on top of the pacing
+    if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
     if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over
     ctx.entities.emit('launch', {});
   }

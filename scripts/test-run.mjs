@@ -35,6 +35,14 @@ s = await st(); ok(s.state === 'run' && s.last === 'win', 'win -> results (' + J
 ok(s.money > 100, 'credits banked ' + s.money);
 await p.screenshot({ path: out + '/result.png' });
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
+ok((await mode()) === 'reward', 'a win offers a reward pick');
+await p.screenshot({ path: out + '/reward.png' });
+const offered = await p.evaluate(() => window.__vrstar.run.data.pending.offers.length);
+ok(offered === 3, 'three upgrades offered');
+await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+ok((await mode()) === 'map', 'picking returns to the map');
+ok(await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length === 1), 'one upgrade owned');
 await p.screenshot({ path: out + '/map2.png' });
 s = await st(); ok(s.state === 'run' && s.cur, 'back on the map, node cleared');
 // reload resumes
@@ -42,7 +50,12 @@ await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(800);
 const s2 = await st(); ok(s2.state === 'run' && s2.cur === s.cur && s2.money === s.money, 'resume after reload');
 // fly again and lose
-await p.waitForTimeout(800); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
+await p.waitForTimeout(800);
+for (let i = 0; i < 4; i++) {   // choose a fighting node (the next column may hold a trader or a dock)
+  if (await p.evaluate(() => { const c = window.__vrstar; const n = c.run.available()[c.runScreen.sel]; return !!c.CONFIG.run.missions[n.kind]; })) break;
+  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
+}
+await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
 await p.evaluate(() => { const c = window.__vrstar; c.player.hit(9999, c.ship.position); });
 await p.waitForTimeout(14000);
 s = await st(); ok(s.state === 'run' && s.last === 'lose', 'death ends the run (' + JSON.stringify(s) + ')');
