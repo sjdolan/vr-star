@@ -30,7 +30,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.mesh = look.make(b);
     return b;
   }
-  let cooldown = 0;
+  let cooldown = 0, bombCool = 0;
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();
   const hitN = new THREE.Vector3(), shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
@@ -60,6 +60,15 @@ export function createLasers(scene, ship, warmMeshes = []) {
     ctx.seats.muzzle(i, gun); dir.copy(ctx.seats.aimDir);
     gimbalOnto(ctx, gun, ctx.seats.aimDir, CONFIG.turrets.gimbalDeg);
     launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, !!(shot && shot.perfect));
+  }
+  // The Bass Drop's bomb: out of the belly bay, along the nose (a little help onto a locked target's lead point).
+  function dropBomb(ctx, damage) {
+    if (!ctx.turretGuns) return;
+    gun.set(0, -1.2, -5); ship.localToWorld(gun);
+    nose.set(0, 0, -1).applyQuaternion(ship.quaternion); dir.copy(nose);
+    const t = ctx.targeting && ctx.targeting.selected;
+    if (t && !t.dead && t.velocity) { shipVel.copy(ctx.flight.state.velocity); if (solveLead(lead, gun, shipVel, t.position, t.velocity, CONFIG.bomb.speed, CONFIG.bomb.life) > 0 && nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize(); }
+    ctx.turretGuns.fireBomb(gun, dir, ctx.flight.state.velocity, damage, null);
   }
   function launch(gunPos, d, inherit, damage, scale, heavy, perfectShot) {
     const b = free.pop() || makeBolt();
@@ -99,7 +108,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
         const shot = ctx.rhythm.takeShot();
         if (shot) {
           if (ctx.seats && ctx.seats.gunner) { spawnTurret(0, ctx, shot); spawnTurret(1, ctx, shot); }
-          else { spawnBolt(-1, ctx, shot); spawnBolt(1, ctx, shot); }
+          else { spawnBolt(-1, ctx, shot); spawnBolt(1, ctx, shot); if (shot.bar && ctx.classes && ctx.classes.spec().bomb) dropBomb(ctx, CONFIG.bomb.rhythmDamage * (shot.perfect ? CONFIG.rhythm.perfectMult : 1)); }
           ctx.entities.emit('fire', { linked: true, heavy: true, perfect: shot.perfect });
         }
       } else if (ctx.controls.fire && cooldown <= 0) {
@@ -109,6 +118,9 @@ export function createLasers(scene, ship, warmMeshes = []) {
         else { spawnBolt(side, ctx); side = -side; }
         ctx.entities.emit('fire', { linked: W.pattern === 'linked' });
       }
+      // a Bass Drop's bomb on its own clock in the normal (non-rhythm) game: with the cannons, every few seconds
+      bombCool -= dt;
+      if (!(ctx.rhythm && ctx.rhythm.enabled) && ctx.controls.fire && bombCool <= 0 && !(ctx.seats && ctx.seats.gunner) && ctx.classes && ctx.classes.spec().bomb) { bombCool = CONFIG.bomb.cooldown; dropBomb(ctx, CONFIG.bomb.damage); }
 
       // --- Moving bolts and checking hits ---
       for (let i = live.length - 1; i >= 0; i--) {

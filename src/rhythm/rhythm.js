@@ -61,6 +61,13 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   const pips = [0, 1, 2, 3].map((i) => {
     const m = new THREE.Mesh(pipGeo, pipOff); m.position.set((i - 1.5) * r * 1.1, -r * 3.3, 0); m.renderOrder = 1001; hud.add(m); return m;
   });
+  // Bass Drop bomb pip (only while you fly a bomber): a ring under the bar pips with a pink core that fills through the bar
+  // (beat 1 -> 4) and burns bright for the bar-line shot; it flashes white when a bomb is dropped.
+  const bombGroup = new THREE.Group(); bombGroup.position.set(0, -r * 5.6, 0); bombGroup.visible = false; hud.add(bombGroup);
+  const bombRingMat = mk(0xff4fd8, 0.9), bombCoreMat = mk(0xff4fd8, 0.9);
+  const bombRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r * 0.75, 28), bombRingMat), bombCore = new THREE.Mesh(new THREE.CircleGeometry(r * 0.56, 24), bombCoreMat);
+  for (const m of [bombRing, bombCore]) { m.renderOrder = 1001; bombGroup.add(m); }
+  let bombFlash = 0;
   // feedback text: a canvas on a plane under the pips
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
   const g2 = cv.getContext('2d');
@@ -160,6 +167,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       ship.__rhBeat = k;
       return Math.random() < chance;
     },
+    // fighter.js: after aiBeatReady said yes, was that the bar line (beat 1 of 4)? A Bass Drop bombs on it.
+    isBar(ship) { return (((ship.__rhBeat % 4) + 4) % 4) === 0; },
     // turretGuns.js: true once per half beat (on the beat and on the "and"), just after it lands. `owner` remembers which one it last gave.
     halfBeatReady(owner) {
       if (!api.started) return false;
@@ -202,6 +211,20 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       for (let i = 0; i < 4; i++) pips[i].material = (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
       if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
       else fbMat.opacity = 0;
+      // bomb pip: charge 0..1 through the bar; lit up for the bar-line shot (the last beat's window and beat 1's)
+      {
+        const bomber = !!(ctx.classes && ctx.classes.spec().bomb);
+        bombGroup.visible = bomber && k >= 0;
+        if (bomber) {
+          const charge = Math.min(1, (bar + p) / 4), ready = bar === 3 && p > 0.5 || bar === 0 && p * spb <= R.window;
+          bombFlash = Math.max(0, bombFlash - dt * 2.5);
+          bombCore.scale.setScalar(0.12 + 0.88 * (ready ? 1 : charge));
+          const flash = bombFlash > 0;
+          bombCoreMat.color.setHex(flash ? 0xffffff : ready ? 0xffd0f6 : 0xff4fd8); bombCoreMat.opacity = ready || flash ? 1 : 0.55;
+          bombRingMat.color.setHex(ready ? 0xffd0f6 : 0xff4fd8); bombRingMat.opacity = ready ? 1 : 0.7;
+          bombGroup.scale.setScalar(1.9 * (1 + (ready ? 0.18 * Math.pow(1 - p, 2) : 0) + bombFlash * 0.5));
+        }
+      }
       // cockpit strips: a flash on each beat that decays (magenta on the bar line)
       const pulse = k >= 0 ? Math.pow(1 - p, 3) : 0;
       glowNow.copy(baseGlow).lerp(k % 4 === 0 ? hotBar : hot, pulse * 0.9);
@@ -227,9 +250,10 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
           } else {
             lastUsed = j.k; combo++;
             const perfect = j.grade === 'perfect';
-            shot = { perfect, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
+            const bar = (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
+            shot = { perfect, bar, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
             const ms = Math.round(j.err * 1000);
-            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
           }
         }
       }

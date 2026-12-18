@@ -19,8 +19,8 @@ import { ITEMS, CAT_COL, levelName } from './items.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { patrol: '#35e0ff', skirmish: '#6aa8ff', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
-const KIND_MARK = { patrol: 'P', skirmish: 'S', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
+const KIND_COL = { patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
+const KIND_MARK = { patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;

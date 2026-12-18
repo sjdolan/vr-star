@@ -1,5 +1,5 @@
 // Headless AI-vs-AI balance runs with corvettes, in RHYTHM mode: `node scripts/bot-corvette.mjs [seconds] [scenario...]`
-// Scenarios: cvt (corvette v Talon), cv2t (corvette v 2 Talons), cvcv (corvette v corvette), fleet (corvette+Talon v corvette+Talon)
+// Scenarios (b* = Bass Drop heavy fighter: bt v Talon, bt2 v 2 Talons, bb v Bass Drop, bk v Kestrel, bcv v corvette): cvt (corvette v Talon), cv2t (corvette v 2 Talons), cvcv (corvette v corvette), fleet (corvette+Talon v corvette+Talon)
 // Needs a dev server (npx vite --port 5199) and playwright (PW_PATH). Runs about one sim second per real second, one page per scenario in parallel.
 const PW = process.env.PW_PATH || 'playwright';
 const PWM = await import(PW); const { chromium } = PWM.default || PWM;
@@ -14,6 +14,11 @@ const SC = {
   kk: [['foe0', 'A', 'kestrel'], ['foe1', 'B', 'kestrel']],
   kk2: [['foe0', 'A', 'kestrel'], ['foe1', 'A', 'kestrel'], ['foe2', 'B', 'talon']],
   kcv: [['foe0', 'A', 'kestrel'], ['foe1', 'B', 'corvette']],
+  bt: [['foe0', 'A', 'bassdrop'], ['foe1', 'B', 'talon']],
+  bt2: [['foe0', 'A', 'bassdrop'], ['foe1', 'B', 'talon'], ['foe2', 'B', 'talon']],
+  bb: [['foe0', 'A', 'bassdrop'], ['foe1', 'B', 'bassdrop']],
+  bk: [['foe0', 'A', 'bassdrop'], ['foe1', 'B', 'kestrel']],
+  bcv: [['foe0', 'A', 'bassdrop'], ['foe1', 'B', 'corvette']],
   fleet: [['foe0', 'A', 'corvette'], ['ally', 'A', 'talon'], ['foe1', 'B', 'corvette'], ['foe2', 'B', 'talon']],
 };
 async function run(name) {
@@ -40,7 +45,7 @@ async function run(name) {
     for (let i = 0; i < steps; i++) { c.elapsed += dt; c.match.update(dt); c.entities.update(dt, c); }
     for (const f of ships) {
       const s = f.stats;
-      res.ships.push({ who: f.name, lives: f.lives, hull: +f.hull.toFixed(0), shield: +f.shield.toFixed(1), dealt: +(s.dealt || 0).toFixed(0), taken: +s.damageTaken.toFixed(0), shots: s.shots, turretShots: s.turretShots || 0, crashes: s.crashes, blindFrac: s.vsCorvetteTime ? +((s.blindTime || 0) / s.vsCorvetteTime).toFixed(2) : null });
+      res.ships.push({ who: f.name, lives: f.lives, hull: +f.hull.toFixed(0), shield: +f.shield.toFixed(1), dealt: +(s.dealt || 0).toFixed(0), taken: +s.damageTaken.toFixed(0), shots: s.shots, turretShots: s.turretShots || 0, bombs: s.bombs || 0, crashes: s.crashes, blindFrac: s.vsCorvetteTime ? +((s.blindTime || 0) / s.vsCorvetteTime).toFixed(2) : null });
     }
     for (const f of c.fighters.all) f.configure(null);
     return res;

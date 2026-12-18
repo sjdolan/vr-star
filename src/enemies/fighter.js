@@ -20,7 +20,7 @@ import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
 import { solveLead } from '../weapons/lead.js';
-import { buildTalon, buildSabre, buildKestrel } from './shipModels.js';
+import { buildTalon, buildSabre, buildKestrel, buildBassDrop } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { buildDestroyer } from './destroyerModels.js';
 import { createTurretSystem } from '../weapons/turrets.js';
@@ -136,7 +136,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       const key = cls + '|' + (isAlly ? 'ally' : accent);   // (one model per class and colour, built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        m = (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : cls === 'bassdrop' ? buildBassDrop(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
@@ -158,7 +158,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   let calm = 0;                  // time until another EVADE is allowed
   let tailTimer = 0;             // how long you have been on its tail
   let burstClock = rand(0, E.burstTime + E.burstPause);
-  let fireCool = 0, gunSide = 1;
+  let fireCool = 0, gunSide = 1, bombCool = 2;
   let evadeFlip = 0, evadeSide = 1, evadeAngle = 0;
   let errNext = 0;
   const err = new THREE.Vector3(), errGoal = new THREE.Vector3();
@@ -1124,7 +1124,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   function shoot(dt, dist) {
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
-    fireCool -= dt;
+    fireCool -= dt; bombCool -= dt;
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
     if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
@@ -1146,6 +1146,15 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
     lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    // a Bass Drop's bomb: on the bar line in Rhythm mode (else every few seconds), only inside bombing range and only when lined up
+    if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && dist < CONFIG.bomb.aiRange) {
+      const B = CONFIG.bomb;
+      if (rh ? (ctx.rhythm.isBar(f) && Math.random() < B.aiChance) : (bombCool <= 0)) {
+        bombCool = B.cooldown; f.stats.bombs = (f.stats.bombs || 0) + 1;
+        v2.set(0, -1.2, -5).applyQuaternion(root.quaternion).add(root.position);
+        ctx.turretGuns.fireBomb(v2, onCone ? v1 : fwd, v3, rh ? B.aiDamage * skill().dmg : B.damage, f);
+      }
+    }
     ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
   }
 

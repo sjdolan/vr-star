@@ -142,6 +142,53 @@ export function buildKestrel(accent) {
   return { root, body, hullMats: [hull, dark] };
 }
 
+// ---- Bass Drop: the heavy fighter / bomber. A broad, blunt armoured hull with a bomb bay slung under the nose, short thick wings carrying
+// big cannon pods, and two huge engine barrels at the back. Warm bronze-grey so it reads apart from the violet Talon. ----
+export function buildBassDrop(accent) {
+  const hull = new THREE.MeshLambertMaterial({ map: tex, color: 0xc2a58a, emissive: 0x241a12 });
+  const dark = new THREE.MeshLambertMaterial({ map: tex, color: 0x5c4a3c, emissive: 0x120d09 });
+  const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const b = makeBuilder();
+  // fat fuselage with a blunt snub nose
+  b.add('hull', lathe([[0.0, -6.4], [1.2, -6.2], [1.9, -4.8], [2.1, -2.0], [2.0, 1.0], [1.6, 4.0], [1.1, 6.2], [0.6, 7.6], [0.0, 8.2]], 18, 0.72));
+  b.add('dark', rbox(2.4, 0.5, 6.2, 0.1), 0, 1.15, -1.0);                                    // dorsal armour deck
+  b.add('glow', new THREE.SphereGeometry(1.0, 14, 10), 0, 1.05, -1.9, 0, 0, 0, 0.85, 0.6, 1.7); // canopy
+  b.add('hull', rbox(1.5, 0.2, 3.4, 0.08), 0, 0.95, -1.9);
+  b.add('dark', rbox(0.25, 0.4, 3.6, 0.05), 0, 1.4, -1.8);
+  // the bomb bay: a recessed belly cradle with a fat glowing bomb in it
+  b.add('dark', rbox(1.7, 0.7, 5.6, 0.1), 0, -1.45, 0.6);
+  b.add('hull', cylZ(0.62, 0.62, 3.8, 14), 0, -1.55, 0.5);
+  b.add('glow', new THREE.SphereGeometry(0.6, 12, 8), 0, -1.55, -1.4, 0, 0, 0, 1, 1, 1.0);
+  b.add('glow', new THREE.SphereGeometry(0.2, 8, 6), 0, -1.55, 2.5);
+  for (const z of [-0.8, 0.5, 1.8]) b.add('dark', torusZ(0.66, 0.06, 6, 16), 0, -1.55, z);
+  // sensor spike and dorsal fins
+  b.add('dark', lathe([[0.0, 6.4], [0.26, 7.2], [0.14, 8.6], [0.0, 9.4]], 8, 1));
+  b.add('hull', rbox(0.2, 1.0, 2.6, 0.05), 0, 1.9, 3.0, -0.1, 0, 0);
+  for (const s of [-1, 1]) {
+    // short thick wings with cannon pods on the leading edge
+    b.add('hull', plate([[1.3, -2.0], [7.0, -0.6], [7.0, 1.6], [1.6, 3.4]], 0.38, 0.08), 0, -0.2, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', plate([[1.9, -0.6], [6.0, 0.4], [6.0, 1.0], [2.0, 2.2]], 0.08, 0.02), 0, 0.2, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', cylZ(0.42, 0.46, 3.2, 12), s * 3.6, -0.3, -3.6);                          // cannon pod
+    b.add('dark', cylZ(0.18, 0.2, 3.4, 10), s * 3.6, -0.3, -5.9);
+    b.add('hull', cylZ(0.3, 0.3, 0.3, 10), s * 3.6, -0.3, -7.6);
+    b.add('hull', rbox(0.9, 0.7, 2.4, 0.1), s * 3.6, -0.3, -2.0);
+    b.add('glow', new THREE.SphereGeometry(0.32, 10, 8), s * 7.0, -0.2, 0.5);               // wingtip bead
+    // twin engine barrels
+    b.add('hull', cylZ(0.95, 1.1, 5.4, 16), s * 2.5, 0.0, 4.6);
+    b.add('dark', torusZ(0.98, 0.13, 8, 20), s * 2.5, 0.0, 1.9);
+    b.add('dark', cylZ(0.8, 0.98, 0.7, 16), s * 2.5, 0.0, 7.5);
+    b.add('fire', new THREE.SphereGeometry(0.88, 12, 8), s * 2.5, 0, 7.7, 0, 0, 0, 1, 1, 1.7);
+    // upright tail fins and armour plating
+    b.add('hull', rbox(0.18, 2.2, 2.8, 0.06), s * 3.2, 1.3, 5.4, 0, 0, s * 0.15);
+    b.add('glow', rbox(0.06, 0.06, 1.8, 0.02), s * 3.3, 2.4, 5.4);
+    for (let k = 0; k < 4; k++) b.add('dark', rbox(0.7, 0.07, 0.9, 0.03), s * 1.0, 0.82, -3.6 + k * 1.4, 0, 0, s * 0.35);
+    b.add('accent', rbox(0.06, 0.06, 3.0, 0.01), s * 1.7, 0.2, 0.0);
+  }
+  const { root, body } = finish(b, hull, dark, glow, fire, new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false }));
+  return { root, body, hullMats: [hull, dark] };
+}
+
 // ---- Sabre: a sleek pale delta with teal trim and one big ring engine ----
 export function buildSabre() {
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: 0xf4fbfc, emissive: 0x14202a, side: THREE.DoubleSide });

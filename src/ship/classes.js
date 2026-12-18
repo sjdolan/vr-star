@@ -5,7 +5,7 @@
 //        scales the flight, thruster, weapon and defence numbers, sets the hit / crash sizes, and swaps
 //        the cockpit for the bridge (and adds the corvette's hull around you, which you see out over).
 //   ctx.classes.restore()          called when the launch screen comes back: everything goes back.
-//   ctx.shipClass                  'talon' | 'kestrel' | 'corvette' | 'lance' | 'bastion' (what the player is flying right now)
+//   ctx.shipClass                  'talon' | 'kestrel' | 'bassdrop' | 'corvette' | 'lance' | 'bastion' (what the player is flying right now)
 //   ctx.classes.big()              true for a ship with a bridge and turrets (corvette, destroyers)
 // A destroyer has no forward guns: from its bridge you fly it and lock targets (its turrets focus on your lock).
 // All numbers are multipliers on the CURRENT values, so Rhythm mode's slower pacing still applies.
