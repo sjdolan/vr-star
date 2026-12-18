@@ -626,6 +626,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         } else if (flipCool <= 0 && E.hitRadius < 10 && chased && td > F.minDist && td < F.maxDist && f.speed > F.minSpeed && Math.random() < F.chance) {
           cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = chaserShip; f.stats.flips++;
         }
+      } else if (st === 'attack' && F.behindChance > 0 && tgt && E.hitRadius < 10 && flipCool <= 0 && dist > F.behindMin && dist < F.maxDist && f.speed > F.minSpeed && (v1.copy(tgt.position).sub(root.position).normalize(), fwd.dot(v1) < Math.cos(F.behindDeg * DEG)) && Math.random() < F.behindChance) {
+        // It has overshot, or the target is far off its nose: cut the engine and swing round on the drift to shoot back instead of the long turn.
+        cutEngine(); enter('flip', F.time); flipCool = F.cooldown; flipTarget = tgt; f.stats.flips++; f.stats.flipsBehind = (f.stats.flipsBehind || 0) + 1;
       } else if (st === 'extend' && tgt && flipCool <= 0 && dist > F.minDist && dist < F.maxDist && f.speed > F.minSpeed) {
         // Just flew past the target: flip round on the drift and shoot back along the path.
         v1.copy(tgt.position).sub(root.position).normalize();

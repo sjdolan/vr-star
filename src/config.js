@@ -504,8 +504,9 @@ export const CONFIG = {
     },
     // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
     flip: {
-      minDist: 130, maxDist: 380, minSpeed: 90,
+      minDist: 130, maxDist: 380, minSpeed: 45,
       time: 3.2, cooldown: 5, chance: 0.1,
+      behindChance: 0.4, behindDeg: 110, behindMin: 70,   // target more than behindDeg off the nose, 70-380 m away: this chance per decision (0.35 s) to flip round on the drift
     },
     // Thread: dive through the hole of an arch to shake a pursuer.
     thread: {
