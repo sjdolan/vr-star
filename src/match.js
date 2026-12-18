@@ -24,6 +24,7 @@ export function createMatch(ctx, camera) {
   const match = {
     active: false, over: false, lives: M.livesDefault, phase: 'idle', result: null,
     endOnPlayerOut: false,   // set by a campaign run mission (see run/run.js)
+    scripted: false,         // a campaign mission with its own win rule (run/objectives.js): the last team standing does not end it
     get controlsLocked() { return match.active && match.phase === 'dying'; }, // no steering while your ship is a wreck
     fade,
   };
@@ -38,7 +39,7 @@ export function createMatch(ctx, camera) {
 
   match.start = (lives) => {
     match.lives = lives; match.active = true; match.over = false; match.result = null;
-    match.phase = 'alive'; finishAfterDeath = false; t = 0; step = 0;
+    match.phase = 'alive'; finishAfterDeath = false; t = 0; step = 0; match.scripted = false;
     for (const s of ships()) { s.lives = s.startLives || lives; s.out = false; }   // (startLives: this ship's own lives, from the lobby card)
     ctx.player.spectator = false; ctx.player.protect = 0;
     fade.set(0);
@@ -47,6 +48,14 @@ export function createMatch(ctx, camera) {
       if (ctx.spawns.startFor(ctx.player, ctx.ship.position, ctx.ship.quaternion)) { ctx.flight.reset(); ctx.controls.throttle = 0; }
     }
     ctx.entities.emit('matchStart', { lives });
+  };
+
+  // A scripted mission decides its own ending (run/objectives.js): 'win' | 'lose'.
+  match.conclude = (outcome, names = '') => {
+    if (!match.active || match.over) return;
+    match.over = true; match.result = { outcome, names };
+    ctx.entities.emit('matchOver', match.result);
+    if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }
   };
 
   // Called by an AI ship when it is destroyed.
@@ -109,7 +118,7 @@ export function createMatch(ctx, camera) {
     t += dt;
 
     // Has the match been decided? (not while the ending is already under way)
-    if (!match.over && standingTeams().size <= 1) {
+    if (!match.over && !match.scripted && standingTeams().size <= 1) {
       match.over = true;
       match.result = decideResult();
       ctx.entities.emit('matchOver', match.result);

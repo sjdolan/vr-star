@@ -1,0 +1,116 @@
+// Phase 3 mission scripts (run/objectives.js): node scripts/test-missions.mjs [kind ...]   (needs vite on :5199 and PW_PATH)
+const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
+const out = process.env.SHOTS || '/tmp/shots';
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+const errs = [];
+p.on('pageerror', (e) => errs.push(String(e)));
+p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+let fails = 0;
+const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
+await p.goto('http://127.0.0.1:5199/');
+await p.evaluate(() => localStorage.removeItem('vrstar.run'));
+await p.reload(); await p.waitForTimeout(3500);
+const want = process.argv.slice(2);
+const kinds = want.length ? want : ['ambush', 'aceduel', 'holdline', 'strike', 'asteroidrun', 'timetrial', 'mining'];
+const launch = (kind, row = 2) => p.evaluate(({ kind, row }) => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind, row }); return true; }, { kind, row });
+const state = () => p.evaluate(() => { const c = window.__vrstar; const o = c.objective.state; return { game: c.game.state, over: c.match.over, result: c.match.result && c.match.result.outcome, last: c.run.last && c.run.last.outcome, money: c.run.currentMoney(), active: c.match.active,
+  foes: c.ships.filter((s) => s !== c.player && !s.out && s.team !== c.player.team).length, held: c.fighters.all.filter((f) => f.held).length, scripted: c.match.scripted, t: o && o.t, passed: o && o.passed, mined: o && o.mined, rocks: o && o.rockCount }; });
+const killFoes = () => p.evaluate(() => { const c = window.__vrstar; for (const f of c.fighters.all) if (f.active && !f.dead && f.team !== c.player.team) f.hit(99999, f.position, { source: c.player }); });
+const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = await state(); if (fn(s)) return s; await p.waitForTimeout(300); } return await state(); };
+
+for (const kind of kinds) {
+  console.log('--- ' + kind);
+  await launch(kind); await p.waitForTimeout(2500);
+  let s = await state();
+  ok(s.game === 'playing' && s.active, kind + ' launched');
+  await p.screenshot({ path: `${out}/mission-${kind}-start.png` });
+  if (kind === 'ambush') {
+    ok(s.held === 2 && s.foes === 1, `ambush: 1 foe now, 2 held (foes ${s.foes}, held ${s.held})`);
+    await killFoes(); s = await waitFor((x) => x.held === 0);
+    ok(s.held === 0 && s.foes >= 2, `ambush springs after the first kill (foes ${s.foes}, held ${s.held})`);
+    await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/mission-ambush-wave.png` });
+    ok(!s.over, 'ambush not over while reinforcements live');
+    for (let i = 0; i < 12; i++) { await killFoes(); await p.waitForTimeout(300); }
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'ambush won when all dead: ' + s.result);
+  }
+  if (kind === 'aceduel') {
+    const r = await p.evaluate(() => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && x.team !== c.player.team); return { name: f.name, hull: f.defenses.maxHull, lvl: f.level }; });
+    ok(/^ACE /.test(r.name) && r.hull > 0, 'ace named ' + JSON.stringify(r));
+    await p.waitForTimeout(800); await p.screenshot({ path: `${out}/mission-aceduel.png` });
+    for (let i = 0; i < 8; i++) { await killFoes(); await p.waitForTimeout(300); }
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'duel won: ' + s.result);
+  }
+  if (kind === 'holdline') {
+    const r = await p.evaluate(() => { const c = window.__vrstar; const g = c.objective.state.guard; return { guard: !!g, cls: g && g.cls }; });
+    ok(r.guard && r.cls === 'corvette', 'guard corvette found');
+    ok(s.held === 4 && s.scripted, `waves held (${s.held})`);
+    await p.evaluate(() => { window.__vrstar.objective.state.t = 26; }); await p.waitForTimeout(800);
+    s = await state(); ok(s.held === 2, 'wave 2 released (held ' + s.held + ')');
+    await p.screenshot({ path: `${out}/mission-holdline-wave2.png` });
+    await p.evaluate(() => { window.__vrstar.objective.state.timeLeft = 0.2; });
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'line held -> win: ' + s.result);
+    // losing the corvette loses
+    await p.waitForTimeout(9000); s = await state();
+    await launch(kind); await p.waitForTimeout(2500);
+    await p.evaluate(() => { const g = window.__vrstar.objective.state.guard; g.hit(99999, g.position, {}); g.hit(99999, g.position, {}); g.hit(99999, g.position, {}); });
+    s = await waitFor((x) => x.over, 15000); ok(s.result === 'lose', 'corvette lost -> lose: ' + s.result);
+  }
+  if (kind === 'strike') {
+    const r = await p.evaluate(() => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && x.cls === 'lance'); return { hull: f.defenses.maxHull, shield: f.defenses.maxShield, base: c.classes && 0 }; });
+    console.log('lance', JSON.stringify(r)); ok(r.hull > 0, 'lance present, scaled');
+    await p.screenshot({ path: `${out}/mission-strike.png` });
+    for (let i = 0; i < 20; i++) { await killFoes(); await p.waitForTimeout(300); }
+    s = await waitFor((x) => x.over, 25000); ok(s.result === 'win', 'strike won: ' + s.result);
+  }
+  if (kind === 'asteroidrun') {
+    ok(s.rocks > 60, 'belt rocks: ' + s.rocks);
+    await p.waitForTimeout(500); await p.screenshot({ path: `${out}/mission-asteroidrun.png` });
+    const r = await p.evaluate(() => { const c = window.__vrstar; const o = c.objective.state; const sp = c.solids.blocked(o.goal, 100); const n = c.solids.providers.length; return { goalBlocked: sp, providers: n, d: c.ship.position.distanceTo(o.goal) }; });
+    ok(!r.goalBlocked, 'goal is clear; ' + JSON.stringify(r));
+    await p.evaluate(() => { const c = window.__vrstar; c.ship.position.copy(c.objective.state.goal); });
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'reached beacon -> win: ' + s.result);
+    await p.waitForTimeout(9000);
+    const n = await p.evaluate(() => window.__vrstar.solids.providers.length); ok(n === 4, 'belt solids removed after: ' + n);
+  }
+  if (kind === 'timetrial') {
+    const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; return { n: o.rings.length, par: o.par, limit: o.limit, len: o.rings.map((x) => Math.round(x.radius)).join(',') }; });
+    ok(r.n === 10, 'rings: ' + JSON.stringify(r));
+    await p.waitForTimeout(500); await p.screenshot({ path: `${out}/mission-rings.png` });
+    // fly through ring 0 by teleport, then fire on the beat
+    await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, R = o.rings[0]; c.ship.position.copy(R.pos).addScaledVector(R.normal, -3); o.prev.copy(c.ship.position); });
+    await p.waitForTimeout(100);
+    await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, R = o.rings[0]; c.ship.position.copy(R.pos).addScaledVector(R.normal, 3); });
+    await p.waitForTimeout(200);
+    s = await state(); ok(s.passed === 1, 'first ring passed: ' + s.passed);
+    const boost = await p.evaluate(() => { const c = window.__vrstar; const f = c.flight.state; const b = f.impulse.length(); c.entities.emit('fire', { linked: true, heavy: true, perfect: false }); return { before: b, after: f.impulse.length(), boosts: c.objective.state.boosts }; });
+    ok(boost.after > boost.before + 100 && boost.boosts === 1, 'on-beat shot after a ring boosts: ' + JSON.stringify(boost));
+    // the rest
+    for (let i = 1; i < 10; i++) {
+      await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, -3); o.prev.copy(c.ship.position); }, i);
+      await p.waitForTimeout(80);
+      await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, 3); }, i);
+      await p.waitForTimeout(150);
+    }
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'all rings -> win: ' + s.result);
+    ok(s.money >= 10 * 12 + 30, 'credits for rings + medal: ' + s.money);
+  }
+  if (kind === 'mining') {
+    ok(s.mined === 0, 'mining starts');
+    const n = await p.evaluate(() => window.__vrstar.objective.state.ore.length); ok(n >= 18, 'ore rocks: ' + n);
+    await p.screenshot({ path: `${out}/mission-mining.png` });
+    // a real bolt-style hit through ctx.targets, as the laser code does
+    const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; const t = o.ore[0]; const before = c.run.currentMoney(); t.hit(999, t.position, {}); return { gain: c.run.currentMoney() - before, mined: o.mined, inTargets: c.targets.includes(t) }; });
+    ok(r.gain > 0 && r.mined === 1 && !r.inTargets, 'cracking ore pays: ' + JSON.stringify(r));
+    await p.evaluate(() => { const o = window.__vrstar.objective.state; for (const t of o.ore) if (!t.dead) t.hit(999, t.position, {}); });
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'field cleared -> win: ' + s.result);
+    const tg = await p.evaluate(() => window.__vrstar.targets.filter((t) => t.ore).length); ok(tg === 0, 'ore removed from targets');
+  }
+  // results screen
+  s = await waitFor((x) => x.game === 'run' && x.last, 25000);
+  ok(s.game === 'run' && (s.last === 'win' || s.last === 'lose'), kind + ' -> run screen (' + s.last + ')');
+  if (kind === 'mining' || kind === 'timetrial') await p.screenshot({ path: `${out}/mission-${kind}-result.png` });
+}
+console.log(errs.length ? 'ERRORS:\n' + errs.slice(0, 6).join('\n') : 'no page errors');
+ok(!errs.length, 'no page errors');
+await b.close(); process.exit(fails ? 1 : 0);

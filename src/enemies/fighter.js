@@ -1218,6 +1218,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.ctl.thrustX = f.ctl.thrustY = 0; f.stats = { ...f.stats, time: 0 };
   };
   f.useClass = (cls) => showClass(cls);   // the autopilot: fly with the numbers of the player's ship class
+  // A late arrival (campaign ambush / waves): appear at `pos` heading for `lookAt`, with fresh defences.
+  f.deployAt = (pos, lookAt) => {
+    root.position.copy(pos);
+    v2.copy(lookAt).sub(pos).normalize(); m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+    defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear();
+  };
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   const impulseStep = new THREE.Vector3();
   function drive(dt) {

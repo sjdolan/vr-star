@@ -19,8 +19,8 @@ import { ITEMS, CAT_COL, levelName } from './items.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
-const KIND_MARK = { patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
+const KIND_COL = { ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
+const KIND_MARK = { ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -75,6 +75,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const bigShip = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   function foeText(kind) {
     const M = R.missions[kind], names = {};
+    if (M.info) return M.info;
     for (const [s, pilot] of M.foes) { const k = bigShip(s) ? `${CONFIG.classes.list[s].label} (scripted)` : `${CONFIG.classes.list[s].label} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1; }
     return Object.entries(names).map(([k, n]) => `${n} ${k}`).join(' + ');
   }
@@ -142,10 +143,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const M = R.missions[n.kind], col = KIND_COL[n.kind];
       text(M.label, 70, 694, 34, col, 'left');
       text(`${M.blurb}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
-      text(`Enemy: ${foeText(n.kind)}${M.allies.length ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
+      text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
       if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
-      text('+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
+      text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
     } else if (n) {
       const M = R.nodes[n.kind], col = KIND_COL[n.kind];

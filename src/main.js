@@ -42,6 +42,7 @@ import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRunHud } from './run/runHud.js';
+import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 
@@ -228,6 +229,7 @@ const launchScreen = createLaunchScreen({
 });
 // Quest: a laser from the right controller to point and click on the lobby / pause panels.
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
+entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
