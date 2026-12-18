@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nodeById } from './map.js';
 import { difficultyFor } from './missions.js';
-import { ITEMS, CAT_COL, levelName } from './items.js';
+import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -34,7 +34,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   ship.add(panel);
 
   let mode = 'map', sel = 0, sinceShow = 0, armed = false, confirmAbandon = false, drawnKey = '';
-  let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true;
+  let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true;
   const tick = () => audio.select();
 
   function size(inVR) {
@@ -56,6 +56,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const launchBtn = { x: 390, y: 820, w: 500, h: 76 };
   const lobbyBtn = { x: 40, y: 820, w: 320, h: 76 };
   const abandonBtn = { x: 920, y: 820, w: 320, h: 76 };
+  const shipBtn = { x: 520, y: 40, w: 300, h: 56 };
+  const backBtn = { x: 490, y: 850, w: 300, h: 70 };
   const contBtn = { x: 390, y: 800, w: 500, h: 84 };
   const newBtn = { x: 330, y: 800, w: 300, h: 84 };
   const lobbyBtn2 = { x: 650, y: 800, w: 300, h: 84 };
@@ -91,6 +93,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawMap(pulse) {
     const d = run.data, sec = sector(), av = run.available();
     text(sec.name, 40, 62, 56, '#e8f8ff', 'left');
+    button(shipBtn, 'SHIP OVERVIEW', '#7fb6d6', false, 24);
     text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, '#7fb6d6', 'left', 'normal');
     // credits and hull
     text(`CREDITS  ${d.money}`, W - 40, 56, 44, '#ffe27a', 'right');
@@ -157,7 +160,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
     button(lobbyBtn, 'LOBBY', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    text('Arrows choose  |  Enter / Space fly  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X ship overview  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   function drawResult() {
@@ -227,8 +230,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawCards() {
     const d = run.data, list = entries();
     layout(list);
-    const head = mode === 'reward' ? 'CHOOSE AN UPGRADE' : mode === 'shop' ? 'TRADER' : 'REPAIR DOCK';
-    const sub = mode === 'reward' ? `reward for ${d.pending.from}: pick one, or skip for credits` : mode === 'shop' ? 'click a card to select it, click again (or Enter / A) to buy' : 'one free choice: repair, or take an upgrade you own to the next level';
+    const head = mode === 'reward' ? (d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE') : mode === 'shop' ? 'TRADER' : 'REPAIR DOCK';
+    const sub = mode === 'reward' ? (d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending.from}: pick one, or skip for credits`) : mode === 'shop' ? 'click a card to select it, click again (or Enter / A) to buy' : 'one free choice: repair, or take an upgrade you own to the next level';
     g.save(); g.shadowColor = mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.shadowBlur = 20; text(head, W / 2, 72, 64, '#e8f8ff'); g.restore();
     text(sub, W / 2, 128, 22, '#9fd8ee', 'center', 'normal');
     if (mode !== 'dock') text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
@@ -257,6 +260,69 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     });
   }
 
+  // --- Ship overview: the stats (base -> now, with your upgrades) and every upgrade you could carry ---
+  function readStats() {
+    const d = ctx.player.defenses, C = CONFIG.classes.list[run.data.ship] || {};
+    const m = (o, k) => (o && o[k]) || 1;
+    return [
+      ['Shields', d.maxShield * m(C.defenses, 'maxShield'), '', 0],
+      ['Hull', d.maxHull * m(C.defenses, 'maxHull'), '', 0],
+      ['Shield recharge', CONFIG.defenses.rechargeRate, ' /s', 1],
+      ['Recharge starts after', CONFIG.defenses.rechargeDelay, ' s', 1],
+      ['Turn rate (pitch)', CONFIG.flight.maxPitchRate * m(C.flight, 'maxPitchRate'), ' deg/s', 0],
+      ['Afterburner boost', CONFIG.flight.boostMultiplier * m(C.flight, 'boostMultiplier'), 'x', 2],
+      ['Thruster power', CONFIG.thrusters.accel * m(C.thrusters, 'accel'), '', 1],
+      ['On-beat shot damage', CONFIG.weapons.damage * CONFIG.rhythm.damageMult * m(C.weapons, 'damage'), '', 1],
+      ['Cannon auto-aim cone', CONFIG.weapons.gimbal.coneDeg, ' deg', 0],
+      ['Beat window (+/-)', CONFIG.rhythm.window * 1000, ' ms', 0],
+      ['PERFECT window (+/-)', CONFIG.rhythm.perfect * 1000, ' ms', 0],
+      ['Repair per kill (hull)', CONFIG.duel.killRepair.hull, '', 0],
+      ['Credit bonus', creditMult(run.data.items) * 100 - 100, ' %', 0],
+    ];
+  }
+  function shipStats() {
+    ctx.items.restore();
+    const base = readStats();
+    ctx.items.apply(run.data.items);
+    const now = readStats();
+    ctx.items.restore();
+    return base.map((b, i) => ({ label: b[0], unit: b[2], dp: b[3], base: b[1], now: now[i][1] }));
+  }
+  function drawShip() {
+    const d = run.data, C = CONFIG.classes.list[d.ship] || { label: d.ship };
+    g.save(); g.shadowColor = '#35e0ff'; g.shadowBlur = 20; text('SHIP OVERVIEW', 40, 62, 56, '#e8f8ff', 'left'); g.restore();
+    text(`${C.label || d.ship.toUpperCase()}   -   ${Object.values(d.items || {}).reduce((a, b) => a + b, 0)} upgrade level(s) fitted`, 42, 108, 22, '#7fb6d6', 'left', 'normal');
+    text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 44, '#ffe27a', 'right');
+    const hc = d.hullFrac > 0.6 ? '#7dff6b' : d.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a';
+    g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(W - 340, 96, 300, 22, 10); g.fill();
+    g.fillStyle = hc; rrect(W - 340, 96, Math.max(10, 300 * d.hullFrac), 22, 10); g.fill();
+    text(`HULL ${Math.round(d.hullFrac * 100)}%`, W - 350, 108, 18, '#cfe8ff', 'right');
+    // stats
+    g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 150, 600, 680, 16); g.fill();
+    text('STATS   (base  \u2192  now)', 70, 182, 26, '#35e0ff', 'left');
+    const fmt = (v, dp) => (dp ? v.toFixed(dp) : String(Math.round(v)));
+    shipStats().forEach((s, i) => {
+      const y = 232 + i * 44, up = Math.abs(s.now - s.base) > 1e-6, better = s.label === 'Recharge starts after' ? s.now < s.base : s.now > s.base;
+      text(s.label, 70, y, 22, '#d6ecfa', 'left', 'normal');
+      text(fmt(s.base, s.dp) + s.unit, 400, y, 22, '#8aa8b8', 'right', 'normal');
+      text(up ? '\u2192' : '', 425, y, 22, '#7dff9a');
+      text(fmt(s.now, s.dp) + s.unit, 610, y, 24, up ? (better ? '#7dff9a' : '#ff9a7a') : '#d6ecfa', 'right');
+    });
+    // upgrades
+    g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(660, 150, 580, 680, 16); g.fill();
+    text('UPGRADES', 690, 182, 26, '#35e0ff', 'left');
+    ITEM_IDS.forEach((id, i) => {
+      const y = 228 + i * 54, l = (d.items || {})[id] || 0, it = ITEMS[id];
+      g.globalAlpha = l ? 1 : 0.45;
+      text(it.name, 690, y - 8, 20, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
+      for (let k = 0; k < R.maxLevel; k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 20, 46, 20, 8); g.fill(); }
+      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 14, 16, '#cfe8ff', 'left', 'normal');
+      g.globalAlpha = 1;
+    });
+    button(backBtn, 'BACK TO MAP', '#35e0ff', false, 32);
+    text('Enter / Esc / H / Back / click to return', W / 2, 940, 16, '#9fd8ee', 'center', 'normal');
+  }
+
   function draw(pulse) {
     const d = run.data;
     const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
@@ -267,7 +333,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
     g.strokeStyle = mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    if (mode === 'map') drawMap(pulse); else if (mode === 'result') drawResult(); else drawCards();
+    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else drawCards();
     tex.needsUpdate = true;
   }
 
@@ -301,6 +367,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
   }
   function ok() {
+    if (mode === 'ship') { tick(); show('map'); return; }
     if (mode === 'map') fly();
     else if (mode === 'result') {
       const o = run.last;
@@ -309,6 +376,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     } else pick();
   }
   function back() {
+    if (mode === 'ship') { tick(); show('map'); return; }
     if (mode === 'map') toLobby();
     else if (mode === 'result') { const o = run.last; if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') showNext(); else toLobby(); }
     else if (mode === 'shop' || mode === 'dock') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
@@ -322,9 +390,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (mode === 'map') {
       const n = nodeAt(p), av = run.available();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
+      if (inR(shipBtn, p)) { tick(); show('ship'); return; }
       if (inR(launchBtn, p)) fly();
       else if (inR(lobbyBtn, p)) toLobby();
       else if (inR(abandonBtn, p)) { if (confirmAbandon) { run.abandon(); toLobby(); } else { confirmAbandon = true; tick(); } }
+    } else if (mode === 'ship') { if (inR(backBtn, p)) ok();
     } else if (mode === 'result') {
       const o = run.last;
       if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { if (inR(contBtn, p)) ok(); }
@@ -386,6 +456,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const backBtn = c.pauseToggle || (q ? q.b : c.driftToggle);
       if (armed && backBtn && !lastBack) back();
       lastBack = !!backBtn;
+      const shipKey = q ? q.x : c.helpToggle;   // H / pad Back / Quest X: the ship overview
+      if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship')) { tick(); show(mode === 'map' ? 'ship' : 'map'); lastShip = true; return true; }
+      lastShip = !!shipKey;
       if (game.state !== 'run') return false;   // (a button just took us away)
       size(inVR);
       draw(Math.floor(sinceShow * 2) % 2);

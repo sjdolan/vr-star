@@ -57,7 +57,9 @@ export function createRun(ctx) {
   run.summary = () => { try { const d = JSON.parse(load(KEY) || 'null'); return validSave(d) ? d : null; } catch (e) { return null; } };
 
   run.newRun = () => {
-    data = fresh(); buildSector(); run.last = null; save();
+    data = fresh(); buildSector(); run.last = null;
+    data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
+    save();
     ctx.entities.emit('runStart', {});
   };
   run.resume = () => {

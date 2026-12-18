@@ -173,24 +173,30 @@ export function createObjectives(ctx, { scene, ship }) {
   // ---------------- ASTEROID RUN ----------------
   function startRun(s) {
     const start = ctx.ship.position.clone();
+    // the beacon always lies BEYOND the hunters: head for where they are, and go a good way past them
+    const foes = enemies().map((e) => e.position.clone());
+    const foeCen = foes.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, foes.length));
+    const toFoes = foes.length ? foeCen.clone().sub(start) : tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone().multiplyScalar(s.distance);
+    const foeDist = toFoes.length(), base = toFoes.clone().normalize();
+    const distance = Math.max(s.distance, foeDist + s.pastFoes);
     let dir = null;
     for (let k = 0; k < 40 && !dir; k++) {
-      const d = k === 0 ? tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone() : new THREE.Vector3(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize();
-      const end = start.clone().addScaledVector(d, s.distance);
-      if (altOk(end) && altOk(start.clone().addScaledVector(d, s.distance / 2)) && clearSpot(end, 200)) dir = d;
+      const d = k === 0 ? base.clone() : base.clone().add(new THREE.Vector3(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(0.05 * k)).normalize();   // small tilts if the straight line is no good
+      const end = start.clone().addScaledVector(d, distance);
+      if (altOk(end) && altOk(start.clone().addScaledVector(d, distance / 2)) && altOk(start.clone().addScaledVector(d, foeDist)) && clearSpot(end, 200)) dir = d;
     }
-    dir = dir || new THREE.Vector3(0, 0, -1).applyQuaternion(ctx.ship.quaternion);
-    const goal = start.clone().addScaledVector(dir, s.distance);
+    dir = dir || base;
+    const goal = start.clone().addScaledVector(dir, distance);
     cur.goal = goal; cur.start = start;
     // the belt: solid rocks scattered along the way, never closer to each other than a ship can slip through
     const ax1 = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)); if (ax1.lengthSq() < 0.01) ax1.set(1, 0, 0); ax1.normalize();
     const ax2 = new THREE.Vector3().crossVectors(dir, ax1).normalize();
     const rocks = [];
     for (let tries = 0; tries < s.rocks * 30 && rocks.length < s.rocks; tries++) {
-      const u = rand(s.beltStart, s.distance - s.beltEnd), rr = Math.sqrt(Math.random()) * s.beltRadius, ang = rand(0, 6.283);
+      const u = rand(s.beltStart, distance - s.beltEnd), rr = Math.sqrt(Math.random()) * s.beltRadius, ang = rand(0, 6.283);
       const pos = start.clone().addScaledVector(dir, u).addScaledVector(ax1, Math.cos(ang) * rr).addScaledVector(ax2, Math.sin(ang) * rr);
       const scale = rand(s.rockMin, s.rockMax), radius = scale * CONFIG.asteroids.solidRadius;
-      if (!clearSpot(pos, radius + 25) || !altOk(pos)) continue;
+      if (!clearSpot(pos, radius + 25) || !altOk(pos) || foes.some((f) => f.distanceTo(pos) < radius + 160)) continue;   // never on top of a hunter's start
       if (rocks.some((r) => r.pos.distanceTo(pos) < r.radius + radius + s.gap)) continue;
       rocks.push({ pos, scale, radius, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))) });
     }
@@ -215,7 +221,7 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.beacon.pulse(pulseOf(), 1);
     cur.marker.position.copy(cur.goal); markerScale(cur.marker);
     if (d < s.goalRadius * 1.6) { say('THROUGH!', '#5dff8a', 3); return finish('win'); }
-    drawPanel('ASTEROID RUN', [`${(d / 1000).toFixed(2)} km`, ''], `${enemies().length} hunter${enemies().length === 1 ? '' : 's'} behind you`);
+    drawPanel('ASTEROID RUN', [`${(d / 1000).toFixed(2)} km`, ''], `${enemies().length} hunter${enemies().length === 1 ? '' : 's'} in your way`);
   }
 
   // ---------------- rings & markers (shared) ----------------
@@ -257,7 +263,7 @@ export function createObjectives(ctx, { scene, ship }) {
     for (let i = 0; i < s.count; i++) {
       const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (s.count > 1 ? i / (s.count - 1) : 0);
       let best = null, bestScore = -1;
-      for (let k = 0; k < 36; k++) {
+      for (let k = 0; k < 60; k++) {
         const leg = rand(s.legMin, s.legMax), spread = (k < 24 ? 55 : 120) * DEG;
         tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize();
         const d = dir.clone().multiplyScalar(2.2).add(tmp2.multiplyScalar(spread / 1.2)).normalize();
@@ -266,8 +272,8 @@ export function createObjectives(ctx, { scene, ship }) {
         if (ctx.solids.segmentHit(pos, cand, null) >= 0) continue;
         if (rings.some((r) => r.pos.distanceTo(cand) < s.minGap)) continue;
         // tight gaps: spots with rock, hull or station close by score best
-        const near = ctx.solids.blocked(cand, radius + 110) ? 1 : 0, nearer = ctx.solids.blocked(cand, radius + 55) ? 1 : 0;
-        const score = near * 1 + nearer * 0.6 + Math.random() * 0.8;
+        const near = ctx.solids.blocked(cand, radius + 110) ? 1 : 0, nearer = ctx.solids.blocked(cand, radius + 50) ? 1 : 0;
+        const score = (near * 0.6 + nearer * 1) * (s.nearBias || 1) + Math.random() * 0.8;   // tight gaps: spots with rock, hull or station close by win
         if (score > bestScore) { bestScore = score; best = { cand, d }; }
       }
       if (!best) { const d = dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
