@@ -94,9 +94,9 @@ function buildShell(kind, hullMat, glowMat) {
     [[-1.0, -0.4, -0.85], [-0.9, -0.4, 0.62], 0.075 * k],                // side sill (left)
   ];
   // the Talon's armoured A-pillars carry the lit bars; the Kestrel has none: its windscreen is the frameless bubble
-  if (heavy) struts.push([[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.085]);
-  if (heavy) struts.push([[-0.42, 0.52, -0.30], [0.42, 0.52, -0.30], 0.055 * k]);   // brow (joins the pillar tops, above the view)
-  if (heavy) struts.push(
+  if (heavy && !bass) struts.push([[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.085]);
+  if (heavy && !bass) struts.push([[-0.42, 0.52, -0.30], [0.42, 0.52, -0.30], 0.055 * k]);   // brow (joins the pillar tops, above the view)
+  if (heavy && !bass) struts.push(
     [[0, 0.58, -0.30], [0, 0.58, 0.62], 0.05 * k],            // roof spine
     [[-0.42, 0.52, -0.30], [-0.55, 0.30, 0.62], 0.065 * k],   // roof side rail (left)
     [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.065 * k],    // rear pillar (left)
@@ -107,6 +107,17 @@ function buildShell(kind, hullMat, glowMat) {
     [[-0.748, 0, -0.61], [-0.69, 0, 0], 0.05],                // armoured side-window rails (left), front pane
     [[-0.69, 0, 0], [-0.666, 0, 0.62], 0.05],                 // ...and rear pane
   );
+  // The Bass Drop is a bomber's greenhouse: three big octagonal hoops (front, middle, rear) tied by long roof and shoulder rails,
+  // instead of the Talon's sloping A-pillars. Wide and low, with armoured knuckles at the corners.
+  if (bass) {
+    const ring = (z, w, top, t) => {
+      const P = [[-w, -0.4], [-w, 0.12], [-w * 0.62, top], [w * 0.62, top]];   // the left half, then the cross piece over the top (the right half is mirrored below)
+      for (let i = 0; i < P.length - 1; i++) struts.push([[P[i][0], P[i][1], z], [P[i + 1][0], P[i + 1][1], z], t]);
+    };
+    ring(-0.5, 1.12, 0.62, 0.1); ring(0.12, 1.0, 0.6, 0.085); ring(0.66, 0.9, 0.52, 0.085);
+    struts.push([[-0.7, 0.62, -0.5], [-0.62, 0.6, 0.12], 0.07], [[-0.62, 0.6, 0.12], [-0.56, 0.52, 0.66], 0.07]);                          // roof rails (left; the mirror is added below)
+    struts.push([[-1.12, 0.12, -0.5], [-1.0, 0.12, 0.12], 0.075], [[-1.0, 0.12, 0.12], [-0.9, 0.12, 0.66], 0.075]);                        // shoulder rails
+  }
   for (const [a, b, t] of struts) {
     hull.push(...tube(a, b, t));
     const cross = a[0] === -b[0] && a[1] === b[1]; // centre cross-pieces are not mirrored
@@ -152,8 +163,11 @@ function buildShell(kind, hullMat, glowMat) {
   glass.push(glassPane([0, -1.12, -0.12], 1.86, 1.86));
   if (heavy) {
     // --- Talon armour: a visor brow over the windscreen, armour cladding on the A-pillars, cheek plates ---
-    hull.push(...chamfer([0, 0.6, -0.36], [1.0, 0.09, 0.2], -0.35));             // visor brow
-    for (const sx of [-1, 1]) {
+    if (!bass) hull.push(...chamfer([0, 0.6, -0.36], [1.0, 0.09, 0.2], -0.35));             // visor brow
+    if (bass) for (const sx of [-1, 1]) for (const [z, w, top] of [[-0.5, 1.12, 0.62], [0.12, 1.0, 0.6], [0.66, 0.9, 0.52]]) {   // armoured knuckles at the hoop corners
+      hull.push(box([sx * w, 0.12, z], [0.16, 0.2, 0.2]), box([sx * w * 0.62, top, z], [0.2, 0.1, 0.2]), box([sx * w, -0.4, z], [0.18, 0.12, 0.2]));
+    }
+    if (!bass) for (const sx of [-1, 1]) {
       const A = V(sx * 1.0, -0.4, -0.85), Bp = V(sx * 0.42, 0.52, -0.30);
       hull.push(cladding(A.toArray(), Bp.toArray(), sx));                            // pillar cladding plates
       hull.push(...chamfer([sx * 0.97, -0.3, -0.15], [0.06, 0.16, 1.3], 0, sx * 0.25)); // cheek armour along the sill
@@ -167,7 +181,7 @@ function buildShell(kind, hullMat, glowMat) {
     if (bass) {   // twin glass roof: a second skylight pane behind the first, and a heavier brow
       hull.push(box([0, 0.6, 0.3], [1.0, 0.05, 0.05]));
       glass.push(glassPane([0, 0.6, 0.52], 0.9, 0.42));
-      hull.push(...chamfer([0, 0.62, -0.4], [1.2, 0.07, 0.14], -0.3));
+      hull.push(box([0, 0.66, -0.5], [1.4, 0.06, 0.1]));   // heavy forward header across the top of the windscreen
     }
   } else {
     // --- Kestrel bubble: a glass dome from the sills up, one slim rear hoop, a light strip along each sill ---
