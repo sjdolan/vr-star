@@ -246,7 +246,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, corvette: 12, lance: 45, bastion: 45 },
+    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45 },
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -338,6 +338,21 @@ export const CONFIG = {
           abs: { hitRadius: 3.8 },
         },
       },
+      // The heavy fighter / bomber ("Bass Drop", the Collective's name for the class): tougher and slower than the Talon, with a
+      // BOMB on the bar line (CONFIG.bomb). Same cannons as everyone.
+      bassdrop: {
+        label: 'BASS DROP', blurb: 'Heavy bomber. Slow and tough; every bar line drops a bomb (big blast, great against big ships).',
+        hitRadius: 7, crashRadius: 8, bomb: true,
+        flight: { minSpeed: 0.85, maxSpeed: 0.8, boostMultiplier: 0.85, maxPitchRate: 0.68, maxYawRate: 0.68, maxRollRate: 0.7, speedEase: 0.85 },
+        turnRamp: 0.35,
+        thrusters: { accel: 0.8, maxNudge: 0.8 },
+        defenses: { maxShield: 2.2, maxHull: 2.5 },
+        asteroidDamage: 0.8,
+        ai: {
+          mult: { turnRate: 0.82, cruiseSpeed: 0.85, minSpeed: 0.85, maxSpeed: 0.8, boostMultiplier: 0.85 },
+          abs: { hitRadius: 7, muzzle: { x: 2.0, y: -0.5, z: -4.2 }, turnAccelDeg: 260 },
+        },
+      },
       corvette: {
         label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
@@ -415,6 +430,23 @@ export const CONFIG = {
     // the two video windows on the bridge showing what each turret sees
     cam: { width: 256, height: 192, fov: 70, fps: 16, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both)
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
+  },
+
+  // --- The Bass Drop's bomb (src/weapons/turretGuns.js, kind 'bomb'): a slow shell with a big airburst, dropped on the bar line ---
+  // Rhythm mode: your cannon shot on beat 1 of the bar (the pink pulse, pip 1) also drops a bomb (a perfect shot makes it bigger).
+  // Normal mode: a bomb leaves with the cannons every `cooldown` seconds. AI Bass Drops do the same on the bar line / the cooldown.
+  bomb: {
+    speed: 260, life: 2.6,      // slow and short: about 700 m of reach
+    fuse: 22,                   // it bursts when it passes within this of a ship (plus the ship's own size)
+    blast: 110,                 // blast radius (metres): full damage at the centre, 40% at the edge
+    damage: 4,                  // normal mode
+    rhythmDamage: 8,            // rhythm mode (x1.5 for a PERFECT bar-line shot)
+    cooldown: 4,                // normal mode / AI without rhythm: seconds between bombs
+    bigMult: 1.8,               // damage to corvettes and destroyers (it is the big-ship killer)
+    aiDamage: 8,                // an AI Bass Drop's rhythm bomb
+    aiChance: 0.8,              // chance an AI that is lined up drops its bomb on a bar line
+    aiRange: 520,               // AI only bombs inside this
+    size: 2.4, color: 0xff4fd8,
   },
 
   // --- Destroyers (Lance, Bastion): see CONFIG.classes.list for their numbers ---
@@ -626,10 +658,11 @@ export const CONFIG = {
       patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
+      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
       boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish'], ['patrol', 'skirmish', 'elite'], ['skirmish', 'elite']],
+    rowKinds: [['patrol', 'skirmish'], ['patrol', 'skirmish', 'bomber', 'elite'], ['skirmish', 'bomber', 'elite']],
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---

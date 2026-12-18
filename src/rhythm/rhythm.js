@@ -160,6 +160,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       ship.__rhBeat = k;
       return Math.random() < chance;
     },
+    // fighter.js: after aiBeatReady said yes, was that the bar line (beat 1 of 4)? A Bass Drop bombs on it.
+    isBar(ship) { return (((ship.__rhBeat % 4) + 4) % 4) === 0; },
     // turretGuns.js: true once per half beat (on the beat and on the "and"), just after it lands. `owner` remembers which one it last gave.
     halfBeatReady(owner) {
       if (!api.started) return false;
@@ -227,9 +229,10 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
           } else {
             lastUsed = j.k; combo++;
             const perfect = j.grade === 'perfect';
-            shot = { perfect, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
+            const bar = (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
+            shot = { perfect, bar, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
             const ms = Math.round(j.err * 1000);
-            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? 'BOMB AWAY   ' : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
           }
         }
       }

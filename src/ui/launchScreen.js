@@ -163,7 +163,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (sl.on) {
         // ship
         text(ship2.label, c.x + c.w / 2, c.y + 84, 36, corv ? '#ffd9a0' : '#cfeaff');
-        const blurb = { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour' }[sl.ship] || 'fast fighter';
+        const blurb = { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour', bassdrop: 'heavy, bombs on the bar line' }[sl.ship] || 'fast fighter';
         if (you || corv) text(blurb + (you || !corv ? '' : '  |  scripted'), c.x + c.w / 2, c.y + 116, 16, '#7fb6d6', 'center', 'normal');
         else {   // AI personality (P / pad X / click here)
           const kind = sl.pilot === 'hunter' ? 1 : sl.pilot && sl.pilot.startsWith('net:') ? 2 : 0, r = pilotRect(i), [lab, blurb] = personalityLabel(sl.pilot);
