@@ -983,6 +983,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.keepClearK = k;
   }
 
+  let nearClock = 0; const nearHit = { normal: new THREE.Vector3(), depth: 0 };
   const thrHit = { normal: new THREE.Vector3(), depth: 0 };
   let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
   const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
@@ -1164,6 +1165,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
     separate();
     steer(dt);
+    nearClock -= dt;
+    if (nearClock <= 0 && ctx.solids && tgt && dist < 600) { nearClock = 0.25; f.stats.fightT = (f.stats.fightT || 0) + 0.25; if (ctx.solids.contact(root.position, 70, nearHit)) f.stats.fightNearT = (f.stats.fightNearT || 0) + 0.25; }
     f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
     if (!f.drift) f.speed += (Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
     if (f.smart) move(dt);
