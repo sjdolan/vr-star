@@ -32,7 +32,7 @@ function vnoise(x, y, z) {
   return L(L(L(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), L(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
            L(L(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), L(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v), w);
 }
-function rockGeometry(ice = false) {
+export function rockGeometry(ice = false) {
   const g = new THREE.IcosahedronGeometry(1, ice ? 2 : 4);   // ice: fewer, flatter facets (drawn flat-shaded, like cut crystal)
   const p = g.attributes.position, colors = new Float32Array(p.count * 3);
   const craters = [];

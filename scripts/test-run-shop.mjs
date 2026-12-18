@@ -8,6 +8,7 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console',
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);
+await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForTimeout(800);   // the free starting upgrade
 const ev = (f) => p.evaluate(f);
 // the map has a trader and a repair dock
 const kinds = await ev(() => window.__vrstar.run.data.sector.rows.flat().map((n) => n.kind));
@@ -17,6 +18,7 @@ await ev(() => { const r = window.__vrstar.run; r.data.items = { shieldcap: 2, a
 await p.waitForTimeout(500);
 await p.screenshot({ path: out + '/map-items.png' });
 const before = await ev(() => { const c = window.__vrstar; return { sh: c.player.defenses.maxShield, hull: c.player.defenses.maxHull, dm: c.CONFIG.rhythm.damageMult, pitch: c.CONFIG.flight.maxPitchRate }; });
+await ev(() => { for (const n of window.__vrstar.run.data.sector.rows[0]) n.kind = 'skirmish'; });   // (row 0 can now be a ring trial or mining)
 await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
 const during = await ev(() => { const c = window.__vrstar; return { sh: c.player.defenses.maxShield, hull: c.player.defenses.maxHull, dm: c.CONFIG.rhythm.damageMult, pitch: c.CONFIG.flight.maxPitchRate, shield: c.player.defenses.shield }; });
 ok(Math.abs(during.sh - before.sh * 1.6) < 0.01, `shield capacitor Mk II +60% (${before.sh} -> ${during.sh})`);

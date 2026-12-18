@@ -1,0 +1,27 @@
+// Ship overview + campaign tweaks: node scripts/test-ship-overview.mjs (vite on :5199, PW_PATH)
+const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
+const out = process.env.SHOTS || '/tmp/shots';
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
+const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
+await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);
+ok((await mode()) === 'reward', 'starts on the free upgrade');
+await p.screenshot({ path: out + '/start-reward.png' });
+await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+ok((await mode()) === 'map', 'then the map');
+await p.keyboard.press('KeyH'); await p.waitForTimeout(900);
+ok((await mode()) === 'ship', 'H opens the ship overview');
+await p.screenshot({ path: out + '/ship-overview.png' });
+const before = await p.evaluate(() => window.__vrstar.player.defenses.maxShield);
+await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+ok((await mode()) === 'map', 'Enter returns to the map');
+ok(before === await p.evaluate(() => window.__vrstar.player.defenses.maxShield), 'viewing stats leaves the numbers alone');
+const r = await p.evaluate(() => { const c = window.__vrstar; const s = c.run.specFor('skirmish', 1); const s2 = c.run.specFor('patrol', 0); const C = c.CONFIG;
+  return { lives: s.lobby.slots.filter((x) => x.on && x.team === 2).map((x) => x.lives), rows: C.difficulty.runRows, lv: [0, 1, 2, 3].map((row) => s.level && c.run.specFor('skirmish', row).level) }; });
+ok(r.lives.every((l) => l === 1), 'enemies have one life: ' + r.lives);
+console.log('levels by row', r.lv.join(','));
+ok(!errs.length, 'no page errors ' + errs.join('|'));
+await b.close(); process.exit(fails ? 1 : 0);

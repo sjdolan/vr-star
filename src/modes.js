@@ -13,7 +13,7 @@ export function createModes(ctx) {
   const L = CONFIG.lobby;
   ctx.ships = [ctx.player];
   ctx.applyLobby = (lobby) => {
-    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; }
+    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; }
     const me = lobby.slots[0];
     ctx.player.startLives = me.lives || 0;   // each card can carry its own lives (launch screen)
     ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
@@ -25,10 +25,12 @@ export function createModes(ctx) {
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
       const base = { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
-      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level });
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed });
       f.startLives = s.lives || 0;
+      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.scale && !s.hold) f.scale = s.scale;
     });
-    ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];
+    ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];   // (ships held back for a later wave are not in the list yet)
   };
   return { presets: Object.keys(L.presets) };
 }

@@ -32,13 +32,16 @@ const E0 = CONFIG.enemy;
 // Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json (see brains.js). A lobby personality 'net:<name>' flies one.
 const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
 // The AI numbers for a ship class: CONFIG.enemy with the class's multipliers (read live, so Rhythm mode's pacing still applies) and fixed extras.
-function makeE(cls) {
+function makeE(cls, boost = 1) {
   const spec = CONFIG.classes.list[cls] && CONFIG.classes.list[cls].ai;
   if (!spec) return E0;
   const v = Object.create(E0);
   for (const [k, m] of Object.entries(spec.mult || {})) Object.defineProperty(v, k, { get: () => E0[k] * m });
   for (const [k, val] of Object.entries(spec.abs || {})) Object.defineProperty(v, k, { value: val });
-  return v;
+  if (boost === 1) return v;
+  const w = Object.create(v);   // a faster pilot (campaign missions): the speed numbers scaled
+  for (const k of ['cruiseSpeed', 'minSpeed', 'maxSpeed']) Object.defineProperty(w, k, { get: () => v[k] * boost });
+  return w;
 }
 // a big ship (corvette or destroyer): scripted pilot, turrets, fighters attack it through its blind spots
 const isBig = (cls) => cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
@@ -108,7 +111,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       f.active = !!slot; f.out = false;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
-        f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level);
+        f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1;
         isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
         if (slot.accent !== undefined) accent = slot.accent;
         // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot, 'net:<name>' = a trained neural pilot
@@ -129,7 +132,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const models = {};
   function showClass(cls) {
     if (!CONFIG.classes.list[cls]) cls = 'talon';
-    f.cls = cls; E = makeE(cls); f.radius = E.hitRadius;
+    f.cls = cls; E = makeE(cls, f.speedBoost || 1); f.radius = E.hitRadius;
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
@@ -1218,6 +1221,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.ctl.thrustX = f.ctl.thrustY = 0; f.stats = { ...f.stats, time: 0 };
   };
   f.useClass = (cls) => showClass(cls);   // the autopilot: fly with the numbers of the player's ship class
+  // A late arrival (campaign ambush / waves): appear at `pos` heading for `lookAt`, with fresh defences.
+  f.deployAt = (pos, lookAt) => {
+    root.position.copy(pos);
+    v2.copy(lookAt).sub(pos).normalize(); m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+    defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear();
+  };
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   const impulseStep = new THREE.Vector3();
   function drive(dt) {
@@ -1244,6 +1254,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       lasers.update(dt, ctx, possess ? ctx.player : f);
       if (possess) return;
       if (ctx.game && ctx.game.state === 'menu') return; // launch screen up: nothing fights
+      if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.dead) {
         if (f.out) return;                         // out of lives

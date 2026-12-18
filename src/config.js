@@ -56,8 +56,8 @@ export const CONFIG = {
       { beat: 1.3,  aim: 0.35, lead: 1.05, dmg: 1.4,  turn: 1.18, speed: 1.1 },
     ],
     // The campaign sets the foes' level per mission: by the row on the sector map, plus a bonus for elite hunts and bosses (wingmen stay at the default).
-    runRows: [1, 2, 3, 3],  // row 0 level 1, row 1 level 2, rows 2+ level 3 (the last entry repeats); elites and the boss are one higher
-    runBonus: { elite: 1, boss: 1 },
+    runRows: [1, 1, 2, 2, 3, 3],  // slower ramp over 5 mission rows + the boss row (the last entry repeats); elites and the boss are one higher
+    runBonus: { elite: 1, boss: 1, aceduel: 1 },
   },
 
   // --- Cornering (src/ship/cornering.js): a slow ship turns badly, so crawling is not the best tactic in a close fight ---
@@ -274,8 +274,8 @@ export const CONFIG = {
   defenses: {
     maxShield: 10,          // laser hits the shields soak up
     maxHull: 40,            // laser hits the hull takes once the shields are gone (was 10, then 20)
-    rechargeDelay: 5,       // seconds without being hit before shields start recharging
-    rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
+    rechargeDelay: 3.75,    // seconds without being hit before shields start recharging (everyone has what Flux Coils Mk I used to give: -25%)
+    rechargeRate: 0.98,     // shield points per second while recharging (about 10 s from empty; +40%)
   },
 
   // --- The enemy fighter: the "Talon" ---
@@ -646,13 +646,13 @@ export const CONFIG = {
       repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
     },
     playerLives: 1,          // death ends the run (a Teleporter item will change that later)
-    allyLives: 2, enemyLives: 2,
+    allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
     money: { hit: 1, onBeat: 4, perfect: 8, kill: 40 },
     // The sectors of a run, in order (phase 1 ships just the first). rows = columns of mission choices before the boss.
     sectors: [
-      { id: 'rim', name: 'THE RIM', map: 'orbit', rows: 3, width: 3 },
+      { id: 'rim', name: 'THE RIM', map: 'orbit', rows: 5, width: 3 },   // 5 mission rows, then the boss (was 3)
     ],
     // Mission types. A pilot entry is [ship, personality].
     missions: {
@@ -660,10 +660,31 @@ export const CONFIG = {
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
       bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
+      // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
+      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 TALON + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
+      aceduel:  { label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
+                  foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
+      holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
+      strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', bonus: 500, allies: [['talon', 'ace']],
+                  foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
+      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast KESTREL hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+                  foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
+                  script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
+      timetrial: { label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+                  script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+      mining:   { label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
+                  script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish'], ['patrol', 'skirmish', 'bomber', 'elite'], ['skirmish', 'bomber', 'elite']],
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'mining'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'asteroidrun'], ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'timetrial'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'asteroidrun']],
+    // Mission scripts (run/objectives.js)
+    objectives: { altMargin: 150, ambushDistance: 650, waveDistance: 1700 },
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---

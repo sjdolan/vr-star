@@ -17,6 +17,10 @@ const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c
 await p.screenshot({ path: out + '/lobby.png' });
 await p.keyboard.press('KeyU'); await p.waitForTimeout(900);
 let s = await st(); ok(s.state === 'run', 'U opens the run screens');
+ok((await p.evaluate(() => window.__vrstar.runScreen.mode)) === 'reward', 'a new run opens on the FREE starting upgrade');
+await p.waitForTimeout(800); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+ok((await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length)) === 1, 'start pick fitted one upgrade');
+await p.evaluate(() => { for (const n of window.__vrstar.run.data.sector.rows[0]) n.kind = 'skirmish'; });   // (row 0 can now be a ring trial or mining)
 await p.screenshot({ path: out + '/map.png' });
 await p.waitForTimeout(800);
 await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
@@ -42,7 +46,7 @@ const offered = await p.evaluate(() => window.__vrstar.run.data.pending.offers.l
 ok(offered === 3, 'three upgrades offered');
 await p.keyboard.press('Enter'); await p.waitForTimeout(700);
 ok((await mode()) === 'map', 'picking returns to the map');
-ok(await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length === 1), 'one upgrade owned');
+ok(await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length === 2), 'start upgrade + reward owned');
 await p.screenshot({ path: out + '/map2.png' });
 s = await st(); ok(s.state === 'run' && s.cur, 'back on the map, node cleared');
 // reload resumes

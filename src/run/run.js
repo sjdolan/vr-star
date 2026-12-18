@@ -57,7 +57,9 @@ export function createRun(ctx) {
   run.summary = () => { try { const d = JSON.parse(load(KEY) || 'null'); return validSave(d) ? d : null; } catch (e) { return null; } };
 
   run.newRun = () => {
-    data = fresh(); buildSector(); run.last = null; save();
+    data = fresh(); buildSector(); run.last = null;
+    data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
+    save();
     ctx.entities.emit('runStart', {});
   };
   run.resume = () => {
@@ -81,8 +83,9 @@ export function createRun(ctx) {
     mission.money += amount;
     ctx.entities.emit('runMoney', { amount, total: data.money + mission.money });
   }
+  run.award = (amount) => pay(amount);   // credits from a mission script (run/objectives.js: rings, ore)
   ctx.entities.on('hit', (e) => {
-    if (!run.inMission || !mission) return;
+    if (!run.inMission || !mission || (e.target && e.target.ore)) return;
     mission.hits++;
     if (e.perfect) { mission.perfect++; mission.onBeat++; pay(R.money.perfect); }
     else if (e.heavy) { mission.onBeat++; pay(R.money.onBeat); }
@@ -95,10 +98,11 @@ export function createRun(ctx) {
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
+  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx);
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
-    ctx.launchMission({ ...missionSpec(node.kind, data.ship, run.sectorDef, node.row), hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    ctx.launchMission({ ...run.specFor(node.kind, node.row), hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
