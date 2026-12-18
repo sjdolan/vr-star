@@ -25,9 +25,9 @@ export function createModes(ctx) {
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
       const base = { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
-      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level });
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed });
       f.startLives = s.lives || 0;
-      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
     });
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];   // (ships held back for a later wave are not in the list yet)

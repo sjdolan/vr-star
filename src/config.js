@@ -274,8 +274,8 @@ export const CONFIG = {
   defenses: {
     maxShield: 10,          // laser hits the shields soak up
     maxHull: 40,            // laser hits the hull takes once the shields are gone (was 10, then 20)
-    rechargeDelay: 5,       // seconds without being hit before shields start recharging
-    rechargeRate: 0.7,      // shield points per second while recharging (about 14 s from empty)
+    rechargeDelay: 3.75,    // seconds without being hit before shields start recharging (everyone has what Flux Coils Mk I used to give: -25%)
+    rechargeRate: 0.98,     // shield points per second while recharging (about 10 s from empty; +40%)
   },
 
   // --- The enemy fighter: the "Talon" ---
@@ -672,11 +672,11 @@ export const CONFIG = {
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
       strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
-      asteroidrun: { label: 'ASTEROID RUN', blurb: 'the beacon lies BEYOND the hunters: fly through the belt and past them', info: '2 TALON hunters between you and the beacon; rocks are solid', bonus: 280, allies: [],
-                  foes: [['talon', 'hunter'], ['talon', 'ace']],
-                  script: { type: 'run', distance: 3200, pastFoes: 900, rocks: 110, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
+      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast KESTREL hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+                  foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
+                  script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
       timetrial: { label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
-                  script: { type: 'rings', count: 15, radiusStart: 60, radiusEnd: 26, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 120, silver: 70, bronze: 30, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+                  script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
