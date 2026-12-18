@@ -42,6 +42,7 @@ export function findHide(ctx, from, fwd, threat, maxDist, out) {
     if (u < 0 || u > 0.97) return;
     if (ctx.solids.segmentHit(from, cand, null) >= 0) return;
     toC.copy(cand).sub(from); const d = toC.length();
+    if (d > maxDist || toC.dot(fwd) < CONFIG.ai.cover.minAhead * d) return;
     const score = d * (1 + 0.5 * (1 - toC.dot(fwd) / (d || 1))) * 0.8; // station spots are a bit favoured: real cover
     if (score < best) { best = score; out.copy(cand); found = true; }
   };
@@ -57,6 +58,7 @@ export function findHide(ctx, from, fwd, threat, maxDist, out) {
       if (u < 0 || u > 0.97) continue;                                   // the shooter can still see it
       if (ctx.solids.segmentHit(from, cand, null) >= 0) continue;       // the run there is not clear
       toC.copy(cand).sub(from); const d = toC.length();
+      if (d > maxDist || toC.dot(fwd) < CONFIG.ai.cover.minAhead * d) continue;   // must be reachable: near, and not far behind the nose
       const score = d * (1 + 0.5 * (1 - toC.dot(fwd) / (d || 1)));
       if (score < best) { best = score; out.copy(cand); found = true; }
     }

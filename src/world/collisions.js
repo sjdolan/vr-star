@@ -106,6 +106,7 @@ export function createCollisions(ctx) {
       const dmg = damageFor(into, hit.scale);
       if (e.stats) { e.stats.crashes++; e.stats.crashDamage = (e.stats.crashDamage || 0) + dmg; const k = 'crash_' + e.state; e.stats[k] = (e.stats[k] || 0) + 1; if (e.realigning) e.stats.crash_realigning = (e.stats.crash_realigning || 0) + 1; if (e.drift) e.stats.crash_drifting = (e.stats.crash_drifting || 0) + 1; if (e.nudge && e.nudge.length() > 15) e.stats.crash_nudged = (e.stats.crash_nudged || 0) + 1;
       { const k3 = (e.avoidUrgency || 0) < 0.05 ? 'crash_unseen' : 'crash_seen'; e.stats[k3] = (e.stats[k3] || 0) + 1; e.stats.crashSpeed = (e.stats.crashSpeed || 0) + into; }
+      if (ctx.crashLog) { const sc = ctx.station && ctx.station.center; ctx.crashLog.push({ cls: e.cls, state: e.state, spd: Math.round(e.speed), into: Math.round(into), urg: +(e.avoidUrgency || 0).toFixed(2), dmg: +dmg.toFixed(1), kind: hit.kind, drift: !!e.drift, nudge: e.nudge ? Math.round(e.nudge.length()) : 0, stn: sc ? Math.round(sc.distanceTo(e.position)) : -1 }); }
       const k2 = 'hit_' + hit.kind; e.stats[k2] = (e.stats[k2] || 0) + 1; }
       if (dmg > 0) e.hit(dmg);
     }
