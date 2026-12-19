@@ -83,7 +83,9 @@ export function createRun(ctx) {
     mission.money += amount;
     ctx.entities.emit('runMoney', { amount, total: data.money + mission.money });
   }
-  run.award = (amount) => pay(amount);   // credits from a mission script (run/objectives.js: rings, ore)
+  run.award = (amount) => pay(amount);
+  // A pilot you rescued and brought home (rescue mission): kept on the run for the wingman roster (design doc phase 6, The Patch)
+  run.noteRescued = (name) => { if (!data) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name); };   // credits from a mission script (run/objectives.js: rings, ore)
   ctx.entities.on('hit', (e) => {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
     mission.hits++;
@@ -115,7 +117,7 @@ export function createRun(ctx) {
     if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
       out.outcome = 'retreat'; out.earned = 0;
     } else if (result.outcome === 'win') {
-      out.outcome = 'win'; out.bonus = def.bonus;
+      out.outcome = 'win'; out.bonus = def.bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + def.bonus;
       const before = ctx.player.defenses.hullFraction;
       data.hullFrac = Math.min(1, before + R.repairAfterWin);
@@ -128,6 +130,13 @@ export function createRun(ctx) {
       }
       if (!out.victory) data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
       if (out.victory) finishRun(true); else save();
+    } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
+      out.outcome = 'fail'; out.why = result.names || '';
+      data.money += m.money;
+      data.hullFrac = ctx.player.defenses.hullFraction; out.hullFrac = data.hullFrac;
+      node.done = true; data.current = node.id;
+      const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
+      save();
     } else {                                                  // beaten (or a draw): the run is over
       out.outcome = 'lose';
       data.over = true; data.money += m.money;
