@@ -23,6 +23,7 @@ import { solveLead } from '../weapons/lead.js';
 import { buildTalon, buildSabre, buildKestrel, buildBassDrop } from './shipModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { buildDestroyer } from './destroyerModels.js';
+import { buildFreighter } from './freighterModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
@@ -109,6 +110,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.focus = null;
+      f.route = null; f.routeIdx = 0; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
         f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1;
@@ -136,10 +138,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
-      const key = cls + '|' + (isAlly ? 'ally' : accent);   // (one model per class and colour, built the first time it is needed)
+      const key = cls + '|' + (isAlly ? 'ally' : accent) + (cls === 'freighter' ? '|' + (f.paint || '') : '');   // (one model per class and colour (and paint), built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : cls === 'bassdrop' ? buildBassDrop(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        m = cls === 'freighter' ? buildFreighter(f.paint || (isAlly ? 'collective' : 'syndicate'), isAlly ? CONFIG.ally.boltColor : accent) : (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : cls === 'bassdrop' ? buildBassDrop(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
@@ -1138,6 +1140,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
   function speedTarget0(dist) {
+    if (gotoNow) return E.maxSpeed * AI.goto.speed;
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
@@ -1203,11 +1206,47 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
 
   // One frame of flying and fighting for a live ship (shared by the AI fighters and the autopilot).
+  // ROUTE mode (a freighter: run/objectives.js sets f.route = [Vector3...]): ignore the fight, head for each waypoint in turn
+  // (its turret still fires), and at the last one set f.arrived (the mission script jumps it out).
+  // A waypoint it makes no headway on for `stallTime` seconds (its obstacle sense keeps pushing it off) is skipped.
+  let routeBest = Infinity, routeStall = 0, routeAt = -1;
+  function routeFly(dt) {
+    const R = f.route, FR = CONFIG.freighter;
+    tgt = null; f.target = null; f.state = 'attack';
+    let wp0 = R[f.routeIdx];
+    while (wp0 && f.routeIdx < R.length - 1) {   // reached it, or already past it (it lies behind me and the next one is ahead)
+      const d = root.position.distanceTo(wp0);
+      v1.copy(R[f.routeIdx + 1]).sub(wp0);
+      if (d < FR.waypointRadius || v2.copy(root.position).sub(wp0).dot(v1) > 0) { f.routeIdx++; wp0 = R[f.routeIdx]; } else break;
+    }
+    desired.copy(wp0).sub(root.position);
+    const d = desired.length(); desired.normalize();
+    if (routeAt !== f.routeIdx) { routeAt = f.routeIdx; routeBest = d; routeStall = 0; }
+    if (d < routeBest - 5) { routeBest = d; routeStall = 0; } else routeStall += dt;
+    const last = f.routeIdx === R.length - 1;
+    if (routeStall > FR.stallTime) { if (!last) f.routeIdx++; else if (d < FR.stallArrive) f.arrived = true; routeStall = 0; }
+    if (last && d < FR.waypointRadius) f.arrived = true;
+    f.idleSpeed = E.cruiseSpeed;
+  }
+  // GOTO mode (a scavenger: f.goto = a point, set by run/objectives.js): fly there flat out, but fight back when someone is on
+  // my tail (hit in the last few seconds, or an enemy close behind and aiming at me).
+  let gotoNow = false;
+  function gotoFly(dist) {
+    const onMe = tgt && dist < AI.goto.fightRange && (f.hitAge < AI.goto.hitMemory || aimOf(tgt) === f);
+    gotoNow = !onMe;
+    if (!gotoNow) return false;
+    f.state = 'attack'; f.drift = false; f.realigning = false;
+    desired.copy(f.goto).sub(root.position).normalize();
+    return true;
+  }
   function live(dt) {
     if (!possess) defenses.update(dt);
-    chooseTarget(dt);
+    gotoNow = false;
+    if (f.route) routeFly(dt); else chooseTarget(dt);
     let dist = 0;
-    if (tgt) {
+    if (f.route) { /* a freighter on its route: no dogfighting */ }
+    else if (f.goto && gotoFly(tgt ? tgt.position.distanceTo(root.position) : 1e9)) dist = tgt ? tgt.position.distanceTo(root.position) : 0;
+    else if (tgt) {
       dist = tgt.position.distanceTo(root.position);
       think(dt, dist, tgt.position);
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
@@ -1230,7 +1269,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       f.velocity.copy(fwd).multiplyScalar(f.speed);
     }
     if (tgt && isBig(tgt.cls) && E.hitRadius < 10) { f.stats.vsCorvetteTime = (f.stats.vsCorvetteTime || 0) + dt; if (f.hiding) f.stats.blindTime = (f.stats.blindTime || 0) + dt; }
-    if (tgt) shoot(dt, dist);
+    if (tgt && !gotoNow) shoot(dt, dist);
     if (turretSys) turretSys.update(dt);
     if (possess) return;
 
@@ -1247,7 +1286,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
 
     // You flew far away: bring this ship back near you (keeps its health).
-    if (pd > E.leaveDistance && !ctx.player.dead) { placeSafe(); resetMotion(); }
+    if (pd > E.leaveDistance && !ctx.player.dead && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
   }
 
   // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
@@ -1299,6 +1338,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         if (f.out) return;                         // out of lives
         respawnIn -= dt;
         if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(true); // (wait while your ship is a wreck)
+        return;
+      }
+      if (f.jumping > 0) {   // jumping out (a freighter at its jump point): stretch and streak forward, then gone
+        f.jumping -= dt;
+        const k = 1 - Math.max(0, f.jumping) / CONFIG.freighter.jumpTime;
+        root.scale.set(1 - 0.6 * k, 1 - 0.6 * k, 1 + 6 * k * k);
+        root.position.addScaledVector(fwd.set(0, 0, -1).applyQuaternion(root.quaternion), (60 + 2400 * k * k) * dt);
+        if (f.jumping <= 0) { f.dead = true; f.out = true; f.jumped = true; root.visible = false; f.setSelected(false); root.scale.set(1, 1, 1); if (turretSys) turretSys.reset(); ctx.entities.emit('shipJumped', { ship: f }); }
         return;
       }
       if (f.pre) { f.pre(); try { live(dt); } finally { f.post(); } }   // (training scripts: swap in this pilot's own numbers around its update)

@@ -24,10 +24,10 @@ export function createModes(ctx) {
       const team = lobby.ffa ? 'ffa' + i : 'team' + s.team;
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
-      const base = { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
-      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed });
+      const base = s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role });
       f.startLives = s.lives || 0;
-      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
     });
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];   // (ships held back for a later wave are not in the list yet)

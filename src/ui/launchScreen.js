@@ -29,7 +29,7 @@ const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
 export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, match, onLaunch }) {
   const L = CONFIG.launch, LB = CONFIG.lobby, MC = CONFIG.match;
-  const shipKeys = Object.keys(CONFIG.classes.list);
+  const shipKeys = Object.keys(CONFIG.classes.list).filter((k) => !CONFIG.classes.list[k].npcOnly);   // (the freighter is a mission ship only)
   const presetKeys = Object.keys(LB.presets);
   const N = LB.maxPilots;
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage may be blocked: fine */ } };

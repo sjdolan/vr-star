@@ -320,6 +320,21 @@ export const CONFIG = {
   // --- Ship classes (src/ship/classes.js): what you fly is picked on the launch screen ---
   // Numbers are multipliers on the normal values (so Rhythm mode's slower pacing still applies to every class).
   // hitRadius = how big the ship counts for bolts; crashRadius = how big it counts for rocks and wrecks.
+  // Faction paints: the colours of a ship that can be reskinned per faction (so far the freighter; phase 5 adds more ships
+  // and fills in the factions' real looks). name = what that faction calls the freighter class (design doc section 13).
+  paints: {
+    collective: { name: 'SUSTAIN',   hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x1e2a3a, cargo: [0x2fb8d8, 0xd85ccc, 0x6b5cff, 0xd8dde6], stripe: 0x35e0ff },
+    syndicate:  { name: 'BOOTLEG',   hull: 0x8f8170, dark: 0x463a30, emi: 0x24180e, cargo: [0xc8641e, 0xe0b81a, 0x6a8a3a, 0x7d6c5c], stripe: 0x9dff3a },
+    authority:  { name: 'CONTINUO',  hull: 0xe4e7ec, dark: 0x2c3442, emi: 0x1a2030, cargo: [0x2c4a8a, 0xdfe3ea, 0xa8202a], stripe: 0xffd34a },
+    choir:      { name: 'OFFERTORY', hull: 0xe9e2d0, dark: 0x5a4a6a, emi: 0x2a2234, cargo: [0xc9a24a, 0xf0ece0, 0x7a5aa0], stripe: 0xb98cff },
+  },
+  // The freighter's flying (enemies/fighter.js route mode): it heads for each waypoint of f.route in turn and jumps out at the last.
+  freighter: {
+    defaultPaint: 'collective',
+    waypointRadius: 160,    // a waypoint counts as reached this close (or once passed)
+    jumpTime: 1.1,          // seconds of the jump-out stretch before it is gone
+    stallTime: 9, stallArrive: 600,   // no headway on a waypoint for this long: skip it (the gate: jump if within stallArrive m)
+  },
   classes: {
     default: 'talon',
     list: {
@@ -402,6 +417,20 @@ export const CONFIG = {
         ai: {
           mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
           abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 10, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+        },
+      },
+      // --- The cargo freighter (src/enemies/freighterModel.js, design doc phase 4): an NPC ship for the cargo missions, never flown by you
+      // and not in the skirmish lobby (npcOnly). No forward guns, one light turret. It flies a ROUTE (f.route, set by run/objectives.js)
+      // to a jump point and jumps out. Its look comes from a faction paint (CONFIG.paints), the slot phase 5 reskins.
+      freighter: {
+        label: 'FREIGHTER', blurb: 'Cargo hauler, 74 m. Slow, tough, one light turret. Flies its route to a jump point.',
+        capital: true, noGuns: true, npcOnly: true,
+        hitRadius: 26, crashRadius: 22,
+        defenses: { maxShield: 1.6, maxHull: 3.6 },
+        blindSpots: [{ dir: [0, -1, 0.3], dist: 160, deg: 30 }, { dir: [0, 0, 1], dist: 200, deg: 22 }],   // under the belly and astern: the turret cannot reach
+        ai: {
+          mult: { turnRate: 0.13, cruiseSpeed: 0.42, minSpeed: 0.4, maxSpeed: 0.45, boostMultiplier: 0.7 },
+          abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 9, orbitK: 0, noGuns: true },
         },
       },
     },
@@ -518,6 +547,8 @@ export const CONFIG = {
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
     // Mission roles (run/objectives.js: CONFIG.run.missions[kind].roles). An ESCORT stays with the ship it guards; a capital ship
     // holding its post fights near that spot; attackers go for the mission's target first.
+    // a scavenger's dash for a cargo pod (salvage race, fighter.js gotoFly): it fights back only when someone is on its tail
+    goto: { fightRange: 450, hitMemory: 2.5, speed: 0.85 },
     escort: {
       leash: 900,           // an escort only takes on enemies this close to the ship it guards...
       dropMul: 1.35,        // ...and gives up a chase that gets this many leashes away (unless that ship is right on its tail)
@@ -696,10 +727,33 @@ export const CONFIG = {
                   script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
+      // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
+      // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
+      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 2 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 300,
+                  allies: [['freighter', 'ace', 1, { paint: 'collective' }], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
+                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 220, hulkGap: 330, gateRadius: 70,
+                            waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
+      raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 120,
+                  allies: [['talon', 'ace']],
+                  foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
+                         ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
+                            waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
+      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 KESTREL scavengers + a TALON claim-jumper, 100 s', bonus: 160, allies: [],
+                  foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
+                  script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
+      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 TALON circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
+                  allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
+                  foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
       boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'mining'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'asteroidrun'], ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'timetrial'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'asteroidrun']],
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
+    // What a convoy freighter's cargo pays when you destroy it (convoy raid)
+    cargo: { ORE: 90, FUEL: 140, TECH: 240 },
     // Mission scripts (run/objectives.js)
     objectives: { altMargin: 150, ambushDistance: 650, waveDistance: 1700 },
   },

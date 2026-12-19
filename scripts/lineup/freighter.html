@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d"><canvas id="c"></canvas>
+<script type="module">
+// The freighter in every faction paint (CONFIG.paints), side by side: node scripts/shot-freighter-paints.mjs
+import * as THREE from 'three';
+import { buildFreighter } from '/src/enemies/freighterModel.js';
+import { CONFIG } from '/src/config.js';
+const W = 1600, H = 700, cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H, false);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x070a14);
+sc.add(new THREE.HemisphereLight(0x9fb4ff, 0x201830, 1.4)); const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(-0.5, 0.8, 0.6); sc.add(sun);
+const keys = Object.keys(CONFIG.paints);
+const ships = keys.map((k) => buildFreighter(k, 0x35e0ff));
+ships.forEach((s, i) => { s.root.position.x = (i - (keys.length - 1) / 2) * 34; sc.add(s.root); });
+const cam = new THREE.PerspectiveCamera(22, W / H, 1, 2000);
+window.shot = (view) => {
+  ships.forEach((s) => s.root.rotation.set(0, view === 'side' ? Math.PI / 2 : 0, 0));
+  ships.forEach((s, i) => { s.root.position.set(view === 'side' ? 0 : (i - (keys.length - 1) / 2) * 34, view === 'side' ? (i - (keys.length - 1) / 2) * -24 : 0, 0); });
+  const P = { front34: [-110, 70, -230], side: [0, 5, 300], rear34: [120, 60, 230] }[view];
+  cam.position.set(...P); cam.lookAt(0, 0, 0); r.render(sc, cam);
+};
+window.keys = keys; window.ready = true;
+</script>
