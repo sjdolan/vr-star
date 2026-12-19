@@ -516,6 +516,22 @@ export const CONFIG = {
     retargetTime: 2,        // seconds between re-thinking who to attack
     stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
+    // Mission roles (run/objectives.js: CONFIG.run.missions[kind].roles). An ESCORT stays with the ship it guards; a capital ship
+    // holding its post fights near that spot; attackers go for the mission's target first.
+    escort: {
+      leash: 900,           // an escort only takes on enemies this close to the ship it guards...
+      dropMul: 1.35,        // ...and gives up a chase that gets this many leashes away (unless that ship is right on its tail)
+      selfDefence: 400,     // an enemy on my tail this close counts even outside the leash
+      guardWeight: 0.7,     // target score: this share of the distance from the guarded ship, the rest from me
+      threatMul: 0.55,      // an enemy going for the guarded ship looks this much closer
+      retargetTime: 1.2,    // escorts re-think more often (an attacker can switch to the ship they guard)
+      orbit: 280,           // with nothing to fight: circle the guarded ship at this radius
+      anchorLeash: 1100, anchorOrbit: 450, anchorRadius: 350,   // a capital ship holding its post (Hold the Line): fights enemies this near its post; past anchorRadius it is pulled back (fully by 2x)
+      focusMul: 0.55,       // an attacker: the mission's target looks this much closer than it is (you can still pull them off it)
+      // the attackers' plan (objectives.js plan): objective or escort? Scores; the highest wins (distance costs perKm per km)
+      plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
+              screen: 0.25, screenRange: 700, hurtBelow: 0.35, hurtAvoidWard: 0.6, keep: 0.2, perEscort: 2 },
+    },
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
     smart: true,            // false = the old simple pilot (kept for comparison tests)
     brain: null,            // name of a trained neural-net pilot in src/enemies/brains/ (null = the scripted pilot only)
@@ -659,18 +675,19 @@ export const CONFIG = {
       patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
-      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
+      // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
       ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 TALON + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
       aceduel:  { label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
                   foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
-      holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
+      holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
-      strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', bonus: 500, allies: [['talon', 'ace']],
+      strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
       asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast KESTREL hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],

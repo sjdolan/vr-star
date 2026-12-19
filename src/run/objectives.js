@@ -77,8 +77,94 @@ export function createObjectives(ctx, { scene, ship }) {
   const award = (n, why) => { if (ctx.run && ctx.run.award) ctx.run.award(n, why); };
 
   // ---------------- begin / end ----------------
+  // ---------------- mission roles for the AI (CONFIG.run.missions[kind].roles; tuning in CONFIG.ai.escort) ----------------
+  //   escort: 'ally' | 'foe'   that side's fighters guard their side's ward (its capital ship, else its bomber) and stay with it
+  //   focus:  'ally' | 'foe'   that side's fighters go for the OTHER side's ward first
+  //   hold:   true             the escort side's ward holds its starting post instead of chasing the fight across the map
+  let roles = null;
+  const sideOf = (f) => (f.team === playerTeam() ? 'ally' : 'foe');
+  function wardOf(side) {
+    const ships = ctx.fighters.all.filter((f) => f.active && sideOf(f) === side);
+    const L = (f) => CONFIG.classes.list[f.cls] || {};
+    return ships.find((f) => f.cls === 'corvette' || L(f).capital) || ships.find((f) => L(f).bomb) || null;
+  }
+  function assignRole(f) {
+    if (!roles || !f.active) return;
+    f.guard = null; f.focus = null;
+    const side = sideOf(f), ward = roles.wards[side];
+    if (f === ward) { if (roles.hold && roles.escort === side) f.guard = roles.post; return; }
+    if (roles.escort === side && ward) f.guard = ward;
+    if (roles.focus === side) f.focus = roles.wards[side === 'ally' ? 'foe' : 'ally'];
+  }
+  function applyRoles(r) {
+    roles = null;
+    if (!r) return;
+    roles = { ...r, wards: { ally: wardOf('ally'), foe: wardOf('foe') } }; planClock = 0;
+    const w = roles.escort && roles.wards[roles.escort];
+    roles.post = w ? { position: w.position.clone(), anchor: true } : null;
+    for (const f of ctx.fighters.all) assignRole(f);
+  }
+  api.roles = () => roles;
+
+  // ---- the attackers' plan: go for the objective (the other side's ward) or tie up an escort? ----
+  // Every `every` seconds each attacker scores the ward and each defender (CONFIG.ai.escort.plan) and the squad is shared out:
+  //   the ward scores higher the weaker its shields and hull are; a defender scores higher when it is on MY tail (or attacking a
+  //   squad mate), when it is close, when it is hurt, and when it sits by the ward (it will intercept anyone going in).
+  //   An attacker that is badly hurt keeps away from a capital ship's turrets. Not everyone goes for one escort: past `perEscort`
+  //   on one defender the rest go for the ward, and at least one attacker always keeps the pressure on the ward.
+  // The pick goes into f.focus (fighter.js chooseTarget favours it; it still hits back at whoever is on its tail).
+  let planClock = 0;
+  const frac = (d) => (d.shield + d.hull) / Math.max(1, d.maxShield + d.maxHull);
+  const aimAt = (s) => (s === ctx.player ? ctx.targeting && ctx.targeting.selected : s.target);
+  function plan(dt) {
+    if (!roles || !roles.focus) return;
+    planClock -= dt;
+    if (planClock > 0) return;
+    const P = CONFIG.ai.escort.plan;
+    planClock = P.every;
+    const side = roles.focus, other = side === 'ally' ? 'foe' : 'ally', ward = roles.wards[other];
+    const live = (f) => f && !f.dead && !f.out;
+    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && sideOf(f) === side && f !== roles.wards[side]);
+    if (!attackers.length) return;
+    if (!live(ward)) { for (const a of attackers) { a.focus = null; a.plan = null; } return; }
+    const defenders = ctx.ships.filter((s) => live(s) && s !== ward && (s === ctx.player ? side === 'foe' : !s.held && sideOf(s) === other));
+    const wardScore = P.ward + P.wardShieldsDown * (1 - ward.defenses.shieldFraction) + P.wardHurt * (1 - ward.defenses.hullFraction);
+    const opts = [];
+    for (const a of attackers) {
+      const hurt = frac(a.defenses);
+      const dW = a.position.distanceTo(ward.position);
+      let uw = wardScore - P.perKm * dW / 1000 - (hurt < P.hurtBelow ? P.hurtAvoidWard : 0) + (a.focus === ward ? P.keep : 0);
+      opts.push({ a, t: ward, u: uw });
+      for (const e of defenders) {
+        const d = a.position.distanceTo(e.position), at = aimAt(e);
+        let u = P.escort - P.perKm * d / 1000 + P.hurtTarget * (1 - frac(e.defenses));
+        if (at === a && d < P.threatRange) u += P.onMe;                                   // it is on my tail: deal with it
+        else if (at && attackers.includes(at) && at.position.distanceTo(e.position) < P.threatRange) u += P.onMate;   // it is on a squad mate
+        if (e.position.distanceTo(ward.position) < P.screenRange) u += P.screen;          // it guards the way in
+        if (a.focus === e) u += P.keep;
+        opts.push({ a, t: e, u });
+      }
+    }
+    // share out: best scores first, each attacker once, at most perEscort on one defender
+    opts.sort((x, y) => y.u - x.u);
+    const pick = new Map(), onE = new Map();
+    for (const o of opts) {
+      if (pick.has(o.a)) continue;
+      if (o.t !== ward && (onE.get(o.t) || 0) >= P.perEscort) continue;
+      pick.set(o.a, o); if (o.t !== ward) onE.set(o.t, (onE.get(o.t) || 0) + 1);
+    }
+    // keep at least one on the objective (the one it suits best), unless everyone is in a fight for its life
+    if (attackers.length >= 2 && ![...pick.values()].some((o) => o.t === ward)) {
+      let best = null;
+      for (const o of opts) if (o.t === ward && (!best || o.u > best.u) && !(pick.get(o.a).u - o.u > P.onMe * 0.8)) best = o;
+      if (best) pick.set(best.a, best);
+    }
+    for (const [a, o] of pick) { a.focus = o.t; a.plan = o.t === ward ? 'objective' : 'escort'; }
+  }
+
   function begin(spec) {
     cleanup(true);
+    applyRoles(spec && spec.roles);
     if (!spec || !spec.script) return;
     const s = spec.script;
     cur = { script: s, spec, t: 0, over: false, done: false };
@@ -91,6 +177,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function end() { cleanup(false); }
   function cleanup(keepLobby) {
+    if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
     if (!cur && !group) return;
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
     if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
@@ -145,6 +232,7 @@ export function createObjectives(ctx, { scene, ship }) {
       }
       if (!ctx.ships.includes(f)) ctx.ships.push(f);
       f.deployAt(pos, cen);
+      assignRole(f);
     });
     if (msg) say(msg, '#ff5a4a', 3.5);
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
@@ -429,6 +517,7 @@ export function createObjectives(ctx, { scene, ship }) {
 
   // ---------------- per frame ----------------
   function update(dt) {
+    if (roles && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) plan(dt);
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over) { panel.visible = false; return; }
     cur.t += dt;
