@@ -100,7 +100,7 @@ const interior = [instruments.object];   // things hidden while you sit in a cor
 let detail = null;
 if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
 // each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
-entities.on('shipClass', ({ key }) => { cockpit.setVariant(key); if (detail) detail.setVariant(key); });   // small lived-in details: switches, dials, screens, fan, dog tag...
+entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base || key); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
@@ -175,7 +175,7 @@ entities.on('droneDestroyed', () => {
 });
 
 entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
-entities.on('enemyFire', ({ distance, ally }) => audio.enemyLaser(Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1)));
+entities.on('enemyFire', ({ distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); });   // (a Choir pilot sings its shot: factions)
 // A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
 entities.on('enemyDestroyed', ({ byPlayer, distance }) => {
   audio.explosion();

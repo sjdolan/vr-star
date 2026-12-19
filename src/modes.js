@@ -7,7 +7,7 @@
 //   A ship's `team` decides who it may shoot: never its own team. Pilots on YOUR team fly as friends (green).
 //   In free-for-all every pilot is on a team of one. Presets are in CONFIG.lobby.
 // ---------------------------------------------------------------------------
-import { CONFIG } from './config.js';
+import { CONFIG, factionOf } from './config.js';
 
 export function createModes(ctx) {
   const L = CONFIG.lobby;
@@ -17,6 +17,7 @@ export function createModes(ctx) {
     const me = lobby.slots[0];
     ctx.player.startLives = me.lives || 0;   // each card can carry its own lives (launch screen)
     ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
+    ctx.player.faction = factionOf(me.ship, me.faction || 'collective');   // (an Authority flight forms up on you if you fly one of theirs)
     let n = 0;
     lobby.slots.forEach((s, i) => {
       if (i === 0 || !s.on || n >= ctx.fighters.all.length) return;
@@ -24,10 +25,11 @@ export function createModes(ctx) {
       const team = lobby.ffa ? 'ffa' + i : 'team' + s.team;
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
-      const base = s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
-      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role });
+      const fac = factionOf(s.ship, s.faction || null), FN = fac && fac !== 'collective' ? CONFIG.factions[fac] : null, SC = CONFIG.classes.list[s.ship] || {};
+      const base = SC.faction ? SC.label : FN && FN.names[s.ship] && s.ship !== 'freighter' ? FN.names[s.ship] : s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
+      f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac });
       f.startLives = s.lives || 0;
-      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
     });
     ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];   // (ships held back for a later wave are not in the list yet)

@@ -122,7 +122,7 @@ export function createCollisions(ctx) {
   const bodies = [];
   for (let i = 0; i < 12; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
   const hitOut = { depth: 0, normal: new THREE.Vector3(), point: new THREE.Vector3() }, nb = new THREE.Vector3();
-  const massOf = (cls) => S.mass[cls] || 1;
+  const massOf = (cls) => S.mass[cls] || S.mass[(CONFIG.classes.list[cls] || {}).base] || 1;
   function gather() {
     let k = 0;
     const p = ctx.player;

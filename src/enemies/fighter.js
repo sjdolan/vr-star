@@ -13,7 +13,8 @@
 // All the numbers live in CONFIG.enemy and CONFIG.ai (see config.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG, factionOf } from '../config.js';
+import { hasFactionModel, buildFactionShip } from './factionModels.js';
 import { avoidShips } from './shipAvoid.js';
 import { turnMul, cornerSpeed } from '../ship/cornering.js';
 import { createDefenses } from '../ship/defenses.js';
@@ -112,6 +113,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.focus = null;
       f.route = null; f.routeIdx = 0; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
         f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1;
@@ -139,10 +141,15 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
-      const key = cls + '|' + (isAlly ? 'ally' : accent) + (cls === 'freighter' ? '|' + (f.paint || '') : '');   // (one model per class and colour (and paint), built the first time it is needed)
+      const col = isAlly ? CONFIG.ally.boltColor : accent, fac = f.faction && f.faction !== 'collective' ? f.faction : null;
+      const key = cls + '|' + (isAlly ? 'ally' : accent) + '|' + (fac || '') + (cls === 'freighter' ? '|' + (f.paint || '') : '');   // (one model per class, colour and faction (and paint), built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = cls === 'freighter' ? buildFreighter(f.paint || (isAlly ? 'collective' : 'syndicate'), isAlly ? CONFIG.ally.boltColor : accent) : (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', isAlly ? CONFIG.ally.boltColor : accent) : cls === 'kestrel' ? buildKestrel(isAlly ? CONFIG.ally.boltColor : accent) : cls === 'bassdrop' ? buildBassDrop(isAlly ? CONFIG.ally.boltColor : accent) : isAlly ? buildSabre() : buildTalon(accent);
+        m = hasFactionModel(cls) ? buildFactionShip(cls, col)   // a faction's own fighter or gunboat (factionModels.js)
+          : cls === 'freighter' ? buildFreighter(f.paint || fac || (isAlly ? 'collective' : 'syndicate'), col)
+          : (cls === 'lance' || cls === 'bastion') ? buildDestroyer(cls, isAlly ? 'ally' : 'foe', col, fac)
+          : cls === 'corvette' ? buildCorvette(isAlly ? 'ally' : 'foe', col, fac)
+          : cls === 'kestrel' ? buildKestrel(col) : cls === 'bassdrop' ? buildBassDrop(col) : isAlly ? buildSabre() : buildTalon(accent);
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
@@ -281,6 +288,49 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     v1.copy(G.position).sub(root.position).normalize();
     desired.lerp(v1, clamp((d - R) / R, 0, 0.9)).normalize();
   }
+  // --- Faction flavour (CONFIG.factions[f.faction].ai, phase 5a) ---
+  const factionAI = () => (f.faction && CONFIG.factions[f.faction] && CONFIG.factions[f.faction].ai) || null;
+  // my flight: the fighters of my faction on my team, in ship-list order. The first one alive leads; the rest are wingmen.
+  // Returns the leader (null if I am the leader or fly alone) and sets f.flightRank (0 = leader).
+  function flightLeader() {
+    let lead = null, rank = 0;
+    for (const s of ctx.ships) {
+      if (s === f) break;
+      if (s.dead || s.out || s.team !== f.team || s.faction !== f.faction || isBig(s.cls) || s.route || s.goto) continue;
+      if (!lead) lead = s; rank++;
+    }
+    f.flightRank = rank;
+    return lead;
+  }
+  // Authority formation: until the fight is close, a wingman holds its slot off the leader (echelons either side, a little behind).
+  let formSpeed = 0; const formP = new THREE.Vector3(), formF = new THREE.Vector3();
+  function formationFly(dist, dt) {
+    f.inFormation = false;
+    const FA = factionAI(), FM = FA && FA.formation;
+    if (!FM || isBig(f.cls) || guardOf() || f.goto || f.route || f.state !== 'attack' || tailTimer > 0.2 || f.hitAge < 1.5) return;
+    const lead = flightLeader();
+    if (!lead || !tgt || dist < FM.breakRange * 0.8) return;
+    const lt = lead.target, ld = lt && !lt.dead ? lt.position.distanceTo(lead.position) : 1e9;
+    if (ld < FM.breakRange) return;   // the leader is in the fight: break formation
+    const k = Math.ceil(f.flightRank / 2), side = f.flightRank % 2 ? 1 : -1;
+    formP.set(side * FM.gap * k, 0, FM.back * k).applyQuaternion(lead.quaternion).add(lead.position);
+    formF.set(0, 0, -1).applyQuaternion(lead.quaternion);
+    const off = formP.distanceTo(root.position);
+    desired.copy(formP).addScaledVector(formF, 60 + off * 0.5).sub(root.position).normalize();
+    const behind = formP.clone().sub(root.position).dot(formF);
+    formSpeed = clamp((lead.speed || E.cruiseSpeed) + behind * 0.6, E.minSpeed, E.maxSpeed * FM.catchUp);
+    speedMode = 'form'; f.inFormation = true; f.stats.formT = (f.stats.formT || 0) + dt;
+  }
+  // Choir canon: voices fire in a round. Each Choir pilot rests on its own beat of the bar, and sings a note as it fires.
+  const CHOIR_SCALE = [0, 3, 5, 7, 10, 12, 15];   // a minor pentatonic, two octaves
+  function canonRest() {
+    const FA = factionAI(); if (!FA || !FA.canon) return false;
+    flightLeader();
+    const v = f.flightRank || 0, beat = ((f.__rhBeat % 4) + 4) % 4;
+    f.choirNote = CHOIR_SCALE[(beat * 2 + v * 3) % CHOIR_SCALE.length];
+    return beat === (v % 4);
+  }
+
   function chooseTarget(dt) {
     retarget -= dt;
     if (tgt && (tgt.dead || tgt.team === f.team)) { tgt = null; retarget = 0; }
@@ -289,6 +339,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (tgt && retarget > 0) return;
     retarget = (G ? ES.retargetTime : AI.retargetTime) + rand(0, 0.6);
     const F = f.focus && !f.focus.dead && !f.focus.out ? f.focus : null;
+    const FA = factionAI(), lead = FA && FA.focus ? flightLeader() : null;
     let best = null, bestScore = Infinity;
     for (const s of ctx.ships) {
       if (s === f || s.dead || s.team === f.team) continue;
@@ -301,6 +352,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         if (!G.anchor && aimOf(s) === G) score *= ES.threatMul;   // going for my ship: deal with it first
       }
       if (s === F) score *= AI.escort.focusMul;
+      if (FA && FA.swarm && !G) { let n = 0; for (const o of ctx.ships) if (o !== f && o.team === f.team && !o.dead && o.target === s) n++; if (n) score *= Math.pow(FA.swarm, Math.min(n, 3)); }   // Syndicate: gang up
+      if (FA && FA.focus && !G && lead && lead.target === s) score *= 0.45;   // Authority: the flight takes its leader's target
       if (s === tgt) score *= AI.stickiness;
       if (s.target === f) score *= AI.retaliate;
       if (score < bestScore) { bestScore = score; best = s; }
@@ -644,7 +697,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       const td = threat ? threat.position.distanceTo(root.position) : 0;
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
-      const weak = defenses.hull < defenses.maxHull * CONFIG.ai.fleeHullFrac;       // nearly dead: no more fighting until the shields are back
+      const weak = defenses.hull < defenses.maxHull * (E.fleeHullFrac ?? CONFIG.ai.fleeHullFrac);   // nearly dead (faction flavour: the Syndicate runs early, the Choir never): no more fighting until the shields are back
       if (weak && defenses.shield < defenses.maxShield * 0.15 && !confined && tgt && fleeCool <= 0 && E.hitRadius < 10 && !(chased && td < AI.fleeChaseRange)) {
         if (!(rechargeCool <= 0 && f.startThread(threat || tgt, 'tunnel', true))) { enter('flee', 45); fleeFrom = threat || tgt; }
         f.stats.flees = (f.stats.flees || 0) + 1; fleeCool = 6;
@@ -822,6 +875,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function separate() {
     for (const s of ctx.ships) {
       if (s === f || s === tgt || s.dead) continue;
+      if (f.inFormation && s.faction === f.faction && s.team === f.team) continue;   // (flying in formation: close on purpose)
       v1.copy(root.position).sub(s.position);
       const d = v1.length();
       if (d > AI.separation || d < 1e-3) continue;
@@ -1151,6 +1205,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (speedMode === 'thread') return AI.thread.speed;
     if (speedMode === 'loiter') return 32;
     if (speedMode === 'tight') return 40;
+    if (speedMode === 'form') return formSpeed;
     const ps = tgt.speed || E.cruiseSpeed;
     const P = AI.pursuit;
     let s = clamp(ps + (dist - P.standoff) * P.gain, E.minSpeed, E.maxSpeed);
@@ -1185,6 +1240,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (Math.acos(clamp(fwd.dot(v1), -1, 1)) > E.fireConeDeg * DEG) return;
     if (ctx.solids && ctx.solids.segmentHit(root.position, gunTgt.position) >= 0) return; // something solid is in the way: hold fire
     if (rh && !ctx.rhythm.aiBeatReady(f, Math.min(1, (f.state === 'hunt' ? 1 : CONFIG.rhythm.aiFireChance) * skill().beat))) return;   // (the hunter never skips a beat it has a shot on)
+    if (rh && canonRest()) return;   // Choir: this voice rests on its own beat of the bar
     fireCool = 1 / E.fireRate;
     const mz = E.muzzle || MUZZLE_TALON;
     v2.set(gunSide * mz.x, mz.y, mz.z).applyQuaternion(root.quaternion).add(root.position);
@@ -1194,7 +1250,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3, rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    lasers.fire(v2, onCone ? v1 : fwd, v3, (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1), rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
     // a Bass Drop's bomb: on the bar line in Rhythm mode (else every few seconds), only inside bombing range and only when lined up
     if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && dist < CONFIG.bomb.aiRange) {
       const B = CONFIG.bomb;
@@ -1204,7 +1260,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         ctx.turretGuns.fireBomb(v2, onCone ? v1 : fwd, v3, rh ? B.aiDamage * skill().dmg : B.damage, f);
       }
     }
-    ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
+    ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly, note: rh && f.choirNote !== undefined && factionAI() && factionAI().canon ? f.choirNote : undefined });
   }
 
   // One frame of flying and fighting for a live ship (shared by the AI fighters and the autopilot).
@@ -1251,6 +1307,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     else if (tgt) {
       dist = tgt.position.distanceTo(root.position);
       think(dt, dist, tgt.position);
+      formationFly(dist, dt);   // (Authority: hold formation until the fight is close)
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
     holdPost();

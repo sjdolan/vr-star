@@ -443,9 +443,12 @@ export function createCockpitDetail(ship, glowMat) {
     scopeCv.tex.needsUpdate = true;
   }
 
-  return {
+  let tintCol = null, baseRGB = hullMat.color.clone(); const baseEmi = hullMat.emissive.getHex();
+  const api = {
     object: root,
     // 'kestrel': bubble canopy, so the roof-mounted panel, pipes, globe screen and overhead lamps go away
+    // a faction's fighter (phase 5a): the interior takes on its colour (null = back to the class's own)
+    setTint(c) { tintCol = c; hullMat.color.copy(baseRGB); if (c != null) { const t = new THREE.Color(c); hullMat.color.multiply(t).multiplyScalar(1.35); hullMat.emissive.copy(t).multiplyScalar(0.16); } else hullMat.emissive.setHex(baseEmi); },
     setVariant(key) {
       const roof = key !== 'kestrel';
       // the destroyers' glass bridge has its own consoles: the fighter's side consoles and roof pieces would only block the glass
@@ -455,6 +458,7 @@ export function createCockpitDetail(ship, glowMat) {
       layBars(roof ? BAR_LINES.pillar : BAR_LINES.dash);
       // the Kestrel's lighter, pale-painted interior vs the Talon's dark armour
       hullMat.color.setRGB(roof ? 1 : 1.45, roof ? 1 : 1.55, roof ? 1 : 1.7);
+      baseRGB = hullMat.color.clone(); if (tintCol) api.setTint(tintCol);
       lamps.forEach((l, i) => { if (l.kind === 'over' || l.kind === 'header' || l.kind === 'caution') { lm.makeTranslation(l.x, l.y, l.z); if (!roof) lm.scale(new THREE.Vector3(0, 0, 0)); lampMesh.setMatrixAt(i, lm); } });
       lampMesh.instanceMatrix.needsUpdate = true;
     },
@@ -537,5 +541,6 @@ export function createCockpitDetail(ship, glowMat) {
       pos.needsUpdate = true;
     },
   };
+  return api;
 }
 const tmpR = new THREE.Matrix4();

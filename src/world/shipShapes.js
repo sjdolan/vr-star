@@ -8,6 +8,7 @@
 // The corvette's origin is the pilot's eye, high in the bridge tower: the hull's centre line sits ~5 m below it.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { CONFIG } from '../config.js';
 
 const shapes = {
   talon: {
@@ -46,6 +47,24 @@ const DESTROYER_BOXES = {
     [0, 9, 14, 5, 3, 7],           // command block
     [0, -6.8, 2, 4, 1, 30],        // keel
   ] },
+  // the faction gunboats (factionModels.js, origin at the hull centre)
+  hihat: { eye: [0, 0, 0], boxes: [
+    [0, 0.3, -20, 4.2, 3.2, 6],    // the cab and its nose cylinder
+    [0, 0, -1, 6, 6, 13],          // spine and cargo pods
+    [0, 0, 19.5, 5.5, 3.6, 5],     // engine block
+    [0, 10.8, -13, 4.2, 0.6, 4.2], // the hi-hat dishes
+  ] },
+  tamburo: { eye: [0, 0, 0], boxes: [
+    [0, 0, 0, 9.2, 9.2, 11],       // the drum
+    [0, 0, -14, 6.6, 6.6, 3.6],    // domed bridge
+    [0, 0, 13.5, 7, 7, 3.2],       // nozzle ring
+  ] },
+  canticle: { eye: [0, 0, 0], boxes: [
+    [0, 1.5, 0, 5.4, 6.6, 17.8],   // nave + roof
+    [-6.2, 5, -7, 2.6, 3.4, 2.6], [6.2, 5, -7, 2.6, 3.4, 2.6],   // bell towers
+    [-4.2, 11, 13, 2.2, 8, 2.2], [4.2, 11, 13, 2.2, 8, 2.2],     // stern spires
+    [0, 0, 21, 5.6, 4.6, 3.4],     // the organ pipes
+  ] },
   freighter: { eye: [0, 0, 0], boxes: [   // (freighterModel.js: origin at the middle of the spine)
     [0, 0.5, -32, 6.2, 4.6, 9],    // bridge block + nose step
     [0, 0, 0, 8.6, 8.6, 21.5],     // spine and cargo rings
@@ -71,6 +90,8 @@ for (const z of [-21, -13, -5, 3, 11, 18]) shapes.corvette.probes.push([-4.5, -5
 for (const z of [-17, -9, -1]) shapes.corvette.probes.push([-10.5, -2.3, z, 3.5], [10.5, -2.3, z, 3.5]);
 shapes.corvette.probes.push([0, 0.5, -6, 5], [0, 0.5, 6, 5]);
 
+// faction fighters (CONFIG.classes.list[k].base) use their base class's shape
+for (const [k, C] of Object.entries(CONFIG.classes.list)) if (C.base && !shapes[k] && shapes[C.base]) shapes[k] = shapes[C.base];
 for (const s of Object.values(shapes)) {
   s.boxes = s.boxes || null;
   let r = 0;

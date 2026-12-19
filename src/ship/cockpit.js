@@ -78,7 +78,10 @@ export function createCockpit(ship) {
   const setVariant = (key) => { variant = shells[key] ? key : 'talon'; for (const k in shells) shells[k].visible = k === variant; };
   setVariant('talon');
   // glowMat: the light strips (rhythm mode pulses them). setVariant('talon' | 'kestrel') picks the shell.
-  return { object: root, glowMat, setVariant, get variant() { return variant; }, update() {} };
+  // setTint(colour | null): a faction's fighter (phase 5a) paints the frame in its colour; null = the class's own paint
+  const frameMats = [hullMat, kestrelMat, bassMat], own = frameMats.map((m) => [m.color.getHex(), m.emissive.getHex()]);
+  const setTint = (c) => frameMats.forEach((m, i) => { m.color.setHex(c == null ? own[i][0] : c); if (c == null) m.emissive.setHex(own[i][1]); else m.emissive.setHex(c).multiplyScalar(0.14); });
+  return { object: root, glowMat, setVariant, setTint, get variant() { return variant; }, update() {} };
 }
 
 function buildShell(kind, hullMat, glowMat) {

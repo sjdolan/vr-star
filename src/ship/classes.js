@@ -11,7 +11,7 @@
 // All numbers are multipliers on the CURRENT values, so Rhythm mode's slower pacing still applies.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG, factionOf, baseClass } from '../config.js';
 import { buildCorvette } from '../enemies/corvetteModel.js';
 import { buildDestroyer } from '../enemies/destroyerModels.js';
 import { createBridge } from './bridge.js';
@@ -37,7 +37,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       if (bridge) bridge.root.visible = on && corv;
       cockpit.object.visible = on && !corv;
     },
-    apply(key) {
+    apply(key, faction = null) {
       api.restore();
       const C = CONFIG.classes.list[key] || CONFIG.classes.list[CONFIG.classes.default];
       ctx.shipClass = CONFIG.classes.list[key] ? key : CONFIG.classes.default;
@@ -53,16 +53,19 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       if (C.defenses) { set(d, 'maxShield', d.maxShield * (C.defenses.maxShield || 1)); set(d, 'maxHull', d.maxHull * (C.defenses.maxHull || 1)); }
       d.reset();
       set(ctx.player, 'radius', C.hitRadius);
-      set(ctx.player, 'cls', ctx.shipClass);   // (the AI looks at this: fighters sneak in behind a corvette)
+      set(ctx.player, 'cls', ctx.shipClass);
+      ctx.shipFaction = factionOf(ctx.shipClass, faction || 'collective');   // (phase 5a: a faction's fighter tints the cockpit; a big ship takes its paint)
+      const fac = ctx.shipFaction !== 'collective' ? ctx.shipFaction : null;   // (the AI looks at this: fighters sneak in behind a corvette)
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (isBig(ctx.shipClass)) {
         const k0 = ctx.shipClass;
         bridge = bridges[k0] || (bridges[k0] = k0 === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, k0));
         for (const b2 of Object.values(bridges)) b2.root.visible = false;
-        exterior = exteriors[ctx.shipClass];
+        const ek = ctx.shipClass + '|' + (fac || '');
+        exterior = exteriors[ek];
         if (!exterior) {
           const k = ctx.shipClass;
-          exterior = exteriors[k] = k === 'corvette' ? buildCorvette('player', 0x35e0ff) : buildDestroyer(k, 'player', 0x35e0ff);
+          exterior = exteriors[ek] = k === 'corvette' ? buildCorvette('player', 0x35e0ff, fac) : buildDestroyer(k, 'player', 0x35e0ff, fac);
           ship.add(exterior.root);
           // the turrets: AI-crewed unless you are sitting in one (seats.js). Their bolts are yours (lasers.fireBolt);
           // a destroyer's heavy triple fires flak (turretGuns.fireAI, owned by you)
@@ -76,7 +79,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
         bridge.root.visible = true; exterior.root.visible = true; cockpit.object.visible = false;
       }
       ctx.flight.reset();
-      ctx.entities.emit('shipClass', { key: ctx.shipClass });
+      ctx.entities.emit('shipClass', { key: ctx.shipClass, base: baseClass(ctx.shipClass), faction: ctx.shipFaction });
     },
     restore() {
       while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; }
@@ -84,8 +87,8 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       for (const e of Object.values(exteriors)) e.root.visible = false;
       if (ctx.seats) ctx.seats.reset();
       cockpit.object.visible = true;
-      ctx.shipClass = CONFIG.classes.default;
-      ctx.entities.emit('shipClass', { key: ctx.shipClass });
+      ctx.shipClass = CONFIG.classes.default; ctx.shipFaction = 'collective';
+      ctx.entities.emit('shipClass', { key: ctx.shipClass, base: ctx.shipClass, faction: 'collective' });
     },
   };
   ctx.classes = api;
