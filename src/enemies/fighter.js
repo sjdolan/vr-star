@@ -101,6 +101,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (f.dead) return;
       const r = defenses.damage(damage);
       f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
+      if (f.dmgBy) f.dmgBy.set(extra.source || null, (f.dmgBy.get(extra.source || null) || 0) + damage);   // who did how much (cargo missions: was it YOUR kill?)
       { const k = 'taken_' + f.state; f.stats[k] = (f.stats[k] || 0) + damage; const sc = extra.source && extra.source.stats;
         if (sc) { sc.dealt = (sc.dealt || 0) + damage; const k2 = 'dealt_' + extra.source.state; sc[k2] = (sc[k2] || 0) + damage; } }
       if (r.shieldHit) shieldFlash = 0.3;
@@ -236,6 +237,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
     resetMotion();
+    f.dmgBy = new Map();
     f.dead = false;
     root.visible = true;
     lasers.clear();
@@ -1299,12 +1301,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.ctl.thrustX = f.ctl.thrustY = 0; f.stats = { ...f.stats, time: 0 };
   };
   f.useClass = (cls) => showClass(cls);   // the autopilot: fly with the numbers of the player's ship class
+  // share (0..1) of the damage this ship has taken since it appeared that came from `who`
+  f.damageShare = (who) => { if (!f.dmgBy) return 0; let all = 0; for (const v of f.dmgBy.values()) all += v; return all > 0 ? (f.dmgBy.get(who) || 0) / all : 0; };
   // A late arrival (campaign ambush / waves): appear at `pos` heading for `lookAt`, with fresh defences.
   f.deployAt = (pos, lookAt) => {
     root.position.copy(pos);
     v2.copy(lookAt).sub(pos).normalize(); m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
-    defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear();
+    defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   const impulseStep = new THREE.Vector3();

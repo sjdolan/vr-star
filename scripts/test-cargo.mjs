@@ -38,9 +38,15 @@ for (const kind of kinds) {
     await p.screenshot({ path: `${out}/cargo-escort.png` });
     await p.evaluate(() => { window.__vrstar.objective.state.t = 33; }); await p.waitForTimeout(800);
     s = await state(); ok(s.held === 2, 'wave a released ahead of the freighter (held ' + s.held + ')');
-    // reach the gate: put the freighter on its last waypoint
-    await p.evaluate(() => { const w = window.__vrstar.objective.state.ward; w.routeIdx = w.route.length - 1; w.position.copy(w.route[w.route.length - 1]); });
-    s = await waitFor((x) => x.over); ok(s.result === 'win', 'freighter jumped -> win: ' + s.result);
+    // reach the gate WITHOUT having helped: the freighter jumps but the job is a fail
+    const toGate = () => p.evaluate(() => { const w = window.__vrstar.objective.state.ward; w.routeIdx = w.route.length - 1; w.position.copy(w.route[w.route.length - 1]); });
+    const shootRaider = (src) => p.evaluate((src) => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && !x.dead && x.team !== c.player.team); f.hit(99999, f.position, { source: src ? c.player : c.fighters.all.find((x) => x.active && x.team === c.player.team && x.cls !== 'freighter') }); }, src);
+    await shootRaider(false); await toGate();
+    s = await waitFor((x) => x.over); ok(s.result === 'fail', 'freighter jumped but only the wingman defended -> fail: ' + s.result);
+    await backToMap();
+    await launch(kind); await p.waitForTimeout(2500); await protect();
+    await shootRaider(true); await p.waitForTimeout(300); await toGate();
+    s = await waitFor((x) => x.over); ok(s.result === 'win', 'you shot a raider, freighter jumped -> win: ' + s.result);
     await backToMap(); s = await state(); ok(s.last === 'win', 'run screen: win');
     // losing the freighter = fail (the run goes on)
     await launch(kind); await p.waitForTimeout(2500); await protect();
@@ -61,6 +67,12 @@ for (const kind of kinds) {
     // the other two reach the gate
     await p.evaluate(() => { for (const f of window.__vrstar.objective.state.frs) if (!f.dead) { f.routeIdx = f.route.length - 1; f.position.copy(f.route[f.route.length - 1]); } });
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'one down, two escaped -> win: ' + s.result);
+    await backToMap();
+    // a freighter only your wingman shot does not count
+    await launch(kind); await p.waitForTimeout(2500); await protect();
+    await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, wing = c.fighters.all.find((x) => x.active && x.team === c.player.team); const f = o.frs[0]; for (let i = 0; i < 5; i++) f.hit(99999, f.position, { source: wing }); });
+    await p.evaluate(() => { for (const f of window.__vrstar.objective.state.frs) if (!f.dead) { f.routeIdx = f.route.length - 1; f.position.copy(f.route[f.route.length - 1]); } });
+    s = await waitFor((x) => x.over); ok(s.result === 'fail', 'only the wingman downed a freighter -> fail: ' + s.result);
     await backToMap();
     await launch(kind); await p.waitForTimeout(2500); await protect();
     await p.evaluate(() => { for (const f of window.__vrstar.objective.state.frs) { f.routeIdx = f.route.length - 1; f.position.copy(f.route[f.route.length - 1]); } });

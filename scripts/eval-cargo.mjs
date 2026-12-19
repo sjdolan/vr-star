@@ -14,7 +14,7 @@ await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.remo
 for (const kind of kinds) {
   await p.evaluate((kind) => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind, row: 2 }); }, kind);
   await p.waitForTimeout(2000);
-  const r = await p.evaluate(async ({ secs, kind, off }) => {
+  const r = await p.evaluate(async ({ secs, kind, off, help }) => {
     const c = window.__vrstar, o = c.objective.state;
     c.player.hit = () => {};
     if (off) c.ship.position.addScaledVector(c.ship.position.clone().normalize(), 3000);
@@ -26,6 +26,8 @@ for (const kind of kinds) {
     while (performance.now() - t0 < secs * 1000 && !c.match.over) {
       await new Promise((res) => setTimeout(res, 500)); n++;
       if (off) { c.flight.state.vel.set(0, 0, 0); }
+      // HELP=12: stand in for you: every 12 s one hostile near the ward (or the convoy) is shot down by "you"
+      if (help && n % (help * 2) === 0) { const tgtW = o.ward || (o.frs && o.frs.find((f) => !f.dead)); const fs = c.fighters.all.filter((f) => f.active && !f.dead && f.team !== c.player.team && (kind === 'raid' ? f.cls === 'freighter' : f.cls !== 'freighter')).sort((a, b) => a.position.distanceTo(tgtW ? tgtW.position : c.ship.position) - b.position.distanceTo(tgtW ? tgtW.position : c.ship.position)); if (fs[0]) for (let k = 0; k < 6; k++) fs[0].hit(9999, fs[0].position, { source: c.player }); }
       if (kind === 'escort' && ward && !ward.dead) {
         const foes = c.fighters.all.filter((f) => f.active && !f.dead && f.team !== c.player.team);
         att += foes.length; onWard += foes.filter((f) => f.target === ward).length;
@@ -38,7 +40,7 @@ for (const kind of kinds) {
     }
     wingD.sort((a, b) => a - b);
     return { t: Math.round(o.t), over: c.match.over, result: c.match.result && c.match.result.outcome, money: c.run.currentMoney(), log, attackersOnWard: att ? +(onWard / att).toFixed(2) : null, wingMedian: wingD[Math.floor(wingD.length / 2)] };
-  }, { secs, kind, off: !!process.env.PLAYER_OFF });
+  }, { secs, kind, off: !!process.env.PLAYER_OFF, help: +(process.env.HELP || 0) });
   console.log('=== ' + kind, JSON.stringify({ ...r, log: undefined })); for (const l of r.log) console.log('   ' + l);
   await p.evaluate(() => { const c = window.__vrstar; if (!c.match.over) c.match.conclude('lose', ''); }); await p.waitForTimeout(9000);
 }

@@ -246,7 +246,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45 },
+    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30 },
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -729,16 +729,16 @@ export const CONFIG = {
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 2 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 300,
+      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 300,
                   allies: [['freighter', 'ace', 1, { paint: 'collective' }], ['talon', 'ace']],
-                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
-                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 220, hulkGap: 330, gateRadius: 70,
+                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
+                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 260, basePay: 0.3, minPart: 1, hulkGap: 330, gateRadius: 70,
                             waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
       raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 120,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
-                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
+                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, minShare: 0.35, wingmanPay: 0.5, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
       salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 KESTREL scavengers + a TALON claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],

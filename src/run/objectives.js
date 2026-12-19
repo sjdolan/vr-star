@@ -600,18 +600,25 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.routeLen = len;
     say(`ESCORT THE ${paintName(w)}`, '#7dd8ff', 4);
   }
+  ctx.entities.on('enemyDestroyed', (e) => {
+    if (!cur || cur.over || cur.script.type !== 'escort') return;
+    cur.raiderKills = (cur.raiderKills || 0) + 1; cur.yourShare = (cur.yourShare || 0) + e.enemy.damageShare(ctx.player);
+  });
   function updateEscort(dt, s) {
     const w = cur.ward;
     if (!w) return finish('fail', 'No freighter');
     timedWaves();
     cur.gate.pulse(pulseOf(), 1);
     cur.marker.position.copy(cur.gate.pos); markerScale(cur.marker);
-    if (w.jumped) return finish('win');
+    // it only counts as YOUR escort if you shot down raiders too: at least `minPart` kills' worth of the damage on the raiders downed
+    if (w.jumped) return (cur.yourShare || 0) >= s.minPart ? finish('win') : finish('fail', 'Your wingman did all the defending');
     if (!alive(w) && !w.jumping) { say('FREIGHTER LOST', '#ff5a4a', 4); return finish('fail', 'Freighter lost'); }
     if (w.arrived && !w.jumping) {
       jumpOut(w);
-      const pay = Math.round(s.cargoPay * w.defenses.hullFraction);
-      award(pay, 'cargo'); say(`JUMPED OUT  +${pay}`, '#5dff8a', 4);
+      // the cargo pay: by the freighter's hull, and by how much of the defending was yours (your share of the damage on raiders shot down)
+      const part = cur.raiderKills ? cur.yourShare / cur.raiderKills : 0;
+      const pay = Math.round(s.cargoPay * w.defenses.hullFraction * (s.basePay + (1 - s.basePay) * part));
+      award(pay, 'cargo'); say((cur.yourShare || 0) >= s.minPart ? `JUMPED OUT  +${pay}` : 'JUMPED, BUT YOU LEFT IT TO YOUR WINGMAN', (cur.yourShare || 0) >= s.minPart ? '#5dff8a' : '#ff9a3a', 4);
     }
     const n = enemies().filter((e) => !e.dead).length, d = w.position.distanceTo(cur.gate.pos);
     drawPanel('CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
@@ -657,8 +664,12 @@ export function createObjectives(ctx, { scene, ship }) {
   const cargoValue = (f) => (CONFIG.run.cargo || {})[f.cargo] || 100;
   ctx.entities.on('enemyDestroyed', (e) => {
     if (!cur || cur.over || !cur.frs || !cur.frs.includes(e.enemy)) return;
-    const v = cargoValue(e.enemy); cur.destroyed++; cur.gain += v; award(v, 'cargo');
-    say(`${e.enemy.cargo || 'CARGO'} FREIGHTER DOWN  +${v}`, '#ffcf4a', 3);
+    // it only counts as YOUR raid if you did a real share of the damage (minShare); a freighter your wingman took alone pays half
+    const mine = e.enemy.damageShare(ctx.player) >= cur.script.minShare;
+    const v = Math.round(cargoValue(e.enemy) * (mine ? 1 : cur.script.wingmanPay));
+    if (mine) cur.destroyed++; else cur.wingKills = (cur.wingKills || 0) + 1;
+    cur.gain += v; award(v, 'cargo');
+    say(mine ? `${e.enemy.cargo || 'CARGO'} FREIGHTER DOWN  +${v}` : `WINGMAN'S KILL (${e.enemy.cargo})  +${v}`, mine ? '#ffcf4a' : '#9fd8ee', 3);
   });
   function updateRaid(dt, s) {
     const frs = cur.frs || [];
@@ -668,12 +679,13 @@ export function createObjectives(ctx, { scene, ship }) {
     const live = frs.filter((f) => alive(f) && !f.jumping);
     if (cur.waves.some((w) => w.fired)) for (const f of ctx.fighters.all) if (f.active && !f.held && alive(f) && f.team !== playerTeam() && f.cls !== 'freighter' && !alive(f.guard) && live.length) { f.guard = [...live].sort((a, b) => cargoValue(b) - cargoValue(a))[0]; f.noRecall = true; }
     timedWaves();
-    // your wingman goes for the freighter nearest to you
+    // your wingman covers you: it goes for the escort on your tail, else the escort nearest you (the freighters are your job)
     cur.focusClock -= dt;
     if (cur.focusClock <= 0) {
       cur.focusClock = 1.5;
-      let best = null, bd = Infinity;
-      for (const f of live) { const d = f.position.distanceTo(ctx.ship.position); if (d < bd) { bd = d; best = f; } }
+      const esc = enemies().filter((f) => !f.dead && f.cls !== 'freighter');
+      let best = esc.find((f) => f.target === ctx.player) || null, bd = Infinity;
+      if (!best) for (const f of esc) { const d = f.position.distanceTo(ctx.ship.position); if (d < bd) { bd = d; best = f; } }
       for (const a of ctx.fighters.all) if (a.active && a.team === playerTeam()) a.focus = best;
     }
     for (const f of frs) {
@@ -683,7 +695,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const flying = frs.filter((f) => alive(f) || (f.jumping > 0 && !f.jumped));
     if (!flying.length) {
       if (cur.destroyed > 0) { say(`CONVOY HIT: ${cur.destroyed}/${frs.length}`, '#5dff8a', 4); return finish('win'); }
-      say('THE CONVOY GOT AWAY', '#ff9a3a', 4); return finish('fail', 'The convoy got away');
+      say('THE CONVOY GOT AWAY', '#ff9a3a', 4); return finish('fail', cur.wingKills ? 'Only your wingman hit the convoy' : 'The convoy got away');
     }
     // the panel: what is still flying (and how hurt), and how long until the lead one reaches the gate
     const lead = live.reduce((a, f) => (!a || f.position.distanceTo(cur.gate.pos) < a.position.distanceTo(cur.gate.pos) ? f : a), null);
