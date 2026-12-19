@@ -182,6 +182,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       rows.forEach(([a, b], i) => { text(a, 300, 270 + i * 54, 28, '#cfe8ff', 'left', 'normal'); text(b, 980, 270 + i * 54, 30, '#ffffff', 'right'); });
       g.fillStyle = 'rgba(255,226,122,0.12)'; rrect(260, 500, 760, 90, 16); g.fill();
       text('CREDITS', 300, 545, 34, '#ffe27a', 'left'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
+      if (o.outcome === 'win' && o.detail) text(o.detail, W / 2, 606, 22, '#ffe27a', 'center', 'normal');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
       if (o.outcome === 'lose') text('Your ship was destroyed. Death ends the run.', W / 2, 640, 26, '#ff9a8a', 'center', 'normal');
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');

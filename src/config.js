@@ -729,16 +729,16 @@ export const CONFIG = {
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 300,
-                  allies: [['freighter', 'ace', 1, { paint: 'collective' }], ['talon', 'ace']],
+      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 100,
+                  allies: [['freighter', 'ace', 1, { paint: 'collective', scale: 0.7 }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
-                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 260, basePay: 0.3, minPart: 1, hulkGap: 330, gateRadius: 70,
+                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 420, basePay: 0.2, hulkGap: 330, gateRadius: 70,
                             waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
-      raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 120,
+      raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 60,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
-                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, minShare: 0.35, wingmanPay: 0.5, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
+                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
       salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 KESTREL scavengers + a TALON claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
@@ -753,7 +753,7 @@ export const CONFIG = {
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
                ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
-    cargo: { ORE: 90, FUEL: 140, TECH: 240 },
+    cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
     objectives: { altMargin: 150, ambushDistance: 650, waveDistance: 1700 },
   },

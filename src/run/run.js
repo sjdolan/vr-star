@@ -117,7 +117,7 @@ export function createRun(ctx) {
     if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
       out.outcome = 'retreat'; out.earned = 0;
     } else if (result.outcome === 'win') {
-      out.outcome = 'win'; out.bonus = def.bonus;
+      out.outcome = 'win'; out.bonus = def.bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + def.bonus;
       const before = ctx.player.defenses.hullFraction;
       data.hullFrac = Math.min(1, before + R.repairAfterWin);
