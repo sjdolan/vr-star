@@ -280,7 +280,7 @@ export const CONFIG = {
 
   // --- The enemy fighter: the "Talon" ---
   enemy: {
-    name: 'TALON',
+    name: 'SAWTOOTH',
     hitRadius: 6,           // size of its hit sphere (metres)
     turnRate: 119,          // degrees per second of PITCH (a bit above the player's 110); yaw is ai.axisRatio.yaw of it
     cruiseSpeed: 150,       // normal speed
@@ -343,7 +343,7 @@ export const CONFIG = {
     collective: {
       label: 'SYNTHWAVE COLLECTIVE', short: 'COLLECTIVE', badge: 0x35e0ff,
       ships: ['kestrel', 'talon', 'bassdrop', 'corvette', 'lance', 'bastion'],
-      names: { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION', freighter: 'SUSTAIN' },
+      names: { corvette: 'SEQUENCER', lance: 'LANCE', bastion: 'BASTION', freighter: 'SUSTAIN' },   // (the Collective's classes: Arp light, Sawtooth medium, Bass Drop heavy, Sequencer corvette, Bitcrusher destroyer)
       ai: {},
     },
     syndicate: {
@@ -379,11 +379,11 @@ export const CONFIG = {
     default: 'talon',
     list: {
       talon: {
-        label: 'TALON', blurb: 'Fast, nimble fighter. Twin cannons.',
+        label: 'SAWTOOTH', blurb: 'Fast, nimble fighter. Twin cannons.',
         hitRadius: 5, crashRadius: 6,
       },
       kestrel: {
-        label: 'KESTREL', blurb: 'Light interceptor. Quicker and more agile than the Talon, but thin shields and hull.',
+        label: 'ARP', blurb: 'Light interceptor. Quicker and more agile than the Sawtooth, but thin shields and hull.',
         hitRadius: 3.8, crashRadius: 4.5,
         flight: { minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0, maxPitchRate: 1.3, maxYawRate: 1.3, maxRollRate: 1.35, speedEase: 1.25 },
         thrusters: { accel: 1.25, maxNudge: 1.1 },
@@ -409,7 +409,7 @@ export const CONFIG = {
         },
       },
       corvette: {
-        label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
+        label: 'SEQUENCER', blurb: 'Corvette. ' + '' +  'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
         flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.3, maxYawRate: 0.3, maxRollRate: 0.3, speedEase: 0.7 },
         turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
@@ -462,7 +462,7 @@ export const CONFIG = {
       // --- Faction fighters (src/enemies/factionModels.js, design doc phase 5a). base = the class whose numbers they start from (flight,
       // defences, AI, hit / crash sizes, collision shape); anything here goes on top (multipliers multiply). faction = whose ship it is.
       // turrets: Syndicate fighters carry small bolted-on turrets (AI-crewed, they fire at whoever is in reach).
-      scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than a Kestrel but tougher.', card: 'light, scrappy',
+      scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than an Arp but tougher.', card: 'light, scrappy',
         flight: { maxSpeed: 0.96 }, defenses: { maxHull: 1.25 }, ai: { mult: { cruiseSpeed: 0.96, maxSpeed: 0.96 } } },
       shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Boxy and patched up, with a bolted-on tail turret.', card: 'fighter + tail turret',
         defenses: { maxShield: 0.85, maxHull: 1.2 }, flight: { maxPitchRate: 0.94, maxYawRate: 0.94 }, ai: { mult: { turnRate: 0.94 } } },
@@ -809,11 +809,11 @@ export const CONFIG = {
       patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
-      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
-      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 TALON + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
+      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
       aceduel:  { label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
@@ -823,7 +823,7 @@ export const CONFIG = {
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
       strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
-      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast KESTREL hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
       timetrial: { label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
@@ -843,14 +843,14 @@ export const CONFIG = {
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
-      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 KESTREL scavengers + a TALON claim-jumper, 100 s', bonus: 160, allies: [],
+      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
                   script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
-      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 TALON circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
+      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
                   foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
-      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],

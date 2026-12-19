@@ -26,7 +26,7 @@ export function createModes(ctx) {
       const friendly = !lobby.ffa && s.team === me.team;
       const accent = lobby.ffa ? CONFIG.foeColors[(i - 1) % CONFIG.foeColors.length] : L.teamColors[(s.team - 1) % L.teamColors.length];
       const fac = factionOf(s.ship, s.faction || null), FN = fac && fac !== 'collective' ? CONFIG.factions[fac] : null, SC = CONFIG.classes.list[s.ship] || {};
-      const base = SC.faction ? SC.label : FN && FN.names[s.ship] && s.ship !== 'freighter' ? FN.names[s.ship] : s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : { corvette: 'BULWARK', lance: 'LANCE', bastion: 'BASTION' }[s.ship] || (friendly ? 'SABRE' : 'TALON');
+      const base = SC.faction ? SC.label : FN && FN.names[s.ship] && s.ship !== 'freighter' ? FN.names[s.ship] : s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : (CONFIG.factions.collective.names[s.ship] || SC.label || 'SAWTOOTH');
       f.configure({ team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac });
       f.startLives = s.lives || 0;
       if (s.hold) { f.held = { slot: { team, name: `${base} ${i + 1}`, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
