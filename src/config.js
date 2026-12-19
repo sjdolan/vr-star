@@ -528,6 +528,9 @@ export const CONFIG = {
       orbit: 280,           // with nothing to fight: circle the guarded ship at this radius
       anchorLeash: 1100, anchorOrbit: 450, anchorRadius: 350,   // a capital ship holding its post (Hold the Line): fights enemies this near its post; past anchorRadius it is pulled back (fully by 2x)
       focusMul: 0.55,       // an attacker: the mission's target looks this much closer than it is (you can still pull them off it)
+      // the attackers' plan (objectives.js plan): objective or escort? Scores; the highest wins (distance costs perKm per km)
+      plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
+              screen: 0.25, screenRange: 700, hurtBelow: 0.35, hurtAvoidWard: 0.6, keep: 0.2, perEscort: 2 },
     },
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
     smart: true,            // false = the old simple pilot (kept for comparison tests)

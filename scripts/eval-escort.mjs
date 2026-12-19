@@ -34,11 +34,13 @@ for (const kind of kinds) {
         for (const f of ships) if (f !== ward && !big(f)) { const d = f.position.distanceTo(ward.position); s.escortD.push(d); s.samples++; if (d > 1200) s.far++; }
         const other = c.fighters.all.filter((f) => f.active && !f.dead && !sides[side](f) && !big(f));
         s.aimed = (s.aimed || 0) + other.filter((f) => f.target === ward).length; s.att = (s.att || 0) + other.length;
+        for (const f of other) if (f.plan) { s.plans = s.plans || {}; s.plans[f.plan] = (s.plans[f.plan] || 0) + 1; }
+        s.wardHp = Math.round(100 * (ward.defenses.hull + ward.defenses.shield) / (ward.defenses.maxHull + ward.defenses.maxShield));
       }
     }
     const out = {};
     for (const [k, s] of Object.entries(st)) { s.escortD.sort((a, b) => a - b); const q = (x) => Math.round(s.escortD[Math.floor(x * (s.escortD.length - 1))] || 0);
-      out[k] = { ward: s.ward, escortMedian: q(0.5), escortP90: q(0.9), farShare: +(s.far / Math.max(1, s.samples)).toFixed(2), wardMoved: Math.round(s.wardMove), attackersOnWard: +((s.aimed || 0) / Math.max(1, s.att)).toFixed(2) }; }
+      out[k] = { ward: s.ward, escortMedian: q(0.5), escortP90: q(0.9), farShare: +(s.far / Math.max(1, s.samples)).toFixed(2), wardMoved: Math.round(s.wardMove), attackersOnWard: +((s.aimed || 0) / Math.max(1, s.att)).toFixed(2), plans: s.plans, wardHp: s.wardHp }; }
     return { secs: n / 4, over: c.match.over, out };
   }, { secs, off });
   console.log(kind, JSON.stringify(r));
