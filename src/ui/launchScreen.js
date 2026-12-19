@@ -296,7 +296,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.classes.apply(lb.slots[0].ship);          // your ship's class numbers go on top of the pacing
     if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
     if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over
-    if (ctx.objective) ctx.objective.begin(spec && spec.script ? spec : null);   // a mission with its own goal (run/objectives.js)
+    if (ctx.objective) ctx.objective.begin(spec && (spec.script || spec.roles) ? spec : null);   // a mission with its own goal (run/objectives.js)
     ctx.entities.emit('launch', {});
   }
 

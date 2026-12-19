@@ -108,7 +108,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.out = false;
+      f.active = !!slot; f.out = false; f.guard = null; f.focus = null;
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
         f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1;
@@ -261,15 +261,42 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   // Pick who to attack: the nearest ship that is not on my team. Sticks with the current target
   // (it must look clearly worse before I switch), and likes to hit back at whoever is shooting at it.
+  // Mission roles (run/objectives.js sets them, CONFIG.ai.escort tunes them):
+  //   f.guard = a ship to protect (an escort) or { position, anchor: true } (a capital ship holding its post). It only takes on
+  //             enemies within `leash` of what it guards, best of all ones going for it, drops a chase that strays past `drop`,
+  //             and with nothing to fight it circles what it guards.
+  //   f.focus = the mission's target (go for it first, still hit back at whoever is on my tail).
+  const guardOf = () => { const g = f.guard; return g && !g.dead && !g.out && g !== f ? g : null; };
+  const aimOf = (s) => (s === ctx.player ? ctx.targeting && ctx.targeting.selected : s.target);
+  // A capital ship holding its post: it fights from where it is, but the further it strays, the harder it swings back.
+  function holdPost() {
+    const G = guardOf();
+    if (!G || !G.anchor) return;
+    const R = AI.escort.anchorRadius, d = root.position.distanceTo(G.position);
+    if (d <= R) return;
+    v1.copy(G.position).sub(root.position).normalize();
+    desired.lerp(v1, clamp((d - R) / R, 0, 0.9)).normalize();
+  }
   function chooseTarget(dt) {
     retarget -= dt;
     if (tgt && (tgt.dead || tgt.team === f.team)) { tgt = null; retarget = 0; }
+    const G = guardOf(), ES = AI.escort, leash = G ? (G.anchor ? ES.anchorLeash : ES.leash) : 0;
+    if (tgt && G && tgt.position.distanceTo(G.position) > leash * ES.dropMul && !(tgt.target === f && tgt.position.distanceTo(root.position) < ES.selfDefence)) { tgt = null; retarget = 0; }   // the chase ran too far from what I guard: go back
     if (tgt && retarget > 0) return;
-    retarget = AI.retargetTime + rand(0, 0.6);
+    retarget = (G ? ES.retargetTime : AI.retargetTime) + rand(0, 0.6);
+    const F = f.focus && !f.focus.dead && !f.focus.out ? f.focus : null;
     let best = null, bestScore = Infinity;
     for (const s of ctx.ships) {
       if (s === f || s.dead || s.team === f.team) continue;
-      let score = s.position.distanceTo(root.position);
+      const d = s.position.distanceTo(root.position);
+      let score = d;
+      if (G) {
+        const dg = s.position.distanceTo(G.position), onMe = s.target === f && d < ES.selfDefence;
+        if (dg > leash && !onMe) continue;                      // too far from what I guard: not my problem
+        score = dg * ES.guardWeight + d * (1 - ES.guardWeight);
+        if (!G.anchor && aimOf(s) === G) score *= ES.threatMul;   // going for my ship: deal with it first
+      }
+      if (s === F) score *= AI.escort.focusMul;
       if (s === tgt) score *= AI.stickiness;
       if (s.target === f) score *= AI.retaliate;
       if (score < bestScore) { bestScore = score; best = s; }
@@ -774,6 +801,17 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       desired.normalize();
       f.idleSpeed = clamp(ctx.flight.state.speed + (d - 20) * 0.5, 60, E.maxSpeed);
     } else { desired.copy(fwd); f.idleSpeed = E.cruiseSpeed; }
+    const G = guardOf();
+    if (G) {   // nothing to fight near what I guard: circle it (an escort close round its ship, a capital ship wide round its post)
+      const ES = AI.escort, R = G.anchor ? ES.anchorOrbit : ES.orbit;
+      v1.copy(root.position).sub(G.position);
+      const d = Math.max(1, v1.length()); v1.divideScalar(d);
+      up.set(0, 1, 0); if (G.quaternion) up.applyQuaternion(G.quaternion);
+      v2.crossVectors(up, v1); if (v2.lengthSq() < 0.01) v2.set(1, 0, 0); v2.normalize();
+      if (v2.dot(fwd) < 0) v2.negate();                        // keep circling the way I already face
+      desired.copy(v2).addScaledVector(v1, clamp((R - d) / R, -2.5, 1)).normalize();
+      f.idleSpeed = d > R * 2 ? E.maxSpeed : G.anchor ? E.minSpeed : clamp((G.speed || E.cruiseSpeed) + 25, E.minSpeed, E.cruiseSpeed);
+    }
   }
 
   // Keep clear of ships that are not the one being chased: push the heading away from any that is close.
@@ -1174,6 +1212,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       think(dt, dist, tgt.position);
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
+    holdPost();
     if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
     if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
     avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)

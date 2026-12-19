@@ -28,5 +28,5 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0) {
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;
   for (const [s, pilot, lives, o = {}] of M.foes) slots.push({ on: true, ship: s, team: 2, pilot, lives: lives || R.enemyLives, level: Math.max(1, Math.min(CONFIG.difficulty.levels.length, foeLevel + (o.level || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0) });
   while (slots.length < N) slots.push({ on: false, ship: 'talon', team: 2, pilot: 'ace' });
-  return { kind, label: M.label, blurb: M.blurb, bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map: sectorDef.map, level: foeLevel, script: M.script ? { ...M.script, sectorIdx, row } : null, lobby: { ffa: false, slots } };
+  return { kind, label: M.label, blurb: M.blurb, bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map: sectorDef.map, level: foeLevel, script: M.script ? { ...M.script, sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }

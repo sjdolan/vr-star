@@ -77,8 +77,38 @@ export function createObjectives(ctx, { scene, ship }) {
   const award = (n, why) => { if (ctx.run && ctx.run.award) ctx.run.award(n, why); };
 
   // ---------------- begin / end ----------------
+  // ---------------- mission roles for the AI (CONFIG.run.missions[kind].roles; tuning in CONFIG.ai.escort) ----------------
+  //   escort: 'ally' | 'foe'   that side's fighters guard their side's ward (its capital ship, else its bomber) and stay with it
+  //   focus:  'ally' | 'foe'   that side's fighters go for the OTHER side's ward first
+  //   hold:   true             the escort side's ward holds its starting post instead of chasing the fight across the map
+  let roles = null;
+  const sideOf = (f) => (f.team === playerTeam() ? 'ally' : 'foe');
+  function wardOf(side) {
+    const ships = ctx.fighters.all.filter((f) => f.active && sideOf(f) === side);
+    const L = (f) => CONFIG.classes.list[f.cls] || {};
+    return ships.find((f) => f.cls === 'corvette' || L(f).capital) || ships.find((f) => L(f).bomb) || null;
+  }
+  function assignRole(f) {
+    if (!roles || !f.active) return;
+    f.guard = null; f.focus = null;
+    const side = sideOf(f), ward = roles.wards[side];
+    if (f === ward) { if (roles.hold && roles.escort === side) f.guard = roles.post; return; }
+    if (roles.escort === side && ward) f.guard = ward;
+    if (roles.focus === side) f.focus = roles.wards[side === 'ally' ? 'foe' : 'ally'];
+  }
+  function applyRoles(r) {
+    roles = null;
+    if (!r) return;
+    roles = { ...r, wards: { ally: wardOf('ally'), foe: wardOf('foe') } };
+    const w = roles.escort && roles.wards[roles.escort];
+    roles.post = w ? { position: w.position.clone(), anchor: true } : null;
+    for (const f of ctx.fighters.all) assignRole(f);
+  }
+  api.roles = () => roles;
+
   function begin(spec) {
     cleanup(true);
+    applyRoles(spec && spec.roles);
     if (!spec || !spec.script) return;
     const s = spec.script;
     cur = { script: s, spec, t: 0, over: false, done: false };
@@ -91,6 +121,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function end() { cleanup(false); }
   function cleanup(keepLobby) {
+    if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; } roles = null; }
     if (!cur && !group) return;
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
     if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
@@ -145,6 +176,7 @@ export function createObjectives(ctx, { scene, ship }) {
       }
       if (!ctx.ships.includes(f)) ctx.ships.push(f);
       f.deployAt(pos, cen);
+      assignRole(f);
     });
     if (msg) say(msg, '#ff5a4a', 3.5);
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
