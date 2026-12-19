@@ -19,8 +19,8 @@ import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b' };
-const KIND_MARK = { ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+' };
+const KIND_COL = { ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a' };
+const KIND_MARK = { ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -163,10 +163,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X ship overview  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
+  // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
+  const goesOn = (o) => (o.outcome === 'win' && !o.victory) || o.outcome === 'retreat' || o.outcome === 'fail';
   function drawResult() {
     const o = run.last, d = run.data;
-    const head = o.outcome === 'win' ? (o.victory ? 'RUN COMPLETE' : 'MISSION CLEARED') : o.outcome === 'lose' ? 'RUN OVER' : 'RETREATED';
-    const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : '#ffd34a';
+    const head = o.outcome === 'win' ? (o.victory ? 'RUN COMPLETE' : 'MISSION CLEARED') : o.outcome === 'lose' ? 'RUN OVER' : o.outcome === 'fail' ? 'MISSION FAILED' : 'RETREATED';
+    const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : o.outcome === 'fail' ? '#ff9a3a' : '#ffd34a';
     g.save(); g.shadowColor = col; g.shadowBlur = 24; text(head, W / 2, 110, 84, col); g.restore();
     text(`${o.label}`, W / 2, 180, 30, '#9fd8ee');
     if (o.outcome === 'retreat') text('You left the fight: nothing counts and the mission is still open.', W / 2, 300, 28, '#d6ecfa', 'center', 'normal');
@@ -182,13 +184,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text('CREDITS', 300, 545, 34, '#ffe27a', 'left'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
       if (o.outcome === 'lose') text('Your ship was destroyed. Death ends the run.', W / 2, 640, 26, '#ff9a8a', 'center', 'normal');
+      if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
       if (o.victory) text('You reached the end of the sector. More sectors come in later builds.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
-      if (o.outcome !== 'win' || o.victory) {
+      if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
         text(`This run:  ${s.missions} missions  |  ${s.kills} kills  |  ${s.earned} credits earned   (best ${run.best.money})`, W / 2, 700, 24, '#bcd6ea', 'center', 'normal');
       }
     }
-    if (o.outcome === 'win' && !o.victory) button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
+    if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
     else if (o.outcome === 'retreat') button(contBtn, 'BACK TO THE MAP', '#35e0ff', false, 40);
     else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'LOBBY', '#7fb6d6', sel === 1, 38); }
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
@@ -371,14 +374,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (mode === 'map') fly();
     else if (mode === 'result') {
       const o = run.last;
-      if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { showNext(); tick(); }
+      if (goesOn(o)) { showNext(); tick(); }
       else if (sel === 0) startNew(); else toLobby();
     } else pick();
   }
   function back() {
     if (mode === 'ship') { tick(); show('map'); return; }
     if (mode === 'map') toLobby();
-    else if (mode === 'result') { const o = run.last; if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') showNext(); else toLobby(); }
+    else if (mode === 'result') { const o = run.last; if (goesOn(o)) showNext(); else toLobby(); }
     else if (mode === 'shop' || mode === 'dock') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
   }
   function move(d) {
@@ -397,7 +400,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     } else if (mode === 'ship') { if (inR(backBtn, p)) ok();
     } else if (mode === 'result') {
       const o = run.last;
-      if (o.outcome === 'win' && !o.victory || o.outcome === 'retreat') { if (inR(contBtn, p)) ok(); }
+      if (goesOn(o)) { if (inR(contBtn, p)) ok(); }
       else if (inR(newBtn, p)) { sel = 0; ok(); } else if (inR(lobbyBtn2, p)) { sel = 1; ok(); }
     } else {
       const list = entries(); layout(list);

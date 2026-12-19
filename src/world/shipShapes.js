@@ -46,6 +46,11 @@ const DESTROYER_BOXES = {
     [0, 9, 14, 5, 3, 7],           // command block
     [0, -6.8, 2, 4, 1, 30],        // keel
   ] },
+  freighter: { eye: [0, 0, 0], boxes: [   // (freighterModel.js: origin at the middle of the spine)
+    [0, 0.5, -32, 6.2, 4.6, 9],    // bridge block + nose step
+    [0, 0, 0, 8.6, 8.6, 21.5],     // spine and cargo rings
+    [0, -0.5, 30, 8.6, 5.5, 7.5],  // engine block
+  ] },
 };
 for (const [cls, D] of Object.entries(DESTROYER_BOXES)) {
   const [ex, ey, ez] = D.eye;
