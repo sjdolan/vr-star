@@ -2,7 +2,7 @@
 // map.js - builds one sector's branching map (Slay the Spire style), from a seed.
 //
 //   makeSector(sectorDef, rand) -> { rows: [[node, ...], ...], boss: node }
-//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair', next: [ids], done: false }
+//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact', next: [ids], done: false }
 //   Rows run left to right on screen; each node leads to 1-2 nodes in the next row; the last row is the boss.
 //   Every node can be reached from the start and leads on to the boss (no dead ends).
 // Also: a tiny seeded random number generator (so a saved run rebuilds the same map).
@@ -32,11 +32,15 @@ export function makeSector(def, rand, sectorIndex = 0) {
     rows.push(slots.map((col, i) => ({ id: `s${sectorIndex}r${r}c${col}`, row: r, col, kind: kinds[i], next: [], done: false })));
   }
   // services: a trader and a repair dock each sit in a different row after the first (and never fill a row: a fight is always possible)
+  // (a faction contact may also sit in the first row: helping a faction early gets you its loaners for the sector)
   const open = [];
   for (let r = 1; r < rowsN; r++) open.push(r);
+  let firstFree = true;
   for (const kind of CONFIG.run.services || []) {
-    if (!open.length) break;
-    const r = open.splice(rand.int(open.length), 1)[0], row = rows[r];
+    const may = kind === 'contact' && firstFree ? [...open, 0] : open;
+    if (!may.length) continue;
+    const r = may[rand.int(may.length)], row = rows[r];
+    if (r === 0) firstFree = false; else open.splice(open.indexOf(r), 1);
     if (row.length < 2) continue;
     rand.pick(row).kind = kind;
   }

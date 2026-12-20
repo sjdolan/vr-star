@@ -1368,6 +1368,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
+  // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
+  f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
+  f.vanish = () => { f.active = false; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); tgt = null; f.target = null; if (turretSys) turretSys.reset(); };
   const impulseStep = new THREE.Vector3();
   function drive(dt) {
     f.vel.copy(fl.vel); f.nudge.copy(fl.nudge); f.speed = fl.speed; f.drift = fl.drift; f.realigning = fl.realigning;

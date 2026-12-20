@@ -79,14 +79,17 @@ export function createMatch(ctx, camera) {
   });
 
   // Where to bring you back: the clear spot furthest from every living enemy, facing the nearest (src/spawns.js).
+  // A campaign run with the TELEPORTER (run/fleet.js): instead of a fresh life you jump into the next ship you own (ctx.teleport).
   function respawnPlayer() {
     const p = ctx.player;
-    ctx.spawns.respawnFor(p, ctx.ship.position, ctx.ship.quaternion);
+    const tp = ctx.teleport && ctx.teleport.active() ? ctx.teleport.jump() : null;   // swaps the ship class; may put you where that ship was
+    if (!tp || !tp.placed) ctx.spawns.respawnFor(p, ctx.ship.position, ctx.ship.quaternion);
     ctx.flight.reset();
     ctx.controls.throttle = 0;
     p.respawn();
     p.protect = M.respawnProtect;
-    ctx.entities.emit('playerReturned', { lives: p.lives });
+    if (tp) ctx.teleport.arrived(tp);   // (the hull that ship had)
+    ctx.entities.emit('playerReturned', { lives: p.lives, teleport: tp });
   }
 
   function finish() {
@@ -132,6 +135,10 @@ export function createMatch(ctx, camera) {
       if (step === 1 && t >= blackAt) { fade.go({ alpha: 1, color: 0x000000, seconds: M.deathBlackSeconds }); step = 2; }
       if (t >= doneAt) {
         if (finishAfterDeath) { finish(); return; }
+        if (p.lives > 0 && ctx.teleport && ctx.teleport.active() && !ctx.teleport.canJump()) {   // every ship you own is gone
+          p.lives = 0; p.out = true;
+          if (match.endOnPlayerOut && !match.over) { match.over = true; match.result = { outcome: 'lose', names: '' }; ctx.entities.emit('matchOver', match.result); finish(); return; }
+        }
         if (p.lives > 0) {
           respawnPlayer();
           match.phase = 'alive';

@@ -47,7 +47,10 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 //   name   a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
 // Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull for a foe by sector.
 // standing = { authority, syndicate } (run.data.standing): at a boss, good standing with the owner thins out and turns its escorts.
-export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random) {
+// extras = your own pilots for this mission (phase 6, run/fleet.js): [{ ship, pilot, faction, name, tag, level, lives }] in priority order.
+//   They take a generic mission wingman's place first (a plain SAWTOOTH / ARP on your side), then any free slot; the rest sit it out.
+//   A solo mission (M.solo: duels, races, mining) takes none.
+export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null) {
   const R = CONFIG.run, key = missionKey(kind, sectorDef), M = R.missions[key], N = CONFIG.lobby.maxPilots;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
@@ -79,10 +82,24 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     }
   }
   for (const f of foes) slots.push(f);
+  // --- your fleet, wingmen and loaners (phase 6) ---
+  const joined = [], benched = [];
+  if (extras && extras.length) {
+    const list = M.solo ? [] : extras.slice(0, R.fleet.maxExtras);
+    for (const e of extras) if (!list.includes(e)) benched.push(e);
+    const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && (sl.ship === 'talon' || sl.ship === 'kestrel');
+    for (const e of list) {
+      const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, own: true };
+      const gi = slots.findIndex(generic);
+      if (gi > 0) { slots[gi] = slot; joined.push(e); }
+      else if (slots.length < N) { slots.splice(1 + joined.length, 0, slot); joined.push(e); }
+      else benched.push(e);
+    }
+  }
   while (slots.length > N) { const j = slots.findIndex((x, i) => i > 0 && x.hold); slots.splice(j > 0 ? j : slots.length - 1, 1); }   // (the pilot pool is full: drop a late wave ship first)
   while (slots.length < N) slots.push({ on: false, ship: 'talon', team: 2, pilot: 'ace' });
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;
   return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map, owner, track: sectorDef.track, level: foeLevel,
-    defectors, dropped, helpers,
+    defectors, dropped, helpers, joined, benched,
     script: M.script ? { ...M.script, sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }
