@@ -13,7 +13,7 @@ export function createModes(ctx) {
   const L = CONFIG.lobby;
   ctx.ships = [ctx.player];
   ctx.applyLobby = (lobby) => {
-    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; }
+    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; f.runTag = null; }
     const me = lobby.slots[0];
     ctx.player.startLives = me.lives || 0;   // each card can carry its own lives (launch screen)
     ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
@@ -30,6 +30,7 @@ export function createModes(ctx) {
       const nm = s.name || `${base} ${i + 1}`;   // (a boss or an ace carries its own call sign)
       f.configure({ team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac });
       f.startLives = s.lives || 0;
+      f.runTag = s.tag || null;   // a campaign ship, wingman or loaner of yours (run/fleet.js keeps track of it)
       if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
     });

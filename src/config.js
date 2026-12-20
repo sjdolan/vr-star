@@ -790,12 +790,43 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
-    services: ['trader', 'repair'],   // non-combat nodes every sector map gets (see run/map.js)
+    services: ['trader', 'repair', 'contact'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
-      trader: { label: 'TRADER', blurb: 'spend credits: upgrades and repairs' },
+      trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
       repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
+      contact: { label: 'FACTION CONTACT', blurb: 'do a job for the Authority or the Syndicate: standing, and fighters on loan' },
     },
-    playerLives: 1,          // death ends the run (a Teleporter item will change that later)
+    // --- Phase 6: fleet and allies (run/fleet.js) ---
+    //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
+    //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
+    //   TELEPORTER (a trader relic): when your ship dies you jump into the next ship you own (an escort on the field, or one that
+    //   jumps in from the hangar). Without it your death ends the run; with it the run ends only when every ship you own is gone.
+    fleet: {
+      max: 4,                    // ships you can own at once (flagship included)
+      escortLives: 1,            // an owned ship flown by the AI: one life (shot down = gone for the run)
+      maxExtras: 3,              // your own ships + wingmen + loaners that can join one mission (the pilot pool is 10)
+      shipOffers: 1,             // ship cards on a trader's shelf
+      // price per class (and the first sector it is sold in); a boss win offers one of these free (reward card)
+      ships: { kestrel: { price: 200 }, talon: { price: 240 }, bassdrop: { price: 320 }, corvette: { price: 600, from: 1 }, lance: { price: 1100, from: 2 }, bastion: { price: 1100, from: 2 } },
+      bossShip: true,            // a boss win puts a free ship among the reward cards
+      teleporter: { price: 220, name: 'TELEPORTER', blurb: 'when your ship dies, jump into another ship you own. The run ends only when all of them are gone' },
+    },
+    //   The Patch: permanent wingmen. Rescue a pilot (rescue mission) or hire one at a trader. One life: shot down = gone for the run.
+    patch: {
+      max: 3, lives: 1, level: 3,
+      hirePrice: 170,
+      ships: ['talon', 'kestrel', 'bassdrop'], pilots: ['ace', 'hunter'],
+      names: ['FUZZ', 'ECHO', 'GLIDE', 'SIDECHAIN', 'VOCODER', 'TREMOLO', 'LFO', 'RESO', 'CHORUS', 'FLANGER', 'PORTAMENTO', 'BITRATE'],
+    },
+    //   Fighters on loan from a faction (faction contact node): how many depends on your standing with it after the job.
+    loans: {
+      missions: 2,               // combat missions a loan lasts
+      job: 2, rival: -1,         // standing for the faction you help / the other one
+      byStanding: [[1, 1], [3, 2]],   // [standing at least, fighters lent]
+      level: 3, lives: 1,
+      priceStanding: 0.04,       // their sector's trader prices: -4% per point of standing with its owner (+4% per point below 0)
+    },
+    playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
@@ -825,7 +856,7 @@ export const CONFIG = {
     },
     // Mission types. A pilot entry is [ship, personality].
     missions: {
-      patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
+      patrol:   { solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
       bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
@@ -835,19 +866,19 @@ export const CONFIG = {
       ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
-      aceduel:  { label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
+      aceduel:  { solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
                   foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
       holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
       strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
-      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+      asteroidrun: { solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
-      timetrial: { label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+      timetrial: { solo: true, label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
                   script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
-      mining:   { label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
+      mining:   { solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
@@ -862,7 +893,7 @@ export const CONFIG = {
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
-      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
+      salvage:  { solo: true, label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
                   script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
       rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,

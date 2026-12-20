@@ -36,7 +36,7 @@ const kill = () => p.evaluate(() => { const c = window.__vrstar; for (const f of
 for (let si = 0; si < 4; si++) {
   await p.evaluate((si) => { const c = window.__vrstar; c.run.data.sectorIdx = si; c.player.defenses.hull = c.player.defenses.maxHull; c.run.data.hullFrac = 1;
     const sec = c.CONFIG.run.sectors[si]; c.run.data.sector = { rows: [[{ id: 'x', kind: 'boss', row: sec.rows, next: [] }]], boss: null }; c.runScreen.show('map'); }, si);
-  await p.waitForTimeout(1600);
+  await p.waitForTimeout(4000);
   await p.keyboard.press('Enter'); await p.waitForTimeout(900);
   ok((await mode()) === 'story', `sector ${si}: the boss taunts first`);
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/taunt-${si}.png` });

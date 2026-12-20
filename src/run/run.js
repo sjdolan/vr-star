@@ -21,6 +21,7 @@ import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
 import { missionSpec, missionDef } from './missions.js';
 import { upgradable, priceOf, creditMult } from './items.js';
+import { createFleet, shipLabel } from './fleet.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors; an older save starts a fresh run)
 
@@ -39,6 +40,7 @@ export function createRun(ctx) {
     get sectorDef() { return R.sectors[data.sectorIdx]; },
   };
   ctx.run = run;
+  createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
@@ -51,6 +53,7 @@ export function createRun(ctx) {
     data.sector = makeSector(R.sectors[data.sectorIdx], makeRng(data.seed + data.sectorIdx * 7919), data.sectorIdx);
   }
   const save = () => store(KEY, JSON.stringify(data));
+  run.save = save;
   function validSave(d) {
     return d && d.v === VERSION && d.sector && Array.isArray(d.sector.rows) && R.sectors[d.sectorIdx] && !d.over && Number.isFinite(d.money) && Number.isFinite(d.hullFrac);
   }
@@ -58,7 +61,7 @@ export function createRun(ctx) {
   run.summary = () => { try { const d = JSON.parse(load(KEY) || 'null'); return validSave(d) ? d : null; } catch (e) { return null; } };
 
   run.newRun = () => {
-    data = fresh(); buildSector(); run.last = null;
+    data = fresh(); run.initFleet(data); buildSector(); run.last = null;
     data.story = ['intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
     data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
     save();
@@ -70,6 +73,7 @@ export function createRun(ctx) {
     data = d; run.last = null;
     data.items = data.items || {}; data.pending = data.pending || null; data.rs = data.rs || 1;   // (saves from the first build have no items yet)
     data.standing = data.standing || { authority: 0, syndicate: 0 }; data.story = data.story || []; data.flags = data.flags || {}; data.sectorWins = data.sectorWins || 0;
+    run.initFleet(data);   // (a save from before phase 6: the ship you fly becomes your fleet of one)
   };
   run.available = () => {
     if (!data) return [];
@@ -88,7 +92,10 @@ export function createRun(ctx) {
   }
   run.award = (amount) => pay(amount);
   // A pilot you rescued and brought home (rescue mission): kept on the run for the wingman roster (design doc phase 6, The Patch)
-  run.noteRescued = (name) => { if (!data) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name); };   // credits from a mission script (run/objectives.js: rings, ore)
+  run.noteRescued = (name) => {
+    if (!data) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name);
+    if (mission && mission.recruits && !mission.recruits.some((w) => w.name === name)) mission.recruits.push({ name, ship: 'talon', pilot: 'ace' });   // joins The Patch when the mission ends
+  };   // credits from a mission script (run/objectives.js: rings, ore)
   ctx.entities.on('hit', (e) => {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
     mission.hits++;
@@ -103,12 +110,16 @@ export function createRun(ctx) {
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
-  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing);
+  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras());
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row);
+    // with the TELEPORTER every other ship you own is one more "life" (match.js asks ctx.teleport where to put you)
+    const me = mission.spec.lobby.slots[0];
+    me.lives = R.playerLives + (run.hasTeleporter() ? run.reserves().length : 0);
     ctx.launchMission({ ...mission.spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    run.fleetBegin(mission);
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
@@ -117,14 +128,15 @@ export function createRun(ctx) {
     run.inMission = false;
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     m.money = Math.round(m.money);
-    const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false };
+    const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
+    if (result) out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
     if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
       out.outcome = 'retreat'; out.earned = 0;
     } else if (result.outcome === 'win') {
       out.outcome = 'win'; out.bonus = def.bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + def.bonus;
       const before = ctx.player.defenses.hullFraction;
-      data.hullFrac = Math.min(1, before + R.repairAfterWin);
+      data.hullFrac = before; run.repairFleet(R.repairAfterWin);   // (every ship you own gets the repair)
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + def.bonus;
@@ -139,12 +151,15 @@ export function createRun(ctx) {
         if (data.sectorIdx + 1 < R.sectors.length) { data.sectorIdx++; data.current = null; data.sectorWins = 0; buildSector(); data.story.push('arrive_' + R.sectors[data.sectorIdx].id); }
         else { out.victory = true; data.over = true; out.story.push('ending'); }
       }
-      if (!out.victory) data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
+      if (!out.victory) {
+        data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
+        if (node.kind === 'boss' && R.fleet.bossShip && !run.fleetFull()) { const ks = shuffled(run.shipsForSale()); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship
+      }
       if (out.victory) finishRun(true); else save();
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
       out.outcome = 'fail'; out.why = result.names || '';
       data.money += m.money;
-      data.hullFrac = ctx.player.defenses.hullFraction; out.hullFrac = data.hullFrac;
+      data.hullFrac = ctx.player.defenses.hullFraction; run.repairFleet(0); out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       save();
@@ -188,36 +203,56 @@ export function createRun(ctx) {
   const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
   function shuffled(arr) { const r = rng(), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function pickOffers(n) { return shuffled(upgradable(data.items)).slice(0, n); }
-  run.itemPrice = (id) => priceOf(id, (data.items[id] || 0) + 1, data.sectorIdx);
+  run.itemPrice = (id) => Math.round(priceOf(id, (data.items[id] || 0) + 1, data.sectorIdx) * run.priceMult() / 5) * 5;
+  // what a shelf entry costs: an upgrade, a ship, the Teleporter or a pilot for hire (prices rise by sector; standing with the owner helps)
+  run.stockPrice = (e) => {
+    const rise = (1 + R.sectorPriceRise * data.sectorIdx) * run.priceMult(), r5 = (v) => Math.round(v / 5) * 5;
+    if (e.id.startsWith('ship:')) return run.shipPrice(e.ship);
+    if (e.id === 'relic:teleporter') return r5(R.fleet.teleporter.price * rise);
+    if (e.id === 'pilot') return r5(R.patch.hirePrice * rise);
+    return run.itemPrice(e.id);
+  };
+  run.repairPrice = () => Math.round(R.repairPrice * run.priceMult() / 5) * 5;
   const give = (id) => { data.items[id] = Math.min(R.maxLevel, (data.items[id] || 0) + 1); };
   const clearPending = () => { data.pending = null; save(); };
 
   // the reward after a won mission: take one (id), or skip (null) for a few credits
   run.takeReward = (id) => {
     if (!data.pending || data.pending.type !== 'reward') return;
-    if (id && data.pending.offers.includes(id)) give(id); else data.money += R.skipCredits;
+    if (id && id.startsWith('ship:') && data.pending.offers.includes(id)) run.addShip(id.slice(5));
+    else if (id && data.pending.offers.includes(id)) give(id); else data.money += R.skipCredits;
     clearPending();
   };
   // choosing a non-combat node: its screen opens (saved, so a reload comes back to it)
   run.visit = (node) => {
     data.current = node.id; node.done = true;
-    if (node.kind === 'trader') data.pending = { type: 'shop', stock: pickOffers(R.shopItems).map((id) => ({ id, sold: false })), repairSold: false };
+    if (node.kind === 'trader') {
+      const stock = pickOffers(R.shopItems).map((id) => ({ id, sold: false }));
+      for (const k of shuffled(run.shipsForSale()).slice(0, R.fleet.shipOffers)) stock.push({ id: 'ship:' + k, ship: k, sold: false });   // the shipyard
+      if (!run.hasTeleporter()) stock.push({ id: 'relic:teleporter', sold: false });
+      if (data.patch.length < R.patch.max) stock.push({ id: 'pilot', pilot: run.makePilot(rng()), sold: false });   // a pilot for hire
+      data.pending = { type: 'shop', stock, repairSold: false };
+    } else if (node.kind === 'contact') data.pending = { type: 'contact', used: false };
     else data.pending = { type: 'dock', used: false };
     save();
   };
   run.buy = (i) => {
     const p = data.pending, e = p && p.type === 'shop' && p.stock[i];
     if (!e || e.sold) return false;
-    const price = run.itemPrice(e.id);
+    const price = run.stockPrice(e);
     if (data.money < price) return false;
-    data.money -= price; give(e.id); e.sold = true; save(); return true;
+    if (e.id.startsWith('ship:')) { if (!run.addShip(e.ship)) return false; }
+    else if (e.id === 'relic:teleporter') data.relics.teleporter = true;
+    else if (e.id === 'pilot') { if (!run.addWingman(e.pilot)) return false; }
+    else give(e.id);
+    data.money -= price; e.sold = true; save(); return true;
   };
   run.buyRepair = () => {
     const p = data.pending;
-    if (!p || p.type !== 'shop' || p.repairSold || data.money < R.repairPrice || data.hullFrac >= 0.999) return false;
-    data.money -= R.repairPrice; data.hullFrac = Math.min(1, data.hullFrac + R.repairShare); p.repairSold = true; save(); return true;
+    if (!p || p.type !== 'shop' || p.repairSold || data.money < run.repairPrice() || !run.fleetNeedsRepair()) return false;
+    data.money -= run.repairPrice(); run.repairFleet(R.repairShare); p.repairSold = true; save(); return true;
   };
-  run.dockRepair = () => { const p = data.pending; if (!p || p.type !== 'dock' || p.used) return false; data.hullFrac = Math.min(1, data.hullFrac + R.dockRepairShare); clearPending(); return true; };
+  run.dockRepair = () => { const p = data.pending; if (!p || p.type !== 'dock' || p.used) return false; run.repairFleet(R.dockRepairShare); clearPending(); return true; };
   run.dockUpgrade = (id) => { const p = data.pending; if (!p || p.type !== 'dock' || p.used || !data.items[id] || data.items[id] >= R.maxLevel) return false; give(id); clearPending(); return true; };
   run.leave = () => { if (data && data.pending && data.pending.type !== 'reward') clearPending(); };
   run.upgradableOwned = () => Object.keys(data.items).filter((id) => data.items[id] < R.maxLevel);

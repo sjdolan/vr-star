@@ -1,0 +1,162 @@
+// ---------------------------------------------------------------------------
+// fleet.js - phase 6 of the campaign: the ships you own, the Teleporter, your wingmen (The Patch) and fighters on loan.
+//
+//   Saved in run.data:
+//     fleet   [{ id, ship, hull }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
+//     escorts true = the ships you are not flying come along as AI escorts; false = they wait in the hangar
+//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into the next ship you own
+//     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
+//     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
+//   Any ship of yours that is shot down (by AI or under you) is LOST for the run.
+//
+//   run.fleetExtras()   the pilots to add to a mission (run/missions.js missionSpec extras), in priority order
+//   ctx.teleport        the hook match.js calls when your ship dies: { active(), canJump(), jump(), arrived(tp) }
+// ---------------------------------------------------------------------------
+import { CONFIG } from '../config.js';
+import { factionShip } from './missions.js';
+
+const label = (k) => (CONFIG.classes.list[k] || {}).label || String(k).toUpperCase();
+export const shipLabel = label;
+
+export function createFleet(ctx, run) {
+  const R = CONFIG.run, FL = R.fleet;
+  const D = () => run.data;
+
+  // --- saved state ---
+  run.initFleet = (d) => {   // a fresh run, or an older save that has no fleet yet
+    if (!Array.isArray(d.fleet) || !d.fleet.length) { d.fleet = [{ id: 'f1', ship: d.ship || R.startShip, hull: d.hullFrac ?? 1 }]; d.flag = 'f1'; }
+    if (!d.fleet.some((s) => s.id === d.flag)) d.flag = d.fleet[0].id;
+    if (d.escorts === undefined) d.escorts = true;
+    d.relics = d.relics || {}; d.patch = d.patch || []; d.loans = d.loans || []; d.nextId = d.nextId || 10;
+    d.ship = run.flagship(d).ship;
+  };
+  run.flagship = (d = D()) => d.fleet.find((s) => s.id === d.flag) || d.fleet[0];
+  run.reserves = (d = D()) => d.fleet.filter((s) => s.id !== d.flag);
+  const newId = (p) => `${p}${D().nextId++}`;
+  const syncFlag = () => { const d = D(), f = run.flagship(); f.hull = d.hullFrac; d.ship = f.ship; };   // (data.hullFrac is the flagship's hull)
+
+  // swap the ship you fly (hangar)
+  run.setFlag = (id) => {
+    const d = D(), to = d.fleet.find((s) => s.id === id);
+    if (!to || id === d.flag) return false;
+    syncFlag();
+    d.flag = id; d.hullFrac = to.hull; d.ship = to.ship;
+    run.save(); return true;
+  };
+  run.setEscorts = (on) => { D().escorts = !!on; run.save(); };
+  run.fleetFull = () => D().fleet.length >= FL.max;
+  run.addShip = (ship) => { const d = D(); if (run.fleetFull()) return null; const s = { id: newId('f'), ship, hull: 1 }; d.fleet.push(s); return s; };
+  run.hasTeleporter = () => !!(D().relics || {}).teleporter;
+  run.addWingman = (w) => { const d = D(); if (d.patch.length >= CONFIG.run.patch.max) return null; const e = { id: newId('w'), ...w }; d.patch.push(e); return e; };
+  // hull repairs (trader, dock, after a win) fix every ship you own
+  run.repairFleet = (share) => { const d = D(); d.hullFrac = Math.min(1, d.hullFrac + share); for (const s of d.fleet) if (s.id !== d.flag) s.hull = Math.min(1, s.hull + share); syncFlag(); };
+  run.fleetNeedsRepair = () => { const d = D(); return d.hullFrac < 0.999 || run.reserves().some((s) => s.hull < 0.999); };
+
+  // ships the shipyard may sell in this sector (not one you already own)
+  run.shipsForSale = () => { const d = D(); return Object.entries(FL.ships).filter(([k, v]) => CONFIG.classes.list[k] && (v.from || 0) <= d.sectorIdx && !d.fleet.some((s) => s.ship === k)).map(([k]) => k); };
+  run.shipPrice = (k) => Math.round(FL.ships[k].price * (1 + R.sectorPriceRise * D().sectorIdx) * run.priceMult() / 5) * 5;
+  // a pilot for hire: a random name not already in The Patch
+  run.makePilot = (rnd) => {
+    const P = R.patch, used = new Set(D().patch.map((w) => w.name)), free = P.names.filter((n) => !used.has(n));
+    return { name: free.length ? free[Math.floor(rnd() * free.length)] : `PILOT ${D().nextId}`, ship: P.ships[Math.floor(rnd() * P.ships.length)], pilot: P.pilots[Math.floor(rnd() * P.pilots.length)] };
+  };
+  // standing with the sector's owner changes its traders' prices
+  run.priceMult = () => {
+    const d = D(), own = R.sectors[d.sectorIdx].faction, st = own && d.standing && d.standing[own] !== undefined ? d.standing[own] : 0;
+    return Math.max(0.75, Math.min(1.25, 1 - R.loans.priceStanding * st));
+  };
+
+  // --- loans: a faction contact's job ---
+  run.loanSize = (st) => { let n = 0; for (const [at, k] of R.loans.byStanding) if (st >= at) n = k; return n; };
+  run.doJob = (fac) => {
+    const d = D(), p = d.pending;
+    if (!p || p.type !== 'contact' || p.used) return false;
+    const rival = fac === 'authority' ? 'syndicate' : 'authority';
+    run.shiftStanding({ [fac]: R.loans.job, [rival]: R.loans.rival });
+    const n = run.loanSize(d.standing[fac] || 0), sh = factionShip('talon', fac).ship, short = CONFIG.factions[fac].short;
+    d.loans = d.loans.filter((l) => l.faction !== fac);   // a new job replaces that faction's old loan
+    for (let i = 0; i < n; i++) d.loans.push({ id: newId('l'), faction: fac, ship: sh, name: `${short} ${label(sh)} ${i + 1}`, left: R.loans.missions });
+    p.used = true; p.result = { fac, n };
+    d.pending = null; run.save();
+    return { fac, n };
+  };
+
+  // --- a mission's extra pilots: loaners first (use them or lose them), then The Patch, then your other ships ---
+  run.fleetExtras = () => {
+    const d = D(), out = [];
+    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
+    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
+    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    return out;
+  };
+
+  // --- during a mission ---
+  // m = run.mission: m.flag (the ship you are in), m.lost (tags gone), m.recruits (wingmen won), m.spec.joined
+  const fighterOf = (tag) => ctx.fighters.all.find((f) => f.active && f.runTag === tag);
+  run.fleetBegin = (m) => {
+    m.flag = D().flag; m.lost = new Set(); m.recruits = [];
+    // owned escorts carry their damage, like your own ship
+    for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
+  };
+  // the ships you could still jump into: escorts alive on the field first (nearest), then ships waiting in the hangar
+  function candidates() {
+    const m = run.mission, d = D();
+    if (!m) return [];
+    const out = [];
+    for (const s of d.fleet) {
+      if (s.id === m.flag || m.lost.has('ship:' + s.id)) continue;
+      const f = fighterOf('ship:' + s.id);
+      if (f && (f.dead || f.out)) continue;
+      out.push({ s, f: f || null, dist: f ? f.position.distanceTo(ctx.ship.position) : 1e9 });
+    }
+    return out.sort((a, b) => a.dist - b.dist);
+  }
+  ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost) m.lost.add('ship:' + m.flag); });
+  ctx.entities.on('shipOut', (e) => {
+    const m = run.mission, tag = e.ship && e.ship.runTag;
+    if (!run.inMission || !m || !m.lost || !tag) return;
+    m.lost.add(tag);
+    if (tag.startsWith('ship:') && run.hasTeleporter() && !ctx.player.out) ctx.player.lives = Math.max(1, ctx.player.lives - 1);   // one ship fewer to jump into
+  });
+  ctx.teleport = {
+    active: () => !!(run.inMission && run.mission && run.mission.lost && run.hasTeleporter()),
+    canJump: () => candidates().length > 0,
+    jump() {
+      const c = candidates()[0];
+      if (!c) return null;
+      const m = run.mission;
+      let hull = c.s.hull, placed = false;
+      if (c.f) {   // an escort on the field: you take its place (and its damage)
+        hull = c.f.maxHull ? c.f.hull / c.f.maxHull : hull;
+        ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
+        c.f.vanish();
+        ctx.ships = ctx.ships.filter((x) => x !== c.f);
+        placed = true;
+      }
+      m.flag = c.s.id;
+      if (ctx.items) ctx.items.restore();             // (upgrades come off, the new class goes on, the upgrades go back on top)
+      ctx.classes.apply(c.s.ship);
+      if (ctx.items) ctx.items.apply(D().items);
+      return { placed, ship: c.s.ship, label: label(c.s.ship), hull, fromHangar: !c.f };
+    },
+    arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
+  };
+
+  // After the mission (not a retreat): lost ships, wingmen and loans go; the ship you ended in is your flagship. Returns news lines.
+  run.fleetEnd = (m, combat) => {
+    const d = D(), news = [];
+    if (!m.lost) return news;
+    // escorts that made it home keep their damage
+    for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
+    const old = d.flag;
+    if (m.flag !== old) { news.push(`TELEPORTED into your ${label(run.flagship({ ...d, flag: m.flag }).ship)}: it is now your ship`); d.flag = m.flag; }
+    for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); news.push(`your ${label(s.ship)} was destroyed: LOST`); }
+    for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); news.push(`${w.name} was shot down: gone for the run`); }
+    for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }
+    if (combat) for (const l of [...d.loans]) { l.left--; if (l.left <= 0) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} returns to the ${CONFIG.factions[l.faction].short}: loan over`); } }
+    for (const w of m.recruits || []) { const e = run.addWingman(w); news.push(e ? `${w.name} joins THE PATCH (your wingmen)` : `${w.name} is safe, but THE PATCH is full`); }
+    if (d.fleet.length) { const f = run.flagship(); d.ship = f.ship; }
+    return news;
+  };
+  return run;
+}

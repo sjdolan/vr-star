@@ -130,7 +130,10 @@ export function createHud(ship, entities) {
   entities.on('playerRespawn', () => { msg.visible = false; msgHold = false; });
   entities.on('menuOpen', () => { msg.visible = false; msgHold = false; });   // (the lobby / run screens cover the view: no ghost "VICTORY" behind them)
   entities.on('enemyDestroyed', (e) => { if (e.byPlayer) showMessage('Enemy Destroyed', '#7dff6b', 2.2); });
-  entities.on('playerReturned', (e) => showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3));
+  entities.on('playerReturned', (e) => {
+    if (e.teleport) { showMessage(`TELEPORTED: ${e.teleport.label}${e.lives === 1 ? '  (LAST SHIP)' : ''}`, '#9d8bff', 3.5); return; }   // (campaign fleet: run/fleet.js)
+    showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3);
+  });
   entities.on('spectate', () => showMessage('OUT OF LIVES - SPECTATING', '#9fd8ee', 5));
   entities.on('shipOut', (e) => { showMessage(`${e.ship.name} ELIMINATED`, '#7dff6b', 2.5); });
   entities.on('matchOver', (r) => { if (r.outcome === 'win') showMessage('VICTORY', '#5dff8a', 0); else if (r.outcome === 'lose') showMessage('DEFEATED', '#ff6a5a', 0); else showMessage('DRAW', '#ffd34a', 0); });
