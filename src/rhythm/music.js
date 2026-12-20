@@ -53,6 +53,19 @@ export function createMusic({ ac, master, noise }) {
   // Pads sit in their own bus so the kick can "duck" them (the pumping feel).
   const padBus = ac.createGain(); padBus.gain.value = 1; padBus.connect(bus); padBus.connect(reverbIn);
 
+  // A short-lived envelope ADDED onto a long-lived level (the pads' ducking, the snare's reverb gate): a ConstantSource
+  // that plays the shape once and is thrown away. These used to be scheduled on the bus gains themselves, every beat,
+  // for the whole match (a list of automation events on one node that the browser may keep growing); the music
+  // started to crackle after a few loops on the Quest.
+  // pts: [time, value] pairs, the first is a jump, the rest linear ramps.
+  function envelope(param, t, pts) {
+    const c = ac.createConstantSource();
+    c.offset.setValueAtTime(pts[0][1], pts[0][0]);
+    for (let i = 1; i < pts.length; i++) c.offset.linearRampToValueAtTime(pts[i][1], pts[i][0]);
+    c.connect(param);
+    c.start(t); c.stop(pts[pts.length - 1][0] + 0.01);
+  }
+
   // --- Instruments (each creates short-lived nodes) ---
   function kick(t, accent) {
     const o = ac.createOscillator(), g = ac.createGain();
@@ -65,9 +78,7 @@ export function createMusic({ ac, master, noise }) {
     o.connect(g); g.connect(bus);
     o.start(t); o.stop(t + 0.36);
     // pumping: the pads dip as the kick lands and swell back
-    padBus.gain.cancelScheduledValues(t);
-    padBus.gain.setValueAtTime(0.35, t);
-    padBus.gain.linearRampToValueAtTime(1, t + spb * 0.8);
+    envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);
   }
   function snare(t) {
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -81,8 +92,7 @@ export function createMusic({ ac, master, noise }) {
     o.type = 'triangle'; o.frequency.setValueAtTime(230, t); o.frequency.exponentialRampToValueAtTime(130, t + 0.1);
     og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     o.connect(og); og.connect(bus); og.connect(gate); o.start(t); o.stop(t + 0.16);
-    gate.gain.cancelScheduledValues(t);
-    gate.gain.setValueAtTime(0.9, t); gate.gain.setValueAtTime(0.9, t + 0.26); gate.gain.linearRampToValueAtTime(0, t + 0.3);
+    envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
   }
   function hat(t, vol) {
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -206,8 +216,7 @@ export function createMusic({ ac, master, noise }) {
     o.type = 'sine'; o.frequency.setValueAtTime(mtof(midi) * 1.6, t); o.frequency.exponentialRampToValueAtTime(mtof(midi), t + 0.12);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     o.connect(g); g.connect(bus); g.connect(gate); o.start(t); o.stop(t + 0.32);
-    gate.gain.cancelScheduledValues(t);
-    gate.gain.setValueAtTime(0.6, t); gate.gain.setValueAtTime(0.6, t + 0.2); gate.gain.linearRampToValueAtTime(0, t + 0.24);
+    envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]);
   }
 
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
@@ -240,6 +249,7 @@ export function createMusic({ ac, master, noise }) {
   }
 
   return {
+    pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
     // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
     start(startTime, trk = TRACKS[0]) {
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;

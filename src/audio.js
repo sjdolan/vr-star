@@ -33,7 +33,7 @@ export function createAudio() {
 
   // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
   // all through a low-pass filter. update() raises pitch, brightness and volume with speed.
-  let engine = null, engineT = -1;
+  let engine = null, engineT = -1, engineKey = '';
   function buildEngine() {
     const out = ac.createGain(); out.gain.value = 0;
     const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = 2;
@@ -108,8 +108,11 @@ export function createAudio() {
       const t = ac.currentTime;
       // 6 parameter changes go to the audio thread per call: at 90 frames a second that is a steady stream of work
       // for it. The changes glide anyway (time constants 0.12-0.3 s), so 20 updates a second sound the same.
-      if (t - engineT < 0.05) return;
-      engineT = t;
+      // ...and only when something changed: cruising at a steady throttle sends nothing at all (long-lived nodes
+      // should not pile up automation events over a whole match).
+      const key = cut ? 'cut' : `${Math.round(speedFraction * 50)}${boosting ? 'b' : ''}`;
+      if (t - engineT < 0.05 || key === engineKey) return;
+      engineT = t; engineKey = key;
       if (cut) { // drift mode: engine off, just a faint low rumble
         engine.o1.frequency.setTargetAtTime(30, t, 0.25);
         engine.o2.frequency.setTargetAtTime(30.3, t, 0.25);
