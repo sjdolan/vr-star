@@ -293,6 +293,7 @@ export function createHulks(scene) {
 
   const c = new THREE.Vector3(), lp = new THREE.Vector3(), ls = new THREE.Vector3(), le = new THREE.Vector3(),
     ps = new THREE.Vector3(), pe = new THREE.Vector3(), pd = new THREE.Vector3(), nl = new THREE.Vector3(), cl = new THREE.Vector3(), dd = new THREE.Vector3();
+  const focusList = []; let focusN = -1;
   const nearCopy = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
 
   const solid = {
@@ -349,10 +350,25 @@ export function createHulks(scene) {
       out.depth = best; out.damageScale = H.damageScale; out.kind = 'wreck';
       return true;
     },
+    // focus(): only the wrecks that reach into a ball (see solids.js) for segmentHit, until focus(null).
+    focus(centre, R) {
+      focusN = -1;
+      if (!centre) return;
+      let n = 0;
+      for (const h of hulks) {
+        const reach = R + h.boundR;
+        if (reach >= half) return;                   // too big for the wrapping field: test everything
+        nearCopy(h, centre, c);
+        if (c.distanceToSquared(centre) <= reach * reach) focusList[n++] = h;
+      }
+      focusN = n;
+    },
     // Line a -> b against all the boxes (slab test). Returns 0..1 of first contact or -1.
     segmentHit(a, b, normalOut) {
       let best = -1;
-      for (const h of hulks) {
+      const n = focusN >= 0 ? focusN : hulks.length;
+      for (let j = 0; j < n; j++) {
+        const h = focusN >= 0 ? focusList[j] : hulks[j];
         nearCopy(h, a, c);
         // quick reject: is the segment anywhere near this wreck?
         dd.subVectors(b, a);
@@ -396,8 +412,9 @@ export function createHulks(scene) {
 
   // Warm work-lights for the station: one point light that follows you when you are near the station (so the tunnels are not black).
   const stationHulk = kind === 'tunnels' ? hulks[0] : null;
-  const glowLight = new THREE.PointLight(0xffa860, 0, 260, 1.4);
-  scene.add(glowLight);
+  // (only on a map with the tunnel station: even switched down to 0, a light costs every lit pixel on screen some work)
+  const glowLight = stationHulk ? new THREE.PointLight(0xffa860, 0, 260, 1.4) : null;
+  if (glowLight) scene.add(glowLight);
   return {
     solid,
     update(dt, ctx) {

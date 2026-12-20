@@ -197,7 +197,7 @@ export function createInkStyle(scene, renderer) {
   }
 
   // ---- per frame: hide outlines on things that are only a few pixels big --------------------
-  const camPos = new THREE.Vector3(), wp = new THREE.Vector3(), ws = new THREE.Vector3();
+  const camPos = new THREE.Vector3(), wp = new THREE.Vector3();
   let scanT = 0, cullT = 0;
   const api = {
     get on() { return on; },
@@ -217,8 +217,9 @@ export function createInkStyle(scene, renderer) {
         const e = outlines[i];
         if (!e.mesh.parent) { e.mesh.remove(e.line); outlines.splice(i, 1); continue; }   // mesh thrown away
         if (e.inst) continue;
-        const me = e.mesh.matrixWorld.elements; wp.set(me[12], me[13], me[14]); ws.set(Math.hypot(me[0], me[1], me[2]), Math.hypot(me[4], me[5], me[6]), Math.hypot(me[8], me[9], me[10]));
-        const r = e.r * Math.max(ws.x, ws.y, ws.z), d = wp.distanceTo(camPos);
+        const me = e.mesh.matrixWorld.elements; wp.set(me[12], me[13], me[14]);
+        const s2 = Math.max(me[0] * me[0] + me[1] * me[1] + me[2] * me[2], me[4] * me[4] + me[5] * me[5] + me[6] * me[6], me[8] * me[8] + me[9] * me[9] + me[10] * me[10]);   // (largest axis scale, squared: no garbage)
+        const r = e.r * Math.sqrt(s2), d = wp.distanceTo(camPos);
         e.line.visible = d < r || (r / d) * 900 > minSize;   // ~900 px per radian on a Quest 3 / PC screen
       }
     },

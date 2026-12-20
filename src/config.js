@@ -9,6 +9,7 @@ export const CONFIG = {
     maxDesktopPixelRatio: 1,   // sharpness on a PC monitor (1 = normal, lower = faster)
     xrFramebufferScale: 1.0,   // VR sharpness. 1.0 = Quest default. Try 0.8 if choppy, 1.2 for sharper.
     xrFoveation: 0.8,          // 0..1. Higher = blurrier edges of the view but faster.
+    xrFrameRate: 72,           // ask the headset for this refresh rate (Hz) in VR: a steady 72 beats a 90 that keeps dipping. null = headset default
     desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
     desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
     near: 0.05,
