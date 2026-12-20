@@ -121,7 +121,7 @@ export function createMatch(ctx, camera) {
     t += dt;
 
     // Has the match been decided? (not while the ending is already under way)
-    if (!match.over && !match.scripted && standingTeams().size <= 1) {
+    if (!match.over && !match.scripted && ships().length > 1 && standingTeams().size <= 1) {   // (alone in SOLO FLIGHT: it never ends)
       match.over = true;
       match.result = decideResult();
       ctx.entities.emit('matchOver', match.result);

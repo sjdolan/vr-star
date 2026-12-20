@@ -156,7 +156,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       g.fillStyle = on ? 'rgba(53,224,255,0.32)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.fill();
       g.strokeStyle = on ? '#35e0ff' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.stroke();
       if (r.w >= 200) text(`${LB.presets[k].label}  [${i + 1}]`, r.x + r.w / 2, r.y + 38, 21, on ? '#ffffff' : '#8fc4dc');
-      else { text(LB.presets[k].label, r.x + r.w / 2, r.y + 32, 14, on ? '#ffffff' : '#8fc4dc'); text(`[${i + 1}]`, r.x + r.w / 2, r.y + 50, 12, on ? '#cfeaff' : '#5f8aa0', 'center', 'normal'); }
+      else { text(LB.presets[k].label, r.x + r.w / 2, r.y + 32, 14, on ? '#ffffff' : '#8fc4dc'); text(`[${(i + 1) % 10}]`, r.x + r.w / 2, r.y + 50, 12, on ? '#cfeaff' : '#5f8aa0', 'center', 'normal'); }
     });
 
     // the pilot cards
@@ -368,8 +368,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const moveCursor = (d) => { cursor = (cursor + d + N + 2) % (N + 2); tick(); };   // + the RUN button after LAUNCH   // the pilot cards, then the LAUNCH button (cursor === N)
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
-    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-    if (n && +n[1] <= presetKeys.length) setPreset(+n[1] - 1);
+    const n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+    const ni = n ? (n[1] === '0' ? 10 : +n[1]) : 0;   // (0 = the tenth preset, SOLO FLIGHT)
+    if (n && ni <= presetKeys.length) setPreset(ni - 1);
     else if (e.code === 'KeyR') setRhythm(!game.rhythm);
     else if (e.code === 'KeyM') cycleTrack();
     else if (e.code === 'KeyV') stepLevel(cursor, e.shiftKey ? -1 : 1);

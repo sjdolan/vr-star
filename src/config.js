@@ -9,7 +9,7 @@ export const CONFIG = {
     maxDesktopPixelRatio: 1,   // sharpness on a PC monitor (1 = normal, lower = faster)
     xrFramebufferScale: 1.0,   // VR sharpness. 1.0 = Quest default. Try 0.8 if choppy, 1.2 for sharper.
     xrFoveation: 0.8,          // 0..1. Higher = blurrier edges of the view but faster.
-    xrFrameRate: 72,           // ask the headset for this refresh rate (Hz) in VR: a steady 72 beats a 90 that keeps dipping. null = headset default
+    xrFrameRate: 90,           // ask the headset for this refresh rate (Hz) in VR (Stephen's target: 90 against motion sickness). null = headset default
     desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
     desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
     near: 0.05,
@@ -626,6 +626,8 @@ export const CONFIG = {
       vsChoir: { label: 'VS CHOIR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['cantor', 2], ['chorister', 2], ['chorister', 2], ['requiem', 2], ['canticle', 2]] },
       factionWar: { label: 'FACTION WAR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['shuffle', 2], ['scat', 2], ['hihat', 2], ['allegro', 3], ['staccato', 3], ['chorister', 4], ['cantor', 4], ['canticle', 4]] },
       fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
+      // just you, no AI: for flying around and checking the frame rate (key 0). The sortie never ends: pause > quit to leave.
+      solo: { label: 'SOLO FLIGHT', ffa: false, pilots: [['talon', 1]] },
     },
     // team colours (the AI's lights and bolts; your own team always shows in friendly green)
     teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
