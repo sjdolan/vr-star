@@ -17,6 +17,7 @@ const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c
 await p.screenshot({ path: out + '/lobby.png' });
 await p.keyboard.press('KeyU'); await p.waitForTimeout(900);
 let s = await st(); ok(s.state === 'run', 'U opens the run screens');
+for (let i = 0; i < 8 && (await p.evaluate(() => window.__vrstar.runScreen.mode)) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(400); }   // (the story cards come first: phase 5b)
 ok((await p.evaluate(() => window.__vrstar.runScreen.mode)) === 'reward', 'a new run opens on the FREE starting upgrade');
 await p.waitForTimeout(800); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
 ok((await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length)) === 1, 'start pick fitted one upgrade');
@@ -40,6 +41,10 @@ ok(s.money > 100, 'credits banked ' + s.money);
 await p.screenshot({ path: out + '/result.png' });
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
+ok((await mode()) === 'story' && (await p.evaluate(() => window.__vrstar.runScreen.story.id)) === 'offer_syndicate', "first Syndicate-sector win: the Fat Cat's offer");
+await p.keyboard.press('Enter'); await p.waitForTimeout(400);   // (show all lines)
+await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.waitForTimeout(900);   // REFUSE
+ok((await p.evaluate(() => window.__vrstar.run.data.standing.syndicate)) < 0, 'refusing costs Syndicate standing');
 ok((await mode()) === 'reward', 'a win offers a reward pick');
 await p.screenshot({ path: out + '/reward.png' });
 const offered = await p.evaluate(() => window.__vrstar.run.data.pending.offers.length);

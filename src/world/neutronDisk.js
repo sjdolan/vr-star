@@ -16,7 +16,7 @@ varying vec3 vPw; varying vec3 vVp;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vPw = w.xyz; vec4 mv = viewMatrix * w; vVp = mv.xyz; gl_Position = projectionMatrix * mv; }`;
 const DISK_FRAG = `
 uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uStar; uniform vec3 uA; uniform vec3 uB; uniform float uIn; uniform float uOut; uniform float uArena;
-uniform float uTime; uniform float uSpin; uniform sampler2D uDetail;
+uniform float uTime; uniform float uSpin; uniform sampler2D uDetail; uniform vec3 uTint; uniform float uMix;
 varying vec3 vPw; varying vec3 vVp;
 vec3 ramp(float T) {
   vec3 c = mix(vec3(0.30, 0.03, 0.02), vec3(1.0, 0.36, 0.07), smoothstep(0.05, 0.3, T));
@@ -40,8 +40,22 @@ void main() {
   float edge = smoothstep(uIn, uIn * 1.25, r) * smoothstep(uOut, uOut * 0.55, r);
   float lanes = 0.35 + 0.65 * smoothstep(0.25, 0.6, d1.g);                       // darker lanes between the streams
   float glowK = 0.004 + (0.8 * pow(s, 3.0) + 0.22 * smoothstep(0.92, 1.0, d2.g) + 0.1 * smoothstep(0.94, 1.0, d3.g)) * lanes;
-  vec3 col = ramp(T) * glowK * min(2.2, pow(T, 1.3) * 2.4) * gaps * edge;   // (linear light: dark stays really dark on screen)
+  vec3 rc = ramp(T); rc = mix(rc, dot(rc, vec3(0.35, 0.5, 0.15)) * uTint * 1.6, uMix);   // a faction's pulsar: the plasma shifted toward its colour
+  vec3 col = rc * glowK * min(2.2, pow(T, 1.3) * 2.4) * gaps * edge;   // (linear light: dark stays really dark on screen)
   gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+  float zt = vVp.z / uScale;
+  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
+  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+}`;
+// The black hole (the Core map): a sphere of pure black that hides the disk behind it (same true-depth trick)
+const HOLE_FRAG = `
+uniform mat4 projectionMatrix; uniform float uScale;
+varying vec2 vUv; varying vec3 vN; varying vec3 vPw; varying vec3 vVp;
+void main() {
+  vec3 V = normalize(cameraPosition - vPw);
+  float rim = pow(1.0 - abs(dot(normalize(vN), V)), 6.0);   // a thin glowing photon ring round the edge
+  gl_FragColor = vec4(vec3(1.0, 0.86, 0.7) * rim * 0.9, 1.0);
   #include <colorspace_fragment>
   float zt = vVp.z / uScale;
   float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
@@ -51,14 +65,14 @@ const JET_VERT = `
 varying vec2 vUv; varying vec3 vN; varying vec3 vPw; varying vec3 vVp;
 void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vPw = w.xyz; vec4 mv = viewMatrix * w; vVp = mv.xyz; gl_Position = projectionMatrix * mv; }`;
 const JET_FRAG = `
-uniform mat4 projectionMatrix; uniform float uScale; uniform float uTime;
+uniform mat4 projectionMatrix; uniform float uScale; uniform float uTime; uniform vec3 uJet;
 varying vec2 vUv; varying vec3 vN; varying vec3 vPw; varying vec3 vVp;
 void main() {
   vec3 V = normalize(cameraPosition - vPw);
   float core = pow(abs(dot(normalize(vN), V)), 3.5);   // soft edges: a glow, not a pipe
   float along = 1.0 - vUv.y;                                   // 1 at the star, 0 at the far end
   float knots = 0.75 + 0.25 * sin(vUv.y * 40.0 - uTime * 0.6);
-  vec3 col = vec3(0.45, 0.6, 1.0) * core * pow(along, 1.6) * knots * 0.3;
+  vec3 col = uJet * core * pow(along, 1.6) * knots * 0.3;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   float zt = vVp.z / uScale;
@@ -75,14 +89,16 @@ export function buildDisk(root, P, sunDir, S) {
 
   const detail = cached('detail', () => paintDetail(512));
   const uniforms = { uScale: { value: S }, uStar: { value: new THREE.Vector3() }, uA: { value: a }, uB: { value: b }, uIn: { value: D.inner }, uOut: { value: D.outer },
-    uArena: { value: D.distance }, uTime: { value: 0 }, uSpin: { value: D.spin }, uDetail: { value: detail } };
+    uArena: { value: D.distance }, uTime: { value: 0 }, uSpin: { value: D.spin }, uDetail: { value: detail }, uTint: { value: new THREE.Vector3(...(D.tint || [1, 1, 1])) }, uMix: { value: D.tintMix || 0 } };
   const geo = new THREE.RingGeometry(D.inner, D.outer, 256, 1);
   geo.rotateX(-Math.PI / 2);
   const disk = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: DISK_VERT, fragmentShader: DISK_FRAG, uniforms, side: THREE.DoubleSide, fog: false, toneMapped: false }));
   disk.renderOrder = -10; disk.frustumCulled = false;
   root.add(disk);
 
-  const jetU = { uScale: { value: S }, uTime: { value: 0 } };
+  const jetU = { uScale: { value: S }, uTime: { value: 0 }, uJet: { value: new THREE.Vector3(...(D.jetTint || [0.45, 0.6, 1.0])) } };
+  // the jets hang off a pivot at the star: still (skirmish Neutron Star), sweeping round (a pulsar: sector bosses) or swinging like a metronome (the Core)
+  const pivot = new THREE.Group(); root.add(pivot);
   const jetMat = new THREE.ShaderMaterial({ vertexShader: JET_VERT, fragmentShader: JET_FRAG, uniforms: jetU,
     side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
   for (const s of [1, -1]) {
@@ -91,8 +107,14 @@ export function buildDisk(root, P, sunDir, S) {
     if (s < 0) jg.rotateX(Math.PI);
     const jet = new THREE.Mesh(jg, jetMat);
     jet.renderOrder = -8; jet.frustumCulled = false;
-    root.add(jet);
+    pivot.add(jet);
   }
+  if (D.hole) {
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(D.inner * 0.6, 48, 24), new THREE.ShaderMaterial({ vertexShader: JET_VERT, fragmentShader: HOLE_FRAG, uniforms: { uScale: { value: S } }, fog: false, toneMapped: false }));
+    hole.renderOrder = -9; hole.frustumCulled = false;
+    root.add(hole);
+  }
+  const qTilt = new THREE.Quaternion(), qSpin = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
   const planet = {
     center, radius: 0, body: disk, disk: true,
@@ -107,6 +129,8 @@ export function buildDisk(root, P, sunDir, S) {
       t += dt;
       uniforms.uStar.value.copy(root.position);
       uniforms.uTime.value = t; jetU.uTime.value = t;
+      if (D.sweep) { qTilt.setFromAxisAngle(X, D.sweep.tiltDeg * Math.PI / 180); qSpin.setFromAxisAngle(Y, (t / D.sweep.period) * Math.PI * 2); pivot.quaternion.multiplyQuaternions(qSpin, qTilt); }
+      else if (D.metronome) pivot.quaternion.setFromAxisAngle(a, (D.metronome.swingDeg * Math.PI / 180) * Math.sin((t / D.metronome.period) * Math.PI * 2));
     },
   };
 }

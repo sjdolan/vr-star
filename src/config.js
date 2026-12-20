@@ -800,10 +800,29 @@ export const CONFIG = {
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
     money: { hit: 1, onBeat: 4, perfect: 8, kill: 40 },
-    // The sectors of a run, in order (phase 1 ships just the first). rows = columns of mission choices before the boss.
+    // The sectors of a run, in a FIXED order (phase 5b; design doc "Factions in the run"). Each is owned by a faction: its ships
+    // fill the sector's missions (run/missions.js swaps the Collective foes for that faction's ships of the same class).
+    //   rows    columns of mission choices before the boss      kinds  which row of rowKinds each row draws from (harder further on)
+    //   levels  the foes' AI level per row (elites, aces and the boss get +1: difficulty.runBonus)
+    //   map     where the sector's missions are flown            bossMap  the boss is always at a pulsar (the Core: the black hole)
+    //   boss    the mission key of the sector boss               track    the sector's music (index into rhythm/tracks.js)
     sectors: [
-      { id: 'rim', name: 'THE RIM', map: 'orbit', rows: 5, width: 3 },   // 5 mission rows, then the boss (was 3)
+      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 3, width: 3, kinds: [0, 1, 2], levels: [1, 1, 2], track: 1 },
+      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 3, width: 3, kinds: [1, 2, 3], levels: [2, 2, 3], track: 2 },
+      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 3, width: 3, kinds: [2, 3, 4], levels: [3, 3, 4], track: 3 },
+      { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 1, width: 3, kinds: [4], levels: [4], track: 0 },
     ],
+    // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
+    //   Winning a mission in a faction's sector changes it (onWin); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
+    //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
+    standing: {
+      min: -5, max: 5,
+      onWin: { syndicate: { authority: 1, syndicate: -0.5 }, authority: { authority: -0.5 }, choir: {} },
+      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 } },
+      defectPerPoint: 0.15, defectMax: 0.6,   // each escort's chance to defect, per point of standing above 0
+      dropPerPoints: 2,                       // one escort fewer per this many points (always at least one left)
+      finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
+    },
     // Mission types. A pilot entry is [ship, personality].
     missions: {
       patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
@@ -851,6 +870,30 @@ export const CONFIG = {
                   foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
       boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+      // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
+      // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
+      // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
+      bossSyndicate: { label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                         ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 18, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 50, from: 'boss', msg: 'MORE SCATS!' }] } },
+      bossChoir: { label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
+                         ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
+      bossAuthority: { label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
+                         ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 45, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+      finale:   { label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
+                         ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }],
+                         ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
