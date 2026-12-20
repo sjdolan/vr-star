@@ -7,7 +7,7 @@
 //   Then pick the lives (LIVES = everyone; big ships get a share of it; any card can be set on its own) and launch. When the match is over (see match.js) the screen
 //   fades back in with the result.
 //
-//   Keyboard: Left / Right move between cards, C ship, T team, P AI personality (Ace / Hunter), O pilot on / off, 1-5 presets, G teams / free-for-all,
+//   Keyboard: Left / Right move between cards, C ship, K faction (or click the faction line on a card), T team, P AI personality (Ace / Hunter), O pilot on / off, 1-5 presets, G teams / free-for-all,
 //             Up / Down (or + / -) lives for everyone, L (shift+L down) the selected card's own lives, R rhythm, M music track, N map. Click anything.
 //   Map (src/maps.js): N key, Xbox Start, Quest left stick click, or click the MAP button. The world is rebuilt a moment after you stop changing it.
 //   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, X AI personality, R stick click on / off, LB / RB presets, d-pad up / down lives (on a card: that card; on LAUNCH: everyone), Back rhythm, Start map.
@@ -18,7 +18,7 @@
 // Emits: menuOpen, launch.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG, factionOf, baseClass } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
 import { MAPS, MAP_KEYS } from '../maps.js';
 import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
@@ -30,6 +30,14 @@ const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, match, onLaunch }) {
   const L = CONFIG.launch, LB = CONFIG.lobby, MC = CONFIG.match;
   const shipKeys = Object.keys(CONFIG.classes.list).filter((k) => !CONFIG.classes.list[k].npcOnly);   // (the freighter is a mission ship only)
+  // Factions (phase 5a, CONFIG.factions): every card flies for a faction. A faction's own fighters and gunboat carry it; the shared big
+  // ships (corvette, destroyers) take the card's sl.faction. K / click the faction line = next faction (same kind of ship);
+  // C / Y / A = next ship, through the faction's list and on into the next faction's. Gunboats are AI-only (no bridge to fly them from yet).
+  const FKEYS = Object.keys(CONFIG.factions);
+  const facOf = (sl) => factionOf(sl.ship, sl.faction || 'collective');
+  const flyable = (k, i) => i > 0 || !CONFIG.classes.list[k].aiOnly;
+  const roleOf = (k) => { const C = CONFIG.classes.list[k] || {}; return C.gunboat ? 'gunboat' : ({ kestrel: 'light', talon: 'medium', bassdrop: 'heavy' })[baseClass(k)] || k; };
+  const setShip = (sl, f, k) => { sl.ship = k; if (CONFIG.classes.list[k].faction || f === 'collective') delete sl.faction; else sl.faction = f; delete sl.lives; };
   const presetKeys = Object.keys(LB.presets);
   const N = LB.maxPilots;
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage may be blocked: fine */ } };
@@ -38,13 +46,13 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // --- Lobby state: 10 pilot cards in two rows of five (slot 0 = you) ---
   const fromPreset = (key) => {
     const P = LB.presets[key];
-    return { ffa: P.ffa, slots: Array.from({ length: N }, (_, i) => P.pilots[i] ? { on: true, ship: P.pilots[i][0], team: P.pilots[i][1], pilot: 'ace' } : { on: i === 0, ship: 'talon', team: Math.min(LB.teams, 1 + (i % 2)), pilot: 'ace' }) };
+    return { ffa: P.ffa, slots: Array.from({ length: N }, (_, i) => P.pilots[i] ? { on: true, ship: P.pilots[i][0], team: P.pilots[i][1], pilot: 'ace', ...(P.pilots[i][2] ? { faction: P.pilots[i][2] } : {}) } : { on: i === 0, ship: 'talon', team: Math.min(LB.teams, 1 + (i % 2)), pilot: 'ace' }) };
   };
   let lobby = fromPreset(LB.defaultPreset);
   try {
     const saved = JSON.parse(load('vrstar.lobby') || 'null');
     if (saved && Array.isArray(saved.slots) && saved.slots.length < N) while (saved.slots.length < N) saved.slots.push({ on: false, ship: 'talon', team: 1 + (saved.slots.length % 2) });   // an 8-pilot save: add empty cards
-    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: x.ship, team: x.team, pilot: PERSONALITIES.includes(x.pilot) ? x.pilot : 'ace', ...(Number.isInteger(x.level) && x.level >= 1 && x.level <= CONFIG.difficulty.levels.length && x.level !== CONFIG.difficulty.default ? { level: x.level } : {}), ...(Number.isInteger(x.lives) && x.lives >= MC.livesMin && x.lives <= MC.livesMax ? { lives: x.lives } : {}) })) };
+    if (saved && Array.isArray(saved.slots) && saved.slots.length === N && saved.slots.every((x) => shipKeys.includes(x.ship) && x.team >= 1 && x.team <= LB.teams)) lobby = { ffa: !!saved.ffa, slots: saved.slots.map((x, i) => ({ on: i === 0 || !!x.on, ship: flyable(x.ship, i) ? x.ship : 'talon', team: x.team, pilot: PERSONALITIES.includes(x.pilot) ? x.pilot : 'ace', ...(typeof x.faction === 'string' && CONFIG.factions[x.faction] && x.faction !== 'collective' && !CONFIG.classes.list[x.ship].faction ? { faction: x.faction } : {}), ...(Number.isInteger(x.level) && x.level >= 1 && x.level <= CONFIG.difficulty.levels.length && x.level !== CONFIG.difficulty.default ? { level: x.level } : {}), ...(Number.isInteger(x.lives) && x.lives >= MC.livesMin && x.lives <= MC.livesMax ? { lives: x.lives } : {}) })) };
   } catch (e) { /* a bad save: use the preset */ }
   let preset = presetKeys.find((k) => JSON.stringify(fromPreset(k)) === JSON.stringify(lobby)) || null;
   let cursor = 0;
@@ -100,7 +108,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
   // Click targets (canvas pixels).
   const COLS = 5, CARD = { w: 232, h: 190 }, STEP = CARD.w + 10;   // two rows of five pilot cards
-  const presetRects = presetKeys.map((k, i) => ({ x: 40 + i * STEP, y: 128, w: CARD.w, h: 62 }));
+  const PW = Math.min(CARD.w, (W - 80 - (presetKeys.length - 1) * 8) / presetKeys.length);
+  const presetRects = presetKeys.map((k, i) => ({ x: 40 + i * (PW + 8), y: 128, w: PW, h: 62 }));
   const cardRect = (i) => ({ x: 40 + (i % COLS) * STEP, y: 214 + Math.floor(i / COLS) * 205, w: CARD.w, h: CARD.h });
   const livesDown = { x: 150, y: 646, w: 56, h: 52 }, livesUp = { x: 285, y: 646, w: 56, h: 52 };
   const ffaRect = { x: 370, y: 640, w: 250, h: 64 };
@@ -113,6 +122,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const pilotRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 103, w: c.w - 40, h: 26 }; };   // the AI personality strip
   const levelRect = (i) => { const r = pilotRect(i); return { x: r.x + r.w - 66, y: r.y + 3, w: 62, h: r.h - 6 }; };   // AI level 1-5 pips at the right end of the strip
+  const factionRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 50, w: c.w - 40, h: 18 }; };   // the faction line (click = next faction)
   const heartRect = (i) => { const c = cardRect(i); return { x: c.x + c.w - (i === 0 ? 76 : 96), y: c.y + 6, w: 56, h: 38 }; };   // the card's lives (top bar)
   // A card's lives: its own number if set by hand, else the LIVES setting (big ships get a share of it: CONFIG.match.livesByClass)
   const autoLives = (ship) => Math.max(MC.livesMin, Math.round(game.lives * ((MC.livesByClass || {})[ship] ?? 1)));
@@ -145,7 +155,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const r = presetRects[i], on = k === preset;
       g.fillStyle = on ? 'rgba(53,224,255,0.32)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.fill();
       g.strokeStyle = on ? '#35e0ff' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.stroke();
-      text(`${LB.presets[k].label}  [${i + 1}]`, r.x + r.w / 2, r.y + 38, 21, on ? '#ffffff' : '#8fc4dc');
+      if (r.w >= 200) text(`${LB.presets[k].label}  [${i + 1}]`, r.x + r.w / 2, r.y + 38, 21, on ? '#ffffff' : '#8fc4dc');
+      else { text(LB.presets[k].label, r.x + r.w / 2, r.y + 32, 14, on ? '#ffffff' : '#8fc4dc'); text(`[${i + 1}]`, r.x + r.w / 2, r.y + 50, 12, on ? '#cfeaff' : '#5f8aa0', 'center', 'normal'); }
     });
 
     // the pilot cards
@@ -162,8 +173,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (sl.on) { const r = heartRect(i); text(`\u2665${livesFor(sl)}`, r.x + r.w / 2, c.y + 26, 19, sl.lives ? '#ffd24a' : '#ff8fa8'); }   // lives (gold = set by hand)
       if (sl.on) {
         // ship
-        text(ship2.label, c.x + c.w / 2, c.y + 84, 36, corv ? '#ffd9a0' : '#cfeaff');
-        const blurb = { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour', bassdrop: 'heavy, bombs on the bar line' }[sl.ship] || 'fast fighter';
+        const fk = facOf(sl), FC = CONFIG.factions[fk], fr = factionRect(i);
+        g.fillStyle = hex(FC.badge); g.globalAlpha = 0.16; rrect(fr.x, fr.y, fr.w, fr.h, 7); g.fill(); g.globalAlpha = 1;
+        const shown = fk !== 'collective' && sl.ship !== 'lance' && sl.ship !== 'bastion' && (FC.names || {})[sl.ship] || ship2.label;   // a faction's corvette by its own class name (destroyers keep their names)
+        text(`${FC.short}${(sl.ship === 'lance' || sl.ship === 'bastion') && FC.names[sl.ship] ? '  ' + FC.names[sl.ship] : ''}  [K]`, c.x + c.w / 2, fr.y + fr.h / 2 + 1, 12, hex(FC.badge));
+        text(shown, c.x + c.w / 2, c.y + 88, shown.length > 8 ? 28 : 34, corv ? '#ffd9a0' : '#cfeaff');
+        const blurb = ship2.card || { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour', bassdrop: 'heavy, bombs on the bar line' }[sl.ship] || 'fast fighter';
         if (you || corv) text(blurb + (you || !corv ? '' : '  |  scripted'), c.x + c.w / 2, c.y + 116, 16, '#7fb6d6', 'center', 'normal');
         else {   // AI personality (P / pad X / click here)
           const kind = sl.pilot === 'hunter' ? 1 : sl.pilot && sl.pilot.startsWith('net:') ? 2 : 0, r = pilotRect(i), [lab, blurb] = personalityLabel(sl.pilot);
@@ -243,7 +258,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     rrect(bx, by, bw, bh, 20); g.fill();
     g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
     text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Arrows move  |  C ship  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-5 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  Xbox / Quest: LAUNCH + A  |  Quest: point + trigger', W / 2, 818, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows move  |  C ship  |  K faction  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-9 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  pad: LAUNCH + A', W / 2, 818, 15, '#9fd8ee', 'center', 'normal');
 
     // controls summary
     const cols = [
@@ -293,7 +308,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     match.endOnPlayerOut = !!(spec && spec.endOnPlayerOut);
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
     ctx.rhythm.begin(rhythmOn, game.track);                // rhythm mode: start the music and the beat clock (or leave it off)
-    ctx.classes.apply(lb.slots[0].ship);          // your ship's class numbers go on top of the pacing
+    ctx.classes.apply(lb.slots[0].ship, lb.slots[0].faction);   // your ship's class numbers go on top of the pacing (faction: the big ships' paint)
     if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
     if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over
     if (ctx.objective) ctx.objective.begin(spec && (spec.script || spec.roles) ? spec : null);   // a mission with its own goal (run/objectives.js)
@@ -311,7 +326,17 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const tick = () => audio.select();
   const changed = () => { saveLobby(); tick(); };
   function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
-  function cycleShip(i) { const sl = lobby.slots[i]; if (!sl || !sl.on) return; sl.ship = shipKeys[(shipKeys.indexOf(sl.ship) + 1) % shipKeys.length]; delete sl.lives; changed(); }
+  function cycleShip(i) {
+    const sl = lobby.slots[i]; if (!sl || !sl.on) return;
+    const all = []; for (const f of FKEYS) for (const k of CONFIG.factions[f].ships) if (shipKeys.includes(k) && flyable(k, i)) all.push([f, k]);
+    const at = all.findIndex(([f, k]) => f === facOf(sl) && k === sl.ship), [nf, nk] = all[(at + 1) % all.length];
+    setShip(sl, nf, nk); changed();
+  }
+  function cycleFaction(i) {
+    const sl = lobby.slots[i]; if (!sl || !sl.on) return;
+    const nf = FKEYS[(FKEYS.indexOf(facOf(sl)) + 1) % FKEYS.length], list = CONFIG.factions[nf].ships.filter((k) => flyable(k, i));
+    setShip(sl, nf, list.find((k) => roleOf(k) === roleOf(sl.ship)) || list[1] || list[0]); changed();
+  }
   function cycleTeam(i) { const sl = lobby.slots[i]; if (!sl || !sl.on || lobby.ffa) return; sl.team = sl.team % LB.teams + 1; changed(); }
   const bigShip = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   function cyclePilot(i) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || bigShip(sl.ship)) return; sl.pilot = PERSONALITIES[(PERSONALITIES.indexOf(sl.pilot) + 1) % PERSONALITIES.length]; changed(); }
@@ -351,6 +376,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (e.code === 'KeyY') togglePerf();
     else if (e.code === 'KeyN') cycleMap(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyC') cycleShip(cursor);
+    else if (e.code === 'KeyK') cycleFaction(cursor);
     else if (e.code === 'KeyT') cycleTeam(cursor);
     else if (e.code === 'KeyP') cyclePilot(cursor);
     else if (e.code === 'KeyL') stepLives(cursor, e.shiftKey ? -1 : 1);
@@ -388,6 +414,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       cursor = i;
       const sl = lobby.slots[i];
       if (sl.on && inR(heartRect(i), p)) stepLives(i, 1);
+      else if (sl.on && inR(factionRect(i), p)) cycleFaction(i);
       else if (p.y < c.y + 48) toggleOn(i);
       else if (!sl.on) toggleOn(i);
       else {

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { makeBuilder, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { turretGroup } from './corvetteModel.js';
 import { CONFIG } from '../config.js';
+import { dressCapital } from './factionModels.js';
 
 export const FREIGHTER_LENGTH = 74;
 
@@ -26,7 +27,7 @@ export function buildFreighter(paintKey = 'collective', accent = 0x35e0ff) {
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
   const glow = new THREE.MeshBasicMaterial({ color: P.stripe, toneMapped: false });
-  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: (paintKey !== 'collective' && CONFIG.factions[paintKey] && CONFIG.factions[paintKey].fire) || 0xffa14a, toneMapped: false });
   const acc = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
   const cargoMats = P.cargo.map((c) => new THREE.MeshLambertMaterial({ map: tex, color: c, emissive: new THREE.Color(c).multiplyScalar(0.12) }));
   const b = makeBuilder();
@@ -89,5 +90,7 @@ export function buildFreighter(paintKey = 'collective', accent = 0x35e0ff) {
   t.group.position.set(...pos);
   out.body.add(t.group);
   turrets.push({ id: 'dorsal', up: 1, base: new THREE.Vector3(...pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
-  return { root: out.root, body: out.body, hullMats: [hull, dark, ...cargoMats], turrets, length: FREIGHTER_LENGTH, paint: P };
+  const res = { root: out.root, body: out.body, hullMats: [hull, dark, ...cargoMats], turrets, length: FREIGHTER_LENGTH, paint: P };
+  if (CONFIG.factions[paintKey]) dressCapital(res, paintKey, { len: 52, w: 8.8, h: 5, y: 0, z: 0 }, accent);   // the faction's own touches (phase 5a)
+  return res;
 }

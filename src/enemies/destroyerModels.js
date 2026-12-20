@@ -19,6 +19,8 @@
 import * as THREE from 'three';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { turretGroup } from './corvetteModel.js';
+import { CONFIG } from '../config.js';
+import { dressCapital } from './factionModels.js';
 
 const PALETTES = {
   foe: { hull: 0xa29aa6, dark: 0x4f4650, emi: 0x2e2028 },
@@ -27,13 +29,18 @@ const PALETTES = {
 };
 export const DESTROYERS = ['lance', 'bastion'];
 
-function materials(kind, accent) {
-  const P = PALETTES[kind] || PALETTES.foe;
+// a faction's palette (CONFIG.factions, phase 5a) in place of the foe / ally / player one; the Collective keeps the old look
+export function factionPalette(faction, fallback) {
+  const F = faction && faction !== 'collective' && CONFIG.factions[faction];
+  return F ? { hull: F.hull, dark: F.dark, emi: F.emi, fire: F.fire } : fallback;
+}
+function materials(kind, accent, faction) {
+  const P = factionPalette(faction, PALETTES[kind] || PALETTES.foe);
   return {
     hull: new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi }),
     dark: new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi }),
     glow: new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }),
-    fire: new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false }),
+    fire: new THREE.MeshBasicMaterial({ color: P.fire || 0xffa14a, toneMapped: false }),
     acc: new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }),
   };
 }
@@ -53,7 +60,7 @@ const FRAMES = {
   port: { U: [-1, 0, 0], R: [0, 1, 0], F: [0, 0, -1], rz: Math.PI / 2, up: 0, yawSign: -1 },
 };
 // Put the turrets on the body (design coordinates) and return their parts in ship space (eye = origin).
-function mountTurrets(body, M, eye, defs) {
+export function mountTurrets(body, M, eye, defs) {
   return defs.map((d) => {
     const fr = FRAMES[d.mount];
     const t = turretGroup(M.hull, M.dark, d.scale, d.barrels || 2);
@@ -64,7 +71,7 @@ function mountTurrets(body, M, eye, defs) {
       id: d.id, label: d.label, up: fr.up, flank: d.mount === 'starboard' ? 1 : d.mount === 'port' ? -1 : 0,
       U: new THREE.Vector3(...fr.U), R: new THREE.Vector3(...fr.R), F: new THREE.Vector3(...fr.F), yawSign: fr.yawSign,
       base, yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome,
-      scale: d.scale, heavy: !!d.heavy, rules: d.rules,
+      scale: d.scale, heavy: !!d.heavy, rules: d.rules, dmg: d.dmg,
     };
   });
 }
@@ -78,8 +85,8 @@ function done(b, M, eye, kind, turretDefs, length) {
 
 // ---- LANCE ----
 export const LANCE_EYE = new THREE.Vector3(0, 10.1, 2.1);
-export function buildLance(kind = 'foe', accent = 0xff4a3a) {
-  const M = materials(kind, accent), b = makeBuilder(), eye = LANCE_EYE;
+export function buildLance(kind = 'foe', accent = 0xff4a3a, faction = null) {
+  const M = materials(kind, accent, faction), b = makeBuilder(), eye = LANCE_EYE;
   b.add('hull', lathe([[0, -55], [5, -54], [8, -48], [9.5, -30], [9, 0], [7.5, 25], [4.5, 45], [1.5, 55], [0, 58]], 22, 0.55), 0, 0, 0);
   b.add('dark', rbox(4, 2, 56, 0.3), 0, -5.0, 6);                    // keel
   b.add('hull', rbox(5, 1.2, 60, 0.2), 0, 5.2, 0);                   // spine
@@ -110,8 +117,8 @@ export function buildLance(kind = 'foe', accent = 0xff4a3a) {
 
 // ---- BASTION ----
 export const BASTION_EYE = new THREE.Vector3(0, 10.6, 9.1);
-export function buildBastion(kind = 'foe', accent = 0xff4a3a) {
-  const M = materials(kind, accent), b = makeBuilder(), eye = BASTION_EYE;
+export function buildBastion(kind = 'foe', accent = 0xff4a3a, faction = null) {
+  const M = materials(kind, accent, faction), b = makeBuilder(), eye = BASTION_EYE;
   b.add('hull', lathe([[0, -48], [6, -46], [11, -36], [12, -20], [12, 30], [10, 40], [0, 42]], 6, 0.55), 0, 0, 0);   // hex-section hull, wedge bow
   b.add('dark', rbox(8, 2, 60, 0.3), 0, -6.8, 2);                  // keel
   for (const s of [-1, 1]) {
@@ -136,4 +143,9 @@ export function buildBastion(kind = 'foe', accent = 0xff4a3a) {
   return done(b, M, eye, kind, defs, 90);
 }
 
-export function buildDestroyer(cls, kind, accent) { return cls === 'bastion' ? buildBastion(kind, accent) : buildLance(kind, accent); }
+// faction: a rival faction's dress (phase 5a): its palette, plus its touches on the hull (factionModels.js dressCapital)
+export function buildDestroyer(cls, kind, accent, faction = null) {
+  const out = cls === 'bastion' ? buildBastion(kind, accent, faction) : buildLance(kind, accent, faction);
+  if (faction && kind !== 'player') dressCapital(out, faction, cls === 'bastion' ? { len: 80, w: 15.6, h: 5.5, y: 0, z: 4 } : { len: 100, w: 9.2, h: 5, y: 0, z: -2 }, accent);
+  return out;
+}

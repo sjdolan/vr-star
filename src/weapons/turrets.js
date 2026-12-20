@@ -62,7 +62,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
   const T = CONFIG.turrets;
   const turrets = parts.map((p) => frameOf({
     id: p.id, label: p.label || p.id.toUpperCase(), up: p.up, U: p.U, R: p.R, F: p.F, yawSign: p.yawSign, rules: p.rules, flank: p.flank || 0,
-    scale: p.scale || 1, heavy: !!p.heavy, slot: -1,
+    scale: p.scale || 1, heavy: !!p.heavy, slot: -1, dmg: p.dmg ?? 1,
     base: p.base, yawGroup: p.yawGroup, pitchGroup: p.pitchGroup, muzzles: p.muzzles,
     az: 0, el: 25 * DEG, crew: 'ai', target: null, retarget: Math.random() * 0.4, cooldown: 0, side: 1, aim: new THREE.Vector3(), __rhBeat: -1, firing: false,
   }));
@@ -178,7 +178,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
         t.side = -t.side;
         muzzleWorld(t, t.side < 0 ? 0 : 1, v);
         aimWorld(t, w);
-        fire(v.clone(), w.clone(), hv, (rh ? R.aiDamageMult : 1) * (t.rules ? CONFIG.destroyer.turretDamage : 1), rh && shotScale ? shotScale() : 1);
+        fire(v.clone(), w.clone(), hv, (rh ? R.aiDamageMult : 1) * (t.rules ? CONFIG.destroyer.turretDamage : 1) * t.dmg, rh && shotScale ? shotScale() : 1);
         t.firing = true;
         ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });
       }

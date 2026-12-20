@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
+import { factionPalette } from './destroyerModels.js';
+import { dressCapital } from './factionModels.js';
 
 const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
 
@@ -43,12 +45,12 @@ export function turretGroup(hullMat, darkMat, scale = 1, barrels = 2) {
   return { yawGroup, pitchGroup, muzzles, group: g, dome };
 }
 
-export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
-  const P = PALETTES[kind] || PALETTES.foe;
+export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
+  const P = factionPalette(faction, PALETTES[kind] || PALETTES.foe);
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
   const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
-  const fire = new THREE.MeshBasicMaterial({ color: 0xffa14a, toneMapped: false });
+  const fire = new THREE.MeshBasicMaterial({ color: P.fire || 0xffa14a, toneMapped: false });
   const acc = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
   const b = makeBuilder();
   const Y = HULL_Y;
@@ -106,5 +108,7 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff) {
     out.body.add(t.group);
     turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
   }
-  return { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
+  const res = { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
+  if (faction && kind !== 'player') dressCapital(res, faction, { len: 40, w: 4.6, h: 3.6, y: HULL_Y, z: -2.5 }, accent);
+  return res;
 }

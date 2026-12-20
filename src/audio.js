@@ -225,6 +225,26 @@ export function createAudio() {
       o.connect(f).connect(g).connect(master);
       o.start(t); o.stop(t + 0.22);
     },
+    // A Pulsar Choir pilot's shot (factions, phase 5a): a short sung "ah", `semi` semitones above A3, so a Choir group firing in
+    // its round plays a melody. Two detuned triangles a fifth apart with a little vibrato, then the usual low pew under it.
+    choirNote(closeness = 1, semi = 0) {
+      if (!ready() || closeness <= 0.02) return;
+      if (!room('choirNote', 4)) return;
+      const t = ac.currentTime, f0 = 220 * Math.pow(2, semi / 12);
+      const g = ac.createGain(), flt = ac.createBiquadFilter(), lfo = ac.createOscillator(), lg = ac.createGain();
+      flt.type = 'bandpass'; flt.frequency.value = 900; flt.Q.value = 0.8;
+      lfo.frequency.value = 5.5; lg.gain.value = f0 * 0.012; lfo.connect(lg);
+      for (const [mul, det] of [[1, -6], [1, 6], [1.5, 0]]) {
+        const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = f0 * mul; o.detune.value = det; lg.connect(o.frequency);
+        o.connect(flt); o.start(t); o.stop(t + 0.5);
+      }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22 * closeness, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+      flt.connect(g).connect(master);
+      lfo.start(t); lfo.stop(t + 0.5);
+      this.enemyLaser(closeness * 0.5);
+    },
     // You were hit and the shields held: an electric zap.
     shieldHit() {
       if (!ready()) return;

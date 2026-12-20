@@ -246,7 +246,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30 },
+    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -280,7 +280,7 @@ export const CONFIG = {
 
   // --- The enemy fighter: the "Talon" ---
   enemy: {
-    name: 'TALON',
+    name: 'SAWTOOTH',
     hitRadius: 6,           // size of its hit sphere (metres)
     turnRate: 119,          // degrees per second of PITCH (a bit above the player's 110); yaw is ai.axisRatio.yaw of it
     cruiseSpeed: 150,       // normal speed
@@ -320,13 +320,53 @@ export const CONFIG = {
   // --- Ship classes (src/ship/classes.js): what you fly is picked on the launch screen ---
   // Numbers are multipliers on the normal values (so Rhythm mode's slower pacing still applies to every class).
   // hitRadius = how big the ship counts for bolts; crashRadius = how big it counts for rocks and wrecks.
-  // Faction paints: the colours of a ship that can be reskinned per faction (so far the freighter; phase 5 adds more ships
-  // and fills in the factions' real looks). name = what that faction calls the freighter class (design doc section 13).
+  // Faction paints: the freighter's colours per faction (freighterModel.js). name = what that faction calls the freighter class
+  // (design doc section 13). Phase 5a: the final faction colours (CONFIG.factions below has the rest of each faction's look).
   paints: {
     collective: { name: 'SUSTAIN',   hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x1e2a3a, cargo: [0x2fb8d8, 0xd85ccc, 0x6b5cff, 0xd8dde6], stripe: 0x35e0ff },
-    syndicate:  { name: 'BOOTLEG',   hull: 0x8f8170, dark: 0x463a30, emi: 0x24180e, cargo: [0xc8641e, 0xe0b81a, 0x6a8a3a, 0x7d6c5c], stripe: 0x9dff3a },
-    authority:  { name: 'CONTINUO',  hull: 0xe4e7ec, dark: 0x2c3442, emi: 0x1a2030, cargo: [0x2c4a8a, 0xdfe3ea, 0xa8202a], stripe: 0xffd34a },
-    choir:      { name: 'OFFERTORY', hull: 0xe9e2d0, dark: 0x5a4a6a, emi: 0x2a2234, cargo: [0xc9a24a, 0xf0ece0, 0x7a5aa0], stripe: 0xb98cff },
+    syndicate:  { name: 'BOOTLEG',   hull: 0x9a6a48, dark: 0x4a4440, emi: 0x24180e, cargo: [0xc8641e, 0xe0b81a, 0x6a8a3a, 0x7d6c5c, 0x5a6470], stripe: 0x9dff3a },
+    authority:  { name: 'CONTINUO',  hull: 0xeef0f4, dark: 0x1f2d55, emi: 0x161c2c, cargo: [0x1f2d55, 0xe4e8ee, 0x3a4a78], stripe: 0xffb02a },
+    choir:      { name: 'OFFERTORY', hull: 0xe9e2d0, dark: 0x4a3a62, emi: 0x2a2234, cargo: [0xd4a838, 0xf0ece0, 0x7a4ab0], stripe: 0xb070ff },
+  },
+  // --- Factions (design doc phase 5a, "Factions in the run"). Each has its own look and ships, and its pilots fly with a flavour:
+  //   colours: hull / dark (second plate) / trim / emi (hull emissive) / glow (canopies, lit strips) / fire (engine glow) / cockpit (frame tint
+  //            when YOU fly one of its fighters). Team colour still shows on the wingtip beads and the bolts, so you can tell sides apart.
+  //   ships:   what the lobby offers for that faction, light -> heavy, then the big ships (corvette and destroyers are reskinned per faction)
+  //   names:   that faction's name for the shared big ship classes (the fighters carry their own labels)
+  //   ai:      flavour (enemies/fighter.js). mult / abs go onto the class's AI numbers like a class's own;
+  //            formation (Authority): wingmen hold slots off their flight leader until the fight is close, and share the leader's target
+  //            swarm (Syndicate): a target already being attacked by friends looks this much closer for each one (they ganging up)
+  //            canon (Choir): voices fire in a round: each pilot rests on its own beat of the bar and sings a note as it fires (a melody);
+  //            dmgMul: their shots hit this much harder
+  //            fleeHullFrac: run below this much hull once the shields are gone (Syndicate early, Choir never)
+  factions: {
+    collective: {
+      label: 'SYNTHWAVE COLLECTIVE', short: 'COLLECTIVE', badge: 0x35e0ff,
+      ships: ['kestrel', 'talon', 'bassdrop', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'SEQUENCER', lance: 'LANCE', bastion: 'BASTION', freighter: 'SUSTAIN' },   // (the Collective's classes: Arp light, Sawtooth medium, Bass Drop heavy, Sequencer corvette, Bitcrusher destroyer)
+      ai: {},
+    },
+    syndicate: {
+      label: 'OFF-BEAT SYNDICATE', short: 'SYNDICATE', badge: 0x9dff3a,
+      hull: 0xa8643a, dark: 0x5e5a54, trim: 0xe0b81a, emi: 0x24160c, glow: 0x9dff3a, fire: 0xc8ff4a, cockpit: 0xf0a060,
+      ships: ['scat', 'shuffle', 'lowdown', 'hihat', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'BACKBEAT', lance: 'RATTLETRAP', bastion: 'RATTLETRAP', freighter: 'BOOTLEG' },
+      ai: { swarm: 0.55, fleeHullFrac: 0.32, mult: { aimErrorDeg: 1.5 }, abs: { extendDistance: 12 } },
+    },
+    authority: {
+      label: 'METRONOME AUTHORITY', short: 'AUTHORITY', badge: 0xffb02a,
+      hull: 0xeef0f4, dark: 0x1f2d55, trim: 0x2a3e7a, emi: 0x161c2c, glow: 0xffb02a, fire: 0xffd27a, cockpit: 0xb4c6f4,
+      ships: ['staccato', 'allegro', 'sforzando', 'tamburo', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'MARCATO', lance: 'FORTISSIMO', bastion: 'FORTISSIMO', freighter: 'CONTINUO' },
+      ai: { formation: { breakRange: 700, gap: 34, back: 26, catchUp: 1.25 }, focus: true, mult: { aimErrorDeg: 0.7 } },
+    },
+    choir: {
+      label: 'PULSAR CHOIR', short: 'CHOIR', badge: 0xb070ff,
+      hull: 0xe9e2d0, dark: 0x4a3a62, trim: 0xd4a838, emi: 0x2a2234, glow: 0xb070ff, fire: 0xd0a0ff, cockpit: 0xdcc0ff,
+      ships: ['cantor', 'chorister', 'requiem', 'canticle', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'VESPER', lance: 'DIES IRAE', bastion: 'DIES IRAE', freighter: 'OFFERTORY' },
+      ai: { canon: true, dmgMul: 1.35, fleeHullFrac: 0, mult: { aimErrorDeg: 0.85 }, abs: { extendDistance: 40, extendTime: 0.5 } },   // dmgMul: each shot hits harder, as each voice rests one beat in four
+    },
   },
   // The freighter's flying (enemies/fighter.js route mode): it heads for each waypoint of f.route in turn and jumps out at the last.
   freighter: {
@@ -339,11 +379,11 @@ export const CONFIG = {
     default: 'talon',
     list: {
       talon: {
-        label: 'TALON', blurb: 'Fast, nimble fighter. Twin cannons.',
+        label: 'SAWTOOTH', blurb: 'Fast, nimble fighter. Twin cannons.',
         hitRadius: 5, crashRadius: 6,
       },
       kestrel: {
-        label: 'KESTREL', blurb: 'Light interceptor. Quicker and more agile than the Talon, but thin shields and hull.',
+        label: 'ARP', blurb: 'Light interceptor. Quicker and more agile than the Sawtooth, but thin shields and hull.',
         hitRadius: 3.8, crashRadius: 4.5,
         flight: { minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0, maxPitchRate: 1.3, maxYawRate: 1.3, maxRollRate: 1.35, speedEase: 1.25 },
         thrusters: { accel: 1.25, maxNudge: 1.1 },
@@ -369,7 +409,7 @@ export const CONFIG = {
         },
       },
       corvette: {
-        label: 'CORVETTE', blurb: 'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
+        label: 'SEQUENCER', blurb: 'Corvette. ' + '' +  'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
         flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.3, maxYawRate: 0.3, maxRollRate: 0.3, speedEase: 0.7 },
         turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
@@ -417,6 +457,64 @@ export const CONFIG = {
         ai: {
           mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
           abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 10, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+        },
+      },
+      // --- Faction fighters (src/enemies/factionModels.js, design doc phase 5a). base = the class whose numbers they start from (flight,
+      // defences, AI, hit / crash sizes, collision shape); anything here goes on top (multipliers multiply). faction = whose ship it is.
+      // turrets: Syndicate fighters carry small bolted-on turrets (AI-crewed, they fire at whoever is in reach).
+      scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than an Arp but tougher.', card: 'light, scrappy',
+        flight: { maxSpeed: 0.96 }, defenses: { maxHull: 1.25 }, ai: { mult: { cruiseSpeed: 0.96, maxSpeed: 0.96 } } },
+      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Boxy and patched up, with a bolted-on tail turret.', card: 'fighter + tail turret',
+        defenses: { maxShield: 0.85, maxHull: 1.2 }, flight: { maxPitchRate: 0.94, maxYawRate: 0.94 }, ai: { mult: { turnRate: 0.94 } } },
+      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. A fuel tank with guns: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
+        defenses: { maxShield: 0.8, maxHull: 1.15 } },
+      staccato: { base: 'kestrel', faction: 'authority', label: 'STACCATO', blurb: 'Authority light fighter. A crisp arrowhead: very fast, flies in tight formation.', card: 'light, formation',
+        flight: { maxSpeed: 1.04 }, defenses: { maxShield: 1.15 }, ai: { mult: { cruiseSpeed: 1.04, maxSpeed: 1.04 } } },
+      allegro: { base: 'talon', faction: 'authority', label: 'ALLEGRO', blurb: 'Authority fighter. Clean and balanced, good shields; flights of them focus one target.', card: 'fighter, formation',
+        defenses: { maxShield: 1.2, maxHull: 0.9 } },
+      sforzando: { base: 'bassdrop', faction: 'authority', label: 'SFORZANDO', blurb: 'Authority bomber. A wide armoured wedge: bombs on the bar line, heavy shields.', card: 'bomber, heavy shields',
+        defenses: { maxShield: 1.2, maxHull: 0.9 } },
+      cantor: { base: 'kestrel', faction: 'choir', label: 'CANTOR', blurb: 'Choir light fighter. A slim spire with organ-pipe engines: the fastest ship in the sky, thin armour.', card: 'light, fastest',
+        flight: { maxSpeed: 1.08, minSpeed: 1.05 }, defenses: { maxHull: 0.9 }, ai: { mult: { cruiseSpeed: 1.08, maxSpeed: 1.08 } } },
+      chorister: { base: 'talon', faction: 'choir', label: 'CHORISTER', blurb: 'Choir fighter. Gothic arch wings, stained-glass canopy; fast slashing passes.', card: 'fighter, fast passes',
+        flight: { maxSpeed: 1.05 }, defenses: { maxShield: 1.1, maxHull: 0.95 }, ai: { mult: { cruiseSpeed: 1.06, maxSpeed: 1.05 } } },
+      requiem: { base: 'bassdrop', faction: 'choir', label: 'REQUIEM', blurb: 'Choir bomber. A flying chapel with a rose window and a bank of organ pipes; bombs on the bar line.', card: 'bomber, chapel',
+        defenses: { maxShield: 1.15, maxHull: 0.9 } },
+      // --- Gunboats (design doc: a small capital ship, NO forward guns, turrets only). AI pilots only for now (no bridge to fly from yet).
+      hihat: {
+        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 42 m. Cobbled from cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 15, crashRadius: 13,
+        defenses: { maxShield: 1.2, maxHull: 2.8 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 24 }],
+        ai: {
+          mult: { turnRate: 0.3, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.62, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 30, orbitK: 0.6, orbitRange: 520, standoff: 300, noGuns: true },
+        },
+      },
+      tamburo: {
+        faction: 'authority', label: 'TAMBURO', blurb: 'Authority gunboat, 40 m. A drum-shaped hull with four turrets round it, strong shields. No forward guns.', card: 'gunboat, 4 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 14, crashRadius: 12,
+        defenses: { maxShield: 2.4, maxHull: 1.9 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 22 }, { dir: [0, 0, -1], dist: 170, deg: 18 }],
+        ai: {
+          mult: { turnRate: 0.32, cruiseSpeed: 0.72, minSpeed: 0.7, maxSpeed: 0.64, boostMultiplier: 0.8 },
+          abs: { hitRadius: 14, boomScale: 3.5, turnAccelDeg: 30, orbitK: 0.8, orbitRange: 560, standoff: 340, noGuns: true },
+        },
+      },
+      canticle: {
+        faction: 'choir', label: 'CANTICLE', blurb: 'Choir gunboat, 44 m. A flying nave with two bell towers and a rose window; a heavy triple in each tower. No forward guns.', card: 'gunboat, 3 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 15, crashRadius: 13,
+        defenses: { maxShield: 2.0, maxHull: 1.8 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, -1, 0.2], dist: 160, deg: 30 }],
+        ai: {
+          mult: { turnRate: 0.34, cruiseSpeed: 0.76, minSpeed: 0.72, maxSpeed: 0.68, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 32, orbitK: 0.5, orbitRange: 600, standoff: 380, noGuns: true },
         },
       },
       // --- The cargo freighter (src/enemies/freighterModel.js, design doc phase 4): an NPC ship for the cargo missions, never flown by you
@@ -521,6 +619,11 @@ export const CONFIG = {
       team: { label: '2v2 TEAM', ffa: false, pilots: [['talon', 1], ['talon', 1], ['talon', 2], ['talon', 2]] },
       ffa: { label: 'FREE-FOR-ALL', ffa: true, pilots: [['talon', 1], ['talon', 2], ['talon', 3], ['talon', 4]] },
       fleet: { label: 'FLEET 4v4', ffa: false, pilots: [['corvette', 1], ['talon', 1], ['talon', 1], ['talon', 1], ['corvette', 2], ['talon', 2], ['talon', 2], ['talon', 2]] },
+      // faction presets (phase 5a): a third entry on a pilot is that card's faction (for the shared big ships; fighters carry their own)
+      vsSyndicate: { label: 'VS SYNDICATE', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['scat', 2], ['scat', 2], ['shuffle', 2], ['lowdown', 2], ['hihat', 2]] },
+      vsAuthority: { label: 'VS AUTHORITY', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['allegro', 2], ['allegro', 2], ['allegro', 2], ['staccato', 2], ['tamburo', 2]] },
+      vsChoir: { label: 'VS CHOIR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['cantor', 2], ['chorister', 2], ['chorister', 2], ['requiem', 2], ['canticle', 2]] },
+      factionWar: { label: 'FACTION WAR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['shuffle', 2], ['scat', 2], ['hihat', 2], ['allegro', 3], ['staccato', 3], ['chorister', 4], ['cantor', 4], ['canticle', 4]] },
       fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
     },
     // team colours (the AI's lights and bolts; your own team always shows in friendly green)
@@ -619,7 +722,7 @@ export const CONFIG = {
     livesDefault: 3, livesMin: 1, livesMax: 9,
     // Big ships get fewer lives: a share of the LIVES setting (rounded, at least 1). Any card's lives can also be
     // set by hand on the launch screen (click the heart in the card's top bar, L key, or pad d-pad up / down on the card).
-    livesByClass: { corvette: 0.67, lance: 0.34, bastion: 0.34 },
+    livesByClass: { corvette: 0.67, lance: 0.34, bastion: 0.34, hihat: 0.67, tamburo: 0.67, canticle: 0.67 },
     // Your ship is destroyed: a warm glow fills the cockpit, then it fades gently to black. No shake, no spin.
     deathGlowSeconds: 0.8,      // fade up to the glow
     deathGlowAlpha: 0.7,        // how strong the glow gets (0..1)
@@ -706,11 +809,11 @@ export const CONFIG = {
       patrol:   { label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
-      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Talon',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
-      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 TALON + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
+      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
       aceduel:  { label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
@@ -720,7 +823,7 @@ export const CONFIG = {
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
       strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
-      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast KESTREL hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+      asteroidrun: { label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
       timetrial: { label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
@@ -740,14 +843,14 @@ export const CONFIG = {
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
-      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 KESTREL scavengers + a TALON claim-jumper, 100 s', bonus: 160, allies: [],
+      salvage:  { label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
                   script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
-      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 TALON circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
+      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
                   foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
-      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette BULWARK + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
     },
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
@@ -853,3 +956,28 @@ export const CONFIG = {
     },
   },
 };
+
+// Faction classes start from their base class (CONFIG.classes.list[k].base): its numbers are copied in, the class's own go on top
+// (flight / thrusters / defences / weapons multipliers multiply; ai.mult multiplies, ai.abs replaces). Then each faction's AI flavour
+// (CONFIG.factions[f].ai.mult / abs) goes onto every class of that faction.
+export const baseClass = (k) => (CONFIG.classes.list[k] && CONFIG.classes.list[k].base) || k;
+export const factionOf = (k, fallback = null) => (CONFIG.classes.list[k] && CONFIG.classes.list[k].faction) || fallback;
+(function deriveFactionClasses() {
+  const L = CONFIG.classes.list;
+  const mulMerge = (a = {}, b = {}) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = (o[k] ?? 1) * v; return o; };
+  for (const [k, C] of Object.entries(L)) {
+    if (!C.base || !L[C.base]) continue;
+    const B = L[C.base];
+    const out = { ...B, ...C };
+    for (const g of ['flight', 'thrusters', 'defenses', 'weapons']) if (B[g] || C[g]) out[g] = mulMerge(B[g], C[g]);
+    out.ai = { mult: mulMerge((B.ai || {}).mult, ((C.ai || {}).mult)), abs: { ...((B.ai || {}).abs || {}), ...(((C.ai || {}).abs) || {}) } };
+    L[k] = out;
+  }
+  for (const [k, C] of Object.entries(L)) {
+    const F = C.faction && CONFIG.factions[C.faction];
+    if (!F || !F.ai) continue;
+    const ai = C.ai || { mult: {}, abs: {} };
+    C.ai = { mult: mulMerge(ai.mult, F.ai.mult), abs: { ...(F.ai.abs || {}), ...(ai.abs || {}) } };
+    if (F.ai.fleeHullFrac !== undefined && C.ai.abs.fleeHullFrac === undefined) C.ai.abs.fleeHullFrac = F.ai.fleeHullFrac;
+  }
+})();
