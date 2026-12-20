@@ -187,6 +187,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     say(main, color, sub) { say(main, color, sub); },
     update(dt, ctx) {
       if (!api.enabled) return;
+      // keep the music scheduled from the frame loop too: in a VR session the browser may run page timers late
+      if (api.started && music && ac) music.pump();
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
         pendingFor += dt;
         const rig = audio.rig();
