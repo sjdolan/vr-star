@@ -14,7 +14,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nodeById } from './map.js';
-import { difficultyFor } from './missions.js';
+import { difficultyFor, missionDef, factionShip, factionText } from './missions.js';
+import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
 
 const DEG = Math.PI / 180;
@@ -71,17 +72,22 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     return null;
   };
 
-  const info = (kind) => R.missions[kind] || R.nodes[kind];
+  const info = (kind) => missionDef(kind, sector()) || R.nodes[kind];
   const combat = (kind) => !!R.missions[kind];
+  const owner = () => sector().faction || null;
   // "2 TALON (ACE), 1 KESTREL (HUNTER)": who you fight; big ships are scripted and have no level
   const bigShip = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   function foeText(kind) {
-    const M = R.missions[kind], names = {};
-    if (M.info) return M.info;
-    for (const [s, pilot] of M.foes) { const k = bigShip(s) ? `${CONFIG.classes.list[s].label} (scripted)` : `${CONFIG.classes.list[s].label} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1; }
+    const M = missionDef(kind, sector()), names = {};
+    if (M.info) return M.boss ? M.info : factionText(M.info, owner());
+    for (const [s0, pilot] of M.foes) {
+      const fs = factionShip(s0, owner()), s = fs.ship, FN = fs.faction && CONFIG.factions[fs.faction];
+      const lbl = FN && FN.names[s] ? FN.names[s] : CONFIG.classes.list[s].label;
+      const k = bigShip(s) ? `${lbl} (scripted)` : `${lbl} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1;
+    }
     return Object.entries(names).map(([k, n]) => `${n} ${k}`).join(' + ');
   }
-  const hasLevel = (kind) => R.missions[kind].foes.some(([s]) => !bigShip(s));
+  const hasLevel = (kind) => missionDef(kind, sector()).foes.some(([s]) => !bigShip(s));
   const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
   function pips(x, y, lv, alpha) {   // five small bars, lit up to the level
     const n = CONFIG.difficulty.levels.length;
@@ -92,9 +98,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function drawMap(pulse) {
     const d = run.data, sec = sector(), av = run.available();
-    text(sec.name, 40, 62, 56, '#e8f8ff', 'left');
+    text(sec.name, 40, 62, 50, '#e8f8ff', 'left');
     button(shipBtn, 'SHIP OVERVIEW', '#7fb6d6', false, 24);
-    text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, '#7fb6d6', 'left', 'normal');
+    const FN = sec.faction && CONFIG.factions[sec.faction];
+    text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}${FN ? `  -  ${FN.short} SPACE` : ''}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, FN ? factionColour(sec.faction) : '#7fb6d6', 'left', 'normal');
+    const sd = d.standing || {}, sgn = (v) => (v > 0 ? '+' : '') + (Math.round(v * 2) / 2);
+    text(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`, W - 40, 140, 18, '#bcd6ea', 'right', 'normal');
     // credits and hull
     text(`CREDITS  ${d.money}`, W - 40, 56, 44, '#ffe27a', 'right');
     g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(W - 340, 96, 300, 22, 10); g.fill();
@@ -137,17 +146,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y + 2, n.kind === 'boss' ? 56 : 44, n.done ? '#7dff6b' : col);
       g.globalAlpha = 1;
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
-      if (combat(n.kind) && hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row); pips(q.x, q.y + r + 33, lv, n.done ? 0.4 : isAv ? 1 : 0.5); }
+      if (combat(n.kind) && hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); pips(q.x, q.y + r + 33, lv, n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
     // the chosen mission
     const n = av[sel];
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 668, W - 80, 128, 16); g.fill();
     if (n && combat(n.kind)) {
-      const M = R.missions[n.kind], col = KIND_COL[n.kind];
+      const M = missionDef(n.kind, sector()), col = KIND_COL[n.kind];
       text(M.label, 70, 694, 34, col, 'left');
-      text(`${M.blurb}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
+      text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
+      if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
-      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
+      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
@@ -186,7 +196,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
       if (o.outcome === 'lose') text('Your ship was destroyed. Death ends the run.', W / 2, 640, 26, '#ff9a8a', 'center', 'normal');
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
-      if (o.victory) text('You reached the end of the sector. More sectors come in later builds.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
+      if (o.victory) text('You reached the core and set the beat free.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
+      else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
         text(`This run:  ${s.missions} missions  |  ${s.kills} kills  |  ${s.earned} credits earned   (best ${run.best.money})`, W / 2, 700, 24, '#bcd6ea', 'center', 'normal');
@@ -329,30 +340,86 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
+    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
     const bg = g.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else drawCards();
+    g.strokeStyle = mode === 'story' && story ? factionColour(STORY[story.id].faction) : mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
+    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'story') drawStory(); else drawCards();
     tex.needsUpdate = true;
+  }
+
+  // --- Story cards (run/story.js): a radio message, one line at a time; Enter / A shows the rest, then goes on ---
+  let story = null;           // { ids, i, id, lines, shown, t, then }
+  const payBtn = { x: 330, y: 800, w: 300, h: 84 }, refuseBtn = { x: 650, y: 800, w: 300, h: 84 }, storyBtn = { x: 440, y: 800, w: 400, h: 84 };
+  const LINE_GAP = 1.5;       // seconds between lines
+  function playStory(ids, then) {
+    ids = ids.filter((id) => STORY[id]);
+    if (!ids.length) { then(); return; }
+    story = { ids, i: 0, then };
+    openCard();
+    show('story');
+  }
+  function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.t = LINE_GAP; }
+  function storyTick(dt) {
+    if (!story || story.shown >= story.lines.length) return;
+    story.t += dt;
+    if (story.t >= LINE_GAP) { story.t = 0; story.shown++; radioLine(audio.rig && audio.rig(), story.shown >= story.lines.length); }
+  }
+  function storyOk(skip = false) {
+    if (!story) return;
+    if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; radioLine(audio.rig && audio.rig(), true); return; }   // show the rest at once
+    const card = STORY[story.id];
+    if (card.choice === 'offer') {
+      if (!run.answerOffer(sel === 0)) { audio.misfire && audio.misfire(); return; }   // (not enough credits to pay)
+    }
+    tick();
+    if (story.i + 1 < story.ids.length) { story.i++; openCard(); sel = 0; drawnKey = ''; return; }
+    const then = story.then; story = null; then();
+  }
+  function drawStory() {
+    const card = STORY[story.id], col = factionColour(card.faction), FN = CONFIG.factions[card.faction];
+    text('INCOMING TRANSMISSION', W / 2, 70, 26, '#9fd8ee', 'center', 'normal');
+    // the speaker: a badge in the faction's colour
+    g.save(); g.shadowColor = col; g.shadowBlur = 24;
+    g.fillStyle = 'rgba(8,20,36,0.95)'; g.beginPath(); g.arc(150, 200, 70, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = col; g.lineWidth = 6; g.stroke(); g.restore();
+    text(card.speaker.replace(/^THE /, '')[0], 150, 204, 70, col);
+    text(card.speaker, 250, 178, 48, '#ffffff', 'left');
+    text(FN ? FN.label : '', 252, 228, 22, col, 'left', 'normal');
+    // the lines so far (a little static flicker on the newest)
+    let y = 330;
+    for (let i = 0; i < story.shown; i++) {
+      for (const ln of wrap(story.lines[i], W - 240, 30)) { text(ln, 120, y, 30, i === story.shown - 1 ? '#ffffff' : '#bcd6ea', 'left', 'normal'); y += 40; }
+      y += 16;
+    }
+    if (story.shown < story.lines.length) text('\u25cf \u25cf \u25cf', 120, y, 24, col, 'left');
+    const all = story.shown >= story.lines.length;
+    if (card.choice === 'offer' && all) {
+      const O = R.standing.offer, can = run.data.money >= O.price;
+      button(payBtn, `PAY ${O.price} CR`, can ? '#ffe27a' : '#6f6a50', sel === 0, 30);
+      button(refuseBtn, 'REFUSE', '#ff7a6a', sel === 1, 30);
+      text(`credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   pay: Syndicate +${O.pay.syndicate}, Authority ${O.pay.authority}   |   refuse: Syndicate ${O.refuse.syndicate}, Authority +${O.refuse.authority}`, W / 2, 760, 18, '#bcd6ea', 'center', 'normal');
+    } else button(storyBtn, all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', '#35e0ff', true, 34);
+    text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   // --- Actions ---
   function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; ctx.entities.emit('menuOpen', {}); }
-  const showNext = () => show(run.data.pending ? run.data.pending.type : 'map');   // (a reward, shop or dock waiting? else the map)
+  // (a story card waiting? then a reward, shop or dock? else the map)
+  const showNext = () => { const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
   function toLobby() { panel.visible = false; ctx.openMenu(null); }
   function startNew() { run.abandon(); run.newRun(); show('map'); }
   function fly() {
     const n = run.available()[sel];
     if (!n) return;
     if (!combat(n.kind)) { tick(); run.visit(n); showNext(); return; }   // a trader or repair dock: no fight
-    panel.visible = false;
-    audio.start();
-    run.startMission(n);
+    const go = () => { panel.visible = false; audio.start(); run.startMission(n); };
+    if (n.kind === 'boss' && STORY['boss_' + sector().id]) { audio.start(); playStory(['boss_' + sector().id], go); return; }   // the boss's taunt first
+    go();
   }
   function pick() {   // activate the selected entry of a card screen
     const list = entries(), e = list[sel];
@@ -371,6 +438,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
   }
   function ok() {
+    if (mode === 'story') { storyOk(); return; }
     if (mode === 'ship') { tick(); show('map'); return; }
     if (mode === 'map') fly();
     else if (mode === 'result') {
@@ -380,17 +448,20 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     } else pick();
   }
   function back() {
+    if (mode === 'story') { if (!STORY[story.id].choice) storyOk(true); return; }
     if (mode === 'ship') { tick(); show('map'); return; }
     if (mode === 'map') toLobby();
     else if (mode === 'result') { const o = run.last; if (goesOn(o)) showNext(); else toLobby(); }
     else if (mode === 'shop' || mode === 'dock') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
   }
   function move(d) {
+    if (mode === 'story') { if (story && story.shown >= story.lines.length && STORY[story.id].choice) { sel = 1 - sel; tick(); } return; }
     if (mode === 'map') { const n = run.available().length; if (n) { sel = (sel + d + n) % n; confirmAbandon = false; tick(); } }
     else if (mode === 'result' && (run.last.outcome === 'lose' || run.last.victory)) { sel = 1 - sel; tick(); }
     else if (mode === 'reward' || mode === 'shop' || mode === 'dock') { const n = entries().length; if (n) { sel = (sel + d + n) % n; tick(); } }
   }
   function clickAt(p) {
+    if (mode === 'story') { if (story && STORY[story.id].choice && story.shown >= story.lines.length) { if (inR(payBtn, p)) { sel = 0; storyOk(); } else if (inR(refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
     if (mode === 'map') {
       const n = nodeAt(p), av = run.available();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
@@ -429,12 +500,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (hit && hit.uv) clickAt({ x: hit.uv.x * W, y: (1 - hit.uv.y) * H });
   });
 
-  ctx.entities.on('runMissionEnd', () => show('result'));
+  ctx.entities.on('runMissionEnd', (o) => { if (o.story && o.story.length) playStory(o.story, () => show('result')); else show('result'); });   // (a boss's last words, then the results)
   ctx.openRun = () => {     // the lobby's RUN button
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; } };
+  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get story() { return story; } };
 
   return {
     pointerTarget: {
@@ -464,6 +535,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship')) { tick(); show(mode === 'map' ? 'ship' : 'map'); lastShip = true; return true; }
       lastShip = !!shipKey;
       if (game.state !== 'run') return false;   // (a button just took us away)
+      if (mode === 'story') storyTick(dt);
       size(inVR);
       draw(Math.floor(sinceShow * 2) % 2);
       return true;

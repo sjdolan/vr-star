@@ -179,7 +179,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
     // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
     for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
-    ({ duel: startDuel, strike: startStrike, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue })[s.type](s);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue })[s.type](s);
   }
   function end() { cleanup(false); }
   function cleanup(keepLobby) {
@@ -213,6 +213,27 @@ export function createObjectives(ctx, { scene, ship }) {
     drawPanel('DESTROYER STRIKE', [t && !t.out ? `${t.name} ${Math.round(100 * (t.defenses.hull + t.defenses.shield) / (t.defenses.maxHull + t.defenses.maxShield))}%` : 'DESTROYER DOWN', ''], `${n} hostile${n === 1 ? '' : 's'} left`);
   }
 
+  // ---------------- BOSS (phase 5b: a faction boss, or the finale) ----------------
+  // The ships with role 'boss' must all go down to win (the rest then break off). Waves launch out of the boss (from: 'boss').
+  // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
+  function startBoss(s) {
+    cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
+    cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
+    cur.kills = 0;
+    say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
+    const sp = cur.spec, fac = sp && sp.owner && CONFIG.factions[sp.owner];
+    if (sp && (sp.defectors || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !sp.defectors ? 'ALLIED WING JOINS YOU' : `${sp.defectors} ${fac ? fac.short : ''} SHIP${sp.defectors === 1 ? '' : 'S'} DEFECT${sp.defectors === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
+  }
+  function updateBoss(dt, s) {
+    timedWaves();
+    const left = cur.bosses.filter((b) => !b.out && !(b.dead && !b.lives));
+    if (!left.length) { say(`${s.title || 'BOSS'} DEFEATED`, '#5dff8a', 4); return finish('win'); }
+    const pct = (b) => Math.round(100 * (b.defenses.hull + b.defenses.shield) / Math.max(1, b.defenses.maxHull + b.defenses.maxShield));
+    const lines = cur.bosses.slice(0, 2).map((b) => (left.includes(b) ? `${b.name} ${pct(b)}%` : `${b.name} DOWN`));
+    const n = enemies().length;
+    drawPanel(s.title || 'BOSS', lines, `${n} hostile${n === 1 ? '' : 's'}${cur.waves.some((w) => !w.fired) ? '  -  more launching' : ''}`);
+  }
+
   // ---------------- WAVES (ambush, hold the line) ----------------
   function startWaves(s) {
     cur.waves = s.waves.map((w) => ({ ...w, fired: false }));
@@ -225,7 +246,8 @@ export function createObjectives(ctx, { scene, ship }) {
   function releaseGroup(name, from, msg) {
     const fs = ctx.fighters.all.filter((f) => f.held && f.held.group === name);
     const w = cur.ward && !cur.ward.dead ? cur.ward : null;
-    const cen = from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
+    const bossShip = from === 'boss' && cur.bosses ? cur.bosses.find((b) => !b.dead && !b.out) : null;
+    const cen = bossShip ? bossShip.position : from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
     const wf = w ? tmp3.set(0, 0, -1).applyQuaternion(w.quaternion).clone() : null;
     const back = tmp.set(0, 0, 1).applyQuaternion(ctx.ship.quaternion);
     fs.forEach((f, i) => {
@@ -236,6 +258,7 @@ export function createObjectives(ctx, { scene, ship }) {
       for (let k = 0; k < 20; k++) {
         if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
+        else if (bossShip) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(220, 380)));   // launched out of the boss's bays
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
         else pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(O.waveDistance * rand(0.9, 1.2)));
         if (clearSpot(pos, 60)) break;
@@ -850,7 +873,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
     panel.visible = true;
     const s = cur.script;
-    ({ duel: updateDuel, strike: updateStrike, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue })[s.type](dt, s);
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue })[s.type](dt, s);
   }
   function updateDuel() {
     const n = enemies().length;

@@ -73,4 +73,46 @@ export const MAPS = {
   },
 };
 
-export const MAP_KEYS = Object.keys(MAPS);
+// --- Campaign-only maps (phase 5b: faction sectors). Not in the lobby's MAP picker (campaign: true). ---
+const deep = (a, b) => { const o = JSON.parse(JSON.stringify(a)); for (const [k, v] of Object.entries(b || {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && o[k] && typeof o[k] === 'object' ? deep(o[k], v) : v; return o; };
+const derive = (from, extra) => ({ ...extra, config: deep(MAPS[from].config, extra.config) });
+
+//   garrison  GARRISON ORBIT   the Authority's sector: Planet Orbit with NO station (it pulls the AI in) and more cover in its place
+MAPS.garrison = derive('orbit', {
+  label: 'GARRISON ORBIT', blurb: 'Authority blockade over the blue planet', campaign: true,
+  config: {
+    world: { asteroidCount: 52 },
+    station: { kind: 'none' },
+    hulks: { count: 24, clusters: 10, perClusterMin: 3, perClusterMax: 5, greebles: 90 },
+    arches: { count: 10 },
+    debris: { plates: 18, beams: 16, chunks: 26 },
+  },
+});
+//   pulsar_<faction>  every sector boss is fought at a pulsar: the Neutron Star map, its jets sweeping round, tinted for the owner
+const PULSAR_TINT = {
+  syndicate: { disk: [1.5, 1.1, 0.25], mix: 0.55, jet: [0.62, 1.0, 0.25], sun: 0xf0ffd8, glow: 0xe8ffc0 },   // hazard yellow plasma, green neon jets
+  choir:     { disk: [0.9, 0.45, 1.7], mix: 0.85, jet: [0.8, 0.55, 1.0], sun: 0xeee0ff, glow: 0xe4d0ff },    // violet plasma, violet jets (gold trim is on their ships)
+  authority: { disk: [1.5, 0.9, 0.35], mix: 0.4, jet: [0.55, 0.7, 1.0], sun: 0xfff0d8, glow: 0xffe8c0 },   // amber plasma, navy-blue jets
+};
+for (const [fac, T] of Object.entries(PULSAR_TINT)) {
+  MAPS['pulsar_' + fac] = derive('neutron', {
+    label: 'PULSAR', blurb: `the ${fac} pulsar`, campaign: true,
+    config: {
+      world: { light: { sun: T.sun, glow: T.glow } },
+      planet: { warnText: 'PULSAR PLASMA', disk: { distance: 42000, inner: 9000, outer: 260000, spin: 1, tint: T.disk, tintMix: T.mix, jetTint: T.jet, sweep: { tiltDeg: 24, period: 9 } } },
+    },
+  });
+}
+//   core  THE CORE   the black hole at the galaxy's centre: a dark disk with a white-hot rim, and its jet swinging like a metronome
+MAPS.core = derive('neutron', {
+  label: 'THE CORE', blurb: 'the black hole at the galactic centre', campaign: true,
+  config: {
+    world: { asteroidCount: 40, light: { sun: 0xd8d0ff, sunIntensity: 2.2, sky: 0x241a40, ground: 0x6a2a60, hemi: 0.75, glow: 0x000000, glowSize: 10 } },
+    planet: { warnText: 'EVENT HORIZON', atmosphereColor: 0xc070ff,
+      disk: { distance: 52000, inner: 16000, outer: 300000, spin: 1.4, tint: [1.0, 0.7, 1.6], tintMix: 0.6, jetTint: [0.9, 0.75, 1.0], hole: true, metronome: { swingDeg: 38, period: 5.7 } } },
+    hulks: { count: 20, clusters: 9 },
+    arches: { count: 8 },
+  },
+});
+
+export const MAP_KEYS = Object.keys(MAPS).filter((k) => !MAPS[k].campaign);   // (the lobby picker: campaign maps stay out)

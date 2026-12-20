@@ -25,7 +25,8 @@ export function makeSector(def, rand, sectorIndex = 0) {
     const slots = [];
     while (slots.length < count) { const c = rand.int(width); if (!slots.includes(c)) slots.push(c); }
     slots.sort((a, b) => a - b);
-    const pool = R.rowKinds[Math.min(r, R.rowKinds.length - 1)];
+    const ki = def.kinds ? def.kinds[Math.min(r, def.kinds.length - 1)] : r;   // (a later sector draws from the harder rows)
+    const pool = R.rowKinds[Math.min(ki, R.rowKinds.length - 1)];
     let kinds;
     do { kinds = slots.map(() => rand.pick(pool)); } while (count > 1 && new Set(kinds).size < 2 && pool.length > 1);   // a real choice: not all the same
     rows.push(slots.map((col, i) => ({ id: `s${sectorIndex}r${r}c${col}`, row: r, col, kind: kinds[i], next: [], done: false })));

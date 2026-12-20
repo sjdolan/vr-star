@@ -19,10 +19,10 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
-import { missionSpec } from './missions.js';
+import { missionSpec, missionDef } from './missions.js';
 import { upgradable, priceOf, creditMult } from './items.js';
 
-const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 1;
+const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors; an older save starts a fresh run)
 
 export function createRun(ctx) {
   const R = CONFIG.run;
@@ -43,6 +43,7 @@ export function createRun(ctx) {
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
     return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: R.startShip, money: 0, hullFrac: 1, over: false, items: {}, pending: null,
+      standing: { authority: 0, syndicate: 0 }, story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
   function buildSector() {
@@ -58,6 +59,7 @@ export function createRun(ctx) {
 
   run.newRun = () => {
     data = fresh(); buildSector(); run.last = null;
+    data.story = ['intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
     data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
     save();
     ctx.entities.emit('runStart', {});
@@ -67,6 +69,7 @@ export function createRun(ctx) {
     if (!d) { run.newRun(); return; }
     data = d; run.last = null;
     data.items = data.items || {}; data.pending = data.pending || null; data.rs = data.rs || 1;   // (saves from the first build have no items yet)
+    data.standing = data.standing || { authority: 0, syndicate: 0 }; data.story = data.story || []; data.flags = data.flags || {}; data.sectorWins = data.sectorWins || 0;
   };
   run.available = () => {
     if (!data) return [];
@@ -100,18 +103,19 @@ export function createRun(ctx) {
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
-  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx);
+  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing);
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
-    ctx.launchMission({ ...run.specFor(node.kind, node.row), hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    mission.spec = run.specFor(node.kind, node.row);
+    ctx.launchMission({ ...mission.spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
   run.endMission = (result) => {
     const m = mission, node = m.node;
     run.inMission = false;
-    const def = R.missions[node.kind];
+    const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     m.money = Math.round(m.money);
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false };
     if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
@@ -124,9 +128,16 @@ export function createRun(ctx) {
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + def.bonus;
+      if (node.kind !== 'boss') {   // standing: a win in a faction's sector shifts how the two "friend or foe" factions see you
+        shiftStanding((R.standing.onWin || {})[sec.faction]);
+        data.sectorWins++;
+        if (sec.id === 'syndicate' && data.sectorWins === 1 && !data.flags.offer) { data.flags.offer = true; data.story.push('offer_syndicate'); }   // the Fat Cat calls
+      }
+      out.story = [];
       if (node.kind === 'boss') {
-        if (data.sectorIdx + 1 < R.sectors.length) { data.sectorIdx++; data.current = null; buildSector(); }
-        else { out.victory = true; data.over = true; }
+        out.story.push('beaten_' + sec.id);
+        if (data.sectorIdx + 1 < R.sectors.length) { data.sectorIdx++; data.current = null; data.sectorWins = 0; buildSector(); data.story.push('arrive_' + R.sectors[data.sectorIdx].id); }
+        else { out.victory = true; data.over = true; out.story.push('ending'); }
       }
       if (!out.victory) data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
       if (out.victory) finishRun(true); else save();
@@ -154,6 +165,24 @@ export function createRun(ctx) {
     store(BEST, JSON.stringify(b));
     ctx.entities.emit('runOver', { won });
   }
+
+  // --- Standing (phase 5b): -5..+5 with the Authority and the Syndicate (CONFIG.run.standing) ---
+  function shiftStanding(d) {
+    if (!d || !data.standing) return;
+    const S = R.standing;
+    for (const [k, v] of Object.entries(d)) data.standing[k] = Math.max(S.min, Math.min(S.max, (data.standing[k] || 0) + v));
+  }
+  run.shiftStanding = (d) => { shiftStanding(d); save(); };
+  // --- Story cards (run/story.js): queued in data.story, shown by the run screen before anything else ---
+  run.nextStory = () => (data && data.story && data.story.length ? data.story[0] : null);
+  run.doneStory = () => { if (data && data.story && data.story.length) { data.story.shift(); save(); } };
+  // the Fat Cat's offer: pay (credits for standing) or refuse
+  run.answerOffer = (pay) => {
+    const O = R.standing.offer;
+    if (pay) { if (data.money < O.price) return false; data.money -= O.price; shiftStanding(O.pay); data.flags.paid = true; }
+    else shiftStanding(O.refuse);
+    save(); return true;
+  };
 
   // --- Items: rewards, the trader and the repair dock ---
   const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
