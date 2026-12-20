@@ -281,7 +281,7 @@ window.addEventListener('resize', () => {
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 renderer.setAnimationLoop(() => {
-  const now = performance.now();
+  const now = performance.now();   // (also the start of this frame's CPU work: the perf readout's 'game' time)
   perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
@@ -331,7 +331,9 @@ renderer.setAnimationLoop(() => {
   const st = ctx.game && ctx.game.state;
   if (st === 'playing' && stateWas !== 'playing') warmUp();
   stateWas = st;
+  const tr = performance.now();
   renderer.render(scene, camera);
+  if (perf.on) perf.cpu(tr - now, performance.now() - tr);
 });
 
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.

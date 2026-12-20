@@ -189,7 +189,7 @@ function buildHulk(design, scale) {
     // Collision box: the same box (cylinders collide as a slightly smaller box).
     const k = p.cyl ? 0.85 : 1;
     const half = new THREE.Vector3(w * 0.5 * k, h * 0.5 * k, d * 0.5);
-    parts.push({ half, rot: q.clone(), inv: m.clone().invert() });
+    parts.push({ half, rot: q.clone(), inv: m.clone().invert(), c: pos.clone(), r: half.length() });   // (c, r: a sphere round the box, for focus())
     samples.push(pos.clone());
     for (let k = 0; k < 8; k++) samples.push(corner.set(k & 1 ? half.x : -half.x, k & 2 ? half.y : -half.y, k & 4 ? half.z : -half.z).multiplyScalar(0.95).applyQuaternion(q).add(pos).clone());
     boundR = Math.max(boundR, pos.length() + half.length());
@@ -293,7 +293,7 @@ export function createHulks(scene) {
 
   const c = new THREE.Vector3(), lp = new THREE.Vector3(), ls = new THREE.Vector3(), le = new THREE.Vector3(),
     ps = new THREE.Vector3(), pe = new THREE.Vector3(), pd = new THREE.Vector3(), nl = new THREE.Vector3(), cl = new THREE.Vector3(), dd = new THREE.Vector3();
-  const focusList = []; let focusN = -1;
+  const focusList = [], focusParts = []; let focusN = -1;
   const nearCopy = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
 
   const solid = {
@@ -359,7 +359,12 @@ export function createHulks(scene) {
         const reach = R + h.boundR;
         if (reach >= half) return;                   // too big for the wrapping field: test everything
         nearCopy(h, centre, c);
-        if (c.distanceToSquared(centre) <= reach * reach) focusList[n++] = h;
+        if (c.distanceToSquared(centre) > reach * reach) continue;
+        // ...and of that wreck only the boxes that reach into the ball (the station has 120+)
+        lp.copy(centre).sub(c).applyQuaternion(h.invQuat);
+        const fp = focusParts[n] || (focusParts[n] = []); fp.length = 0;
+        for (const pt of h.parts) { const rr = R + pt.r; if (pt.c.distanceToSquared(lp) <= rr * rr) fp.push(pt); }
+        if (fp.length) focusList[n++] = h;
       }
       focusN = n;
     },
@@ -368,7 +373,7 @@ export function createHulks(scene) {
       let best = -1;
       const n = focusN >= 0 ? focusN : hulks.length;
       for (let j = 0; j < n; j++) {
-        const h = focusN >= 0 ? focusList[j] : hulks[j];
+        const h = focusN >= 0 ? focusList[j] : hulks[j], hp = focusN >= 0 ? focusParts[j] : h.parts;
         nearCopy(h, a, c);
         // quick reject: is the segment anywhere near this wreck?
         dd.subVectors(b, a);
@@ -380,7 +385,7 @@ export function createHulks(scene) {
         if (cl.lengthSq() > h.boundR * h.boundR) continue;
         ls.copy(a).sub(c).applyQuaternion(h.invQuat);
         le.copy(b).sub(c).applyQuaternion(h.invQuat);
-        for (const p of h.parts) {
+        for (const p of hp) {
           ps.copy(ls).applyMatrix4(p.inv);
           pe.copy(le).applyMatrix4(p.inv);
           pd.subVectors(pe, ps);

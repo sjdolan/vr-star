@@ -13,6 +13,8 @@
 //   1% LOW             average FPS of the slowest 1% of frames this session (the usual benchmark "stutter" number)
 //   HITCH              frames over 50 ms in the last 10 s, and the single worst frame
 //   draw calls / triangles of the last render (all views), and the VR display rate when the headset says it
+//   CPU  game = the game's own work per frame (AI, physics, effects), draw = handing the scene to the graphics chip.
+//        If FPS is low but game + draw stay well under the frame time, the graphics chip is the limit, not the code.
 // Shift+P (or the reset item) restarts the stats. Cost: a few additions per frame; text redraws twice a second.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -51,6 +53,7 @@ export function createPerf({ renderer, ship, ctx }) {
   let low1 = Infinity, low5 = Infinity;
   let winAcc = 0, winFrames = 0, winWorst = 0;           // the half second on screen
   let fps = 0, ms = 0;
+  let cpuGame = 0, cpuDraw = 0, cpuN = 0, cpuGameMax = 0, showGame = 0, showDraw = 0, showGameMax = 0;   // CPU split (main.js reports it)
   let wasPlaying = false, settle = 0;
   const hitches = [];                                    // timestamps of frames over 50 ms
 
@@ -94,6 +97,7 @@ export function createPerf({ renderer, ship, ctx }) {
       `LOW 1s ${fmt(low1)}   LOW 5s ${fmt(low5)}`,
       `hitches>50ms ${hit}/10s   worst ${Math.round(worstMs)} ms`,
       `draw calls ${info.calls}   tris ${(info.triangles / 1000).toFixed(0)}k${rate}`,
+      `CPU game ${showGame.toFixed(1)} (max ${showGameMax.toFixed(0)})  draw ${showDraw.toFixed(1)} ms`,
       settle > 0 ? `(stats settling ${Math.ceil(settle)} s)` : (ctx.paused || ctx.game.state !== 'playing' ? '(stats wait while paused / in the lobby)' : `${Math.round(nFrames ? sumMs / 1000 : 0)} s measured${rates}`),
     ];
   }
@@ -102,8 +106,8 @@ export function createPerf({ renderer, ship, ctx }) {
     g.fillStyle = 'rgba(2,14,8,0.82)'; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 22); g.fill();
     g.strokeStyle = '#3fcf6a'; g.lineWidth = 4; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 22); g.stroke();
     g.textBaseline = 'middle'; g.textAlign = 'left';
-    const rows = [[ls[0], 38, '#eafff0', 'bold'], [ls[1], 28, '#9dffb0', 'bold'], [ls[2], 26, '#9dffb0', 'bold'], [ls[3], 21, '#9dffb0', 'normal'], [ls[4], 21, '#9dffb0', 'normal'], [ls[5], 19, '#6fb085', 'normal']];
-    let y = 40;
+    const rows = [[ls[0], 38, '#eafff0', 'bold'], [ls[1], 28, '#9dffb0', 'bold'], [ls[2], 26, '#9dffb0', 'bold'], [ls[3], 21, '#9dffb0', 'normal'], [ls[4], 21, '#9dffb0', 'normal'], [ls[5], 21, '#ffd98a', 'normal'], [ls[6], 19, '#6fb085', 'normal']];
+    let y = 34;
     for (const [s, px, col, w] of rows) { g.font = `${w} ${px}px ui-monospace, Menlo, Consolas, monospace`; g.fillStyle = col; g.fillText(s, 22, y, W - 44); y += px + 14; }
     tex.needsUpdate = true;
   }
@@ -128,6 +132,8 @@ export function createPerf({ renderer, ship, ctx }) {
     get on() { return on; },
     toggle() { set(!on); },
     reset,
+    // main.js: how long this frame's game update and its render() call took on the CPU (ms)
+    cpu(gameMs, drawMs) { cpuGame += gameMs; cpuDraw += drawMs; cpuN++; if (gameMs > cpuGameMax) cpuGameMax = gameMs; },
     // Call once per rendered frame (before anything can return early).
     frame() {
       const now = performance.now(), dt = now - last; last = now;
@@ -141,6 +147,7 @@ export function createPerf({ renderer, ship, ctx }) {
       if (!on || now - shown < 500) return;
       shown = now;
       if (winFrames) { fps = 1000 * winFrames / winAcc; ms = winAcc / winFrames; }
+      if (cpuN) { showGame = cpuGame / cpuN; showDraw = cpuDraw / cpuN; showGameMax = cpuGameMax; } cpuGame = cpuDraw = cpuN = cpuGameMax = 0;
       winAcc = 0; winFrames = 0; winWorst = 0;
       while (hitches.length && now - hitches[0] > 10000) hitches.shift();
       const ls = lines();
