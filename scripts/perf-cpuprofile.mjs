@@ -7,7 +7,7 @@ const mode = process.argv[2] || 'fleet', map = process.argv[3] || 'orbit';
 await p.goto('http://127.0.0.1:5199/'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
 await p.reload(); await p.waitForTimeout(3500);
 if (mode === 'rings') await p.evaluate(() => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind: 'timetrial', row: 2 }); });
-else { await p.keyboard.press(mode === 'fleet' ? 'Digit5' : 'Digit1'); await p.waitForTimeout(300); await p.keyboard.press('Space'); }
+else { await p.keyboard.press(mode === 'fleet' ? 'Digit9' : 'Digit1'); await p.waitForTimeout(300); await p.keyboard.press('Space'); }
 await p.waitForTimeout(6000);
 const cdp = await p.context().newCDPSession(p);
 await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });

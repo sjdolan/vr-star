@@ -20,6 +20,14 @@ export function createSphereField(list, fieldSize, damageScale = 1, kind = 'rock
   const field = {
     list,
     damageScale,
+    // the data the AI's avoid worker needs to rebuild this field on another core (avoidWorker.js);
+    // positions(): just the centres, for a field that moves (debris sets field.dynamic = true)
+    snapshot: () => ({ type: 'sphere', fieldSize, pos: field.positions(), rad: list.map((r) => r.radius), damageScale, kind }),
+    positions(out) {
+      const a = out && out.length === list.length * 3 ? out : new Float64Array(list.length * 3);
+      for (let i = 0; i < list.length; i++) { const p = list[i].pos; a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; }
+      return a;
+    },
     // The copy of sphere i that is closest to `point`.
     near(i, point, out) {
       const r = list[i];

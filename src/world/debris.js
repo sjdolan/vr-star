@@ -56,6 +56,7 @@ export function createDebris(scene) {
   for (const r of list) while (r.pos.length() < 80 + r.radius || nearStation(r.pos, r.radius, D.fieldSize)) r.pos.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(D.fieldSize / 2);
 
   const field = createSphereField(list, D.fieldSize, D.damageScale, 'debris');
+  field.dynamic = true;   // (it drifts: the AI's avoid worker gets fresh positions with every batch)
   const dummy = new THREE.Object3D(), qd = new THREE.Quaternion(), c = new THREE.Vector3();
   return {
     field,

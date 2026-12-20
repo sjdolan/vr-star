@@ -707,6 +707,7 @@ export const CONFIG = {
     avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
     marginFans: [1, 0.4],       // feeler widths (x normal margin) avoidance tries in turn: normal, then narrow for tight spaces (a wider first try was no better)
     wallThrustRange: 50,    // within this many metres of a surface (beyond its own size) it fires its side / vertical thrusters away from it (0 = never)
+    avoidWorker: true,      // run the avoidance fan searches on another CPU core (src/enemies/avoidService.js); false = on the main thread as before
     pathTurn: 0.85,         // avoidance checks the arc the ship really flies (nose swinging round at this share of its turn rate), not just a straight line (0 = old straight feelers)
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
