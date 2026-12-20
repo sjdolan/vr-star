@@ -74,23 +74,21 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
   grp.position.set(...pos);
   grp.rotation.set(tilt, yaw, 0, 'YXZ');
   if (pod) { // a dark pod behind the glass so the panel looks mounted, not floating
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05), bezelMat);
-    p.position.z = -0.026;
-    grp.add(p);
+    // (pod + frame bars are one mesh, the four screws another: 2 draw calls instead of 9, which counts twice in VR)
+    const parts = [new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05).translate(0, 0, -0.026)];
     // a chunky bevelled frame around the glass, with corner screws (X3-style armoured display)
     const fb = 0.028, fd = 0.045, fh = 0.05;
     const bars = [
       [0, h / 2 + fb / 2 - 0.004, w + fb * 2, fb, fd], [0, -h / 2 - fb / 2 + 0.004, w + fb * 2, fb, fd],
       [-w / 2 - fb / 2 + 0.004, 0, fb, h, fd], [w / 2 + fb / 2 - 0.004, 0, fb, h, fd],
     ];
-    for (const [x, y, bw, bh, bd] of bars) {
-      const m = new THREE.Mesh(uvBox(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 0.2), bezelMat);
-      m.position.set(x, y, bd / 2 - 0.012); grp.add(m);
-    }
+    for (const [x, y, bw, bh, bd] of bars) parts.push(uvBox(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 0.2).translate(x, y, bd / 2 - 0.012));
+    grp.add(new THREE.Mesh(mergeGeometries(parts), bezelMat));
+    const screws = [];
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 8).rotateX(Math.PI / 2), screwMat);
-      sc.position.set(sx * (w / 2 + fb / 2 - 0.004), sy * (h / 2 + fb / 2 - 0.004), fd - 0.01); grp.add(sc);
+      screws.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 8).rotateX(Math.PI / 2).translate(sx * (w / 2 + fb / 2 - 0.004), sy * (h / 2 + fb / 2 - 0.004), fd - 0.01));
     }
+    grp.add(new THREE.Mesh(mergeGeometries(screws), screwMat));
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({ map: cv.tex, transparent: true, toneMapped: false }));
@@ -342,7 +340,7 @@ export function createInstruments(ship) {
   }
 
   // ---------- CENTRE-RIGHT: radar ----------
-  let radarClock = 0;
+  let radarClock = 0, panelTurn = 0;
   const lp = new THREE.Vector3();
   function drawRadar(ctx, selected) {
     const g = radarP.g, W = 256, cx = 128, cy = 150, rx = 108, ry = 62, hmax = 70;
@@ -395,14 +393,17 @@ export function createInstruments(ship) {
       thr.pivot.rotation.x = C.throttleIdle + (C.throttleFull - C.throttleIdle) * flight.throttle; // idle = lever back toward you, full = forward
       thr.hatMat.color.copy(flight.boosting ? glowHot : glowDim);
 
+      // The three number panels take turns (one a frame, ~24-30 Hz each in VR): each redraw re-uploads its texture,
+      // and three uploads in one frame are a stutter on the Quest.
+      panelTurn = (panelTurn + 1) % 3;
       // ---- right panel ----
       const matchOn = !!(ctx.match && ctx.match.active);
-      if (ctx.player) drawRight(ctx.player.defenses, ctx.elapsed, matchOn ? ctx.player.lives : undefined, ctx.player.out);
+      if (ctx.player && panelTurn === 0) drawRight(ctx.player.defenses, ctx.elapsed, matchOn ? ctx.player.lives : undefined, ctx.player.out);
 
       // ---- left panel ----
-      const others = ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
+      const others = panelTurn === 1 && ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
       myTeam = ctx.player ? ctx.player.team : null;
-      drawLeft(flight, flight.throttle, others, matchOn, ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
+      if (panelTurn === 1) drawLeft(flight, flight.throttle, others, matchOn, ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
 
       // ---- target display ----
       const sel = ctx.targeting ? ctx.targeting.selected : null;
@@ -414,7 +415,7 @@ export function createInstruments(ship) {
         const closing = -(tv.x - flight.velocity.x) * tmpV2.x - (tv.y - flight.velocity.y) * tmpV2.y - (tv.z - flight.velocity.z) * tmpV2.z; // + = closing
         // direction in ship space, to know whether it is behind
         const behind = tmpV2.dot(flight.forward) < 0;
-        drawTarget(sel, range, closing, behind);
+        if (panelTurn === 2) drawTarget(sel, range, closing, behind);
         if (wireTarget !== sel) {
           if (wire) holo.remove(wire);
           wire = wireFor(sel); wireTarget = sel;
@@ -427,7 +428,7 @@ export function createInstruments(ship) {
           wire.visible = true;
         }
       } else {
-        drawTarget(null);
+        if (panelTurn === 2) drawTarget(null);
         if (wire) wire.visible = false;
       }
 

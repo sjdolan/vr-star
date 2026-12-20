@@ -391,6 +391,53 @@ export function createObjectives(ctx, { scene, ship }) {
       setColor(hex) { base.set(hex); },
     };
   }
+  // All the rings still waiting their turn in a ring trial, drawn as 2 draw calls (tori + discs) instead of 2 per ring.
+  // Same look as makeRing(): every ring keeps its own radius but the same tube thickness (the shader builds the torus from
+  // its centre line + tube offset). The next ring and the ones fading out after a pass use their own makeRing() meshes.
+  function makeRingSet(rings, thick = 1.6) {
+    const N = rings.length;
+    const tg = new THREE.TorusGeometry(1, 0.25, 10, 56), tp = tg.attributes.position, centre = new Float32Array(tp.count * 3), tube = new Float32Array(tp.count * 3);
+    for (let i = 0; i < tp.count; i++) {
+      const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i), a = Math.atan2(y, x), cx = Math.cos(a), cy = Math.sin(a);
+      centre[i * 3] = cx; centre[i * 3 + 1] = cy; tube[i * 3] = (x - cx) * 4; tube[i * 3 + 1] = (y - cy) * 4; tube[i * 3 + 2] = z * 4;   // (unit tube offsets)
+    }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setIndex(tg.index); geo.setAttribute('position', new THREE.BufferAttribute(centre, 3)); geo.setAttribute('ringTube', new THREE.BufferAttribute(tube, 3));
+    const radiusA = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); geo.setAttribute('ringRadius', radiusA);
+    const tmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.55 });
+    tmat.onBeforeCompile = (sh) => {
+      sh.uniforms.uThick = { value: thick };
+      sh.vertexShader = 'uniform float uThick;\nattribute vec3 ringTube;\nattribute float ringRadius;\n' + sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position * ringRadius + ringTube * uThick;');
+    };
+    tmat.customProgramCacheKey = () => 'ring-set';
+    const tori = new THREE.InstancedMesh(geo, tmat, N);
+    const dmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40), dmat, N);
+    tori.frustumCulled = discs.frustumCulled = false;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), white = new THREE.Color(0xffffff), c = new THREE.Color(), up = new THREE.Vector3();
+    // instance k = ring N-1-k, so the rings still to come are always instances 0 .. count-1
+    for (let k = 0; k < N; k++) { radiusA.setX(k, rings[N - 1 - k].radius); tori.setColorAt(k, c.set(0x35e0ff)); discs.setColorAt(k, c.set(0x35e0ff)); }   // (a disc keeps the ring's first colour, as in makeRing)
+    const grp = new THREE.Group(); grp.add(tori, discs);
+    return {
+      group: grp,
+      // next: index of the next ring (drawn on its own); p: beat pulse 0..1; colorOf(ring) -> hex
+      update(next, p, colorOf) {
+        const n = Math.max(0, N - 1 - next), strength = 0.5, pp = p * 0.4;
+        tori.count = discs.count = n;
+        const grow = 1 + 0.025 * pp * strength;
+        for (let k = 0; k < n; k++) {
+          const r = rings[N - 1 - k];
+          q.copy(r.group.quaternion);
+          m4.compose(r.pos, q, sc.setScalar(grow)); tori.setMatrixAt(k, m4);
+          m4.compose(r.pos, q, sc.setScalar(r.radius)); discs.setMatrixAt(k, m4);
+          tori.setColorAt(k, c.set(colorOf(r)).lerp(white, pp * 0.7 * strength));
+        }
+        tori.instanceMatrix.needsUpdate = discs.instanceMatrix.needsUpdate = true;
+        if (tori.instanceColor) tori.instanceColor.needsUpdate = true;
+        dmat.opacity = (0.07 + 0.16 * pp) * strength;
+      },
+    };
+  }
   const markerTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.moveTo(32, 6); x.lineTo(58, 32); x.lineTo(32, 58); x.lineTo(6, 32); x.closePath(); x.stroke(); return new THREE.CanvasTexture(c); })();
   function makeMarker(color) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color, depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true }));
@@ -446,6 +493,8 @@ export function createObjectives(ctx, { scene, ship }) {
       dir = best.d.clone(); pos = best.cand;
     }
     cur.rings = rings; cur.next = 0; cur.passed = 0; cur.prev = P.clone();
+    for (const r of rings) r.group.updateMatrixWorld(true);
+    cur.ringSet = makeRingSet(rings); group.add(cur.ringSet.group);
     cur.par = pathLen / s.parSpeed + s.startAllow; cur.limit = cur.par * s.limitMul;
     cur.boostWindow = 0; cur.boostUsed = true; cur.boosts = 0;
     cur.marker = makeMarker('#ff5cf0'); group.add(cur.marker);
@@ -466,10 +515,13 @@ export function createObjectives(ctx, { scene, ship }) {
     for (const r of R) {
       if (r.state === 'done') { r.fade -= dt; r.mat.opacity = Math.max(0, r.fade / 2); r.discMat.opacity = 0; r.group.visible = r.fade > 0; continue; }
       const isNext = r.index === cur.next;
-      r.setColor(isNext ? 0xff5cf0 : r.dip ? 0xff9a3a : 0x35e0ff);
-      r.pulse(isNext ? pulse : pulse * 0.4, isNext ? 1 : 0.5);
-      r.mat.opacity = isNext ? 1 : 0.55;
+      r.group.visible = isNext;   // the rings after it are drawn together by the ring set
+      if (!isNext) continue;
+      r.setColor(0xff5cf0);
+      r.pulse(pulse, 1);
+      r.mat.opacity = 1;
     }
+    cur.ringSet.update(cur.next, pulse, (r) => (r.dip ? 0xff9a3a : 0x35e0ff));
     const nx = R[cur.next];
     if (nx) {
       cur.marker.position.copy(nx.pos); markerScale(cur.marker);

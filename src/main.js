@@ -237,6 +237,7 @@ const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, 
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
 // A first-time shader build can freeze a PC for a noticeable moment.
 function warmUp() {
+  if (ctx.ink) ctx.ink.scan();   // patch new models for the ink look FIRST, or their shaders are built twice (now, and again mid-fight)
   const saved = [];
   scene.traverse((o) => { saved.push([o, o.visible]); o.visible = true; });
   const extras = [];
@@ -258,6 +259,9 @@ renderer.xr.addEventListener('sessionstart', () => {
   // The Quest's Menu (and Meta) button never reaches the page: the browser opens its own overlay and the session
   // loses focus ('visible-blurred' or 'hidden'). Pause the game when that happens, so Menu works as pause.
   const session = renderer.xr.getSession();
+  // a steady refresh rate (CONFIG.render.xrFrameRate) rather than the headset's default, which may be 90 Hz
+  const hz = CONFIG.render.xrFrameRate;
+  if (session && hz && session.updateTargetFrameRate && session.supportedFrameRates && Array.from(session.supportedFrameRates).includes(hz)) session.updateTargetFrameRate(hz).catch(() => {});
   if (session) session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') pauseMenu.pause(true); });
 });
 renderer.xr.addEventListener('sessionend', () => {
@@ -275,7 +279,7 @@ window.addEventListener('resize', () => {
 
 // --- Game loop ---
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
-let last = performance.now(), inkWas = false;
+let last = performance.now(), inkWas = false, stateWas = null;
 renderer.setAnimationLoop(() => {
   const now = performance.now();
   perf.frame();
@@ -322,6 +326,11 @@ renderer.setAnimationLoop(() => {
   }
   turretCams.render(dt);
   ink.update(dt, camera);
+  // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
+  // at once, behind the launch fade, rather than one by one the first time each thing shows up mid-fight.
+  const st = ctx.game && ctx.game.state;
+  if (st === 'playing' && stateWas !== 'playing') warmUp();
+  stateWas = st;
   renderer.render(scene, camera);
 });
 

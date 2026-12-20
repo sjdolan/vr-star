@@ -409,7 +409,7 @@ export function createCockpitDetail(ship, glowMat) {
   // ============================================================================================
   const baseGlow = glowMat ? glowMat.color.clone() : null;
   const pulseCol = new THREE.Color();
-  let btnClock = 0, scrClock = 0, time = 0, caution = false;
+  let btnClock = 0, scrClock = 0, scrTurn = 0, time = 0, caution = false;
   const scope = { t: 0, a: [], b: [] };
   const c = new THREE.Color();
 
@@ -517,7 +517,8 @@ export function createCockpitDetail(ship, glowMat) {
 
       // ---- screens (10 Hz) ----
       scrClock -= dt;
-      if (scrClock <= 0) { scrClock = 0.1; drawLog(0.1); drawScope(thr, shieldF); drawGlobe(); }
+      // one screen per turn, so the three texture uploads land on different frames (still 10 Hz each)
+      if (scrClock <= 0) { scrClock = 0.1 / 3; scrTurn = (scrTurn + 1) % 3; if (scrTurn === 0) drawLog(0.1); else if (scrTurn === 1) drawScope(thr, shieldF); else drawGlobe(); }
 
       // ---- A-pillar bars ----
       barVal.l += (fs.speedFraction - barVal.l) * kk; barVal.r += (shieldF - barVal.r) * kk;

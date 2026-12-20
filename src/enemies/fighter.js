@@ -924,7 +924,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Smart avoidance: if the wanted heading would hit something, test a fan of other headings (each with five
   // feelers across the ship's width) and take the least-turned one that is clear. Done at 20 Hz and cached.
   const candDir = new THREE.Vector3(), bestDir = new THREE.Vector3(), cA = new THREE.Vector3(), cB = new THREE.Vector3(), cR = new THREE.Vector3(), cU = new THREE.Vector3(), wantDir = new THREE.Vector3(), cFwd = new THREE.Vector3(), cHead = new THREE.Vector3();
-  let avoidClock = 0, avoidHeld = false;
+  let avoidClock = Math.random() * 0.05, avoidHeld = false;
+  const maxFan = () => { let m = 1; for (const k of AI.marginFans || []) if (k > m) m = k; return m; };   // widest feeler (x normal margin)   // (a random start, so the pilots' 20 Hz avoidance checks land on different frames)
   const FAN = [24, 48, 75, 105], AZ = 8;
   // Smallest clear fraction (0..1) of a feeler bundle flying along `dir` for `look` metres; 1 = all clear.
   function clearance(dir, look, w, rightV, upV) {
@@ -1024,6 +1025,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         const tx = thrHit.normal.dot(cR) * kT, ty = thrHit.normal.dot(cU) * kT;
         if (Math.abs(tx) > 0.25 || Math.abs(ty) > 0.25) { f.ctl.thrustX = Math.abs(tx) > 0.25 ? Math.sign(tx) : 0; f.ctl.thrustY = Math.abs(ty) > 0.25 ? Math.sign(ty) : 0; f.stats.wallThrust = (f.stats.wallThrust || 0) + 0.05; }
       }
+      // Every feeler below stays within look + feeler width of the ship: only the solids in that ball are tested (same answers, far less work).
+      ctx.solids.focus(root.position, look + w0 * maxFan() + 2);
+      try {
       // How far can it fly along the wanted heading? Fine as long as it is clear for `need` metres (about 2 s of flight).
       const d0 = (AI.pathTurn ? pathClear(wantDir, look, w0) : clearance(wantDir, look, w0, cR, cU)) * look;
       f.avoidUrgency = d0 >= need ? 0 : 1 - d0 / need;
@@ -1058,6 +1062,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
           if (keep < bestDist * 0.85) avoidChoice.copy(wantDirBest);
         }
       }
+      } finally { ctx.solids.unfocus(); }
     }
     if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }

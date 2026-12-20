@@ -14,6 +14,8 @@ export function createSphereField(list, fieldSize, damageScale = 1, kind = 'rock
   const half = fieldSize / 2;
   const wrap = (v) => ((((v + half) % fieldSize) + fieldSize) % fieldSize) - half;
   const c = new THREE.Vector3(), d = new THREE.Vector3();
+  // focus(): the spheres that reach into a ball (see solids.js). Only segmentHit uses it.
+  let sub = new Int32Array(0), subN = -1;
 
   const field = {
     list,
@@ -31,12 +33,27 @@ export function createSphereField(list, fieldSize, damageScale = 1, kind = 'rock
       }
       return false;
     },
+    focus(centre, R) {
+      subN = -1;
+      if (!centre) return;
+      if (sub.length < list.length) sub = new Int32Array(list.length);
+      let n = 0;
+      for (let i = 0; i < list.length; i++) {
+        const reach = R + list[i].radius;
+        if (reach >= half) return;                   // too big a ball for the wrapping field: test everything
+        field.near(i, centre, c);
+        if (c.distanceToSquared(centre) <= reach * reach) sub[n++] = i;
+      }
+      subN = n;
+    },
     segmentHit(a, b, normalOut) {
       d.subVectors(b, a);
       const len2 = d.lengthSq();
       if (len2 < 1e-9) return -1;
       let best = -1;
-      for (let i = 0; i < list.length; i++) {
+      const n = subN >= 0 ? subN : list.length;
+      for (let j = 0; j < n; j++) {
+        const i = subN >= 0 ? sub[j] : j;
         field.near(i, a, c);
         c.sub(a);                                   // centre relative to the start
         const r = list[i].radius;

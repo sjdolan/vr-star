@@ -56,7 +56,8 @@ export function createArches(scene) {
   }
   scene.add(mesh);
 
-  const c = new THREE.Vector3(), d = new THREE.Vector3(), s = new THREE.Vector3(), rel = new THREE.Vector3();
+  const c = new THREE.Vector3(), d = new THREE.Vector3(), s = new THREE.Vector3(), rel = new THREE.Vector3(), cc0 = new THREE.Vector3();
+  const focusList = []; let focusN = -1;
   const near = (r, p, out) => out.set(p.x + wrap(r.pos.x - p.x), p.y + wrap(r.pos.y - p.y), p.z + wrap(r.pos.z - p.z));
   const dummy = new THREE.Object3D();
 
@@ -83,19 +84,34 @@ export function createArches(scene) {
       }
       return false;
     },
+    // focus(): only the arches that reach into a ball (see solids.js) for segmentHit, until focus(null).
+    focus(centre, R) {
+      focusN = -1;
+      if (!centre) return;
+      let n = 0;
+      for (const r of list) {
+        const reach = R + r.bound;
+        if (reach >= half) return;
+        near(r, centre, c);
+        if (c.distanceToSquared(centre) <= reach * reach) focusList[n++] = r;
+      }
+      focusN = n;
+    },
     segmentHit(a, b, normalOut) {
       d.subVectors(b, a);
       const len2 = d.lengthSq();
       if (len2 < 1e-9) return -1;
       let best = -1;
-      for (const r of list) {
+      const n = focusN >= 0 ? focusN : list.length;
+      for (let j = 0; j < n; j++) {
+        const r = focusN >= 0 ? focusList[j] : list[j];
         near(r, a, c);
         rel.copy(c).sub(a);
         const u0 = Math.max(0, Math.min(1, rel.dot(d) / len2));
         s.copy(d).multiplyScalar(u0).sub(rel);
         if (s.lengthSq() > r.bound * r.bound) continue;
         for (const w of r.world) {
-          const cc = rel.clone().add(w); // sphere centre relative to a
+          const cc = cc0.copy(rel).add(w); // sphere centre relative to a (reused vector: no garbage per test)
           const B = cc.dot(d) / len2, C = (cc.lengthSq() - r.sr * r.sr) / len2;
           const disc = B * B - C;
           if (disc < 0) continue;

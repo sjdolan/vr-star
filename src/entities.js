@@ -16,6 +16,7 @@ export function createEntities() {
   const handlers = new Map();
 
   return {
+    list,   // (the perf probe times each entity: scripts/perf-probe.mjs)
     add(entity) { list.add(entity); return entity; },
     remove(entity) {
       if (list.delete(entity) && entity.dispose) entity.dispose();
