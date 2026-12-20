@@ -85,6 +85,7 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // can read the ship, controls and flight state from here.
 // ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
 const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
+ctx.avoid = createAvoidService(ctx);   // the AI's obstacle checks on another core (falls back to the main thread by itself)
 entities.add(createStars(scene));
 entities.add(createDust(scene));
 // The arena (rocks, wrecks, station, debris, arches, the planet / ice giant / neutron disk) for the map picked in
@@ -116,6 +117,7 @@ entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
 import { createDifficulty } from './difficulty.js';
+import { createAvoidService } from './enemies/avoidService.js';
 ctx.difficulty = createDifficulty();   // how good the foe pilots are (lobby DIFFICULTY button / campaign row)
 ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
 entities.add(ctx.rhythm);
@@ -317,6 +319,7 @@ renderer.setAnimationLoop(() => {
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
   entities.update(dt, ctx);
+  ctx.avoid.flush();   // this frame's AI obstacle checks, to the worker in one batch
 
   if (!inVR && !inMenu) {
     const s = flight.state;

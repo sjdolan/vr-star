@@ -28,6 +28,7 @@ import { buildFreighter } from './freighterModel.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
+import { probeAvoid } from './avoidProbe.js';
 import { findHide, findArch, findTunnel, insideStation, inStationVoid, stationExit, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
@@ -923,56 +924,19 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   // Smart avoidance: if the wanted heading would hit something, test a fan of other headings (each with five
   // feelers across the ship's width) and take the least-turned one that is clear. Done at 20 Hz and cached.
-  const candDir = new THREE.Vector3(), bestDir = new THREE.Vector3(), cA = new THREE.Vector3(), cB = new THREE.Vector3(), cR = new THREE.Vector3(), cU = new THREE.Vector3(), wantDir = new THREE.Vector3(), cFwd = new THREE.Vector3(), cHead = new THREE.Vector3();
-  let avoidClock = Math.random() * 0.05, avoidHeld = false;
-  const maxFan = () => { let m = 1; for (const k of AI.marginFans || []) if (k > m) m = k; return m; };   // widest feeler (x normal margin)   // (a random start, so the pilots' 20 Hz avoidance checks land on different frames)
-  const FAN = [24, 48, 75, 105], AZ = 8;
-  // Smallest clear fraction (0..1) of a feeler bundle flying along `dir` for `look` metres; 1 = all clear.
-  function clearance(dir, look, w, rightV, upV) {
-    let m = 1;
-    for (const [ox, oy] of OFFSETS) {
-      cA.copy(root.position).addScaledVector(rightV, ox * w).addScaledVector(upV, oy * w);
-      cB.copy(cA).addScaledVector(dir, look);
-      const u = ctx.solids.segmentHit(cA, cB, null);
-      if (u >= 0 && u < m) m = u;
-    }
-    return m;
-  }
-  // Like clearance(), but along the path the ship will REALLY fly: it cannot turn on the spot, so it first swings its nose round
-  // to `dir` at its current turn rate (an arc of radius speed / turn rate), then flies straight. A wall behind a turn-around,
-  // which a straight feeler along the wanted heading never sees, is on this path. Returns the fraction of `look` flown before the
-  // first hit (1 = clear). Feelers: centre + four across the ship's width; stops at the first step that touches something.
-  const pcH0 = new THREE.Vector3(), pcAxis = new THREE.Vector3(), pcPerp = new THREE.Vector3(), pcH = new THREE.Vector3(), pcP = new THREE.Vector3(), pcQ = new THREE.Vector3(), pcA = new THREE.Vector3(), pcB = new THREE.Vector3();
+  // The fan search itself is probeAvoid() (avoidProbe.js): on another CPU core when the avoid worker runs (ctx.avoid,
+  // avoidService.js), the answer then lands a frame or two later; otherwise right here, at once.
+  const cR = new THREE.Vector3(), cU = new THREE.Vector3(), wantDir = new THREE.Vector3(), cFwd = new THREE.Vector3(), pcH0 = new THREE.Vector3();
+  let avoidClock = Math.random() * 0.05, avoidHeld = false;   // (a random start, so the pilots' 20 Hz avoidance checks land on different frames)
   let pcSpd = 60, pcOmega = 1.5;
-  const PC_STEPS = 5;
-  function pathClear(dir, look, w) {
-    const th = Math.acos(clamp(pcH0.dot(dir), -1, 1));
-    const turnLen = th > 1e-3 && pcOmega > 1e-3 ? pcSpd * th / pcOmega : 0;
-    if (th > 1e-3) { pcAxis.copy(pcH0).cross(dir); if (pcAxis.lengthSq() < 1e-6) pcAxis.copy(cR); pcAxis.normalize(); }
-    else pcAxis.copy(cR);
-    pcP.copy(root.position);
-    const step = look / PC_STEPS;
-    for (let k = 0; k < PC_STEPS; k++) {
-      const sMid = (k + 0.5) * step, t = turnLen > 0 ? Math.min(1, sMid / turnLen) : 1, ang = th * t;
-      // heading at the middle of this step: h0 rotated by ang about the axis
-      pcPerp.copy(pcAxis).cross(pcH0);
-      pcH.copy(pcH0).multiplyScalar(Math.cos(ang)).addScaledVector(pcPerp, Math.sin(ang));
-      pcPerp.copy(pcAxis).cross(pcH);
-      pcQ.copy(pcP).addScaledVector(pcH, step);
-      let hitU = -1;
-      for (let o = 0; o < 5; o++) {
-        pcA.copy(pcP); pcB.copy(pcQ);
-        if (o === 1) { pcA.addScaledVector(pcAxis, w); pcB.addScaledVector(pcAxis, w); }
-        else if (o === 2) { pcA.addScaledVector(pcAxis, -w); pcB.addScaledVector(pcAxis, -w); }
-        else if (o === 3) { pcA.addScaledVector(pcPerp, w); pcB.addScaledVector(pcPerp, w); }
-        else if (o === 4) { pcA.addScaledVector(pcPerp, -w); pcB.addScaledVector(pcPerp, -w); }
-        const u = ctx.solids.segmentHit(pcA, pcB, null);
-        if (u >= 0 && (hitU < 0 || u < hitU)) hitU = u;
-      }
-      if (hitU >= 0) return (k + hitU) / PC_STEPS;
-      pcP.copy(pcQ);
-    }
-    return 1;
+  const probeIn = { pos: [0, 0, 0], fwd: [0, 0, 0], right: [0, 0, 0], up: [0, 0, 0], h0: [0, 0, 0], spd: 0, omega: 0, want: [0, 0, 0], look: 0, need: 0, w0: 0, fans: null, pathTurn: false, heldBefore: false, choice: [0, 0, 0] };
+  const probeOut = { urgency: 0, held: false, choice: [0, 0, 0] };
+  const onProbe = (r) => { f.avoidUrgency = r.urgency; avoidHeld = r.held; if (r.held) avoidChoice.fromArray(r.choice); };
+  function fillProbe(look, need, w0) {
+    root.position.toArray(probeIn.pos); cFwd.toArray(probeIn.fwd); cR.toArray(probeIn.right); cU.toArray(probeIn.up); pcH0.toArray(probeIn.h0);
+    probeIn.spd = pcSpd; probeIn.omega = pcOmega; wantDir.toArray(probeIn.want);
+    probeIn.look = look; probeIn.need = need; probeIn.w0 = w0; probeIn.fans = AI.marginFans || [1, 0.4]; probeIn.pathTurn = !!AI.pathTurn;
+    probeIn.heldBefore = avoidHeld; avoidChoice.toArray(probeIn.choice);
   }
   // Sets up the ship's own frame and the numbers pathClear() needs: where it is heading now and how fast it can swing round.
   function setupPath() {
@@ -1025,44 +989,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         const tx = thrHit.normal.dot(cR) * kT, ty = thrHit.normal.dot(cU) * kT;
         if (Math.abs(tx) > 0.25 || Math.abs(ty) > 0.25) { f.ctl.thrustX = Math.abs(tx) > 0.25 ? Math.sign(tx) : 0; f.ctl.thrustY = Math.abs(ty) > 0.25 ? Math.sign(ty) : 0; f.stats.wallThrust = (f.stats.wallThrust || 0) + 0.05; }
       }
-      // Every feeler below stays within look + feeler width of the ship: only the solids in that ball are tested (same answers, far less work).
-      ctx.solids.focus(root.position, look + w0 * maxFan() + 2);
-      try {
-      // How far can it fly along the wanted heading? Fine as long as it is clear for `need` metres (about 2 s of flight).
-      const d0 = (AI.pathTurn ? pathClear(wantDir, look, w0) : clearance(wantDir, look, w0, cR, cU)) * look;
-      f.avoidUrgency = d0 >= need ? 0 : 1 - d0 / need;
-      const avoidHeldBefore = avoidHeld; avoidHeld = false;
-      if (d0 < need) {
-        // A fan of alternatives around the wanted heading; take the least-turned one that is clear for `need` metres.
-        // In tight spaces (tunnels, between girders) nothing is clear with full-width feelers, so try again with narrow ones.
-        cHead.copy(wantDir).cross(Math.abs(wantDir.y) > 0.95 ? cR : UP).normalize();      // a perpendicular axis
-        const cross2 = candDir.copy(wantDir).cross(cHead).normalize();
-        let found = false, bestScore = Infinity, bestDist = -1;
-        for (const wk of AI.marginFans || [1, 0.4]) {
-          const w = w0 * wk;
-          for (const ang of FAN) {
-            for (let a = 0; a < AZ; a++) {
-              const az = (a / AZ) * Math.PI * 2, ca = Math.cos(ang * DEG), sa = Math.sin(ang * DEG);
-              candDir.copy(wantDir).multiplyScalar(ca).addScaledVector(cHead, sa * Math.cos(az)).addScaledVector(cross2, sa * Math.sin(az)).normalize();
-              const dd = (AI.pathTurn ? pathClear(candDir, look, w) : clearance(candDir, look, w, cR, cU)) * look;
-              if (dd >= need) {
-                const score = Math.acos(clamp(candDir.dot(cFwd), -1, 1));   // prefer the heading that needs the least turning
-                if (score < bestScore) { bestScore = score; bestDir.copy(candDir); found = true; }
-              } else if (!found && dd > bestDist) { bestDist = dd; wantDirBest.copy(candDir); }
-            }
-            if (found) break;
-          }
-          if (found) break;
-        }
-        avoidHeld = true;
-        if (found) avoidChoice.copy(bestDir);
-        else {
-          // Nothing is clear (hemmed in): keep the heading we had unless the new one is clearly better. Switching every 50 ms is how ships get stuck.
-          const keep = avoidHeldBefore ? clearance(avoidChoice, look, w0 * 0.4, cR, cU) * look : -1;
-          if (keep < bestDist * 0.85) avoidChoice.copy(wantDirBest);
-        }
-      }
-      } finally { ctx.solids.unfocus(); }
+      fillProbe(look, need, w0);
+      if (!(ctx.avoid && ctx.avoid.request(probeIn, onProbe))) onProbe(probeAvoid(ctx.solids, probeIn, probeOut));
     }
     if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }
@@ -1093,7 +1021,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   let nearClock = 0; const nearHit = { normal: new THREE.Vector3(), depth: 0 };
   const thrHit = { normal: new THREE.Vector3(), depth: 0 };
   let wallK = 0; const wallN = new THREE.Vector3(), wallHit = { normal: new THREE.Vector3(), depth: 0 };
-  const wantDirBest = new THREE.Vector3(), avoidChoice = new THREE.Vector3();
+  const avoidChoice = new THREE.Vector3();
 
   // Keep clear of the planet's atmosphere (it burns ships up): look ahead, and bend the heading
   // away from the planet, harder the closer it gets. Inside the atmosphere: head straight out.
