@@ -82,10 +82,10 @@ const inner = await (await p.$('#framed')).contentFrame(); await inner.waitForFu
 ok(await inner.evaluate(async () => (await import('/src/run/saves.js')).downloadBackup()) === false, 'inside another page that does not allow files, it knows that nothing was saved');
 await ev(() => document.getElementById('framed').remove());
 await ev(() => { localStorage.clear(); window.__vrstar.run.reload(); }); s = await open(); ok(s.buttons[0] === 'NEW RUN', '(everything cleared)');
-const choose = async (f) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), click('load')]); await fc.setFiles(f); await wait(500); return st(); };
+const choose = async (f) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), click('load')]); await fc.setFiles(f); await until(() => window.__vrstar.patchbay.note, 5000); return st(); };
 fs.writeFileSync(out + '/bad.json', '{"game":"vr-star","format":1,"keys":{"vrstar.vault":"{\\"ships\\":3}"}}'); fs.writeFileSync(out + '/other.json', '[1]');
 s = await choose(out + '/other.json'); ok(/not a backup/.test(s.note), 'another file is refused: ' + s.note);
-s = await choose(out + '/bad.json'); ok(/damaged/.test(s.note) && await ev(() => localStorage.getItem('vrstar.vault')) === null, 'a damaged one too, and nothing changes');
+s = await choose(out + '/bad.json'); ok(/damaged/.test(s.note) && await ev(() => localStorage.getItem('vrstar.vault')) === null, 'a damaged one too, and nothing changes: ' + s.note + ' ' + await ev(() => localStorage.getItem('vrstar.vault')));
 s = await choose(file); ok(/2600 XP, 6 stored ships, a run in progress/.test(s.note) && s.buttons.includes('REPLACE EVERYTHING?') && await ev(() => window.__vrstar.run.career.xp) === 0, 'the right one is described before it replaces anything: ' + s.note); await p.screenshot({ path: out + '/load.png' });
 s = await click('load'); r = await ev(() => { const run = window.__vrstar.run; return { xp: run.career.xp, ships: run.vault.ships.length }; });
 ok(r.xp === 2600 && r.ships === 6 && s.buttons[0] === 'CONTINUE RUN', 'a second press loads it: ' + JSON.stringify(r));
