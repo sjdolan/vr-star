@@ -70,8 +70,9 @@ ok(r.id === r.ace && r.s.lost === 1 && r.s.mood === 'scarred' && r.s.habits.leng
 await ev(() => { const c = window.__vrstar; window.__fresh(1); c.run.data.stats.missions = 1; c.run.addWingman({ name: 'GLIDE', ship: 'bassdrop', pilot: 'ace' }); c.run.abandon(); c.openPatchbay(); }); await wait(1200);
 await p.screenshot({ path: out + '/home.png' });
 const btn = await ev(() => { const m = window.__vrstar.patchbay; return m.buttons().map((x) => x.id); });
-await p.keyboard.press('ArrowDown'); for (let i = 0; i < 5 && (await ev(() => window.__vrstar.patchbay.sel)) !== 'people'; i++) { await p.keyboard.press('ArrowRight'); await wait(150); }
-await p.keyboard.press('Enter'); await wait(900); await p.screenshot({ path: out + '/people.png' });
+const hold = async (k) => { await p.keyboard.down(k); await wait(350); await p.keyboard.up(k); await wait(250); };   // (this screen reads the keys once a frame: a quick tap can fall between two on a busy machine)
+await hold('ArrowDown'); for (let i = 0; i < 5 && (await ev(() => window.__vrstar.patchbay.sel)) !== 'people'; i++) await hold('ArrowRight');
+await hold('Enter'); await wait(900); await p.screenshot({ path: out + '/people.png' });
 ok(btn.includes('people') && (await ev(() => window.__vrstar.patchbay.buttons().find((x) => x.id === 'people').label)) === 'RANKS AND SHIPS', 'the Patchbay has a page for them');
 r = await ev(async () => {
   const S = await import('/src/run/saves.js'), { run } = window.__vrstar, text = S.makeBackup(), was = run.people.roster.length; localStorage.setItem('vrstar.people', '{"roster":[{"name":5},null],"aces":{"kyrie":{"level":99,"habits":["nonsense"]}},"standing":{"authority":"x"}}'); run.people.reload();
