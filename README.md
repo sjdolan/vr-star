@@ -15,10 +15,10 @@ Tip: bookmark the page so you can open it again quickly.
 
 | Control | What it does |
 |---|---|
-| **Left thumbstick** | Steer: push forward = nose down, pull back = nose up, left / right = turn |
-| **Grips (squeeze)** | Roll: left grip banks left, right grip banks right (squeeze harder = roll faster) |
-| **Y / X (hold)** | Throttle up / down (it stays where you leave it) |
-| **Right thumbstick** | Thrusters: slide up / down / left / right |
+| **Right thumbstick** | Steer: push forward = nose down, pull back = nose up, left / right = turn |
+| **Left thumbstick** | Up / down = throttle up / down (it stays where you leave it), left / right = roll |
+| **Grips (squeeze)** | Thrusters: left grip slides left, right grip slides right (squeeze harder = stronger) |
+| **Y / X (hold)** | Thrusters: slide up / down |
 | **Left trigger** | Afterburner boost while held |
 | **Right trigger** | Fire (hold for continuous fire; the controller buzzes) |
 | **A** | Lock a target / cycle to the next |
@@ -27,7 +27,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Right thumbstick click** | Pause menu (the Quest's own Menu button also pauses) |
 | **Both thumbstick clicks together** | Re-centre your view (use if your head is not in the cockpit) |
 
-In a turret the left stick aims, like the Xbox pad.
+In a turret, point the right controller to aim.
 
 Menus (lobby and pause) work like the Xbox pad: either thumbstick moves, **A** or the **right trigger** clicks, **B** team, **Y** ship, **X** AI personality, right stick click pilot on / off, grips presets, left stick click map. You can also **point the right controller** at the panel and pull the trigger, like a mouse.
 
