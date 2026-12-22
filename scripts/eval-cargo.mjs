@@ -32,9 +32,9 @@ for (const kind of kinds) {
         const foes = c.fighters.all.filter((f) => f.active && !f.dead && f.team !== c.player.team);
         att += foes.length; onWard += foes.filter((f) => f.target === ward).length;
         for (const f of c.fighters.all) if (f.active && !f.dead && f.team === c.player.team && f !== ward) wingD.push(Math.round(f.position.distanceTo(ward.position)));
-        if (n % 20 === 0) log.push(`${Math.round(o.t)}s ward ${Math.round(100 * ward.defenses.hullFraction)}% hull, ${Math.round(100 * ward.defenses.shieldFraction)}% sh, wp ${ward.routeIdx}/${ward.route.length - 1}, ${Math.round(ward.position.distanceTo(o.gate.pos))} m to gate, v ${Math.round(ward.velocity.length())}`);
+        if (n % 20 === 0) log.push(`${Math.round(o.t)}s ward ${Math.round(100 * ward.defenses.hullFraction)}% hull, ${Math.round(100 * ward.defenses.shieldFraction)}% sh, ${Math.round(ward.position.distanceTo(o.gate.pos))} m to gate, v ${Math.round(ward.velocity.length())}`);
       }
-      if (kind === 'raid' && n % 20 === 0) log.push(`${Math.round(o.t)}s ` + o.frs.map((f) => `${f.cargo}:${f.dead ? (f.jumped ? 'gone' : 'dead') : Math.round(f.position.distanceTo(o.gate.pos)) + 'm wp' + f.routeIdx}`).join(' '));
+      if (kind === 'raid' && n % 20 === 0) log.push(`${Math.round(o.t)}s ` + o.frs.map((f) => `${f.cargo}:${f.dead ? (f.jumped ? 'gone' : 'dead') : Math.round(f.position.distanceTo(o.gate.pos)) + 'm'}`).join(' '));
       if (kind === 'salvage' && n % 20 === 0) log.push(`${Math.round(o.t)}s hauls ${o.scav.map((f) => f.haul).join('/')} left ${o.pods.filter((x) => !x.taken).length}`);
       if (kind === 'rescue' && n % 20 === 0) log.push(`${Math.round(o.t)}s pickets ` + c.fighters.all.filter((f) => f.role === 'picket' && f.active).map((f) => Math.round(f.position.distanceTo(o.pod))).join('/') + ' m from wreck; you ' + Math.round(c.ship.position.distanceTo(o.pod)));
     }

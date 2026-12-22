@@ -144,6 +144,8 @@ export function createTargeting(ship) {
 
       // Locked target destroyed: move on to the next closest to the crosshair.
       if (selected && selected.dead) { selected = null; want = true; }
+      // A lock left over from the last mission: that rock is gone, or that pilot flies on your side now.
+      if (selected && ((selected.team && selected.team === ctx.player.team) || !ctx.targets.includes(selected))) { select(null, ctx); want = true; }
       if (want && !selected) {
         const list = sortedTargets(ctx);
         if (list.length) { select(list[0], ctx); want = false; }

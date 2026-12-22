@@ -112,7 +112,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!combat(n.kind)) return '';
     const ex = run.fleetExtras();
     if (!ex.length) return '';
-    if (missionDef(n.kind, sector()).solo) return 'solo mission: your wingmen and escorts sit this one out';
+    if (missionDef(n.kind, sector()).solo) return `solo mission: your wingmen and other ships sit this one out${run.hasTeleporter() && run.reserves().length ? ' (nobody to teleport into)' : ''}`;
     const sp = run.specFor(n.kind, n.row), j = sp.joined.length, b = sp.benched.length;
     return `with you: ${sp.joined.map((e) => e.name).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}`;
   }
@@ -219,7 +219,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text('CREDITS', 300, 545, 34, '#ffe27a', 'left'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
       if (o.outcome === 'win' && o.detail) text(o.detail, W / 2, 606, 22, '#ffe27a', 'center', 'normal');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
-      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Every ship you owned was destroyed. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal');
+      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal');
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
       if (o.victory) text('You reached the core and set the beat free.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
@@ -324,14 +324,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
       shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}`,
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',
-      hangar: `pick the ship you fly  |  ${run.hasTeleporter() ? 'TELEPORTER fitted: when your ship dies you jump into the next one' : 'no TELEPORTER: if your ship dies the run ends (traders sell one)'}`,
+      hangar: `pick the ship you fly  |  ${run.hasTeleporter() ? 'TELEPORTER fitted: when your ship dies you jump into another one flying with you' : 'no TELEPORTER: if your ship dies the run ends (traders sell one)'}`,
       contact: 'two factions want a job done. Helping one costs standing with the other (or decline)',
     };
     const glow = { shop: '#ffe27a', dock: '#7dff6b', hangar: FLEET_COL, contact: FLEET_COL };
     g.save(); g.shadowColor = glow[mode] || '#35e0ff'; g.shadowBlur = 20; text(heads[mode], W / 2, 72, 64, '#e8f8ff'); g.restore();
     text(subs[mode], W / 2, 128, 22, '#9fd8ee', 'center', 'normal');
     if (mode !== 'dock' && mode !== 'contact') text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
-    if (mode === 'hangar') text(`fleet ${d.fleet.length}/${R.fleet.max}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} of your escorts, wingmen and loaners join a mission (loaners first)`, W / 2, 168, 18, '#d8ccff', 'center', 'normal');
+    if (mode === 'hangar') text(`fleet ${d.fleet.length}/${R.fleet.max}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} of your ships, loaners and wingmen join a mission (your ships first)`, W / 2, 168, 18, '#d8ccff', 'center', 'normal');
     list.forEach((e, i) => {
       const r = e.rect, on = i === sel;
       if (e.type === 'button') { button(r, e.label, '#7fb6d6', on, 28); return; }
