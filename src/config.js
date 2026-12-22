@@ -563,7 +563,7 @@ export const CONFIG = {
         },
       },
       canticle: {
-        faction: 'choir', label: 'CANTICLE', blurb: 'Choir gunboat, 44 m. A flying nave with two bell towers and a rose window; a heavy triple in each tower. No forward guns.', card: 'gunboat, 3 turrets',
+        faction: 'choir', label: 'CANTICLE', blurb: 'Choir gunboat, 46 m. A cathedral drawn out into a blade, with a raked rose window; a heavy triple in each of its two bell towers. No forward guns.', card: 'gunboat, 3 turrets',
         capital: true, noGuns: true, aiOnly: true, gunboat: true,
         hitRadius: 15, crashRadius: 13,
         defenses: { maxShield: 2.0, maxHull: 1.8 },
