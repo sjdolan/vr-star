@@ -72,7 +72,7 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
   const scope = scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL'));
   root.userData.screen = scope.update;
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
-  scr.position.set(0, -0.27, -0.453); scr.rotation.x = -0.35; root.add(scr);
+  scr.position.set(0, -0.27, -0.424); scr.rotation.x = -0.35; root.add(scr);
   root.visible = false;
   return root;
 }
