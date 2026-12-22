@@ -21,7 +21,7 @@
 // the key objectives (aims() below, drawn by objectiveArrows.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG, shipMarker, withMarker } from '../config.js';
 import { rockGeometry } from '../world/space.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSabre } from '../enemies/shipModels.js';
@@ -65,7 +65,7 @@ export function createObjectives(ctx, { scene, ship }) {
     g.textBaseline = 'middle'; g.textAlign = 'left';
     g.fillStyle = '#35e0ff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText(title, 10, 24);
     g.fillStyle = '#ffffff'; g.font = 'bold 42px system-ui, sans-serif';
-    lines.forEach((ln, i) => g.fillText(ln, 10, 68 + i * 46));
+    lines.forEach((ln, i) => g.fillText(ln, 10, 68 + i * 46, 492));
     if (hint) { g.fillStyle = '#9fd8ee'; g.font = 'bold 28px system-ui, sans-serif'; g.fillText(hint, 10, 160); }
     if (toastT > 0) { g.fillStyle = toast.color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(toast.text, 10, 184); }
     tex.needsUpdate = true;
@@ -271,7 +271,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function startDuel() {
     const f = enemies().find((s) => s.kind === 'foe');
     cur.name = ACE_NAMES[Math.floor(Math.random() * ACE_NAMES.length)];
-    if (f) { f.name = `ACE ${cur.name}`; }
+    if (f) { f.name = withMarker(`ACE ${cur.name}`, shipMarker(f.cls, f.faction)); }
     say(`ACE ${cur.name}`, '#ff9a3a', 4);
   }
 
@@ -963,7 +963,7 @@ export function createObjectives(ctx, { scene, ship }) {
         const f = ctx.fighters.all.find((x) => x.held && x.held.group === 'rescued');
         if (f) {
           const h = f.held; f.held = null;
-          f.configure(h.slot); f.lives = h.lives || 1; f.startLives = f.lives; f.out = false; f.name = `PATCH ${cur.name}`;
+          f.configure(h.slot); f.lives = h.lives || 1; f.startLives = f.lives; f.out = false; f.name = withMarker(`PATCH ${cur.name}`, shipMarker(f.cls, f.faction));
           if (!ctx.ships.includes(f)) ctx.ships.push(f);
           f.deployAt(cur.pod.clone(), cur.pod.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion), 100));
           cur.saved = f;

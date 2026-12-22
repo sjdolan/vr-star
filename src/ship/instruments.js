@@ -59,9 +59,9 @@ function segBar(g, x, y, w, h, frac, col, n = 20, dim = 'rgba(255,150,40,0.16)')
 }
 
 // Draws text with a few "px" tweaks.
-function text(g, str, x, y, px, col, align = 'left', weight = 'bold') {
+function text(g, str, x, y, px, col, align = 'left', weight = 'bold', maxW = undefined) {   // maxW: squeeze a long line to this width
   g.font = FONT(px, weight); g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle';
-  g.fillText(str, x, y);
+  g.fillText(str, x, y, maxW);
 }
 
 // ---- mounting a canvas panel on the dash ----------------------------------
@@ -298,7 +298,7 @@ export function createInstruments(ship) {
     if (!others.length) text(g, 'NO OTHER SHIPS', 22, 226, 20, COL.dim);
     others.slice(0, 4).forEach((f, i) => {
       const y = 208 + i * 20, friend = myTeam && f.team === myTeam, col = friend ? COL.friend : COL.warn;
-      text(g, f.name, 22, y, 16, col);
+      text(g, f.name, 22, y, 16, col, 'left', 'bold', f.lives !== undefined && matchOn ? 110 : 160);
       if (f.lives !== undefined && matchOn) text(g, `x${f.lives}`, 136, y, 15, COL.main);
       if (f.out) { text(g, 'OUT', 190, y, 16, col); return; }
       if (f.dead) { text(g, 'DOWN', 190, y, 16, col); return; }
@@ -327,7 +327,7 @@ export function createInstruments(ship) {
       text(g, 'NO LOCK', 280, 110, 30, COL.dim, 'center');
       text(g, 'T / pad Y to lock', 280, 146, 17, COL.dim, 'center', 'normal');
     } else {
-      text(g, t.name || 'TARGET', 200, 62, 30, '#ffd34a');
+      text(g, t.name || 'TARGET', 200, 62, 30, '#ffd34a', 'left', 'bold', targetP.g.canvas.width - 212);
       text(g, `RNG  ${Math.round(range / 5) * 5} m`, 200, 98, 22, COL.main);
       text(g, behind ? 'BEHIND YOU' : `CLS  ${closing >= 0 ? '+' : ''}${Math.round(closing / 4) * 4} m/s`, 200, 126, 20, behind ? COL.warn : COL.main);
       if (t.maxShield) {
