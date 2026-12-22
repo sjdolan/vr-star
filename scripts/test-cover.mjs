@@ -19,7 +19,7 @@ const type = () => p.evaluate(() => { const P = CanvasRenderingContext2D.prototy
 await type();
 const open = (si, kind, extra = false) => p.evaluate(({ si, kind, extra }) => {   // a run with only this mission to choose
   const c = window.__vrstar, r = c.run; r.newRun(); const d = r.data; d.story = []; d.pending = null; d.muster = false; d.sectorIdx = si; d.standing = { authority: 3, syndicate: 3 }; d.stats.missions = si * 5 + 2;
-  if (extra) { r.addShip('kestrel'); r.addShip('corvette'); d.patch.push(r.makePilot(Object.assign(() => Math.random(), { int: (n) => Math.floor(Math.random() * n), pick: (a) => a[0] }))); }
+  if (extra) { r.addShip('kestrel'); r.addShip('bassdrop'); r.addShip('talon'); r.addShip('corvette'); d.patch.push(r.makePilot(Object.assign(() => Math.random(), { int: (n) => Math.floor(Math.random() * n), pick: (a) => a[0] }))); }
   d.sector.rows = [[{ id: 'a', kind: 'patrol', row: 0, col: 0, next: [] }, { id: 'b', kind, row: Math.min(2, si + 1), col: 1, next: [] }]]; d.current = null; c.game.state = 'run'; c.runScreen.show('map');
 }, { si, kind, extra });
 const grab = async (name) => { const u = await p.evaluate(() => { let u = null; window.__vrstar.scene.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width === 1280 && i.height === 960) u = i.toDataURL('image/jpeg', 0.85); }); return u; }); if (out && u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(u.split(',')[1], 'base64')); return !!u; };

@@ -100,7 +100,7 @@ export function createMissionCover(ctx, W, H) {
     burst(b, 1137, 310, 84, 122, 12, INK, 5); burst(b, 1132, 304, 76, 112, 12, '#ffe93b', 5);
     b.save(); b.translate(1132, 304); b.rotate(0.08); b.textAlign = 'center'; strap(`+${o.bonus}`, 0, -12, 60, 140); b.font = `bold 23px ${SPEECH}`; b.fillStyle = INK; b.fillText('win bonus', 0, 36, 140); b.restore();
     // the caption: as big as fits, and only as tall as its words
-    const box = { x: 420, w: 830, floor: 812, most: 214 };
+    const box = { x: 420, w: 830, floor: 812, most: 232 };
     let px = 28, rows;
     for (;; px--) { rows = o.lines.map((l) => wrapSpeech(b, l, box.w - 44, px)); if (rows.flat().length * px * 1.24 + (rows.length - 1) * 6 + 28 <= box.most || px <= 18) break; }
     const h = rows.flat().length * px * 1.24 + (rows.length - 1) * 6 + 28, y0 = box.floor - h;

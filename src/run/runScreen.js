@@ -549,14 +549,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const coverGo = { x: 850, y: 836, w: 380, h: 80 }, coverBack = { x: 440, y: 836, w: 300, h: 80 };
   const sentence = (s) => { const t = s.trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); };
   function openCover(n) {
-    const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n);
+    const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), spec = run.specFor(n.kind, n.row);
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     const fac = owner(), good = M.boss && fac && fac !== 'choir' ? Math.max(0, (d.standing || {})[fac] || 0) : 0;
     if (good > 0) lines.push(`${CONFIG.factions[fac].short} standing +${good}: fewer escorts, and some may defect to you.`);
-    if (join) lines.push(sentence(join));
+    if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
     cover = { n, from: sel, art: { key: `${d.seed}|${d.sectorIdx}|${n.id}|${d.stats.missions}|${d.flag}|${d.ship}|${lines.join()}`, kind: n.kind, label: M.label, place: MAPS[run.placeOf(n)].label, issue: d.stats.missions + 1, danger: { level, of: names.length, name: names[level - 1] },
-      bonus: M.bonus, lines, owner: owner(), ...coverCast(run.specFor(n.kind, n.row)), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };
+      bonus: spec.bonus + (spec.squadPay || 0), lines, owner: owner(), ...coverCast(spec), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };
     tick(); show('cover');
   }
   function drawCover() { front.draw(g, { ...cover.art, buttons: [{ r: coverBack, label: 'BACK TO MAP', on: sel === 1 }, { r: coverGo, label: 'LAUNCH!', on: sel === 0 }] }); }
