@@ -44,7 +44,7 @@ await until(() => window.__vrstar.game.state === 'playing'); await wait(1500);
 await ev(() => { const c = window.__vrstar; for (let i = 0; i < 12; i++) c.entities.emit('rhythmShot', { grade: i % 2 ? 'perfect' : 'good' }); c.match.conclude('win'); });
 await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.runScreen.mode === 'result');
 r = await ev(() => { const c = window.__vrstar; return { xp: c.run.last.xp, disk: JSON.parse(localStorage.getItem('vrstar.career')), title: c.run.career.title }; });
-ok(r.xp.total >= 15 && r.xp.total <= 20 && r.disk.xp === 95 + r.xp.total && r.disk.later === 'kept' && r.title === 'BEDROOM PRODUCER II' && r.xp.ranks.length === 1, 'a win pays 10 XP plus timing, saved at once, and a new rank: ' + JSON.stringify(r.xp.parts));
+ok(r.xp.total >= 15 && r.xp.total <= 20 && r.disk.xp === 95 + r.xp.total && r.disk.later === 'kept' && r.title === 'ONE PLANET WONDER' && r.xp.ranks.length === 1, 'a win pays 10 XP plus timing, saved at once, and a new rank: ' + JSON.stringify(r.xp.parts));
 await frames(6); await p.screenshot({ path: out + '/rankup.png' });
 
 // --- continue / new run ---
