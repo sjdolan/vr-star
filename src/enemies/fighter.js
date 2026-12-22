@@ -1284,7 +1284,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
   // before the AI flies the ship and back out after, so the instruments, the rocks' collisions and the player's own flight
   // model carry on from wherever the AI left it.
-  const fl = ctx.flight ? ctx.flight.state : null, Fmin = () => CONFIG.flight.minSpeed, Fmax = () => CONFIG.flight.maxSpeed;
+  const fl = ctx.flight ? ctx.flight.state : null, Fidle = () => CONFIG.flight.idleSpeed, Fmax = () => CONFIG.flight.maxSpeed;
   f.engage = () => {   // the player left the pilot seat
     f.active = true; f.dead = false; f.state = 'attack'; timer = 0; calm = 1; tailTimer = 0; tgt = null; retarget = 0;
     angVel.set(0, 0, 0); coverCool = threadCool = flipCool = 2; decideClock = 0.3; f.hitAge = 99; relightWait = 0;
@@ -1314,7 +1314,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     fl.forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     fl.velocity.copy(fl.vel).add(fl.impulse).add(fl.nudge);
     fl.velSpeed = fl.velocity.length(); if (fl.velSpeed > 0.01) fl.velDir.copy(fl.velocity).divideScalar(fl.velSpeed);
-    fl.throttle = clamp((fl.speed - Fmin()) / Math.max(1, Fmax() - Fmin()), 0, 1);
+    fl.throttle = clamp((fl.speed - Fidle()) / Math.max(1, Fmax() - Fidle()), 0, 1);
     fl.speedFraction = Math.max(fl.speed, fl.vel.length()) / (CONFIG.flight.maxSpeed * CONFIG.flight.boostMultiplier);
   }
 

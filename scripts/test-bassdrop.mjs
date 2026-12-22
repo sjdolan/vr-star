@@ -16,7 +16,7 @@ const r = await p.evaluate(async () => {
   const pin = setInterval(() => { foe.position.copy(c.ship.position).addScaledVector(fwd, 300); foe.speed = 0; }, 4);
   const h0 = foe.hull + foe.shield;
   // a bar-line shot: the rhythm module hands lasers.js a shot flagged bar
-  c.rhythm.takeShot = () => { c.rhythm.takeShot = () => null; return { damage: 3, perfect: false, bar: true }; };
+  c.rhythm.takeShot = () => { c.rhythm.takeShot = () => null; return { damage: 3, mult: 1, grade: 'good', perfect: false, bar: true }; };
   await new Promise((res) => setTimeout(res, 2500));
   clearInterval(pin);
   out.dmgToFoe = +(h0 - (foe.hull + foe.shield)).toFixed(1);

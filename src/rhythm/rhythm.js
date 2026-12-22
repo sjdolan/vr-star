@@ -3,24 +3,31 @@
 //
 // ctx.rhythm = {
 //   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
-//   takeShot()  lasers.js calls this each frame: null, or { damage, perfect } for one heavy shot to fire now
+//   takeShot()  lasers.js calls this each frame: null, or { damage, mult, grade, perfect, bar } for one heavy shot to fire now
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
 //   begin(on, track) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle')
 //   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
 // }
 //
 // How a shot works (strict, "Crypt of the NecroDancer" style): each trigger press is compared with the
-// nearest beat. Inside the window it fires ONE heavy shot (PERFECT inside the tight inner window);
+// nearest beat. Inside the window it fires ONE heavy shot (PERFECT, GOOD or FAIR by how close it was: the closer, the harder it hits);
 // outside it, the guns misfire and jam for half a beat. One shot per beat.
 // All the numbers are in CONFIG.rhythm. The timing maths is in judge.js, the music in music.js.
 // Beat indicator: a ring that closes on the crosshair, four bar pips, cockpit light strips that
-// pulse, HIT / PERFECT / MISS text, and a tick in the Quest controllers (and Xbox pad).
+// pulse, PERFECT / GOOD / FAIR / miss text, and a tick in the Quest controllers (and Xbox pad).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { judgePress, beatPhase } from './judge.js';
+import { judgePress, beatPhase, gradeOf, gradeMult } from './judge.js';
 import { createMusic } from './music.js';
 import { TRACKS } from './tracks.js';
+
+// What each grade looks like: the text, and the closing ring's colour while a press now would earn it.
+const GRADES = {
+  perfect: { text: 'PERFECT', color: '#ffd34a', ring: 0xffd34a },
+  good: { text: 'GOOD', color: '#7dff6b', ring: 0x7dff6b },
+  fair: { text: 'FAIR', color: '#c9d6e2', ring: 0xc9d6e2 },
+};
 
 export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput }) {
   const R = CONFIG.rhythm;
@@ -201,11 +208,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       // --- Beat indicator ---
       const close = Math.pow(p, 2.2);                              // 0 just after a beat .. 1 on the next one
       const locked = m < lockUntil;
-      const inWindow = (p * spb <= R.window) || ((1 - p) * spb <= R.window);
+      const off = Math.min(p, 1 - p) * spb, inWindow = off <= R.window;   // seconds from the nearest beat
       const cs = r * (1.7 + 5.3 * (1 - p));                          // ring radius: wide just after a beat, on the crosshair as the next lands
       closing.scale.setScalar(cs);
       closeMat.opacity = k < 0 ? 0.2 : (locked ? 0.25 : 0.15 + 0.85 * close);
-      closeMat.color.setHex(locked ? 0xff3a2a : inWindow ? 0xbaffc9 : 0x35e0ff);
+      closeMat.color.setHex(locked ? 0xff3a2a : inWindow ? GRADES[gradeOf(off, R)].ring : 0x35e0ff);
       const sp = p * spb / 0.22;                                    // the shock ring: a quick flash outward when a beat lands
       shock.visible = k >= 0 && sp < 1;
       if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * 0.9; shockMat.color.setHex(k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
@@ -251,11 +258,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
             ctx.entities.emit('rhythmMiss', {});
           } else {
             lastUsed = j.k; combo++;
-            const perfect = j.grade === 'perfect';
+            const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R);
             const bar = (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
-            shot = { perfect, bar, damage: R.damageMult * (perfect ? R.perfectMult : 1) };
+            shot = { grade: j.grade, perfect, bar, mult, damage: R.damageMult * mult };
             const ms = Math.round(j.err * 1000);
-            say(perfect ? 'PERFECT' : 'GOOD', perfect ? '#ffd34a' : '#7dff6b', (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
           }
         }
       }

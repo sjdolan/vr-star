@@ -52,14 +52,14 @@ export function createLasers(scene, ship, warmMeshes = []) {
     dir.copy(aim).sub(gun).normalize(); // both cannons aim at the same point ahead
     nose.set(0, 0, -1).applyQuaternion(ship.quaternion);
     gimbalOnto(ctx, gun, nose, W.gimbal.coneDeg);
-    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, !!(shot && shot.perfect));
+    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, shot && shot.grade);
   }
   // A turret gun you are sitting in: muzzle i (0 / 1) of the gunner's turret, aimed where the turret points (with a little help onto a locked target).
   function spawnTurret(i, ctx, shot) {
     const sg = ctx.seats.gunner;
     ctx.seats.muzzle(i, gun); dir.copy(ctx.seats.aimDir);
     gimbalOnto(ctx, gun, ctx.seats.aimDir, CONFIG.turrets.gimbalDeg);
-    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, !!(shot && shot.perfect));
+    launch(gun, dir, ctx.flight.state.velocity, shot ? shot.damage / 2 : W.damage, shot ? CONFIG.rhythm.boltScale : 1, !!shot, shot && shot.grade);
   }
   // The Bass Drop's bomb: out of the belly bay, along the nose (a little help onto a locked target's lead point).
   function dropBomb(ctx, damage) {
@@ -70,7 +70,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     if (t && !t.dead && t.velocity) { shipVel.copy(ctx.flight.state.velocity); if (solveLead(lead, gun, shipVel, t.position, t.velocity, CONFIG.bomb.speed, CONFIG.bomb.life) > 0 && nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize(); }
     ctx.turretGuns.fireBomb(gun, dir, ctx.flight.state.velocity, damage, null);
   }
-  function launch(gunPos, d, inherit, damage, scale, heavy, perfectShot) {
+  function launch(gunPos, d, inherit, damage, scale, heavy, grade) {
     const b = free.pop() || makeBolt();
     gun.copy(gunPos); dir.copy(d);
     b.mesh.position.copy(gun);
@@ -80,7 +80,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.prev.copy(gun);
     b.life = W.boltLife;
     b.dmg = damage;
-    b.heavy = !!heavy; b.perfect = !!perfectShot;
+    b.heavy = !!heavy; b.grade = grade || null;
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
     scene.add(b.mesh);
     live.push(b);
@@ -108,8 +108,8 @@ export function createLasers(scene, ship, warmMeshes = []) {
         const shot = ctx.rhythm.takeShot();
         if (shot) {
           if (ctx.seats && ctx.seats.gunner) { spawnTurret(0, ctx, shot); spawnTurret(1, ctx, shot); }
-          else { spawnBolt(-1, ctx, shot); spawnBolt(1, ctx, shot); if (shot.bar && ctx.classes && ctx.classes.spec().bomb) dropBomb(ctx, CONFIG.bomb.rhythmDamage * (shot.perfect ? CONFIG.rhythm.perfectMult : 1)); }
-          ctx.entities.emit('fire', { linked: true, heavy: true, perfect: shot.perfect });
+          else { spawnBolt(-1, ctx, shot); spawnBolt(1, ctx, shot); if (shot.bar && ctx.classes && ctx.classes.spec().bomb) dropBomb(ctx, CONFIG.bomb.rhythmDamage * shot.mult); }
+          ctx.entities.emit('fire', { linked: true, heavy: true, grade: shot.grade, perfect: shot.perfect });
         }
       } else if (ctx.controls.fire && cooldown <= 0) {
         cooldown = 1 / W.fireRate;
@@ -140,7 +140,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
             closest.copy(b.prev).addScaledVector(seg, u);
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player });
-            ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, perfect: !!b.perfect });
+            ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect' });
             look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;
             break;

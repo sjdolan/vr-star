@@ -1,5 +1,5 @@
 // Checks the rhythm timing maths. Run with: npm test
-import { judgePress, nearestBeat, beatPhase } from '../src/rhythm/judge.js';
+import { gradeMult, judgePress, nearestBeat, beatPhase } from '../src/rhythm/judge.js';
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 
@@ -9,9 +9,10 @@ const R = CONFIG.rhythm, spb = 60 / R.bpm, t0 = 10;
 
 check('exact beat is PERFECT', judgePress(t0 + 3 * spb, t0, spb, -1, R).grade === 'perfect');
 check('+30 ms is PERFECT', judgePress(t0 + 3 * spb + 0.03, t0, spb, -1, R).grade === 'perfect');
-check('-90 ms is a HIT', judgePress(t0 + 3 * spb - 0.09, t0, spb, -1, R).grade === 'hit');
-check('+110 ms is a HIT', judgePress(t0 + 3 * spb + 0.11, t0, spb, -1, R).grade === 'hit');
-check('+150 ms is a MISS', judgePress(t0 + 3 * spb + 0.15, t0, spb, -1, R).grade === 'miss');
+for (const [ms, want] of [[-65, 'perfect'], [-90, 'good'], [160, 'good'], [-185, 'fair'], [220, 'fair'], [240, 'miss'], [-240, 'miss']])
+  check(`${ms} ms is ${want}`, judgePress(t0 + 3 * spb + ms / 1000, t0, spb, -1, R).grade === want);
+check('damage falls perfect > good > fair > 0', gradeMult('perfect', R) > gradeMult('good', R) && gradeMult('good', R) > gradeMult('fair', R) && gradeMult('fair', R) > 0);
+check('the metronome upgrade at its top level still leaves a gap to miss in', R.window + 0.02 * CONFIG.run.maxLevel < 60 / 90 / 2);
 check('halfway between beats is a MISS', judgePress(t0 + 2.5 * spb, t0, spb, -1, R).grade === 'miss');
 check('second press on the same beat is a MISS', judgePress(t0 + 3 * spb + 0.01, t0, spb, 3, R).grade === 'miss');
 check('before the first beat is a MISS', judgePress(t0 - spb, t0, spb, -1, R).grade === 'miss');

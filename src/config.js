@@ -41,7 +41,9 @@ export const CONFIG = {
 
   // --- Flight model ---
   flight: {
-    minSpeed: 40,           // speed at zero throttle (ship never stops)
+    idleSpeed: 0,           // speed at zero throttle (0 = the ship coasts to a stop)
+    minSpeed: 40,           // "crawling": at or below this the ship turns worst (cornering), it is the launch speed, and boost from a standstill builds on it
+    launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
@@ -279,10 +281,10 @@ export const CONFIG = {
   // Damage hits the shields first. Shields recharge slowly once you have not been hit for a while.
   // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
   defenses: {
-    maxShield: 10,          // laser hits the shields soak up
-    maxHull: 40,            // laser hits the hull takes once the shields are gone (was 10, then 20)
+    maxShield: 12,          // laser hits the shields soak up (every ship class multiplies this and maxHull)
+    maxHull: 48,            // laser hits the hull takes once the shields are gone (was 10, 20, then 40)
     rechargeDelay: 3.75,    // seconds without being hit before shields start recharging (everyone has what Flux Coils Mk I used to give: -25%)
-    rechargeRate: 0.98,     // shield points per second while recharging (about 10 s from empty; +40%)
+    rechargeRate: 0.98,     // shield points per second while recharging (about 12 s from empty; +40%)
   },
 
   // --- The enemy fighter: the "Talon" ---
@@ -418,7 +420,7 @@ export const CONFIG = {
       corvette: {
         label: 'SEQUENCER', blurb: 'Corvette. ' + '' +  'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
         hitRadius: 16, crashRadius: 12,
-        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.3, maxYawRate: 0.3, maxRollRate: 0.3, speedEase: 0.7 },
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.21, maxYawRate: 0.21, maxRollRate: 0.21, speedEase: 0.7 },
         turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
         thrusters: { accel: 0.6, maxNudge: 0.6 },
         defenses: { maxShield: 2.6, maxHull: 3 },
@@ -427,8 +429,8 @@ export const CONFIG = {
         asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
         // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
         ai: {
-          mult: { turnRate: 0.27, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
-          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelDeg: 34, orbitK: 0.3 },   // turnAccelDeg: deg/s2, about 1 s to full turn rate
+          mult: { turnRate: 0.19, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelDeg: 24, orbitK: 0.3 },   // turnAccelDeg: deg/s2, about 1 s to full turn rate
         },
       },
       // --- Destroyers (src/enemies/destroyerModels.js): NO forward guns, turrets only. From the bridge you fly it and lock
@@ -440,30 +442,30 @@ export const CONFIG = {
         label: 'LANCE', blurb: 'Destroyer, 113 m. No forward guns: a heavy triple turret and three twins on the centre line. Fly it from the bridge (lock a target = focus fire) or take any turret.',
         capital: true, noGuns: true,
         hitRadius: 24, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.15, maxYawRate: 0.15, maxRollRate: 0.15, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.105, maxYawRate: 0.105, maxRollRate: 0.105, speedEase: 0.55 },
         turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },   // 3 x the corvette
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 260, deg: 22 }],
         ai: {
-          mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
-          abs: { hitRadius: 24, boomScale: 6, turnAccelDeg: 10, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
+          mult: { turnRate: 0.095, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
+          abs: { hitRadius: 24, boomScale: 6, turnAccelDeg: 7, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
         },
       },
       bastion: {
         label: 'BASTION', blurb: 'Destroyer, 90 m broadside. No forward guns: three turrets down each flank (the middle ones heavy), blind off the nose and tail. It fights side-on.',
         capital: true, noGuns: true,
         hitRadius: 22, crashRadius: 20,
-        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.15, maxYawRate: 0.15, maxRollRate: 0.15, speedEase: 0.55 },
+        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.105, maxYawRate: 0.105, maxRollRate: 0.105, speedEase: 0.55 },
         turnRamp: 1.8,
         thrusters: { accel: 0.45, maxNudge: 0.5 },
         defenses: { maxShield: 7.8, maxHull: 9 },
         asteroidDamage: 0.4,
         blindSpots: [{ dir: [0, 0, 1], dist: 240, deg: 25 }, { dir: [0, 0, -1], dist: 240, deg: 25 }],
         ai: {
-          mult: { turnRate: 0.135, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
-          abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 10, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+          mult: { turnRate: 0.095, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
+          abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 7, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
         },
       },
       // --- Faction fighters (src/enemies/factionModels.js, design doc phase 5a). base = the class whose numbers they start from (flight,
@@ -496,8 +498,8 @@ export const CONFIG = {
         asteroidDamage: 0.6,
         blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 24 }],
         ai: {
-          mult: { turnRate: 0.3, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.62, boostMultiplier: 0.8 },
-          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 30, orbitK: 0.6, orbitRange: 520, standoff: 300, noGuns: true },
+          mult: { turnRate: 0.21, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.62, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 21, orbitK: 0.6, orbitRange: 520, standoff: 300, noGuns: true },
         },
       },
       tamburo: {
@@ -508,8 +510,8 @@ export const CONFIG = {
         asteroidDamage: 0.6,
         blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 22 }, { dir: [0, 0, -1], dist: 170, deg: 18 }],
         ai: {
-          mult: { turnRate: 0.32, cruiseSpeed: 0.72, minSpeed: 0.7, maxSpeed: 0.64, boostMultiplier: 0.8 },
-          abs: { hitRadius: 14, boomScale: 3.5, turnAccelDeg: 30, orbitK: 0.8, orbitRange: 560, standoff: 340, noGuns: true },
+          mult: { turnRate: 0.225, cruiseSpeed: 0.72, minSpeed: 0.7, maxSpeed: 0.64, boostMultiplier: 0.8 },
+          abs: { hitRadius: 14, boomScale: 3.5, turnAccelDeg: 21, orbitK: 0.8, orbitRange: 560, standoff: 340, noGuns: true },
         },
       },
       canticle: {
@@ -520,8 +522,8 @@ export const CONFIG = {
         asteroidDamage: 0.6,
         blindSpots: [{ dir: [0, -1, 0.2], dist: 160, deg: 30 }],
         ai: {
-          mult: { turnRate: 0.34, cruiseSpeed: 0.76, minSpeed: 0.72, maxSpeed: 0.68, boostMultiplier: 0.8 },
-          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 32, orbitK: 0.5, orbitRange: 600, standoff: 380, noGuns: true },
+          mult: { turnRate: 0.24, cruiseSpeed: 0.76, minSpeed: 0.72, maxSpeed: 0.68, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 22, orbitK: 0.5, orbitRange: 600, standoff: 380, noGuns: true },
         },
       },
       // --- The cargo freighter (src/enemies/freighterModel.js, design doc phase 4): an NPC ship for the cargo missions, never flown by you
@@ -534,8 +536,8 @@ export const CONFIG = {
         defenses: { maxShield: 1.6, maxHull: 3.6 },
         blindSpots: [{ dir: [0, -1, 0.3], dist: 160, deg: 30 }, { dir: [0, 0, 1], dist: 200, deg: 22 }],   // under the belly and astern: the turret cannot reach
         ai: {
-          mult: { turnRate: 0.13, cruiseSpeed: 0.42, minSpeed: 0.4, maxSpeed: 0.45, boostMultiplier: 0.7 },
-          abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 9, orbitK: 0, noGuns: true },
+          mult: { turnRate: 0.09, cruiseSpeed: 0.42, minSpeed: 0.4, maxSpeed: 0.45, boostMultiplier: 0.7 },
+          abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 6.5, orbitK: 0, noGuns: true },
         },
       },
     },
@@ -763,7 +765,7 @@ export const CONFIG = {
   // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
   duel: {
     enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
-    killRepair: { shield: 10, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
+    killRepair: { shield: 12, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
@@ -846,7 +848,7 @@ export const CONFIG = {
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
-    money: { hit: 1, onBeat: 4, perfect: 8, kill: 40 },
+    money: { hit: 1, fair: 2, onBeat: 4, perfect: 8, kill: 40 },
     // The sectors of a run, in a FIXED order (phase 5b; design doc "Factions in the run"). Each is owned by a faction: its ships
     // fill the sector's missions (run/missions.js swaps the Collective foes for that faction's ships of the same class).
     //   rows    columns of mission choices before the boss      kinds  which row of rowKinds each row draws from (harder further on)
@@ -1020,12 +1022,15 @@ export const CONFIG = {
   rhythm: {
     enabled: true,          // the launch-screen switch starts here (your choice is then remembered; Rhythm is the default since 14 Dec)
     bpm: 84,                // fallback only: each track in src/rhythm/tracks.js sets its own BPM (kept at 80-90)
-    window: 0.14,           // seconds either side of a beat that still counts as "on the beat"
-    perfect: 0.05,          // ...and inside this it is PERFECT
+    // Timing: how many seconds either side of a beat a press may land for each grade. Outside `window` it is a miss.
+    perfect: 0.07,          // PERFECT (was 0.05)
+    good: 0.17,             // GOOD (was 0.14)
+    window: 0.23,           // FAIR: the outer edge (keep it, plus the metronome upgrade's 0.04, under half a beat = 0.33 s at 90 BPM)
     latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
     lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
-    damageMult: 3,          // one on-beat shot hits this hard (normal bolts do 1)
-    perfectMult: 1.5,       // ...times this for a PERFECT shot
+    damageMult: 3,          // a GOOD shot hits this hard (normal bolts do 1)
+    perfectMult: 1.5,       // ...times this for a PERFECT shot (4.5)
+    fairMult: 0.5,          // ...times this for a FAIR shot (1.5)
     boltScale: 2.0,         // heavy bolts are this much fatter
     aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
     aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
