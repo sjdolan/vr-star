@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { factionPalette } from './destroyerModels.js';
-import { dressCapital } from './factionModels.js';
+import { dressCapital, buildVesperHull } from './factionModels.js';
 
 const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
 
@@ -45,7 +45,30 @@ export function turretGroup(hullMat, darkMat, scale = 1, barrels = 2) {
   return { yawGroup, pitchGroup, muzzles, group: g, dome };
 }
 
+// the two ball turrets: separate groups so they can swing
+function ballTurrets(body, hull, dark) {
+  const turrets = [];
+  const mounts = [
+    { id: 'dorsal', pos: [0, HULL_Y + 3.9, 9.5], up: 1 },
+    { id: 'ventral', pos: [0, HULL_Y - 3.95, -1.5], up: -1 },
+  ];
+  for (const m of mounts) {
+    const t = turretGroup(hull, dark);
+    t.group.position.set(...m.pos);
+    if (m.up < 0) t.group.rotation.z = Math.PI;   // hangs under the belly: its "up" points down (turned over sideways, so its "forward" still faces the bow)
+    body.add(t.group);
+    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
+  }
+  return turrets;
+}
+
 export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
+  if (faction === 'choir') {   // the Choir's own hull, with the same guns in the same places
+    const v = buildVesperHull(kind, accent); v.body.children.forEach((m) => { m.position.y += HULL_Y; });
+    const turrets = ballTurrets(v.body, v.M.hull, v.M.dark);
+    turrets[0].blocked = [[-22, 22, -90, 27], [152, -152, -90, 64]];   // the dorsal turret stands between the nave and the stern arch
+    return { root: v.root, body: v.body, hullMats: v.hullMats, turrets, length: 50 };
+  }
   const P = factionPalette(faction, PALETTES[kind] || PALETTES.foe);
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
@@ -95,19 +118,7 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
   const out = finish(b, hull, dark, glow, fire, acc);
   const tower = b.build('tower', hull); tower.userData.inkNoOutline = true; out.body.add(tower);
 
-  // --- turrets: separate groups so they can swing ---
-  const turrets = [];
-  const mounts = [
-    { id: 'dorsal', pos: [0, Y + 3.9, 9.5], up: 1 },
-    { id: 'ventral', pos: [0, Y - 3.95, -1.5], up: -1 },
-  ];
-  for (const m of mounts) {
-    const t = turretGroup(hull, dark);
-    t.group.position.set(...m.pos);
-    if (m.up < 0) t.group.rotation.z = Math.PI;   // hangs under the belly: its "up" points down (turned over sideways, so its "forward" still faces the bow)
-    out.body.add(t.group);
-    turrets.push({ id: m.id, up: m.up, base: new THREE.Vector3(...m.pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome });
-  }
+  const turrets = ballTurrets(out.body, hull, dark);
   const res = { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
   if (faction && kind !== 'player') dressCapital(res, faction, { len: 40, w: 4.6, h: 3.6, y: HULL_Y, z: -2.5 }, accent);
   return res;

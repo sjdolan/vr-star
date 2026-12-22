@@ -117,6 +117,18 @@ for (const [cls, D] of Object.entries(DESTROYER_BOXES)) {
 for (const z of [-21, -13, -5, 3, 11, 18]) shapes.corvette.probes.push([-4.5, -5.2, z, 5.5], [4.5, -5.2, z, 5.5]);
 for (const z of [-17, -9, -1]) shapes.corvette.probes.push([-10.5, -2.3, z, 3.5], [10.5, -2.3, z, 3.5]);
 shapes.corvette.probes.push([0, 0.5, -6, 5], [0, 0.5, 6, 5]);
+// the Choir's corvette, the Vesper (factionModels.js buildVesperHull): the corvette's probes, its own boxes
+shapes['corvette|choir'] = { probes: shapes.corvette.probes, boxes: [
+  [0, -5.4, 3, 5, 3.2, 17],            // hull
+  [0, -5.4, -19, 2.4, 1.8, 7],         // prow
+  [0, -5.3, 22, 3, 2, 3],              // stern organ
+  [0, -5.3, 3.5, 13.2, 0.7, 7],        // crescent wings
+  [-7.2, -5.6, 12, 2, 2, 8.5], [7.2, -5.6, 12, 2, 2, 8.5],   // engine pods
+  [-3.55, -2.7, -11, 0.9, 0.9, 9.5], [3.55, -2.7, -11, 0.9, 0.9, 9.5],   // the candles (forward guns)
+  [0, -0.6, -1, 3.6, 4, 7.5],          // nave
+  [0, -1.6, 9.5, 2.5, 2, 2.5],         // turret mount
+  [-4.2, 0.5, 15.9, 0.9, 5, 1.6], [4.2, 0.5, 15.9, 0.9, 5, 1.6], [0, 9, 17.6, 1.8, 4.5, 1.6],   // the stern arch and its spire
+] };
 
 // faction fighters (CONFIG.classes.list[k].base) use their base class's shape
 for (const [k, C] of Object.entries(CONFIG.classes.list)) if (C.base && !shapes[k] && shapes[C.base]) shapes[k] = shapes[C.base];
