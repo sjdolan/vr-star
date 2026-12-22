@@ -7,10 +7,11 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
-const W = 800, H = 720;
-const ITEMS = ['RESUME', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU'];   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
+const W = 800, H = 810;   // (taller since the RENDERER item)
+const ITEMS = ['RESUME', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -43,6 +44,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       g.strokeStyle = on ? '#ffffff' : '#2a8aa6'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
       if (label === 'LOOK') label = `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`;
       if (label === 'VR DETAIL') label = `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`;
+      if (label === 'RENDERER') label = `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`;
       if (label === 'PERFORMANCE') label = `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}`;
       text(label, W / 2, r.y + r.h / 2 + 2, 40, on ? '#ffffff' : '#9fd8ec');
     });
@@ -63,6 +65,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     if (i === 0) setPaused(false);
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else if (ITEMS[i] === 'VR DETAIL') { if (ctx.vrDetail) ctx.vrDetail.next(); draw(); }
+    else if (ITEMS[i] === 'RENDERER') { text('Reloading...', W / 2, H - 92, 22, '#ffd98a'); tex.needsUpdate = true; setTimeout(() => setMultiview(!ctx.multiview), 50); }
     else if (ITEMS[i] === 'PERFORMANCE') { if (ctx.perf) ctx.perf.toggle(); draw(); }
     else { setPaused(false); if (ctx.openMenu) ctx.openMenu(null); }
   }

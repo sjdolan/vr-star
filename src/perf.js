@@ -59,8 +59,8 @@ export function createPerf({ renderer, ship, ctx }) {
 
   // --- GPU time of the main render (EXT_disjoint_timer_query_webgl2, where the browser has it): how long the graphics chip
   // itself takes for a frame. A few queries in flight; results come back a few frames later. 'n/a' where unsupported.
-  const gl = renderer.getContext();
-  const tq = gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const gl = ctx.multiview ? null : renderer.getContext();   // (the multiview trial renderer manages its own context)
+  const tq = gl && gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const qFree = [], qBusy = []; let qOpen = null, gpuAcc = 0, gpuN = 0, showGpu = -1;
   function gpuBegin() {
     if (!tq || qOpen || !on) return;
@@ -117,7 +117,7 @@ export function createPerf({ renderer, ship, ctx }) {
       `AVG ${fmt(avg)}   1% LOW ${fmt(onePercentLow())}`,
       `LOW 1s ${fmt(low1)}   LOW 5s ${fmt(low5)}`,
       `hitches>50ms ${hit}/10s   worst ${Math.round(worstMs)} ms`,
-      `draw calls ${info.calls}   tris ${(info.triangles / 1000).toFixed(0)}k${rate}`,
+      `draw calls ${info.drawCalls !== undefined ? info.drawCalls : info.calls}${ctx.multiview ? ' (both eyes)' : ''}   tris ${(info.triangles / 1000).toFixed(0)}k${rate}`,
       `CPU game ${showGame.toFixed(1)} (max ${showGameMax.toFixed(0)})  draw ${showDraw.toFixed(1)} ms${audioLat()}`,
       `GPU ${!tq ? 'n/a (no timer in this browser)' : showGpu < 0 ? '--' : showGpu.toFixed(1) + ' ms'}`,
       settle > 0 ? `(stats settling ${Math.ceil(settle)} s)` : (ctx.paused || ctx.game.state !== 'playing' ? '(stats wait while paused / in the lobby)' : `${Math.round(nFrames ? sumMs / 1000 : 0)} s measured${rates}`),
