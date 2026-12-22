@@ -76,6 +76,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       CONFIG.seat.x = CONFIG.seat.y = CONFIG.seat.z = 0; CONFIG.seat.q = null;
       camera.position.set(...CONFIG.render.desktopEye);
       reticle.setHidden(false);
+      ctx.view.position.set(0, 0, 0); ctx.view.quaternion.identity();
     } else {
       const t = turrets.byId[name];
       turrets.setCrew(name, 'player');
@@ -157,6 +158,9 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     ctx.turrets.pose(t);
   }
 
+  // Looking along a turret's barrels, in the ship's frame. (Top and belly turrets can go over the top; a flank turret's view stays upright.)
+  const zero = new THREE.Vector3(), aimE = new THREE.Euler(), halfTurn = new THREE.Quaternion(0, 0, 1, 0);
+  const aimQuat = (t, out) => (t.up === 0 ? out.setFromRotationMatrix(m4.lookAt(zero, t.aim, up)) : out.setFromEuler(aimE.set(t.up * t.el, -t.az, 0, 'YXZ')));
   seats.update = (dt, controls, inVR, xrInput) => {
     // input edges
     const pick = controls.seatPick || 0;
@@ -176,17 +180,19 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     seats.aimDir.copy(t.aim).applyQuaternion(ship.quaternion);
     eyeOf(t, seats.eye);
     seats.reticlePos.copy(seats.eye).addScaledVector(t.aim, CONFIG.weapons.convergence);
-    m4.lookAt(seats.eye, seats.reticlePos, up);   // (+z faces the viewer: the ring is one-sided)
-    seats.reticleQuat.setFromRotationMatrix(m4);
+    // Which way up the crosshair and the head-up display are (+z faces the viewer): the same as the desktop camera, or in VR as your
+    // seat, so in a belly turret (its pod hangs upside down) the text is upright for you.
+    aimQuat(t, seats.reticleQuat);
+    if (inVR && t.up < 0) seats.reticleQuat.multiply(halfTurn);
+    podFor(t).userData.screen(ctx);
+    ctx.view.position.copy(seats.eye); ctx.view.quaternion.copy(seats.reticleQuat);
     // the desktop camera follows the turret (VR: your head is free)
     if (!inVR) camera.position.copy(seats.eye);
   };
   // Desktop view in a turret: look where the barrels point.
-  const cq = new THREE.Matrix4(), zero = new THREE.Vector3();
   seats.poseCamera = (cam) => {
     const t = seats.gunner; if (!t) return;
-    if (t.up === 0) { cq.lookAt(zero, t.aim, up); cam.quaternion.setFromRotationMatrix(cq); }   // flank turret: upright view along the aim
-    else cam.rotation.set(t.up * t.el, -t.az, 0, 'YXZ');
+    aimQuat(t, cam.quaternion);
   };
   // Fly the player's ship with the autopilot for one frame (instead of flight.update).
   seats.drive = (dt) => proxy.drive(dt);

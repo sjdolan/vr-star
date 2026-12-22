@@ -35,6 +35,8 @@ const ACE_NAMES = ['CRESCENDO', 'STACCATO', 'FALSETTO', 'VIBRATO', 'SYNCOPE', 'A
 export function createObjectives(ctx, { scene, ship }) {
   const O = CONFIG.run.objectives;
   const api = { active: false, get state() { return cur; }, begin, end, update };
+  // the objectives the arrows point at right now (the cockpit radar shows them too)
+  api.marks = () => (missionOn() ? aims() : []);
   ctx.objective = api;
   let cur = null;          // the running mission: { script, t, ... }
   let group = null;        // everything the mission added to the scene
@@ -42,16 +44,16 @@ export function createObjectives(ctx, { scene, ship }) {
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
   // ---------------- the panel ----------------
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 224;
   const g = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
   const dist = CONFIG.weapons.convergence;
   const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true }));
   const pw = dist * Math.tan(17 * DEG);
-  panel.scale.set(pw, pw * 0.375, 1);
-  panel.position.set(-dist * Math.tan(14 * DEG), dist * Math.tan(11 * DEG), -dist);
+  panel.scale.set(pw, pw * 224 / 512, 1);
+  panel.position.set(-dist * Math.tan(14 * DEG), dist * Math.tan(11 * DEG) - pw * 16 / 512, -dist);   // (the top line stays put)
   panel.renderOrder = 1004; panel.visible = false;
-  ship.add(panel);
+  ctx.view.add(panel);
   const arrows = createObjectiveArrows(ctx, ship);
   api.arrows = arrows; api.aims = () => aims();   // (for the tests)
   let toast = null, toastT = 0, panelKey = '';
@@ -61,13 +63,13 @@ export function createObjectives(ctx, { scene, ship }) {
     const key = title + '|' + lines.join('|') + '|' + hint + '|' + (toastT > 0 ? toast.text : '');
     if (key === panelKey) return;
     panelKey = key;
-    g.clearRect(0, 0, 512, 192);
+    g.clearRect(0, 0, 512, 224);
     g.textBaseline = 'middle'; g.textAlign = 'left';
     g.fillStyle = '#35e0ff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText(title, 10, 24);
     g.fillStyle = '#ffffff'; g.font = 'bold 42px system-ui, sans-serif';
     lines.forEach((ln, i) => g.fillText(ln, 10, 68 + i * 46, 492));
     if (hint) { g.fillStyle = '#9fd8ee'; g.font = 'bold 28px system-ui, sans-serif'; g.fillText(hint, 10, 160); }
-    if (toastT > 0) { g.fillStyle = toast.color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(toast.text, 10, 184); }
+    if (toastT > 0) { g.fillStyle = toast.color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(toast.text, 10, 202); }
     tex.needsUpdate = true;
   }
   const clock = (s) => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -1012,10 +1014,10 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- per frame ----------------
+  const missionOn = () => (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
   function update(dt) {
     direct(dt);
-    const on = (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
-    arrows.show(on ? aims() : null);
+    arrows.show(missionOn() ? aims() : null);
   }
   function direct(dt) {
     if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); }

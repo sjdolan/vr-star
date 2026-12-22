@@ -21,6 +21,9 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   const kinds = ['plasma', 'flak'];
   const api = { mode: 'plasma', label: () => (api.mode === 'plasma' ? 'PLASMA (auto on beat + half beat)' : 'FLAK (on the beat)') + '  |  X = swap gun' };
 
+  // one short line for the gunner's head-up display (ship/statusArcs.js)
+  api.shortLabel = (vr) => `${api.mode === 'plasma' ? 'PLASMA' : 'FLAK'}   ${vr ? 'left stick click' : 'X'}: ${api.mode === 'plasma' ? 'FLAK' : 'PLASMA'}`;
+
   // --- shared shapes ---
   const ball = new THREE.SphereGeometry(1, 12, 8);
   const plasmaCore = new THREE.MeshBasicMaterial({ color: 0xeafff6, toneMapped: false });

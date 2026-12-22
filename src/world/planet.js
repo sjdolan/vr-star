@@ -341,7 +341,7 @@ export function createPlanet(scene, ctx) {
   }
   ctx.planet = planet;
 
-  // ----- cockpit effects: heat glow + warning sign (attached to the ship, like the hit flash) -----
+  // ----- cockpit effects: heat glow + warning sign (attached to your view, like the hit flash) -----
   const base = { depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true };
   const hc = document.createElement('canvas'); hc.width = hc.height = 256;
   const hg = hc.getContext('2d');
@@ -351,7 +351,7 @@ export function createPlanet(scene, ctx) {
   const heatMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), color: 0xff6a1a, opacity: 0, blending: THREE.AdditiveBlending, ...base });
   const heat = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), heatMat);
   heat.position.set(0, 0, -0.66); heat.renderOrder = 1090; heat.visible = false;
-  ctx.ship.add(heat);
+  ctx.view.add(heat);
 
   const dist = CONFIG.weapons.convergence;
   const wc = document.createElement('canvas'); wc.width = 768; wc.height = 192;
@@ -359,7 +359,7 @@ export function createPlanet(scene, ctx) {
   const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: wtex, ...base }));
   const sw = dist * Math.tan(34 * DEG);
   sign.scale.set(sw, sw * 0.25, 1); sign.position.set(0, dist * Math.tan(14 * DEG), -dist); sign.renderOrder = 1003; sign.visible = false;
-  ctx.ship.add(sign);
+  ctx.view.add(sign);
   let lastKey = '';
   function drawSign(line1, line2, c) {
     const key = line1 + line2 + c;
@@ -396,7 +396,7 @@ export function createPlanet(scene, ctx) {
   return {
     planet,
     dispose() {   // (the drawn copy goes with the world group; these two ride on your ship)
-      for (const o of [heat, sign]) { ctx.ship.remove(o); if (o.geometry) o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); }
+      for (const o of [heat, sign]) { ctx.view.remove(o); if (o.geometry) o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); }
       if (ctx.planet === planet) ctx.planet = null;
     },
     update(dt, ctx2) {

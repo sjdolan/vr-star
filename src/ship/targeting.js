@@ -7,7 +7,7 @@
 //   When the locked target is destroyed, the lock jumps to the next target
 //   closest to the crosshair (as soon as one exists).
 //
-// HUD (fixed to the ship, so it works in VR too):
+// HUD (fixed to ctx.view, the ship's nose or a gunner's aim, so it works in VR too):
 //   - the locked target gets a yellow bracket (drawn by the target itself)
 //   - a lead pip shows where to aim; once it is inside the gimbal ring the cannons auto-lead it (pip turns green)
 //   - an arrow beside the crosshair points toward the target when it is off to the side
@@ -19,14 +19,14 @@ import { solveLead } from '../weapons/lead.js';
 
 const DEG = Math.PI / 180;
 
-export function createTargeting(ship) {
+export function createTargeting(ship, view) {
   const T = CONFIG.targeting;
   const dist = CONFIG.weapons.convergence;
   const hudMat = { depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true };
 
   const hud = new THREE.Group();
   hud.position.set(0, 0, -dist);
-  ship.add(hud);
+  view.add(hud);
 
   // Arrow: a triangle pointing +Y; rotated around Z to aim at the target.
   const arrowMat = new THREE.MeshBasicMaterial({ color: T.color, ...hudMat });
@@ -113,7 +113,7 @@ export function createTargeting(ship) {
     const list = [];
     for (const t of ctx.targets) {
       if (t.dead || (t.team && t.team === ctx.player.team)) continue; // only opponents can be locked
-      local.copy(t.position); ship.worldToLocal(local).normalize();
+      local.copy(t.position); view.worldToLocal(local).normalize();
       list.push({ t, angle: Math.acos(Math.max(-1, Math.min(1, -local.z))) });
     }
     return list.sort((p, q) => p.angle - q.angle).map((e) => e.t);
@@ -153,7 +153,7 @@ export function createTargeting(ship) {
 
       // --- HUD ---
       if (!selected) { arrow.visible = false; readout.visible = false; pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null; return; }
-      local.copy(selected.position); ship.worldToLocal(local);
+      local.copy(selected.position); view.worldToLocal(local);
       const range = local.length();
       local.normalize();
       const angle = Math.acos(Math.max(-1, Math.min(1, -local.z))) / DEG;
@@ -174,7 +174,8 @@ export function createTargeting(ship) {
 
       // Lead pip + gimbal
       pip.visible = false; coneRing.visible = false; ctx.gimbalOn = false; ctx.gimbalAim = null;
-      if (T.leadIndicator && selected.velocity) {
+      const gunner = ctx.seats && ctx.seats.gunner;   // (a turret has no gimbal: you lead the target yourself)
+      if (T.leadIndicator && selected.velocity && !gunner) {
         const W = CONFIG.weapons, fl = ctx.flight.state;
         shipVel.copy(fl.velocity);
         const tHit = solveLead(leadV, ship.position, shipVel, selected.position, selected.velocity, W.boltSpeed, W.boltLife);

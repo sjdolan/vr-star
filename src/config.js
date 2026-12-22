@@ -1170,6 +1170,13 @@ export const CONFIG = {
 
   // --- Hit direction (src/ship/hud.js): the edge flash lights the side a shot came from ---
   hud: {
+    // Your shield (left) and hull (right) beside the crosshair (src/ship/statusArcs.js); sizes in degrees of view
+    arcs: {
+      innerDeg: 10.8, outerDeg: 11.6, halfSpanDeg: 24, segments: 10, gapDeg: 0.9,   // halfSpanDeg = how far each arc runs above and below the middle
+      opacity: 0.9, emptyOpacity: 0.2, blinkOpacity: 0.6,
+      lowShield: 0.25, lowHull: 0.35,                // red below these shares
+      gunLineDeg: 12.5, gunLabelDeg: 18,             // the gunner's line: how far under the crosshair, and how wide
+    },
     hitDirection: {
       seconds: 1.0,          // how long it shows
       arcDeg: 95,            // how much of the edge lights up (wider when the shot came from behind)
@@ -1184,7 +1191,10 @@ export const CONFIG = {
   // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
   cockpit: {
     detail: true,            // the lived-in detail layer (src/ship/cockpitDetail.js): switches, dials, screens, fan...
-    radarRange: 1500,        // metres from the centre of the radar disc to its rim
+    radarRange: 3000,        // metres from the centre of the radar disc to its rim (near distances get more room: see drawRadar)
+    radarMines: 700,         // mines closer than this show on it as small dots
+    wingFps: 10,             // most redraws per second of each wing panel (flight + allies, defences + opponents)
+    listMinRow: 20, listMaxRow: 30,   // row height (pixels of a 384 px panel) of the ship lists: rows shrink to fit, then the rest is "+3 MORE"
     radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
     stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
     throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)

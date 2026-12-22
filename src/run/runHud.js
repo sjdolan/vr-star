@@ -17,7 +17,7 @@ export function createRunHud(ship, ctx) {
   spr.scale.set(w, w / 4, 1);
   spr.position.set(dist * Math.tan(15 * DEG), dist * Math.tan(10.5 * DEG), -dist);
   spr.renderOrder = 1004; spr.visible = false;
-  ship.add(spr);
+  ctx.view.add(spr);
 
   let total = 0, gain = 0, gainT = 0, bright = false, dirty = true;
   function draw() {
