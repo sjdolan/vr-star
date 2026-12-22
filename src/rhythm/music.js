@@ -12,7 +12,7 @@
 import { CONFIG } from '../config.js';
 import { TRACKS } from './tracks.js';
 import { createFactionVoices, FACTION_VOICES } from './factionVoices.js';
-import { createCelticVoices, CELTIC_VOICES } from './celticVoices.js';
+import { createFolkVoices, FOLK_VOICES } from './folkVoices.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -270,9 +270,9 @@ export function createMusic({ ac, master, noise }) {
     lead: voice('lead', lead, () => [bus, echo, reverbIn], (midi, len) => len + 0.16),
     tom: voice('tom', tom, () => [bus, gate], () => 0.33),
   };
-  // The extra instruments (factionVoices.js, celticVoices.js), recorded and replayed the same way.
+  // The extra instruments (factionVoices.js, folkVoices.js), recorded and replayed the same way.
   const buses = { bus: () => bus, echo: () => echo, reverbIn: () => reverbIn };
-  const env = () => ({ ac, noise, bus, echo, reverbIn }), played = { ...createFactionVoices(env), ...createCelticVoices(env) }, EXTRA = { ...FACTION_VOICES, ...CELTIC_VOICES };
+  const env = () => ({ ac, noise, bus, echo, reverbIn }), played = { ...createFactionVoices(env), ...createFolkVoices(env) }, EXTRA = { ...FACTION_VOICES, ...FOLK_VOICES };
   for (const [name, F] of Object.entries(EXTRA)) V[name] = voice(name, played[name], () => F.dests.map((d) => buses[d]()), F.secs);
 
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---

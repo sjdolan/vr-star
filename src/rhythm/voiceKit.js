@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// voiceKit.js - the small building blocks the extra Rhythm instruments are made from (factionVoices.js, celticVoices.js).
+// voiceKit.js - the small building blocks the extra Rhythm instruments are made from (factionVoices.js, folkVoices.js).
 // ---------------------------------------------------------------------------
 export const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 

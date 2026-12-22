@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// celticVoices.js - the instruments of the Celtic synthwave tracks: bagpipes and their drone, a low whistle, a harp, a
-// bodhran (the Irish frame drum), a palm-muted electric guitar and a dubstep "wobble" bass.
+// folkVoices.js - the instruments of the Celtic and pirate synthwave tracks: bagpipes and their drone, a low whistle, a harp,
+// a bodhran (the Irish frame drum), a palm-muted electric guitar, an accordion and boots stamping on a deck.
 //
 // They follow the same rules as factionVoices.js (read its header): plain functions that build one note from env(),
 // recorded once and replayed by music.js.
@@ -8,11 +8,14 @@
 import { mtof, osc, gain, filter, pluck, hold, hiss, vibrato } from './voiceKit.js';
 
 const curve = (fn) => new Float32Array(1025).map((_, i) => fn(i / 512 - 1));
-const DRIVE = curve((x) => Math.tanh(x * 4) * 0.8), GROWL = curve((x) => Math.tanh(x * 2.2));
+const DRIVE = curve((x) => Math.tanh(x * 4) * 0.8);
 // Pipe chanters are double reeds: the upper harmonics are louder than the note itself.
 const REED = [0, 0.55, 0.8, 1, 0.85, 0.7, 0.75, 0.5, 0.4, 0.3, 0.24, 0.18, 0.13, 0.09, 0.06, 0.04];
 
-export function createCelticVoices(env) {
+// Accordion reeds are brighter than a flute and rounder than the pipes.
+const SQUEEZE = [0, 1, 0.75, 0.6, 0.42, 0.34, 0.2, 0.17, 0.1, 0.08, 0.05];
+
+export function createFolkVoices(env) {
   const reed = (ac, midi, t, end, det) => {
     const o = osc(ac, null, mtof(midi), t, end, det);
     o.setPeriodicWave(ac.createPeriodicWave(new Float32Array(REED.length), new Float32Array(REED))); return o;
@@ -70,27 +73,37 @@ export function createCelticVoices(env) {
     for (const [m, det] of [[midi, -5], [midi, 6], [midi + 7, 0], [midi + 12, 3]]) osc(ac, 'sawtooth', mtof(m), t, t + len + 0.02, det).connect(pre);
     pre.connect(amp); amp.connect(cab); cab.connect(low); low.connect(out); out.connect(bus);
   }
-  // Dubstep bass: `waves` = how many times the filter opens and shuts over the note. The sub underneath stays steady.
-  function wobble(t, midi, len, vol, waves) {
-    const { ac, bus } = env(), end = t + len + 0.02, f = filter(ac, 'lowpass', 300, 9), sh = ac.createWaveShaper(), g = ac.createGain(), body = gain(ac, 1.1), sub = gain(ac, 0.62);
-    f.frequency.setValueAtTime(220, t);
-    const half = len / waves / 2;
-    for (let i = 0; i < waves; i++) { f.frequency.exponentialRampToValueAtTime(3000, t + (2 * i + 0.7) * half); f.frequency.exponentialRampToValueAtTime(220, t + (2 * i + 2) * half); }
-    hold(g, t, vol, 0.01, len - 0.02, 0.03);
-    for (const [type, det] of [['sawtooth', -9], ['sawtooth', 9], ['square', 0]]) { const o = osc(ac, type, mtof(midi), t, end, det), og = gain(ac, 0.33); o.connect(og); og.connect(f); }
-    sh.curve = GROWL; f.connect(sh); sh.connect(body); body.connect(g);
-    osc(ac, 'sine', mtof(midi > 40 ? midi - 12 : midi), t, end).connect(sub); sub.connect(g); g.connect(bus);
+  // Accordion: three reeds to every note, the outer two a little sharp and flat of the middle one, which gives the shimmer.
+  // `push` is how hard the bellows lean into the note (0 = held level, for chords and long notes).
+  function accordion(t, tones, len, vol, push) {
+    const { ac, bus, reverbIn } = env(), end = t + len + 0.06, g = ac.createGain(), body = filter(ac, 'peaking', 900, 0.9), top = filter(ac, 'lowpass', 4300, 0.6);
+    body.gain.value = 5;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * (1 + push), t + 0.022);
+    g.gain.linearRampToValueAtTime(vol, t + Math.max(0.05, Math.min(0.16, len * 0.9))); g.gain.setValueAtTime(vol, t + Math.max(0.05, len)); g.gain.linearRampToValueAtTime(0.0001, end);
+    const wave = ac.createPeriodicWave(new Float32Array(SQUEEZE.length), new Float32Array(SQUEEZE));
+    for (const midi of tones) for (const [det, level] of [[-13, 0.7], [0, 1], [14, 0.7]]) {
+      const o = osc(ac, null, mtof(midi), t, end + 0.01, det), og = gain(ac, level); o.setPeriodicWave(wave); o.connect(og); og.connect(body);
+    }
+    body.connect(top); top.connect(g); g.connect(bus); g.connect(reverbIn);
+  }
+  function stomp(t, vol) {                                                // boots on a wooden deck
+    const { ac, noise, bus, reverbIn } = env(), o = osc(ac, 'sine', 95, t, t + 0.2), g = ac.createGain();
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.07); pluck(g, t, vol, 0.003, 0.19); o.connect(g);
+    const plank = filter(ac, 'bandpass', 420, 1.6), ng = ac.createGain(); pluck(ng, t, vol * 1.4, 0.002, 0.08);
+    hiss(ac, noise, t, t + 0.1).connect(plank); plank.connect(ng);
+    for (const d of [bus, reverbIn]) { g.connect(d); ng.connect(d); }
   }
 
-  return { pipes, drone, whistle, harp, bodhran, chug, wobble };
+  return { pipes, drone, whistle, harp, bodhran, chug, accordion, stomp };
 }
 
-export const CELTIC_VOICES = {
+export const FOLK_VOICES = {
   pipes: { dests: ['bus', 'echo', 'reverbIn'], len: 1, secs: (midi, len) => len + 0.05 },
   drone: { dests: ['bus', 'reverbIn'], len: 1, secs: (midi, len) => len + 0.41 },
   whistle: { dests: ['bus', 'echo', 'reverbIn'], len: 1, secs: (midi, len) => len + 0.1 },
   harp: { dests: ['bus', 'reverbIn'], secs: () => 1.33 },
   bodhran: { dests: ['bus'], secs: () => 0.31 },
   chug: { dests: ['bus'], len: 1, secs: (midi, len) => len + 0.03 },
-  wobble: { dests: ['bus'], len: 1, secs: (midi, len) => len + 0.03 },
+  accordion: { dests: ['bus', 'reverbIn'], len: 1, secs: (tones, len) => len + 0.08 },
+  stomp: { dests: ['bus', 'reverbIn'], secs: () => 0.21 },
 };
