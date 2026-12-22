@@ -296,9 +296,10 @@ export function createInstruments(ship) {
     g.fillStyle = COL.dim; g.fillRect(18, 172, 348, 2);
     text(g, 'SQUAD', 22, 188, 16, COL.dim);
     if (!others.length) text(g, 'NO OTHER SHIPS', 22, 226, 20, COL.dim);
-    others.slice(0, 4).forEach((f, i) => {
-      const y = 208 + i * 20, friend = myTeam && f.team === myTeam, col = friend ? COL.friend : COL.warn;
-      text(g, f.name, 22, y, 16, col, 'left', 'bold', f.lives !== undefined && matchOn ? 110 : 160);
+    const step = others.length > 4 ? 14 : 20;   // (a full campaign squad: five rows)
+    [...others].sort((a, b) => (b.team === myTeam) - (a.team === myTeam)).slice(0, 5).forEach((f, i) => {
+      const y = (step < 20 ? 205 : 208) + i * step, friend = myTeam && f.team === myTeam, col = friend ? COL.friend : COL.warn;
+      text(g, f.name, 22, y, step < 20 ? 14 : 16, col, 'left', 'bold', f.lives !== undefined && matchOn ? 110 : 160);
       if (f.lives !== undefined && matchOn) text(g, `x${f.lives}`, 136, y, 15, COL.main);
       if (f.out) { text(g, 'OUT', 190, y, 16, col); return; }
       if (f.dead) { text(g, 'DOWN', 190, y, 16, col); return; }

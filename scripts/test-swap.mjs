@@ -85,7 +85,7 @@ ok(JSON.stringify(r.a.foe) === JSON.stringify(r.b.foe) && r.a.foeMax === r.b.foe
 await ev(() => { const c = window.__vrstar; c.run.newRun(); const d = c.run.data; d.story = []; d.pending = null; ['kestrel', 'talon', 'talon', 'corvette', 'lance'].forEach((k) => c.run.addShip(k)); c.runScreen.show('map'); c.run.startMission({ id: 'b', kind: 'boss', row: 3, next: [] }); });
 await wait(2500);
 r = await ev(() => { const c = window.__vrstar; return { joined: c.run.mission.spec.joined.map((e) => e.ship), field: c.fighters.all.filter((f) => f.active && f.runTag).map((f) => f.cls) }; });
-ok(r.joined.join() === 'lance' && r.field.join() === 'lance', 'the first boss leaves room for one of your ships (10 pilots at most): the destroyer goes first: ' + JSON.stringify(r));
+ok(r.joined.length === 5 && r.joined[0] === 'lance' && r.field.length === 5, 'the first boss has room for your whole squad (14 ships at most), the destroyer first: ' + JSON.stringify(r));
 await ev(() => window.__vrstar.match.conclude('win'));
 await until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run');
 r = await ev(() => { const d = window.__vrstar.run.data; return { offers: d.pending && d.pending.offers, n: d.fleet.length }; });
