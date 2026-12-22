@@ -60,6 +60,18 @@ const DESTROYER_BOXES = {
     [0, 9, 14, 5, 3, 7],           // command block
     [0, -6.8, 2, 4, 1, 30],        // keel
   ] },
+  // the Choir's Bastion, the domed Dies Irae (factionModels.js buildDiesIraeWide)
+  'bastion|choir': { eye: [0, 10.6, 9.1], boxes: [
+    [0, -1.6, 5, 10, 5, 31],       // hull
+    [0, -0.6, -36, 4.6, 3, 10],    // the prow
+    [0, 0, 44, 6, 4, 7],           // stern + organ pipes
+    [0, 0, 5, 15.8, 4, 27],        // aisles and gun mounts
+    [0, 0, 36, 12.5, 2.6, 8], [0, 0, -28, 11, 2.2, 6],   // the aisles' ends
+    [0, 7, 1, 6.5, 5, 20],         // nave
+    [0, 17, 6, 6.8, 5.5, 6.8],     // drum and dome
+    [0, 27, 6, 1.6, 6, 1.6],       // lantern and spire
+    [-10.4, 10, -21.5, 1.6, 9, 2], [10.4, 10, -21.5, 1.6, 9, 2], [-10.9, 8, 31.5, 1.6, 9, 2], [10.9, 8, 31.5, 1.6, 9, 2],   // corner towers
+  ] },
   // the faction gunboats (factionModels.js, origin at the hull centre)
   hihat: { eye: [0, 0, 0], boxes: [
     [0, 0.3, -20, 4.2, 3.2, 6],    // the cab and its nose cylinder

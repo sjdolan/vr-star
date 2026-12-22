@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, tex } from './shipModels.js';
-import { mountTurrets, LANCE_EYE } from './destroyerModels.js';
+import { mountTurrets, LANCE_EYE, BASTION_EYE } from './destroyerModels.js';
 
 const GLASS = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0];   // stained glass: ruby, sapphire, emerald, amber, violet
 const PI = Math.PI;
@@ -449,8 +449,8 @@ function along(pts) {
 //   W, K = half width and keel depth, R = nave height: [z, metres] points; bow, stern = the hull's ends; Z0 = where the nave starts;
 //   blend = metres over which the nave's lean fades out; u = size of the trim; rose = { at (metres up the front), r };
 //   windows = [{ z, y, w, h }]; n = how many slices the hull is built from;
-//   naveEnd = where the nave stops; shell = true: you sit inside the nave (finishF). Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
-function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24, naveEnd = stern, shell = null }) {
+//   naveEnd = where the nave stops; shell = true: you sit inside the nave (finishF). ridge = false: no gold ridge (it would cross your view). Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
+function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24, naveEnd = stern, shell = null, ridge = true }) {
   const W = along(wp), K = along(kp), RT = along(R), RW = (z) => W(z) * 0.86, RAKE = 1.05, tilt = Math.atan(RAKE);
   const zs = Array.from({ length: n - 2 }, (_, i) => bow + i * (stern - bow) / (n - 3));
   const low = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
@@ -478,7 +478,7 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
       both(shell ? 'shellTrim' : 'trim', pane(z, y + 0.2 * u, 0.14 * u, h - 0.3 * u, 0.2 * u));
     });
   }
-  b.add('trim', tube(rz.map((z) => [0, RT(z) + 0.35 * u, rake(z, RT(z))]), n, 0.18 * u));   // the ridge
+  if (ridge) b.add('trim', tube(rz.map((z) => [0, RT(z) + 0.35 * u, rake(z, RT(z))]), n, 0.18 * u));   // the ridge
   // the rose window. on(v, off): a point v metres up the leaning front, off metres out of it
   const on = (v, off) => [0, Y0 + v * Math.cos(tilt) + off * Math.sin(tilt), Z0 + v * Math.sin(tilt) - off * Math.cos(tilt)], V = rose.at, r = rose.r;
   b.add('trim', torusZ(r + 0.1 * u, 0.22 * u, 6, n + 4), ...on(V, 0.1 * u), tilt, 0, 0);
@@ -651,6 +651,74 @@ export function buildDiesIrae(kind, accent) {
   ]);
   out.body.position.copy(LANCE_EYE).negate();   // the pilot's eye at the origin, like the Lance
   out.length = 113;
+  return out;
+}
+
+// DIES IRAE, the wide one (the Bastion's guns: three down each flank): a domed basilica. A great ribbed dome over a drum of
+// stained glass, long side aisles carrying the guns, flying buttresses between them and a bell tower at each corner.
+export function buildDiesIraeWide(kind, accent) {
+  const shell = kind === 'player', K = (k) => (shell ? 'shell' + k[0].toUpperCase() + k.slice(1) : k);   // your own: the bridge is under the dome
+  const M = factionMats('choir', accent), b = makeBuilder(), u = 2.1, DZ = 6;
+  const H = bladeHull(b, {
+    W: [[-48, 0.1], [-40, 3.2], [-26, 8.2], [-8, 10.6], [14, 10.6], [32, 8.6], [42, 6.5]],
+    K: [[-48, 0.1], [-40, 2.4], [-26, 5.4], [-8, 7.4], [14, 7.4], [30, 6.4], [42, 4]],
+    R: [[-23, 10.5], [-8, 12], [14, 12], [24, 9.5], [33, 2.2]],
+    bow: -48, stern: 42, naveEnd: 33, Z0: -23, blend: 14, deck: 3.2, u, rose: { at: 7.2, r: 3.5 }, n: 22,
+    shell, ridge: !shell, windows: [-8.5, -4.5, 16.2, 19.8].map((z) => ({ z, y: 4.2, w: 1.9, h: z > 0 ? 4.6 : 5.8 })),
+  });
+  // the drum and the dome (gothic profile), with gold ribs and a lantern
+  const DR = 7.6, DH = 10.5, Y = 9.6, YD = 15.2, prof = Array.from({ length: 11 }, (_, i) => { const y = i / 10 * DH; return new THREE.Vector2(Math.max(0.05, archX(DR, DH, y)), y); });
+  b.add(K('hull'), new THREE.CylinderGeometry(DR - 0.2, DR + 0.5, YD - Y, 24, 1, true), 0, (Y + YD) / 2, DZ);
+  b.add('trim', new THREE.TorusGeometry(DR + 0.1, 0.4, 5, 24).rotateX(PI / 2), 0, YD, DZ);
+  b.add(K('dark'), new THREE.LatheGeometry(prof, 24), 0, YD, DZ);
+  for (let k = 0; k < 12; k++) {
+    const a = k * PI / 6;
+    b.add('trim', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(prof.map((q) => new THREE.Vector3(0, q.y, -q.x - 0.05))), 8, 0.2, 4), 0, YD, DZ, 0, a, 0);
+    const w = (k0, g, y, off) => b.add(k0, g.translate(0, y, -DR - off), 0, 0, DZ, 0, a + PI / 12, 0);
+    w(K('trim'), lancetFace(2.3, 4.5), 10.2, 0.45); w('g' + (k % GLASS.length), lancetFace(1.8, 3.9), 10.45, 0.6);
+  }
+  b.add('trim', new THREE.CylinderGeometry(1.5, 1.9, 0.6, 12), 0, YD + DH - 0.9, DZ);
+  b.add('glow', new THREE.CylinderGeometry(1.0, 1.0, 2.2, 10), 0, YD + DH + 0.4, DZ);
+  for (let k = 0; k < 6; k++) b.add('trim', new THREE.CylinderGeometry(0.16, 0.16, 2.4, 5), Math.sin(k * PI / 3) * 1.25, YD + DH + 0.4, DZ + Math.cos(k * PI / 3) * 1.25);
+  b.add('dark', coneUp(1.7, 6.5, 8), 0, YD + DH + 1.5, DZ); b.add('trim', coneUp(0.3, 2.2, 6), 0, YD + DH + 7.2, DZ);
+  b.add('glow', new THREE.SphereGeometry(0.5, 8, 6), 0, YD + DH + 9.5, DZ);
+  // the aisles: long smooth pods down each flank, pointed at the front, that carry the guns
+  const AW = along([[-36, 0.1], [-29, 2.6], [-18, 4.3], [4, 4.7], [26, 4.3], [38, 2.6]]), AX = along([[-36, 7.5], [-24, 10], [-10, 11.2], [20, 11.2], [38, 10.4]]);
+  const az = Array.from({ length: 15 }, (_, i) => -36 + i * 74 / 14), ring = (z, w, h, c, d) => Array.from({ length: 11 }, (_, j) => { const a = c + (d - c) * j / 10; return [AX(z) + w * Math.cos(a), h * Math.sin(a), z]; });
+  const aisle = skin(az.map((z) => ring(z, AW(z), AW(z) * 0.82, -PI, 0)), [0, -1, 0]), top = skin(az.map((z) => ring(z, AW(z), AW(z) * 0.95, 0, PI)), [0, 1, 0]);
+  const cap = skin([ring(38, AW(38), AW(38) * 0.88, -PI, PI), ring(38, 0.01, 0.01, -PI, PI)], [0, 0, 1]);
+  const edge = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(az.map((z) => new THREE.Vector3(AX(z) + AW(z), 0, z))), 16, 0.22, 4);
+  const tower = leafColumn(0, 11, 3.6, 1.5, 1.0, 1.3, 0, 1.2);
+  for (const s of [-1, 1]) {
+    const both = (k, g) => b.add(k, g, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    both('hull', aisle); both('dark', top); both('hull', cap); both('glow', edge);
+    for (const z of [-16, 4, 24]) {   // a round gun chapel for each turret, ringed in gold
+      const big = z === 4 ? 1.15 : 1;
+      b.add('hull', new THREE.CylinderGeometry(3.1 * big, 3.7 * big, 4, 20).rotateZ(-PI / 2), s * 13.7, 0.5, z, 0, s < 0 ? PI : 0, 0);
+      b.add('trim', new THREE.TorusGeometry(3.1 * big, 0.28, 5, 20).rotateY(PI / 2), s * 15.7, 0.5, z);
+    }
+    for (const z of [-9, -3, 14, 19.5]) buttress(b, s, H, z, 8.4, 12.6, u);
+    for (const z of [-22, 31]) {   // the corner towers
+      const x = s * AX(z), h = z < 0 ? 0 : -2.5;
+      for (const m of [-1, 1]) b.add('hull', tower, x, h, z, 0, 0, 0, m, 1, 1);
+      b.add('trim', new THREE.CylinderGeometry(1.65, 1.3, 0.5, 12), x, 11 + h, z, 0, 0, 0, 1, 1, 1.15);
+      b.add('dark', coneUp(1.35, 8, 6), x, 11.1 + h, z, 0.3, 0, 0);
+      b.add('trim', coneUp(0.3, 1.8, 6), x, 18 + h, z + 2.15, 0.3, 0, 0);
+      b.add('glow', new THREE.SphereGeometry(0.4, 8, 6), x, 19.9 + h, z + 2.75);
+    }
+    // team lights: the tips of the aisles and the stern corners
+    b.add('accent', new THREE.SphereGeometry(0.85, 8, 6), s * 7.5, 0, -35.6);
+    b.add('accent', rbox(0.5, 0.5, 5, 0.1), s * 13.2, 0.9, 35);
+    organPipes(b, s * AX(38), 0, 37, 4, 0.55, 3.2, 7, 5);
+  }
+  b.add('hull', cylZ(5.6, 6.3, 5, 24), 0, 0, 41.5, 0, 0, 0, 1, 0.72, 1); b.add('trim', torusZ(5.6, 0.3, 6, 32), 0, 0, 44, 0, 0, 0, 1, 0.72, 1);
+  organPipes(b, 0, 1.7, 41.5, 9, 0.66, 8.4, 9, 4); organPipes(b, 0, -0.2, 41.5, 7, 0.66, 7.2, 7.5, 4); organPipes(b, 0, -2.1, 41.5, 5, 0.66, 5.2, 6, 4);
+  const out = finishF(b, M), defs = [];
+  for (const [s, mount, name] of [[1, 'starboard', 'STBD'], [-1, 'port', 'PORT']]) for (const [z, k] of [[-16, 1], [4, 2], [24, 3]])
+    defs.push({ id: `${mount}${k}`, label: `${name} ${k}`, mount, pos: [s * 15.8, 0.5, z], scale: k === 2 ? 1.6 : 1.4, barrels: k === 2 ? 3 : 2, heavy: k === 2, rules: { elMin: -6, elMax: 90, cones: [[0, 0, -1, 25], [0, 0, 1, 25]] } });
+  out.turrets = mountTurrets(out.body, M, BASTION_EYE, defs);
+  out.body.position.copy(BASTION_EYE).negate();
+  out.length = 90;
   return out;
 }
 
