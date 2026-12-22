@@ -1,12 +1,12 @@
 // ---------------------------------------------------------------------------
 // xrInput.js - turns Quest controllers into the shared `controls` object.
 //
-// Stephen's layout (14 Dec), all tuning in CONFIG.xr:
-//   LEFT stick        pitch (push forward = nose down) and yaw
-//   RIGHT stick       left / right = roll, up / down = throttle up / down
+// Stephen's layout (22 Dec), all tuning in CONFIG.xr:
+//   RIGHT stick       pitch (push forward = nose down) and yaw
+//   LEFT stick        left / right = roll, up / down = throttle up / down
 //   GRIPS             thrusters: left grip slides left, right grip slides right (analogue: squeeze harder = stronger)
 //   LEFT trigger      boost                      RIGHT trigger   fire
-//   Y / X             throttle up / down (hold), as well
+//   Y / X             thrusters: slide up / down (hold)
 //   A next target     B drift on / off
 //   LEFT stick click  turret weapon swap; HOLD it (CONFIG.xr.holdSeconds) = next seat (big ships)
 //   RIGHT stick click pause          BOTH stick clicks together = recentre your view
@@ -84,15 +84,15 @@ export function createXRInput(xr, rig) {
     controls.vr = true;
 
     // --- flight ---
-    controls.pitch = thumb(ls.y) * (cfg.invertThumbPitch ? -1 : 1);   // push forward (y < 0) = nose down
-    controls.yaw = thumb(ls.x);
-    controls.roll = thumb(rs.x);
+    controls.pitch = thumb(rs.y) * (cfg.invertThumbPitch ? -1 : 1);   // push forward (y < 0) = nose down
+    controls.yaw = thumb(rs.x);
+    controls.roll = thumb(ls.x);
     controls.boost = raw.lt;
     controls.fire = raw.rt;
     controls.thrustX = Math.max(-1, Math.min(1, grip(raw.rg) - grip(raw.lg)));
-    controls.thrustY = 0;
+    controls.thrustY = (raw.y ? 1 : 0) - (raw.x ? 1 : 0);   // Y = up, X = down
     controls.thrustZ = 0;
-    const thr = Math.max(-1, Math.min(1, thumb(-rs.y) + (raw.y ? 1 : 0) - (raw.x ? 1 : 0)));   // right stick forward / Y = more
+    const thr = thumb(-ls.y);   // left stick forward = more
     controls.throttle = Math.max(0, Math.min(1, controls.throttle + thr * cfg.throttleRate * dt));
     controls.targetNext = raw.a;
     controls.driftToggle = raw.b;

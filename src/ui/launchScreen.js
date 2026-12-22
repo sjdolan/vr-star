@@ -264,7 +264,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     const cols = [
       ['KEYBOARD', ['W / S throttle    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Big ships: 1-7 or Tab = seats    Esc = pause']],
       ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / CLICK    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Big ships: R stick click = next seat    Start = pause']],
-      ['QUEST', ['L stick steer    grips roll    RT fire    LT boost', 'Y / X throttle    R stick thrusters    A target    B drift', 'R stick click pause    both clicks recentre', 'L stick click weapon    hold it = next seat']],
+      ['QUEST', ['R stick steer    L stick throttle / roll', 'RT fire    LT boost    A target    B drift', 'Y / X slide up / down    grips slide left / right', 'Clicks: R pause, L weapon (hold = seat), both recentre']],
     ];
     const cw = (W - 80) / 3, top = 840;
     cols.forEach(([head, lines], i) => {

@@ -33,30 +33,32 @@ fakeXR.pads[1].dispatchEvent({ type: 'connected', data: { handedness: 'right', g
 const btn = (pad, i, on, v) => { pad.buttons[i] = { pressed: on, value: v ?? (on ? 1 : 0) }; };
 for (let i = 2; i < 6; i++) { btn(lp, i, false); btn(rp, i, false); }
 
-// Throttle: hold Y for 1 second, then X
-btn(lp, 5, true);
+// Y / X: slide up / down, without touching the throttle
+btn(lp, 5, true); input.update(controls, 0.016);
+check('Y held = slide up', controls.thrustY === 1 && controls.throttle === 0);
+btn(lp, 4, true); input.update(controls, 0.016);
+check('Y and X together cancel out', controls.thrustY === 0);
+btn(lp, 5, false); input.update(controls, 0.016);
+check('X held = slide down', controls.thrustY === -1 && controls.throttle === 0);
+btn(lp, 4, false); input.update(controls, 0.016);
+check('Y / X released = no slide', controls.thrustY === 0);
+// Left stick: roll and throttle
+lp.axes[2] = 1; input.update(controls, 0.016);
+check('left stick right = roll right', controls.roll > 0.9 && controls.thrustX === 0 && controls.yaw === 0);
+lp.axes[2] = 0; lp.axes[3] = -1;
 for (let i = 0; i < 60; i++) input.update(controls, 1 / 60);
-check('Y held raises throttle', controls.throttle > 0.4 && controls.throttle <= 1, `(throttle=${controls.throttle.toFixed(2)})`);
-btn(lp, 5, false); btn(lp, 4, true);
+check('left stick forward raises throttle', controls.throttle > 0.4 && controls.pitch === 0, `(throttle=${controls.throttle.toFixed(2)})`);
+lp.axes[3] = 1;
 for (let i = 0; i < 120; i++) input.update(controls, 1 / 60);
-check('X held lowers throttle to 0', controls.throttle === 0);
-btn(lp, 4, false);
-rp.axes[2] = 1; input.update(controls, 0.016);
-check('right stick right = roll right', controls.roll > 0.9 && controls.thrustX === 0);
-rp.axes[2] = 0; rp.axes[3] = -1;
-for (let i = 0; i < 60; i++) input.update(controls, 1 / 60);
-check('right stick forward raises throttle', controls.throttle > 0.4, `(throttle=${controls.throttle.toFixed(2)})`);
-rp.axes[3] = 1;
-for (let i = 0; i < 120; i++) input.update(controls, 1 / 60);
-check('right stick back lowers throttle', controls.throttle === 0);
-rp.axes[3] = 0; input.update(controls, 0.016);
+check('left stick back lowers throttle', controls.throttle === 0);
+lp.axes[3] = 0; input.update(controls, 0.016);
 
-// Left stick: pitch and yaw
-lp.axes[2] = 0.8; lp.axes[3] = -1; input.update(controls, 0.016);
-check('left stick right -> yaw right', controls.yaw > 0.5);
-check('left stick forward -> nose down', controls.pitch < -0.5);
-lp.axes[2] = 0; lp.axes[3] = 0; input.update(controls, 0.016);
-check('left stick centred -> no turn', controls.pitch === 0 && controls.yaw === 0);
+// Right stick: pitch and yaw
+rp.axes[2] = 0.8; rp.axes[3] = -1; input.update(controls, 0.016);
+check('right stick right -> yaw right', controls.yaw > 0.5 && controls.roll === 0);
+check('right stick forward -> nose down', controls.pitch < -0.5);
+rp.axes[2] = 0; rp.axes[3] = 0; input.update(controls, 0.016);
+check('right stick centred -> no turn', controls.pitch === 0 && controls.yaw === 0);
 
 // Grips: slide left / right (analogue)
 btn(lp, 1, true, 1); input.update(controls, 0.016);
