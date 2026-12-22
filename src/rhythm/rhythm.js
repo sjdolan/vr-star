@@ -20,11 +20,12 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { judgePress, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit, extraShots, judgeHalf } from './judge.js';
 import { createMusic } from './music.js';
+import { INK, SPEECH, inked } from '../ui/comic.js';
 import { TRACKS } from './tracks.js';
 
 // What each grade looks like: the text, and the closing ring's colour while a press now would earn it.
 const GRADES = {
-  perfect: { text: 'PERFECT', color: '#ffd34a', ring: 0xffd34a },
+  perfect: { text: 'PERFECT!', color: '#ffd34a', ring: 0xffd34a },
   good: { text: 'GOOD', color: '#7dff6b', ring: 0x7dff6b },
   fair: { text: 'FAIR', color: '#c9d6e2', ring: 0xc9d6e2 },
 };
@@ -84,16 +85,17 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   const g2 = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const fbMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
-  const fb = new THREE.Mesh(new THREE.PlaneGeometry(r * 14, r * 3.5), fbMat);
+  const fb = new THREE.Mesh(new THREE.PlaneGeometry(r * 18, r * 4.5), fbMat);
   fb.position.set(0, r * 6.5, 0); fb.renderOrder = 1002; hud.add(fb);
   let fbT = 0, fbDur = 0.8;
   function say(main, color, sub = '') {
-    g2.clearRect(0, 0, 512, 128);
-    g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    g2.font = 'bold 64px system-ui, "Segoe UI", sans-serif';
-    g2.shadowColor = color; g2.shadowBlur = 18; g2.fillStyle = color;
-    g2.fillText(main, 256, sub ? 48 : 64);
-    if (sub) { g2.shadowBlur = 0; g2.font = 'bold 34px system-ui, "Segoe UI", sans-serif'; g2.fillStyle = '#d6ecfa'; g2.fillText(sub, 256, 100); }
+    g2.clearRect(0, 0, 512, 128);   // comic lettering: inked, so it reads against a bright planet and an explosion alike
+    g2.textAlign = 'center';
+    if (main) { g2.save(); g2.translate(256, sub ? 46 : 62); g2.transform(1, -0.05, -0.1, 1, 0, 0); inked(g2, main, 0, 0, 84, color, color, 460); g2.restore(); }
+    if (sub) {
+      g2.font = `bold 32px ${SPEECH}`; g2.textBaseline = 'middle'; g2.lineJoin = 'round';
+      g2.strokeStyle = INK; g2.lineWidth = 9; g2.strokeText(sub, 256, 108, 490); g2.fillStyle = '#ffffff'; g2.fillText(sub, 256, 108, 490);
+    }
     tex.needsUpdate = true; fbT = fbDur;
   }
 

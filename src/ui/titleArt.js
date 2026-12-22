@@ -5,14 +5,14 @@
 //   const A = createTitleArt(W, H, title, onReady)   A.canvas = the picture; onReady() when the lettering and ships have loaded
 //   A.box(g, r, label, sub, on, tilt)                a menu button that looks like a comic caption box
 //
-// The two ships are pictures of the game's own models in the ink look (title/*.webp). The lettering is Bangers (title/bangers.woff2,
-// free under the Open Font License). Both are built into the code, so the single-file PC version has them too.
+// The two ships are pictures of the game's own models in the ink look (title/*.webp). The lettering is Bangers (comic.js).
+// Both are built into the code, so the single-file PC version has them too.
 // ---------------------------------------------------------------------------
 import sawtoothUrl from './title/sawtooth.webp?inline';
 import choristerUrl from './title/chorister.webp?inline';
-import fontUrl from './title/bangers.woff2?inline';
+import { INK, LETTERS as FONT, fontsReady } from './comic.js';
 
-const INK = '#0d0716', FONT = 'Bangers, "Arial Black", Impact, sans-serif', DEG = Math.PI / 180;
+const DEG = Math.PI / 180;
 
 export function createTitleArt(W, H, title, onReady = () => {}) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -84,9 +84,8 @@ export function createTitleArt(W, H, title, onReady = () => {}) {
   }
 
   const load = (src) => { const img = new Image(); img.src = src; return img.decode().catch(() => {}).then(() => img); };
-  const font = new FontFace('Bangers', `url(${fontUrl})`);
   paint(new Image(), new Image());   // something to show until the pieces are ready
-  Promise.all([load(sawtoothUrl), load(choristerUrl), font.load().then((f) => document.fonts.add(f)).catch(() => {})])
+  Promise.all([load(sawtoothUrl), load(choristerUrl), fontsReady])
     .then(([sawtooth, chorister]) => { paint(sawtooth, chorister); onReady(); });
   return { canvas, box };
 }
