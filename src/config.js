@@ -9,6 +9,12 @@ export const CONFIG = {
     maxDesktopPixelRatio: 1,   // sharpness on a PC monitor (1 = normal, lower = faster)
     xrFramebufferScale: 1.0,   // VR sharpness. 1.0 = Quest default. Try 0.8 if choppy, 1.2 for sharper.
     xrFoveation: 0.8,          // 0..1. Higher = blurrier edges of the view but faster.
+    // Pause menu VR DETAIL: picks the headset render resolution (framebuffer scale) and foveation. Fewer pixels = less work for the
+    // graphics chip, which is what limits big fights on the Quest. The resolution takes effect the next time you enter VR.
+    xrDetail: {
+      default: 'high',
+      levels: { high: { label: 'HIGH', scale: 1.0, foveation: 0.8 }, medium: { label: 'MEDIUM', scale: 0.85, foveation: 1.0 }, low: { label: 'LOW', scale: 0.7, foveation: 1.0 } },
+    },
     xrFrameRate: 90,           // ask the headset for this refresh rate (Hz) in VR (Stephen's target: 90 against motion sickness). null = headset default
     desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
     desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
@@ -556,7 +562,7 @@ export const CONFIG = {
     gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
     autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
     // the two video windows on the bridge showing what each turret sees
-    cam: { width: 256, height: 192, fov: 70, fps: 16, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both)
+    cam: { width: 256, height: 192, fov: 70, fps: 10, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both: each window 5 a second). Each one is a whole extra scene render.
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 

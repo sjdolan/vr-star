@@ -23,7 +23,7 @@ const KEY = 'vrstar.perf';
 const BIN = 0.5, NBIN = 400;          // frame-time histogram: 0.5 ms bins up to 200 ms (the last bin also takes longer frames)
 const SKIP = 4;                        // seconds ignored after play (re)starts
 const SPIKE = 500;                     // ms: a frame this long is a load / tab switch, not counted in the stats
-const W = 512, H = 340;
+const W = 512, H = 380;
 
 export function createPerf({ renderer, ship, ctx }) {
   const load = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
@@ -56,6 +56,27 @@ export function createPerf({ renderer, ship, ctx }) {
   let cpuGame = 0, cpuDraw = 0, cpuN = 0, cpuGameMax = 0, showGame = 0, showDraw = 0, showGameMax = 0;   // CPU split (main.js reports it)
   let wasPlaying = false, settle = 0;
   const hitches = [];                                    // timestamps of frames over 50 ms
+
+  // --- GPU time of the main render (EXT_disjoint_timer_query_webgl2, where the browser has it): how long the graphics chip
+  // itself takes for a frame. A few queries in flight; results come back a few frames later. 'n/a' where unsupported.
+  const gl = renderer.getContext();
+  const tq = gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const qFree = [], qBusy = []; let qOpen = null, gpuAcc = 0, gpuN = 0, showGpu = -1;
+  function gpuBegin() {
+    if (!tq || qOpen || !on) return;
+    const q = qFree.pop() || gl.createQuery();
+    try { gl.beginQuery(tq.TIME_ELAPSED_EXT, q); qOpen = q; } catch (e) { qFree.push(q); }
+  }
+  function gpuEnd() {
+    if (!qOpen) return;
+    gl.endQuery(tq.TIME_ELAPSED_EXT); qBusy.push(qOpen); qOpen = null;
+    while (qBusy.length && gl.getQueryParameter(qBusy[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = qBusy.shift();
+      if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { gpuAcc += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gpuN++; }
+      qFree.push(q);
+    }
+    if (qBusy.length > 8) qFree.push(qBusy.shift());   // (stuck: drop the oldest)
+  }
 
   function reset() {
     hist = new Uint32Array(NBIN); nFrames = 0; sumMs = 0; worstMs = 0;
@@ -98,6 +119,7 @@ export function createPerf({ renderer, ship, ctx }) {
       `hitches>50ms ${hit}/10s   worst ${Math.round(worstMs)} ms`,
       `draw calls ${info.calls}   tris ${(info.triangles / 1000).toFixed(0)}k${rate}`,
       `CPU game ${showGame.toFixed(1)} (max ${showGameMax.toFixed(0)})  draw ${showDraw.toFixed(1)} ms${audioLat()}`,
+      `GPU ${!tq ? 'n/a (no timer in this browser)' : showGpu < 0 ? '--' : showGpu.toFixed(1) + ' ms'}`,
       settle > 0 ? `(stats settling ${Math.ceil(settle)} s)` : (ctx.paused || ctx.game.state !== 'playing' ? '(stats wait while paused / in the lobby)' : `${Math.round(nFrames ? sumMs / 1000 : 0)} s measured${rates}`),
     ];
   }
@@ -113,7 +135,7 @@ export function createPerf({ renderer, ship, ctx }) {
     g.fillStyle = 'rgba(2,14,8,0.82)'; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 22); g.fill();
     g.strokeStyle = '#3fcf6a'; g.lineWidth = 4; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 22); g.stroke();
     g.textBaseline = 'middle'; g.textAlign = 'left';
-    const rows = [[ls[0], 38, '#eafff0', 'bold'], [ls[1], 28, '#9dffb0', 'bold'], [ls[2], 26, '#9dffb0', 'bold'], [ls[3], 21, '#9dffb0', 'normal'], [ls[4], 21, '#9dffb0', 'normal'], [ls[5], 21, '#ffd98a', 'normal'], [ls[6], 19, '#6fb085', 'normal']];
+    const rows = [[ls[0], 38, '#eafff0', 'bold'], [ls[1], 28, '#9dffb0', 'bold'], [ls[2], 26, '#9dffb0', 'bold'], [ls[3], 21, '#9dffb0', 'normal'], [ls[4], 21, '#9dffb0', 'normal'], [ls[5], 21, '#ffd98a', 'normal'], [ls[6], 21, '#ffb08a', 'normal'], [ls[7], 19, '#6fb085', 'normal']];
     let y = 34;
     for (const [s, px, col, w] of rows) { g.font = `${w} ${px}px ui-monospace, Menlo, Consolas, monospace`; g.fillStyle = col; g.fillText(s, 22, y, W - 44); y += px + 14; }
     tex.needsUpdate = true;
@@ -140,6 +162,7 @@ export function createPerf({ renderer, ship, ctx }) {
     toggle() { set(!on); },
     reset,
     // main.js: how long this frame's game update and its render() call took on the CPU (ms)
+    gpuBegin, gpuEnd,
     cpu(gameMs, drawMs) { cpuGame += gameMs; cpuDraw += drawMs; cpuN++; if (gameMs > cpuGameMax) cpuGameMax = gameMs; },
     // Call once per rendered frame (before anything can return early).
     frame() {
@@ -155,6 +178,7 @@ export function createPerf({ renderer, ship, ctx }) {
       shown = now;
       if (winFrames) { fps = 1000 * winFrames / winAcc; ms = winAcc / winFrames; }
       if (cpuN) { showGame = cpuGame / cpuN; showDraw = cpuDraw / cpuN; showGameMax = cpuGameMax; } cpuGame = cpuDraw = cpuN = cpuGameMax = 0;
+      if (gpuN) showGpu = gpuAcc / gpuN; gpuAcc = gpuN = 0;
       winAcc = 0; winFrames = 0; winWorst = 0;
       while (hitches.length && now - hitches[0] > 10000) hitches.shift();
       const ls = lines();

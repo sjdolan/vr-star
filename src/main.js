@@ -52,8 +52,16 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDeskto
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
-renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale);
-renderer.xr.setFoveation(CONFIG.render.xrFoveation);
+// VR detail (pause menu): resolution + foveation, remembered. The resolution only changes between VR sessions.
+const XD = CONFIG.render.xrDetail;
+let vrDetail = XD.default;
+try { const v = localStorage.getItem('vrstar.vrDetail'); if (v && XD.levels[v]) vrDetail = v; } catch (e) { /* fine */ }
+function applyVrDetail() {
+  const L = XD.levels[vrDetail];
+  if (!renderer.xr.isPresenting) renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale * L.scale);
+  renderer.xr.setFoveation(L.foveation);
+}
+applyVrDetail();
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -85,6 +93,13 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // can read the ship, controls and flight state from here.
 // ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
 const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
+ctx.vrDetail = {
+  get level() { return vrDetail; },
+  get label() { return XD.levels[vrDetail].label; },
+  get pending() { return renderer.xr.isPresenting && vrDetail !== vrDetailSession; },   // new resolution waits for the next VR start
+  next() { const ks = Object.keys(XD.levels); vrDetail = ks[(ks.indexOf(vrDetail) + 1) % ks.length]; try { localStorage.setItem('vrstar.vrDetail', vrDetail); } catch (e) { /* fine */ } applyVrDetail(); },
+};
+let vrDetailSession = vrDetail;
 ctx.avoid = createAvoidService(ctx);   // the AI's obstacle checks on another core (falls back to the main thread by itself)
 entities.add(createStars(scene));
 entities.add(createDust(scene));
@@ -135,7 +150,7 @@ ctx.enemy = ctx.fighters.all[0];
 for (const x of pool) entities.add(x);
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
 const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
-const turretCams = createTurretCams({ renderer, scene, ship, ctx });   // video windows of the turret views (corvette bridge)
+const turretCams = createTurretCams({ renderer, scene, ship, ctx }); ctx.turretCams = turretCams;   // video windows of the turret views (corvette bridge)
 ctx.turretGuns = createTurretGuns(scene, ctx, ctx.warmMeshes);   // the guns you work from a turret: plasma / flak
 entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
 entities.add(seats.proxy);                       // (its bolts in flight)
@@ -258,6 +273,7 @@ function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 
 entities.on('menuOpen', updateHelp);
 updateHelp();
 renderer.xr.addEventListener('sessionstart', () => {
+  vrDetailSession = vrDetail;
   audio.start(); seat.restart(); updateHelp();
   // The Quest's Menu (and Meta) button never reaches the page: the browser opens its own overlay and the session
   // loses focus ('visible-blurred' or 'hidden'). Pause the game when that happens, so Menu works as pause.
@@ -336,7 +352,9 @@ renderer.setAnimationLoop(() => {
   if (st === 'playing' && stateWas !== 'playing') warmUp();
   stateWas = st;
   const tr = performance.now();
+  perf.gpuBegin();
   renderer.render(scene, camera);
+  perf.gpuEnd();
   if (perf.on) perf.cpu(tr - now, performance.now() - tr);
 });
 

@@ -223,6 +223,13 @@ export function createInkStyle(scene, renderer) {
         e.line.visible = d < r || (r / d) * 900 > minSize;   // ~900 px per radian on a Quest 3 / PC screen
       }
     },
+    // Hide every outline for one extra render (the turret video windows: tiny, so outlines are not worth their draw calls);
+    // returns a function that puts them back as they were.
+    hideOutlines() {
+      const was = [];
+      for (const e of outlines) { was.push(e.line.visible); e.line.visible = false; }
+      return () => { for (let i = 0; i < was.length && i < outlines.length; i++) outlines[i].line.visible = was[i]; };
+    },
     stats() { return { outlines: outlines.length, visible: outlines.filter((e) => e.line.visible && e.mesh.visible).length, materials: lit.size }; },
   };
   scan();
