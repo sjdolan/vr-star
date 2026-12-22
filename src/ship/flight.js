@@ -44,11 +44,8 @@ export function createFlight(ship, onToggle) {
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
   const EPS_ALIGN = 1.0 * DEG;
 
-  const refillBoost = (dt) => { state.boostCharge = Math.min(1, state.boostCharge + dt / f.boostRefillSeconds); };
-
   return {
     state,
-    refillBoost,   // (the autopilot flying your ship calls this: update() does not run then)
     // Back to a standing start (used by the launch screen). The caller puts the ship itself back.
     reset() {
       state.speed = f.minSpeed; state.throttle = f.launchThrottle; state.boosting = false; state.boostCharge = 1; boostSpent = false; state.speedFraction = 0;
@@ -115,7 +112,7 @@ export function createFlight(ship, onToggle) {
       if (state.boosting) {
         state.boostCharge = Math.max(0, state.boostCharge - dt / f.boostSeconds);
         if (state.boostCharge === 0) boostSpent = true;
-      } else refillBoost(dt);
+      } else state.boostCharge = Math.min(1, state.boostCharge + dt / f.boostRefillSeconds);
 
       if (state.drift) {
         // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.

@@ -46,7 +46,7 @@ export const CONFIG = {
     launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
-    boostSeconds: 4,        // a full charge lasts this long (your ship only: the AI just uses its afterburner to close long distances)
+    boostSeconds: 4,        // a full charge lasts this long (yours and every AI ship's)
     boostRefillSeconds: 10, // ...and takes this long to refill from empty while you are not boosting
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
     throttleEase: 2.0,      // how quickly the throttle catches up with the target
@@ -658,6 +658,7 @@ export const CONFIG = {
 
   // --- How AI ships choose a target (all AI ships, friend and foe) ---
   ai: {
+    boostRelight: 0.5,      // an AI that ran its boost dry waits until it is this full (0..1) before boosting again (CONFIG.flight.boostSeconds)
     retargetTime: 2,        // seconds between re-thinking who to attack
     stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
     retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is

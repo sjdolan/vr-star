@@ -41,7 +41,7 @@ With it on, slow original synthwave plays (84 BPM, generated in the browser) and
 
 ## Boost
 
-A full charge gives 4 seconds of boost and refills over 10. The BOOST gauge on the left cockpit panel shows what is left. If it runs dry, let go of the button and press again. Numbers: `boostSeconds` and `boostRefillSeconds` in `CONFIG.flight`.
+A full charge gives 4 seconds of boost and refills over 10. The BOOST gauge on the left cockpit panel shows what is left. If it runs dry, let go of the button and press again. AI ships have the same limit. Numbers: `boostSeconds` and `boostRefillSeconds` in `CONFIG.flight`.
 
 ## Test on a PC (no headset)
 
