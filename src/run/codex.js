@@ -3,7 +3,7 @@
 // The Patchbay shows it (run/codexPage.js).
 //
 //   run.codex = {
-//     pages       [{ id, label, col, entries: [{ key, type: 'ship' | 'boss' | 'ace', name, ship, faction, text, where, beaten }] }]   one page per faction
+//     pages       [{ id, label, col, entries: [{ key, type: 'ship' | 'boss' | 'ace', name, ship, faction, text, where, beaten, tough? }] }]   one page per faction (tough: a boss's share of its class's shields and hull)
 //     found, total      entries filled in / in all
 //     missionStart(), missionEnd() -> news lines, reload()
 //   }
@@ -36,7 +36,7 @@ function contents() {   // every enemy the campaign can send at you, in the orde
       for (const [s, , , o = {}] of missionDef(kind, sector).foes) {
         const { ship, faction } = o.faction ? { ship: s, faction: o.faction } : factionShip(s, sector.faction);
         const [into, key] = o.role === 'boss' ? [pages[faction].bosses, o.name] : [pages[faction].ships, ship];
-        if (!into.has(key)) into.set(key, { ship, where });
+        if (!into.has(key)) into.set(key, { ship, where, tough: o.role === 'boss' ? o.scale || 1 : 1 });
       }
     }
   };
@@ -76,7 +76,7 @@ export function createCodex(ctx, run) {
         const F = CONFIG.factions[f], L = CONFIG.classes.list, n = (k) => data.beaten[k] || 0;
         const entries = [
           ...[...all[f].ships].map(([ship, e]) => ({ key: shipKey(f, ship), type: 'ship', name: nameOf(ship, f), ship, faction: f, text: L[ship].blurb, where: e.where, beaten: n(shipKey(f, ship)) })),
-          ...[...all[f].bosses].map(([name, e]) => ({ key: bossKey(name), type: 'boss', name, ship: e.ship, faction: f, text: BOSS_TEXT[name] || '', where: e.where, beaten: n(bossKey(name)) })),
+          ...[...all[f].bosses].map(([name, e]) => ({ key: bossKey(name), type: 'boss', name, ship: e.ship, faction: f, text: BOSS_TEXT[name] || '', where: e.where, tough: e.tough, beaten: n(bossKey(name)) })),
         ];
         if (f === 'choir') for (const a of run.people.known()) entries.push({ key: `ace:${a.id}`, type: 'ace', name: a.name, ship: CONFIG.run.people.aces.find((x) => x.id === a.id).ship, faction: f, text: `One of the Descant, the Choir's ace squadron.${a.habits.length ? ` Now with ${a.habits.join(' and ')}.` : ''}`, where: 'elite hunts, ace duels and the Choir\'s bosses', beaten: a.lost });
         return { id: f, label: F.short, col: '#' + F.badge.toString(16).padStart(6, '0'), entries };

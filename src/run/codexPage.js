@@ -86,7 +86,7 @@ export function createCodexPage({ P, ctx, run, W, fit, box }) {
     text(`${e.type === 'boss' ? 'BOSS' : e.type === 'ace' ? 'ACE' : 'SHIP'}   |   beaten ${e.beaten} time${e.beaten === 1 ? '' : 's'}`, x + 20, y + 338, 20, col, 'left');
     let ty = wrapped(e.text, x + 20, y + 382, inner, 20, '#d6ecfa');
     const L = CONFIG.classes.list, d = (k) => ((L[e.ship] || {}).defenses || {})[k] || 1, most = 3;
-    for (const [label, v] of [['SHIELDS', d('maxShield')], ['HULL', d('maxHull')]]) {   // against the Sawtooth's
+    for (const [label, v] of [['SHIELDS', d('maxShield') * (e.tough || 1)], ['HULL', d('maxHull') * (e.tough || 1)]]) {   // against the Sawtooth's
       ty += 12; text(label, x + 20, ty, 17, '#9fd8ee', 'left'); text(`${Math.round(v * 100)}% of a Sawtooth's`, x + w - 20, ty, 17, '#ffffff', 'right');
       g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x + 20, ty + 13, inner, 10, 5); g.fill(); g.fillStyle = col; rrect(x + 20, ty + 13, Math.max(10, inner * Math.min(1, v / most)), 10, 5); g.fill();
       ty += 34;
