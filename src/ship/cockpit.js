@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { createBeamLog } from './litStrip.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -67,6 +67,7 @@ export function createCockpit(ship) {
   root.name = 'cockpit';
   ship.add(root);
   const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xf0f8f6, emissive: 0x1d2625 });
+  onCockpitPalette((P) => { hullMat.color.setHex(P ? P.tint : 0xf0f8f6); hullMat.emissive.setHex(P ? P.glow : 0x1d2625); });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false });
   // the Kestrel's frame is pale, light-alloy blue-grey; the Talon keeps the dark green-grey armour
   const kestrelMat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), color: 0xc9d6e6, emissive: 0x1a2230 });

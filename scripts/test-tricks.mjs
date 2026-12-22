@@ -21,12 +21,13 @@ await p.evaluate(() => {
   window.__fly = (items, bars, press, target) => {
     c.run.newRun(); c.run.data.items = items; c.run.data.pending = null; c.run.data.story = [];
     c.run.startMission({ id: 't', kind: 'patrol', row: 0 });
-    const shots = [], misses = [], knocks = [];
+    const shots = [], misses = [], hits = []; let foe = null;
     const beatNow = () => { const k = c.rhythm.clock(); return (k.m - k.t0) / k.spb; };
-    const on = { fire: (e) => { if (e && e.heavy) shots.push({ beat: beatNow(), grade: e.grade }); }, rhythmMiss: (e) => misses.push({ beat: beatNow(), bar: e.bar }) };
+    const on = { fire: (e) => { if (e && e.heavy) shots.push({ beat: beatNow(), grade: e.grade }); }, rhythmMiss: (e) => misses.push({ beat: beatNow(), bar: e.bar }),
+      hit: (e) => { if (e.perfect && e.target === foe) hits.push(beatNow()); } };
     for (const [k, f] of Object.entries(on)) c.entities.on(k, f);
     window.__step(60); for (let i = 0; i < 600 && !c.rhythm.started; i++) window.__step(1);
-    const foe = c.targets.find((t) => t.active && !t.dead && t.team !== c.player.team);
+    foe = c.targets.find((t) => t.active && !t.dead && t.team !== c.player.team);
     let down = false, done = -1; const key = (t) => window.dispatchEvent(new KeyboardEvent(t, { code: 'KeyF', key: 'f' }));
     const dazed = [], swing = []; let was = 0, nose = null;
     for (let i = 0; i < 60 * 60 && beatNow() < bars * 4; i++) window.__step(1, () => {
@@ -45,7 +46,7 @@ await p.evaluate(() => {
     const tr = { ...c.CONFIG.rhythm.tricks };
     c.openMenu(null); window.__step(20);
     for (const [k, f] of Object.entries(on)) if (c.entities.off) c.entities.off(k, f);
-    return { shots: shots.slice(), misses: misses.slice(), dazed, swing, tr, after: { ...c.CONFIG.rhythm.tricks } };
+    return { shots: shots.slice(), misses: misses.slice(), hits, dazed, swing, tr, after: { ...c.CONFIG.rhythm.tricks } };
   };
 });
 const fly = (items, bars, press, target = false) => p.evaluate(([i, n, f, t]) => window.__fly(i, n, eval(f), t), [items, bars, String(press), target]);
@@ -62,16 +63,18 @@ r = await fly({ arpeggiator: 1 }, 3, every);
 ok(r.shots.length - onBeat(r.shots) >= 4 && (r.shots.length - onBeat(r.shots)) % 2 === 0, 'Arpeggiator: two extra shots on every 4th PERFECT: ' + round(r.shots).join(' '));
 r = await fly({ arpeggiator: 1 }, 3, (k) => (k === 2 ? 0.17 : 0.02));   // a GOOD in every bar breaks the run
 ok(r.shots.length === onBeat(r.shots) + r.shots.filter((s) => s.grade === 'good').length, 'Arpeggiator: never bursts when one shot in four is only GOOD');
-const missBar2 = (k, bar) => (bar === 1 ? (k === 0 ? 0.5 : k === 1 ? 0.02 : null) : null);
+const missBar2 = (k, bar) => (bar === 1 ? (k === 0 ? 0.5 : k === 1 ? 0.1 : null) : null);
 r = await fly({}, 3, missBar2); const plain = r.shots.length;
 r = await fly({ stabiliser: 1 }, 3, (k, bar) => (bar === 1 ? (k === 0 ? 0.5 : k === 1 ? -0.2 : null) : null)); const held = r.shots.length;
 r = await fly({}, 3, (k, bar) => (bar === 1 ? (k === 0 ? 0.5 : k === 1 ? -0.2 : null) : null));
 ok(plain === 1 && held === 1 && r.shots.length === 0, `Laser Stabiliser: a miss then an early shot still fires (with ${held}, without ${r.shots.length})`);
-r = await fly({ sidechain: 1 }, 5, every, true);
-const gaps = r.dazed.slice(1).map((x, i) => x - r.dazed[i]);
-ok(r.dazed.length >= 3 && gaps.every((g) => g > 3.4), `Sidechain Mk I: knocks a fighter off course about once a bar (beats ${r.dazed.map((x) => x.toFixed(1)).join(' ')}; nose thrown ${r.swing.join(', ')} degrees)`);
-r = await fly({ sidechain: 2 }, 5, every, true);
-ok(r.dazed.length >= 6, `Sidechain Mk II: about every 2 beats (${r.dazed.length} times in 5 bars)`);
+// Not every shot hits (rocks and wrecks get in the way), so work out from the hits which ones should have knocked it off course.
+const expected = (hits, rest) => { let last = -99; return hits.filter((x) => (x - last >= rest - 0.5 ? (last = x, true) : false)).length; };
+for (const [mk, rest] of [[1, 4], [2, 2]]) {
+  r = await fly({ sidechain: mk }, 6, every, true);
+  const want = expected(r.hits, rest), gaps = r.dazed.slice(1).map((x, i) => x - r.dazed[i]);
+  ok(want >= 2 && r.dazed.length === want && gaps.every((g) => g > rest - 0.6), `Sidechain Mk ${mk}: ${r.dazed.length} knocks of ${want} expected, ${rest} beats apart or more (${r.hits.length} bolts hit; nose thrown ${r.swing.join(', ')} degrees)`);
+}
 ok(r.tr.sidechain === 2 && Object.entries(r.after).every(([k, v]) => !['burst', 'repeat', 'sidechain', 'stabiliser'].includes(k) || v === 0), 'the upgrades come off after the mission');
 ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);

@@ -3,6 +3,7 @@
 // <look>-<ship>-<view>.png for views fwd / up / down / left (up/down/left from the VR eye point).
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.argv[2] || '/tmp';
+const PAL = process.env.PAL || ''; // cockpit colour scheme name (see textures.js COCKPIT_PALETTES)
 const looks = (process.argv[3] || 'ink,classic').split(',');
 const ships = (process.argv[4] || 'talon,kestrel,corvette').split(',');
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
@@ -22,11 +23,11 @@ for (const look of looks) {
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
     p.on('pageerror', (e) => errs.push(String(e)));
     p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-    await p.addInitScript(([look, ship]) => {
-      localStorage.setItem('vrstar.look', look);
+    await p.addInitScript(([look, ship, PAL]) => {
+      localStorage.setItem('vrstar.look', look); if (PAL) localStorage.setItem('vrstar.cockpitPalette', PAL);
       localStorage.setItem('vrstar.rhythmOn', '1');
       localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship, team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] }));
-    }, [look, ship]);
+    }, [look, ship, PAL]);
     await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
     await p.keyboard.press('Space'); await p.waitForTimeout(3000);
     // force the head-look angle (pitch, yaw) from the VR eye point; null = normal PC view
