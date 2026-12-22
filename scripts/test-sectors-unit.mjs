@@ -12,6 +12,7 @@ R.sectors.forEach((sec, si) => {
   if (!R.missions[sec.boss]) fail(`boss missing ${sec.id}`);
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id, 'beaten_' + sec.id]) if (!STORY[id]) fail('story ' + id);
   const m = makeSector(sec, makeRng(42 + si), si);
+  if (m.rows.length !== sec.rows + 1 || sec.levels.length > sec.rows) fail(`${sec.id}: ${m.rows.length - 1} rows before the boss`);
   const kinds = new Set();
   for (const row of m.rows) for (const n of row) {
     kinds.add(n.kind);

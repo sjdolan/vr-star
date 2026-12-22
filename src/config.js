@@ -864,13 +864,14 @@ export const CONFIG = {
     // fill the sector's missions (run/missions.js swaps the Collective foes for that faction's ships of the same class).
     //   rows    columns of mission choices before the boss      kinds  which row of rowKinds each row draws from (harder further on)
     //   levels  the foes' AI level per row (elites, aces and the boss get +1: difficulty.runBonus)
+    //   (22 Dec: two more rows in every sector, no harder than the ones before them, so you reach each boss with more upgrades and ships)
     //   map     where the sector's missions are flown            bossMap  the boss is always at a pulsar (the Core: the black hole)
     //   boss    the mission key of the sector boss               track    the sector's music (index into rhythm/tracks.js)
     sectors: [
-      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 3, width: 3, kinds: [0, 1, 2], levels: [1, 1, 2], track: 1 },
-      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 3, width: 3, kinds: [1, 2, 3], levels: [2, 2, 3], track: 2 },
-      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 3, width: 3, kinds: [2, 3, 4], levels: [3, 3, 4], track: 3 },
-      { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 1, width: 3, kinds: [4], levels: [4], track: 0 },
+      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], track: 1 },
+      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 5, width: 3, kinds: [1, 2, 2, 3, 3], levels: [2, 2, 2, 3, 3], track: 2 },
+      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], track: 3 },
+      { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], track: 0 },
     ],
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission in a faction's sector changes it (onWin); the Fat Cat's offer in the Syndicate sector does too (run/story.js).

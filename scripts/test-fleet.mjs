@@ -105,9 +105,15 @@ m = await ev(() => window.__vrstar.run.data.pending);
 ok(m && m.offers.some((o) => o.startsWith('ship:')), 'boss reward offers a free ship: ' + JSON.stringify(m && m.offers));
 await ev(() => { const c = window.__vrstar; c.run.data.story = []; c.runScreen.show('reward'); }); await wait(1600);
 await p.screenshot({ path: out + '/boss-reward.png' });
-const sid = m.offers.find((o) => o.startsWith('ship:'));
-await ev((id) => window.__vrstar.run.takeReward(id), sid);
-ok((await ev(() => window.__vrstar.run.data.fleet.length)) === 2, 'took the free ship');
+// picking the ship card on the screen (not just calling the run) must put the ship in the hangar
+await ev(() => { const c = window.__vrstar, d = c.run.data; d.story = []; d.pending = { type: 'reward', offers: ['shieldcap', 'armour', 'ship:corvette'], from: 'TEST BOSS' }; c.runScreen.show('reward'); });
+await wait(2500);
+const before = await ev(() => window.__vrstar.run.data.money);
+for (const k of ['ArrowRight', 'ArrowRight', 'Enter']) { await p.keyboard.press(k); await wait(900); }   // (slow headless frames: one key per few frames)
+const got = await ev(() => { const d = window.__vrstar.run.data; return { ships: d.fleet.map((s) => s.ship), money: d.money, pending: d.pending }; });
+ok(got.ships.includes('corvette') && got.money === before && !got.pending, 'picking the free ship card adds it to the fleet: ' + JSON.stringify({ ...got, before }));
+await ev(() => window.__vrstar.runScreen.show('hangar')); await wait(1600);
+await p.screenshot({ path: out + '/hangar-free-ship.png' });
 
 ok(!errs.length, 'no page errors ' + errs.slice(0, 5).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK');

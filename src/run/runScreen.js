@@ -503,7 +503,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const list = entries(), e = list[sel];
     if (!e) return;
     const stay = () => { drawnKey = ''; const l2 = entries(); if (sel >= l2.length) sel = l2.length - 1; };
-    if (mode === 'reward') { run.takeReward(e.type === 'item' ? e.id : null); tick(); show('map'); return; }
+    if (mode === 'reward') { run.takeReward(e.type === 'button' ? null : e.id);   // (an upgrade or a boss's free ship; the button = skip)
+      tick(); show('map'); return; }
     if (mode === 'shop') {
       if (e.type === 'button') { run.leave(); tick(); show('map'); return; }
       const done = e.type === 'repair' ? run.buyRepair() : run.buy(e.index);
