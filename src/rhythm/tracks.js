@@ -552,40 +552,4 @@ export const TRACKS = [
       }
     },
   },
-
-  // 13. A hornpipe in G: the sailors' dance, bright and dotted, and the most cheerful thing in the game.
-  {
-    name: 'The Hard Vacuum Hornpipe', bpm: 88, style: 'pirate', level: 0.74, swing: 0.33, echo: 8 / 3,
-    bars: [
-      { bass: 31, tones: [55, 59, 62, 67] },  // G
-      { bass: 36, tones: [55, 60, 64, 67] },  // C
-      { bass: 26, tones: [54, 57, 62, 66] },  // D
-      { bass: 31, tones: [55, 59, 62, 67] },  // G
-      { bass: 31, tones: [55, 59, 62, 67] },  // G
-      { bass: 28, tones: [52, 55, 59, 64] },  // Em
-      { bass: 36, tones: [55, 60, 64, 67] },  // C
-      { bass: 26, tones: [54, 57, 62, 66] },  // D
-    ],
-    melody: tune('F', '', [
-      'G-GBd-BGBdgdB-A-', 'c-cegecGEGceg-e-', 'f-fdAdfaf-d-A-c-', 'BdgdBGDGB-G-G---',
-      'g-gfgdBdg-b-g-d-', 'e-edeBGBe-g-e-B-', 'c-cBcGEGc-e-c-A-', 'dcBAFADFA-d-d-A-',
-    ]),
-    play(s, I) {
-      const { inBar, bar, chord } = s, round = s.loop % 4, on = inBar % 4 === 0, off = inBar % 4 === 2;
-      const rest = round === 2 && bar < 4, synths = round === 2 && !rest, full = round > 0 && !rest;
-      if (inBar === 0 && (round > 0 || bar >= 4)) I.pad(chord.tones, 16);
-      if (on && (round > 0 || bar >= 2)) I.stomp(inBar % 8 === 0 ? 0.55 : 0.4);
-      if (off) I.accordion(chord.tones.slice(0, 3), 1, full ? 0.03 : 0.038, 0.3);                      // oom-pah
-      if (!rest && (round > 0 || bar >= 4)) { if (on) I.squareBass(chord.bass, 1.8, 0.75); else if (off) I.squareBass(chord.bass + 12, 1, 0.3); }
-      if (full) { I.hat(off ? 0.1 : 0.035, off); I.arp(chord.tones[[0, 1, 2, 3, 2, 1, 2, 3][inBar % 8]] + (synths ? 12 : 0), on ? 0.09 : 0.055, 'pluck'); }
-      if (rest && inBar % 2 === 0) I.harp(chord.tones[[0, 1, 2, 3, 2, 1, 2, 3][inBar / 2]] + 12, 0.15);
-      if (rest && bar === 3 && inBar >= 8) I.tom(45 + (inBar - 8));
-      for (const [st, midi, len] of this.melody[bar]) if (st === inBar) {
-        if (rest) I.whistle(midi, len, 0.2, 0);
-        else if (synths) I.superSaw(midi, len * 0.9, 0.085, midi);
-        else I.accordion([midi], len * 0.88, 0.19, on ? 0.35 : 0.1);
-        if (round === 3) I.whistle(midi + (midi < 74 ? 12 : 0), len, 0.12, 0);
-      }
-    },
-  },
 ];

@@ -8,6 +8,8 @@ import { STORY, storyLines } from '../src/run/story.js';
 let bad = 0; const fail = (m) => { console.log('FAIL', m); bad++; };
 const R = CONFIG.run;
 console.log('lobby maps:', MAP_KEYS.join(','));
+// the Celtic and pirate tracks are for skirmish only (Stephen's choice, for now)
+for (const i of [...R.songs, ...R.sectors.map((x) => x.bossTrack)]) if (!TRACKS[i] || TRACKS[i].style) fail(`campaign track ${i}`);
 R.sectors.forEach((sec, si) => {
   if (!MAPS[sec.map] || !MAPS[sec.bossMap]) fail(`map missing ${sec.id}`);
   if (!R.missions[sec.boss]) fail(`boss missing ${sec.id}`);
