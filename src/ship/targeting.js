@@ -86,7 +86,7 @@ export function createTargeting(ship) {
     g2.strokeStyle = '#ffd21a'; g2.lineWidth = 3; g2.strokeRect(2, 2, 508, 124);
     g2.fillStyle = '#ffd21a'; g2.font = 'bold 40px system-ui, sans-serif';
     g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    g2.fillText(`${name}  ${range} m`, 256, 36);
+    g2.fillText(`${name}  ${range} m`, 256, 36, 490);   // (long names are squeezed to fit)
     if (t.maxShield) {
       const bar = (x, label, v, max, col) => {
         g2.font = 'bold 26px system-ui, sans-serif'; g2.textAlign = 'left'; g2.fillStyle = col;

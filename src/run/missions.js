@@ -4,7 +4,7 @@
 //   missionSpec(kind, ship, sector, row, sectorIdx, standing) -> { kind, key, label, blurb, bonus, map, track, owner, defectors, lobby: { ffa, slots[10] } }
 // Slot 0 is you (team 1); allies are team 1, foes team 2. Lives come from CONFIG.run (you get one: death ends the run).
 // ---------------------------------------------------------------------------
-import { CONFIG } from '../config.js';
+import { CONFIG, plainNames } from '../config.js';
 
 // Campaign foe level 1-5 (CONFIG.difficulty): the sector's level for that row (sectorDef.levels), plus a bonus for elite hunts, aces and bosses.
 export function difficultyFor(kind, row, sectorDef = null) {
@@ -38,14 +38,18 @@ export function factionShip(ship, faction) {
   if (own) return { ship: own, faction };
   return { ship, faction };   // corvette, destroyers, freighter: the same hull in the faction's colours
 }
-// The Collective names in a mission's text, swapped for the owner's (for the map's info line)
+// The ship names in a mission's text, with their class markers; in a faction's sector the Collective names become the owner's.
+// One pass, so a name that was swapped in is not looked at again.
 export function factionText(str, faction) {
-  if (!str || !faction || faction === 'collective') return str;
-  const L = CONFIG.classes.list, F = CONFIG.factions[faction];
-  const nameOf = (base) => { const k = (F.ships || []).find((x) => L[x] && L[x].base === base); return k ? L[k].label : null; };
-  const swaps = [['BASS DROP', nameOf('bassdrop')], ['SAWTOOTH', nameOf('talon')], ['ARP', nameOf('kestrel')], ['LANCE', F.names.lance], ['BOOTLEG', (CONFIG.paints[faction] || {}).name]];
-  for (const [a, b] of swaps) if (b) str = str.replace(new RegExp(`\\b${a}\\b`, 'g'), b);
-  return str;
+  if (!str) return str;
+  const names = { ...plainNames };
+  if (faction && faction !== 'collective') {
+    const L = CONFIG.classes.list, F = CONFIG.factions[faction];
+    const nameOf = (base) => { const k = (F.ships || []).find((x) => L[x] && L[x].base === base); return k ? L[k].label : null; };
+    const swaps = { 'BASS DROP': nameOf('bassdrop'), SAWTOOTH: nameOf('talon'), ARP: nameOf('kestrel'), LANCE: F.names.lance, BOOTLEG: (CONFIG.paints[faction] || {}).name };
+    for (const [a, b] of Object.entries(swaps)) if (b) names[a] = b;
+  }
+  return str.replace(new RegExp(`\\b(${Object.keys(names).join('|')})\\b`, 'g'), (n) => names[n]);
 }
 
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
@@ -56,7 +60,7 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 //   level  added to the foe level
 //   paint  a faction paint (CONFIG.paints) for a reskinnable ship (the freighter); cargo = what a freighter carries (CONFIG.run.cargo)
 //   role   a job in the mission script ('scavenger', 'rescued', 'boss', ...: run/objectives.js)
-//   name   a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
+//   mark   a class code for its marker instead of its own (a battleship: 'B1');  name  a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
 // Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull by sector to its ships marked { strike: true }.
 // standing = { authority, syndicate } (run.data.standing): at a boss, good standing with the owner thins out and turns its escorts.
 // extras = your own pilots for this mission (phase 6, run/fleet.js): [{ ship, pilot, faction, name, tag, level, lives, order }] in priority order.
@@ -67,13 +71,13 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;
-  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name });
+  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark });
   const foeLevel = difficultyFor(kind, row, sectorDef);
   const foes = [];
   for (const [s, pilot, lives, o = {}] of M.foes) {
     const fs = o.faction || (CONFIG.classes.list[s] || {}).faction ? { ship: s, faction: o.faction || null } : factionShip(s, owner);
     const paint = s === 'freighter' && owner ? owner : o.paint;
-    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(foeLevel + (o.level || 0)), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, name: o.name });
+    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(foeLevel + (o.level || 0)), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark });
   }
   // --- standing at a boss: fewer escorts, and some of the rest defect to your side (never the Choir) ---
   let defectors = 0, dropped = 0, helpers = 0;

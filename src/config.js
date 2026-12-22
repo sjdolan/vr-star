@@ -389,27 +389,27 @@ export const CONFIG = {
   //            fleeHullFrac: run below this much hull once the shields are gone (Syndicate early, Choir never)
   factions: {
     collective: {
-      label: 'SYNTHWAVE COLLECTIVE', short: 'COLLECTIVE', badge: 0x35e0ff,
+      letter: 'S', label: 'SYNTHWAVE COLLECTIVE', short: 'COLLECTIVE', badge: 0x35e0ff,
       ships: ['kestrel', 'talon', 'bassdrop', 'corvette', 'lance', 'bastion'],
       names: { corvette: 'SEQUENCER', lance: 'LANCE', bastion: 'BASTION', freighter: 'SUSTAIN' },   // (the Collective's classes: Arp light, Sawtooth medium, Bass Drop heavy, Sequencer corvette, Bitcrusher destroyer)
       ai: {},
     },
     syndicate: {
-      label: 'OFF-BEAT SYNDICATE', short: 'SYNDICATE', badge: 0x9dff3a,
+      letter: 'O', label: 'OFF-BEAT SYNDICATE', short: 'SYNDICATE', badge: 0x9dff3a,
       hull: 0xa8643a, dark: 0x5e5a54, trim: 0xe0b81a, emi: 0x24160c, glow: 0x9dff3a, fire: 0xc8ff4a, cockpit: 0xf0a060,
       ships: ['scat', 'shuffle', 'lowdown', 'hihat', 'corvette', 'lance', 'bastion'],
       names: { corvette: 'BACKBEAT', lance: 'RATTLETRAP', bastion: 'RATTLETRAP', freighter: 'BOOTLEG' },
       ai: { swarm: 0.55, fleeHullFrac: 0.32, mult: { aimErrorDeg: 1.5 }, abs: { extendDistance: 12 } },
     },
     authority: {
-      label: 'METRONOME AUTHORITY', short: 'AUTHORITY', badge: 0xffb02a,
+      letter: 'M', label: 'METRONOME AUTHORITY', short: 'AUTHORITY', badge: 0xffb02a,
       hull: 0xeef0f4, dark: 0x1f2d55, trim: 0x2a3e7a, emi: 0x161c2c, glow: 0xffb02a, fire: 0xffd27a, cockpit: 0xb4c6f4,
       ships: ['staccato', 'allegro', 'sforzando', 'tamburo', 'corvette', 'lance', 'bastion'],
       names: { corvette: 'MARCATO', lance: 'FORTISSIMO', bastion: 'FORTISSIMO', freighter: 'CONTINUO' },
       ai: { formation: { breakRange: 700, gap: 34, back: 26, catchUp: 1.25 }, focus: true, mult: { aimErrorDeg: 0.7 } },
     },
     choir: {
-      label: 'PULSAR CHOIR', short: 'CHOIR', badge: 0xb070ff,
+      letter: 'P', label: 'PULSAR CHOIR', short: 'CHOIR', badge: 0xb070ff,
       hull: 0xe9e2d0, dark: 0x4a3a62, trim: 0xd4a838, emi: 0x2a2234, glow: 0xb070ff, fire: 0xd0a0ff, cockpit: 0xdcc0ff,
       ships: ['cantor', 'chorister', 'requiem', 'canticle', 'corvette', 'lance', 'bastion'],
       names: { corvette: 'VESPER', lance: 'DIES IRAE', bastion: 'DIES IRAE', freighter: 'OFFERTORY' },
@@ -432,6 +432,11 @@ export const CONFIG = {
     // and how far a heading may stray from the one wanted
     lane: { clear: [90, 65, 45], tries: 80, maxTurnDeg: 80, maxPitch: 0.35 },
   },
+  // Class markers: the short code in front of every ship's name ("SF2 SAWTOOTH"). First the faction's letter (CONFIG.factions[f].letter),
+  // then the class code below: F fighter (1 light, 2 medium, 3 heavy), G gunboat, C corvette, D destroyer (1 = 4 turrets, 2 = 6), T cargo
+  // freighter, B battleship (bosses: `mark` in their mission entry). Faction fighters use their base class's code.
+  // Names are written WITHOUT the marker in this file; applyMarkers at the bottom puts it on.
+  markers: { kestrel: 'F1', talon: 'F2', bassdrop: 'F3', hihat: 'G1', tamburo: 'G1', canticle: 'G1', corvette: 'C1', lance: 'D1', bastion: 'D2', freighter: 'T1' },
   classes: {
     default: 'talon',
     list: {
@@ -1071,22 +1076,22 @@ export const CONFIG = {
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
       bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 18, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 50, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
       bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 45, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
@@ -1256,4 +1261,26 @@ export const factionOf = (k, fallback = null) => (CONFIG.classes.list[k] && CONF
     C.ai = { mult: mulMerge(ai.mult, F.ai.mult), abs: { ...(F.ai.abs || {}), ...(ai.abs || {}) } };
     if (F.ai.fleeHullFrac !== undefined && C.ai.abs.fleeHullFrac === undefined) C.ai.abs.fleeHullFrac = F.ai.fleeHullFrac;
   }
+})();
+
+// The class marker of a ship ("SF2"); mark = a class code to use instead of the ship's own (a battleship flies as a reskinned destroyer).
+export function shipMarker(cls, faction = null, mark = null) {
+  const F = CONFIG.factions[factionOf(cls, faction)] || CONFIG.factions.collective;
+  const code = mark || CONFIG.markers[cls] || CONFIG.markers[baseClass(cls)];
+  return code ? F.letter + code : '';
+}
+// Puts the marker in front of a name or call sign, unless it is already in there ("YOUR SF1 ARP").
+export const withMarker = (name, marker) => (!marker || name.split(' ').includes(marker) ? name : `${marker} ${name}`);
+// Every class name gets its marker here, once, so whatever shows a label shows it too. plainNames maps the plain
+// names to the marked ones, for names inside mission texts (run/missions.js factionText).
+export const plainNames = {};
+(function applyMarkers() {
+  for (const [k, C] of Object.entries(CONFIG.classes.list)) {
+    if (k === 'freighter') continue;   // (named by its paint, below)
+    const plain = C.label;
+    C.label = withMarker(plain, shipMarker(k));
+    plainNames[plain] = C.label;
+  }
+  for (const [f, F] of Object.entries(CONFIG.factions)) for (const k of Object.keys(F.names)) F.names[k] = withMarker(F.names[k], shipMarker(k, f));
+  for (const [f, P] of Object.entries(CONFIG.paints)) { const plain = P.name; P.name = withMarker(plain, shipMarker('freighter', f)); plainNames[plain] = P.name; }
 })();

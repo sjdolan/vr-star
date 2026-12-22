@@ -56,7 +56,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     panel.scale.set(w, w, 1);
   }
   const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const text = (s, x, y, px, color, align = 'center', weight = 'bold') => { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y); };
+  const text = (s, x, y, px, color, align = 'center', weight = 'bold', maxW = undefined) => { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y, maxW); };
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const button = (r, label, color, on, px = 36) => {
     g.fillStyle = on ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.10)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
@@ -90,7 +90,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const bigShip = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   function foeText(kind) {
     const M = missionDef(kind, sector()), names = {};
-    if (M.info) return M.boss ? M.info : factionText(M.info, owner());
+    if (M.info) return factionText(M.info, owner());
     for (const [s0, pilot] of M.foes) {
       const fs = factionShip(s0, owner()), s = fs.ship, FN = fs.faction && CONFIG.factions[fs.faction];
       const lbl = FN && FN.names[s] ? FN.names[s] : CONFIG.classes.list[s].label;
@@ -133,7 +133,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}${FN ? `  -  ${FN.short} SPACE` : ''}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, FN ? factionColour(sec.faction) : '#7fb6d6', 'left', 'normal');
     const sd = d.standing || {}, sgn = (v) => (v > 0 ? '+' : '') + (Math.round(v * 2) / 2);
     text(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`, W - 40, 140, 18, '#bcd6ea', 'right', 'normal');
-    text(fleetLine(), 42, 140, 18, '#b59bff', 'left', 'normal');
+    text(fleetLine(), 42, 140, 18, '#b59bff', 'left', 'normal', W - 82 - g.measureText(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`).width - 24);   // (squeezed to end before the standing)
     // credits and hull
     text(`CREDITS  ${d.money}`, W - 40, 56, 44, '#ffe27a', 'right');
     g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(W - 340, 96, 300, 22, 10); g.fill();
@@ -187,7 +187,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const lw = g.measureText(M.label).width; text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
-      text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
+      text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = joinText(n);
       if (jn) text(jn, W - 70, 694 - 20 - (M.boss ? 22 : 0), 18, '#b59bff', 'right', 'normal');
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;

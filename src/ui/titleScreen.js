@@ -9,8 +9,9 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
+import { createTitleArt } from './titleArt.js';
 
-const W = 1280, H = 960;
+const W = 1280, H = 960, TILT = [-2, 1, -1, 0.8];   // (degrees each caption box is turned)
 
 export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch, game = ctx.game;
@@ -18,7 +19,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   let sel = 0, key = '';
 
   const ITEMS = ['campaign', 'skirmish', 'tutorial', 'calibrate'];
-  const rect = (i) => ({ x: 330, y: 436 + i * 118, w: 620, h: 104 });
+  const rect = (i) => ({ x: 46 + i * 6, y: 492 + i * 110, w: 410, h: 96 });
   const hit = (p) => ITEMS.findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
     ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
@@ -27,42 +28,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
   });
 
-  // ---------------- the picture behind the buttons: a setting sun, a grid and the pulsar's rings (drawn once) ----------------
-  const back = document.createElement('canvas'); back.width = W; back.height = H;
-  (() => {
-    const g = back.getContext('2d'), horizon = 560, cx = W / 2;
-    const clip = () => { g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 28); g.clip(); };
-    clip();
-    const sky = g.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, '#07041c'); sky.addColorStop(0.6, '#2a0b4a'); sky.addColorStop(1, '#7a1a6a');
-    g.fillStyle = sky; g.fillRect(0, 0, W, horizon);
-    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 150; i++) { g.fillStyle = `rgba(255,255,255,${0.2 + rnd() * 0.7})`; const r = 0.7 + rnd() * 1.4; g.fillRect(rnd() * W, rnd() * horizon * 0.8, r, r); }
-    g.save();   // the sun, cut into bars
-    const sun = g.createLinearGradient(0, 130, 0, horizon); sun.addColorStop(0, '#ffe27a'); sun.addColorStop(0.5, '#ff7a5a'); sun.addColorStop(1, '#ff3d9a');
-    g.beginPath();
-    for (let y = 100, k = 0; y < horizon; k++) { const h = 62 - k * 6.2 > 8 ? 62 - k * 6.2 : 8; g.rect(0, y, W, h); y += h + 3 + k * 1.2; }
-    g.clip(); g.fillStyle = sun; g.globalAlpha = 0.9; g.beginPath(); g.arc(cx, 380, 270, 0, 7); g.fill(); g.restore();
-    const floor = g.createLinearGradient(0, horizon, 0, H); floor.addColorStop(0, '#3a0b52'); floor.addColorStop(1, '#0a0420');
-    g.fillStyle = floor; g.fillRect(0, horizon, W, H - horizon);
-    g.strokeStyle = 'rgba(80,220,255,0.55)'; g.lineWidth = 2;
-    for (let i = -16; i <= 16; i++) { g.beginPath(); g.moveTo(cx + i * 46, horizon); g.lineTo(cx + i * 260, H); g.stroke(); }
-    for (let i = 0; i < 11; i++) { const y = horizon + (H - horizon) * Math.pow(i / 10, 2.1); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    // the title
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    const [one, ...rest] = L.title.split(' ');
-    const word = (t, y, px, c0, c1, glow) => {
-      g.font = `italic 900 ${px}px "Arial Black", Impact, system-ui, sans-serif`;
-      const w = g.measureText(t).width; if (w > W - 130) g.font = g.font.replace(`${px}px`, `${Math.floor(px * (W - 130) / w)}px`);
-      g.lineJoin = 'round'; g.strokeStyle = '#12052e'; g.lineWidth = 26; g.strokeText(t, cx, y);
-      g.shadowColor = glow; g.shadowBlur = 30; g.strokeStyle = glow; g.lineWidth = 8; g.strokeText(t, cx, y); g.shadowBlur = 0;
-      const f = g.createLinearGradient(0, y - px / 2, 0, y + px / 2); f.addColorStop(0, '#ffffff'); f.addColorStop(0.48, c0); f.addColorStop(0.52, c1); f.addColorStop(1, '#ffffff');
-      g.fillStyle = f; g.fillText(t, cx, y);
-    };
-    word(one, 138, 150, '#8ff0ff', '#1a8ad0', '#35e0ff');
-    if (rest.length) word(rest.join(' '), 290, 150, '#ffb0ee', '#d02a9a', '#ff5cf0');
-    g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 28); g.stroke();
-  })();
+  const art = createTitleArt(W, H, L.title, () => { key = ''; });   // the comic cover behind the buttons (redrawn when its pieces have loaded)
 
   function draw() {
     const save = ctx.run && ctx.run.summary(), ms = ctx.rhythm.latencyMs, timed = load('vrstar.rhythmLatency') !== null, learnt = load('vrstar.tutorialDone') === '1';
@@ -70,14 +36,15 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     const k = [sel, !!save, sector && sector.name, ms, timed, learnt].join('|');
     if (k === key) return;
     key = k;
-    P.g.clearRect(0, 0, W, H); P.g.drawImage(back, 0, 0);
+    P.g.clearRect(0, 0, W, H); P.g.drawImage(art.canvas, 0, 0);
     const face = {
-      campaign: ['CAMPAIGN', save ? `Continue your run${sector && sector.name ? ': ' + sector.name : ''}` : 'Fight your way to the galaxy\'s core', '#ffe27a'],
-      skirmish: ['SKIRMISH', 'Pick the ships, teams and map', '#35e0ff'],
-      tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this', '#5dff8a'],
-      calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Do it again for new headphones` : 'Do this once for your headphones', '#ff8af0'],
+      campaign: ['CAMPAIGN', save ? `Continue${sector && sector.name ? ': ' + sector.name : ' your run'}` : 'Fight your way to the galaxy\'s core'],
+      skirmish: ['SKIRMISH', 'Pick the ships, teams and map'],
+      tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this'],
+      calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],
     };
-    ITEMS.forEach((id, i) => { const [label, sub, color] = face[id]; P.button(rect(i), label, sub, i === sel, color, 44); });
+    ITEMS.forEach((id, i) => { if (i !== sel) art.box(P.g, rect(i), ...face[id], false, TILT[i]); });
+    art.box(P.g, rect(sel), ...face[ITEMS[sel]], true, 0);   // the chosen one last, so it lies on top
     P.flush();
   }
 

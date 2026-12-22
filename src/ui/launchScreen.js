@@ -176,9 +176,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         // ship
         const fk = facOf(sl), FC = CONFIG.factions[fk], fr = factionRect(i);
         g.fillStyle = hex(FC.badge); g.globalAlpha = 0.16; rrect(fr.x, fr.y, fr.w, fr.h, 7); g.fill(); g.globalAlpha = 1;
-        const shown = fk !== 'collective' && sl.ship !== 'lance' && sl.ship !== 'bastion' && (FC.names || {})[sl.ship] || ship2.label;   // a faction's corvette by its own class name (destroyers keep their names)
-        text(`${FC.short}${(sl.ship === 'lance' || sl.ship === 'bastion') && FC.names[sl.ship] ? '  ' + FC.names[sl.ship] : ''}  [K]`, c.x + c.w / 2, fr.y + fr.h / 2 + 1, 12, hex(FC.badge));
-        text(shown, c.x + c.w / 2, c.y + 88, shown.length > 8 ? 28 : 34, corv ? '#ffd9a0' : '#cfeaff');
+        const shown = fk !== 'collective' && (FC.names || {})[sl.ship] || ship2.label;   // a faction's big ships by its own class names (the marker tells the two destroyers apart)
+        text(`${FC.short}  [K]`, c.x + c.w / 2, fr.y + fr.h / 2 + 1, 12, hex(FC.badge));
+        let px = 34; while (px > 20 && ((g.font = font(px, 'bold')), g.measureText(shown).width > c.w - 20)) px -= 1;
+        text(shown, c.x + c.w / 2, c.y + 88, px, corv ? '#ffd9a0' : '#cfeaff');
         const blurb = ship2.card || { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour', bassdrop: 'heavy, bombs on the bar line' }[sl.ship] || 'fast fighter';
         if (you || corv) text(blurb + (you || !corv ? '' : '  |  scripted'), c.x + c.w / 2, c.y + 116, 16, '#7fb6d6', 'center', 'normal');
         else {   // AI personality (P / pad X / click here)
