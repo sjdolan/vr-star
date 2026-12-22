@@ -924,13 +924,21 @@ export const CONFIG = {
     //   TELEPORTER (a trader relic): when your ship dies you jump into another of your ships that is flying with you (never one in
     //   the hangar). Without it, or with none of them left on the field, your death ends the run.
     fleet: {
-      max: 4,                    // ships you can own at once (flagship included)
+      // The places in your fleet (flagship included): a ship only takes a place in the slot that lists its class. A full slot
+      // means a new ship has to replace one of the ships in it. Two places are reserved: one corvette, one destroyer.
+      slots: [
+        { id: 'fighters', label: 'FIGHTERS', max: 4, ships: ['kestrel', 'talon', 'bassdrop'] },
+        { id: 'corvette', label: 'CORVETTE', max: 1, ships: ['corvette'] },
+        { id: 'destroyer', label: 'DESTROYER', max: 1, ships: ['lance', 'bastion'] },
+      ],
+      tradeIn: 0.5,              // swapping at a trader: the old ship pays this share of its list price...
+      tradeInWreck: 0.5,         // ...down to this share of THAT when its hull is nearly gone (boss rewards: no trade-in, the new ship is free)
       escortLives: 1,            // an owned ship flown by the AI: one life (shot down = gone for the run)
       maxExtras: 3,              // your own ships + wingmen + loaners that can join one mission (the pilot pool is 10)
       shipOffers: 1,             // ship cards on a trader's shelf
       // price per class (and the first sector it is sold in); a boss win offers one of these free (reward card)
       ships: { kestrel: { price: 200 }, talon: { price: 240 }, bassdrop: { price: 320 }, corvette: { price: 600, from: 1 }, lance: { price: 1100, from: 2 }, bastion: { price: 1100, from: 2 } },
-      bossShip: true,            // a boss win puts a free ship among the reward cards
+      bossShip: true,            // a boss win puts a free ship among the reward cards (fleet full: swap one of yours for it)
       teleporter: { price: 220, name: 'TELEPORTER', blurb: 'when your ship dies, jump into another of your ships flying with you. The run ends when none is left out there' },
     },
     //   The Patch: permanent wingmen. Rescue a pilot (rescue mission) or hire one at a trader. One life: shot down = gone for the run.

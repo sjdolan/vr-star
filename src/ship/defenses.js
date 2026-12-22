@@ -13,6 +13,7 @@ export function createDefenses(opts = CONFIG.defenses) {
     shield: opts.maxShield,
     hull: opts.maxHull,
     sinceHit: 999,
+    delayMul: 1, rateMul: 1,   // this ship's own recharge upgrades (run/items.js); CONFIG.defenses is shared by every ship
 
     // Returns what happened so callers can pick the right sound / effect.
     damage(amount) {
@@ -26,8 +27,8 @@ export function createDefenses(opts = CONFIG.defenses) {
     },
     update(dt) {
       d.sinceHit += dt;
-      if (d.sinceHit > opts.rechargeDelay && d.hull > 0) {
-        d.shield = Math.min(d.maxShield, d.shield + opts.rechargeRate * dt);
+      if (d.sinceHit > opts.rechargeDelay * d.delayMul && d.hull > 0) {
+        d.shield = Math.min(d.maxShield, d.shield + opts.rechargeRate * d.rateMul * dt);
       }
     },
     repair({ shield = 0, hull = 0 } = {}) {

@@ -24,6 +24,7 @@ import { solveLead } from '../weapons/lead.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
+import { aiTune, NO_TUNE } from '../run/items.js';
 import { probeAvoid } from './avoidProbe.js';
 import { createShipLod } from '../effects/shipLod.js';
 import { findHide, findArch, findTunnel, inStationVoid, stationExit, stationWay, arenaNear } from './cover.js';
@@ -42,6 +43,15 @@ function makeE(cls, boost = 1) {
   const w = Object.create(v);   // a faster pilot (campaign missions): the speed numbers scaled
   for (const k of ['cruiseSpeed', 'minSpeed', 'maxSpeed']) Object.defineProperty(w, k, { get: () => v[k] * boost });
   return w;
+}
+// ...and with the campaign upgrades fitted to this one ship on top (run/items.js aiTune)
+function tuned(E, u) {
+  if (u === NO_TUNE) return E;
+  const v = Object.create(E);
+  Object.defineProperty(v, 'turnRate', { get: () => E.turnRate * u.turn });
+  Object.defineProperty(v, 'boostMultiplier', { get: () => E.boostMultiplier * u.boost });
+  Object.defineProperty(v, 'gimbalDeg', { get: () => E.gimbalDeg + u.gimbal });
+  return v;
 }
 // a big ship (corvette or destroyer): scripted pilot, turrets, fighters attack it through its blind spots
 const isBig = (cls) => cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
@@ -88,6 +98,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     nudge: new THREE.Vector3(),    // thruster velocity on top (like flight.state.nudge)
     drift: false, realigning: false,
     boosting: false, boostCharge: 1, boostSpent: false,   // the afterburner's charge, same limit as yours (limitBoost)
+    tune: NO_TUNE,                 // campaign upgrades fitted to this ship (yours, flown by the AI); everyone else has none
     ctl: { thrustX: 0, thrustY: 0 }, // thruster inputs, the same names the player's controls use
     hitAge: 99, lastHitBy: null,
     stats: { drift: 0, flips: 0, covers: 0, coverReached: 0, ambushes: 0, threads: 0, threadsDone: 0, rechargeRuns: 0, rechargeTime: 0, crashes: 0, driftAborts: 0, damageTaken: 0, shots: 0, hits: 0, time: 0, hidden: 0 },
@@ -122,6 +133,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
       f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
@@ -147,7 +159,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const models = {};
   function showClass(cls) {
     if (!CONFIG.classes.list[cls]) cls = 'talon';
-    f.cls = cls; E = makeE(cls, f.speedBoost || 1); f.radius = E.hitRadius;
+    if (possess) f.tune = ctx.items ? ctx.items.tune : NO_TUNE;   // (the autopilot flies YOUR ship: its upgrades count)
+    f.cls = cls; E = tuned(makeE(cls, f.speedBoost || 1), f.tune); f.radius = E.hitRadius;
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
@@ -157,14 +170,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!m) {
         m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint });
         models[key] = m; root.add(m.root);
-        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
       }
       if (!m.lod && m.body && CONFIG.lod) { try { m.lod = createShipLod(m, E.hitRadius); } catch (e) { console.warn('ship LOD failed', cls, e); m.lod = null; } }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null; lod = m.lod || null;
       bubble.scale.setScalar(E.hitRadius * 1.5 / 9);
       const dc = CONFIG.defenses;
-      defenses.maxShield = dc.maxShield * ((C.defenses && C.defenses.maxShield) || 1); defenses.maxHull = dc.maxHull * ((C.defenses && C.defenses.maxHull) || 1);
+      defenses.maxShield = dc.maxShield * ((C.defenses && C.defenses.maxShield) || 1) * f.tune.maxShield; defenses.maxHull = dc.maxHull * ((C.defenses && C.defenses.maxHull) || 1) * f.tune.maxHull;
       defenses.reset();
     }
     f.orbitK = E.orbitK || 0;
@@ -1128,13 +1141,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   // Same motion rules as the player's flight.js: engine velocity (frozen in drift mode), thruster nudges, relight swing.
   function move(dt) {
-    const T = CONFIG.thrusters, D = CONFIG.drift;
+    const T = CONFIG.thrusters, D = CONFIG.drift, accel = T.accel * f.tune.accel, maxNudge = T.maxNudge * f.tune.maxNudge;
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     if (f.ctl.thrustX || f.ctl.thrustY) {
-      v1.set(clamp(f.ctl.thrustX, -1, 1), clamp(f.ctl.thrustY, -1, 1), 0).applyQuaternion(root.quaternion).multiplyScalar(T.accel * dt);
+      v1.set(clamp(f.ctl.thrustX, -1, 1), clamp(f.ctl.thrustY, -1, 1), 0).applyQuaternion(root.quaternion).multiplyScalar(accel * dt);
       f.nudge.add(v1);
       const n = f.nudge.length();
-      if (n > T.maxNudge) f.nudge.multiplyScalar(T.maxNudge / n);
+      if (n > maxNudge) f.nudge.multiplyScalar(maxNudge / n);
     }
     if (!f.drift) f.nudge.multiplyScalar(Math.exp(-T.decay * dt));
     if (f.drift) {
@@ -1248,7 +1261,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3, (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1), rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    lasers.fire(v2, onCone ? v1 : fwd, v3, (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1) * f.tune.dmg, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
     // a Bass Drop's bomb: on the bar line in Rhythm mode (else every few seconds), only inside bombing range and only when lined up
     if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && dist < CONFIG.bomb.aiRange) {
       const B = CONFIG.bomb;

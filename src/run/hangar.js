@@ -32,9 +32,10 @@ export function createHangar({ ctx, run, ui, act }) {
   function crew() {
     const d = run.data, going = run.fleetExtras().slice(0, R.fleet.maxExtras).map((e) => e.tag), out = [];
     const badge = (tag) => (going.includes(tag) ? 'FLIES WITH YOU' : 'NO ROOM');
+    const ups = (s) => { const n = Object.values(s.items || {}).reduce((a, b) => a + b, 0); return n ? `, +${n}` : ''; };   // (+3 = three levels of upgrades)
     const F = run.flagship();
-    out.push({ id: F.id, ship: F.ship, name: shipLabel(F.ship), type: 'your ship', col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
-    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: 'your ship, AI pilot', col: VIOLET, hull: s.hull, own: true, badge: d.escorts ? badge('ship:' + s.id) : 'IN THE HANGAR', order: s.order });
+    out.push({ id: F.id, ship: F.ship, name: shipLabel(F.ship), type: `your ship${ups(F)}`, col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
+    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: d.escorts ? badge('ship:' + s.id) : 'IN THE HANGAR', order: s.order });
     for (const l of d.loans) out.push({ id: l.id, ship: l.ship, faction: l.faction, name: l.name, type: `on loan, ${l.left} mission${l.left === 1 ? '' : 's'} left`, col: factionColour(l.faction), badge: badge('loan:' + l.id), order: l.order });
     for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}`, col: GREEN, badge: badge('wing:' + w.id), order: w.order });
     return out;
@@ -63,7 +64,7 @@ export function createHangar({ ctx, run, ui, act }) {
     return null;
   }
 
-  // --- stats: base numbers for the class; the ship you fly also carries your upgrades ---
+  // --- stats: base numbers for the class; your own ships also carry their upgrades ---
   // The campaign always flies in Rhythm mode, at its slower pace: show the numbers you will really get.
   const pace = (path) => (CONFIG.rhythm.overrides['flight.' + path] || CONFIG.flight[path]) / CONFIG.flight[path];
   function numbers(ship, scale) {
@@ -81,7 +82,8 @@ export function createHangar({ ctx, run, ui, act }) {
     const base = numbers(c.ship, scale), top = base.map((b) => b[1]);
     for (const k of [...Object.keys(R.fleet.ships), c.ship]) numbers(k, scale).forEach((n, i) => { top[i] = Math.max(top[i], n[1]); });   // (a full bar = the best ship you can own)
     let now = base;
-    if (c.flag) { ctx.items.apply(run.data.items); now = numbers(c.ship, scale); ctx.items.restore(); }
+    const own = run.data.fleet.find((s) => s.id === c.id);
+    if (own) { ctx.items.apply(own.items); now = numbers(c.ship, scale); ctx.items.restore(); }
     return base.map(([label, b, unit], i) => ({ label, unit, base: b, now: now[i][1], full: Math.max(top[i], now[i][1]) }));
   }
   function weapons(ship) {
@@ -165,7 +167,7 @@ export function createHangar({ ctx, run, ui, act }) {
       const d = run.data, list = crew(), c = chosen(list), r = rows(c);
       g.save(); g.shadowColor = VIOLET; g.shadowBlur = 20; text('HANGAR', 40, 62, 56, '#e8f8ff', 'left'); g.restore();
       text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
-      text(`ships ${d.fleet.length}/${R.fleet.max}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} fly with you, from the top of the list (none on solo missions)`, 42, 112, 19, '#d8ccff', 'left', 'normal');
+      text(`${R.fleet.slots.map((s) => `${s.label.toLowerCase()} ${run.shipsInSlot(s).length}/${s.max}`).join('   |   ')}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} join you, from the top of the list (none on solo missions)`, 42, 112, 18, '#d8ccff', 'left', 'normal');
       drawList(list, c); drawShip(c); drawOrders(c, r.orders);
       r.bottom.forEach((b, i) => button(b.rect, b.label, b.col, isOn('bottom', i), 23));
       text('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: map   |   or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
