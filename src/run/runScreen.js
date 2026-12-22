@@ -15,6 +15,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { difficultyFor, missionDef, factionShip, factionText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
@@ -177,6 +178,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (n && combat(n.kind)) {
       const M = missionDef(n.kind, sector()), col = KIND_COL[n.kind];
       text(M.label, 70, 694, 34, col, 'left');
+      const lw = g.measureText(M.label).width; text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');

@@ -20,6 +20,7 @@
 import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
 import { missionSpec, missionDef } from './missions.js';
+import { placeFor } from './places.js';
 import { upgradable, priceOf, creditMult } from './items.js';
 import { createFleet, shipLabel } from './fleet.js';
 
@@ -111,11 +112,13 @@ export function createRun(ctx) {
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
+  run.placeOf = (node) => placeFor(node, run.sectorDef, data.seed);
   run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras());
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row);
+    mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
     if (!Number.isInteger(mission.spec.track)) {
       data.songsPlayed = data.songsPlayed || 0;

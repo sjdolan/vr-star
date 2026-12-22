@@ -227,7 +227,7 @@ export const MAPS = {
   },
 
   topo: {
-    label: 'TOPOPOLIS',
+    label: 'TOPOPOLIS', narrow: true,   // (no room for a long straight route: run/places.js)
     blurb: 'fight inside a tube world',
     config: {
       world: {
@@ -289,6 +289,11 @@ MAPS.garrison = derive('orbit', {
     arches: { count: 10 },
     debris: { plates: 18, beams: 16, chunks: 26 },
   },
+});
+//   colony   FRONTIER COLONY  the first settled world on the way in: the same planet without the garrison, half the wrecks
+MAPS.colony = derive('garrison', {
+  label: 'FRONTIER COLONY', blurb: 'the first settled world', campaign: true,
+  config: { world: { asteroidCount: 34 }, planet: { spin: 2.6 }, hulks: { count: 11, clusters: 4 }, arches: { count: 7 } },
 });
 //   pulsar_<faction>  every sector boss is fought at a pulsar: the Neutron Star map, its jets sweeping round, tinted for the owner
 const PULSAR_TINT = {

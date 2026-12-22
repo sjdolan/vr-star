@@ -928,6 +928,16 @@ export const CONFIG = {
       { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
       { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], bossTrack: 7 },
     ],
+    // Where each sector's missions are flown (src/run/places.js; map names from src/maps.js): one list per row of the sector map, from
+    // the way in to the boss. The run goes from the barren rim (ice, gas, dead moons, lava) by the pulsar and the first settled worlds
+    // to cities and megastructures round the core. Bosses keep their own map (bossMap above).
+    places: {
+      syndicate: [['ice', 'gas'], ['gas', 'moon'], ['moon', 'ice'], ['lava', 'moon'], ['ice', 'lava']],
+      choir: [['lava', 'neutron'], ['neutron', 'moon'], ['neutron', 'gas'], ['neutron', 'colony'], ['colony', 'neutron']],
+      authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
+      core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
+      long: ['escort', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+    },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission in a faction's sector changes it (onWin); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
     //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
