@@ -13,9 +13,21 @@ export function difficultyFor(kind, row, sectorDef = null) {
   return Math.max(1, Math.min(D.levels.length, t));
 }
 
+// How dangerous the whole mission is, 1-5, for the campaign map: the mission's own `danger`, one less where its `easy` version is flown,
+// one more once the enemy pilots are VETERAN or better.
+export function dangerFor(kind, row, sectorDef = null) {
+  const base = CONFIG.run.missions[missionKey(kind, sectorDef)], M = missionDef(kind, sectorDef);
+  const d = base.danger - (M !== base ? 1 : 0) + (M.foes.length && difficultyFor(kind, row, sectorDef) >= 3 ? 1 : 0);
+  return Math.max(1, Math.min(CONFIG.difficulty.danger.length, d));
+}
+
 // The mission a node flies: a boss node flies its sector's own boss (CONFIG.run.sectors[i].boss)
 export const missionKey = (kind, sectorDef) => (kind === 'boss' && sectorDef && sectorDef.boss ? sectorDef.boss : kind);
-export function missionDef(kind, sectorDef = null) { return CONFIG.run.missions[missionKey(kind, sectorDef)]; }
+// In a sector marked `easy` (the first) a mission's own `easy` block, if it has one, replaces those parts of it (fewer foes, usually).
+export function missionDef(kind, sectorDef = null) {
+  const M = CONFIG.run.missions[missionKey(kind, sectorDef)];
+  return M && M.easy && sectorDef && sectorDef.easy ? { ...M, ...M.easy } : M;
+}
 
 // --- Faction-owned sectors (phase 5b): the mission lists are written with Collective ships; in a faction's sector each foe
 // becomes that faction's ship of the same class (ARP -> SCAT / STACCATO / CANTOR, ...), and the shared big ships take its paint.
@@ -51,7 +63,7 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 //   They take a generic mission wingman's place first (a plain SAWTOOTH / ARP on your side), then any free slot; the rest sit it out.
 //   A solo mission (M.solo: duels, races, mining) takes none.
 export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null) {
-  const R = CONFIG.run, key = missionKey(kind, sectorDef), M = R.missions[key], N = CONFIG.lobby.maxPilots;
+  const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = CONFIG.lobby.maxPilots;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;

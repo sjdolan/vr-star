@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nodeById } from './map.js';
-import { difficultyFor, missionDef, factionShip, factionText } from './missions.js';
+import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
 import { shipLabel } from './fleet.js';
@@ -93,8 +93,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   const hasLevel = (kind) => missionDef(kind, sector()).foes.some(([s]) => !bigShip(s));
   const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
-  function pips(x, y, lv, alpha) {   // five small bars, lit up to the level
-    const n = CONFIG.difficulty.levels.length;
+  function pips(x, y, lv, alpha) {   // five small bars, lit up to the mission's danger
+    const n = CONFIG.difficulty.danger.length;
     g.globalAlpha = alpha;
     for (let k = 0; k < n; k++) { g.fillStyle = k < lv ? levelCol(lv) : 'rgba(159,220,255,0.2)'; g.fillRect(x - n * 5 + k * 10, y, 8, 12); }
     g.globalAlpha = 1;
@@ -166,10 +166,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       g.fillStyle = 'rgba(8,20,36,0.95)'; g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fill();
       g.strokeStyle = isSel ? '#ffffff' : col; g.lineWidth = isSel ? 9 : isAv ? 5 + pulse * 2 : 3; g.stroke();
       if (isSel) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, r + 12, 0, Math.PI * 2); g.stroke(); }
-      text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y + 2, n.kind === 'boss' ? 56 : 44, n.done ? '#7dff6b' : col);
+      text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y - 4, n.kind === 'boss' ? 56 : 42, n.done ? '#7dff6b' : col);
       g.globalAlpha = 1;
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
-      if (combat(n.kind) && hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); pips(q.x, q.y + r + 33, lv, n.done ? 0.4 : isAv ? 1 : 0.5); }
+      if (combat(n.kind)) { pips(q.x, q.y + r - 22, dangerFor(n.kind, n.row, sector()), n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
     // the chosen mission
     const n = av[sel];
@@ -182,7 +182,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
       const jn = joinText(n);
       if (jn) text(jn, W - 70, 694 - 20 - (M.boss ? 22 : 0), 18, '#b59bff', 'right', 'normal');
-      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
+      const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
+      text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
+      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
@@ -193,9 +195,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
-    button(lobbyBtn, 'LOBBY', '#7fb6d6', false, 30);
+    button(lobbyBtn, 'TITLE MENU', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc title menu (run is saved)  |  Xbox / Quest: stick, A fly, B title menu  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
@@ -235,7 +237,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
     else if (o.outcome === 'retreat') button(contBtn, 'TO THE MAP', '#35e0ff', false, 40);
-    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'LOBBY', '#7fb6d6', sel === 1, 38); }
+    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'TITLE MENU', '#7fb6d6', sel === 1, 38); }
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
