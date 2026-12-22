@@ -22,22 +22,24 @@ export function createPlayer(ship, ctx) {
     spectator: false, // out of lives but the match goes on: you can fly, not shoot; nobody can hit or target you (dead stays true)
     protect: 0,       // seconds of protection after coming back on a new life
     lives: 0, out: false,
+    lastHitBy: null, hitAge: 99,   // whoever shot you last, and how long ago (a crash just after counts as theirs)
     shake: 0, // 0..1, used by main.js to rattle the desktop camera
     hit(damage, point, extra = {}) {
       if (player.dead || player.protect > 0) return;
       const r = defenses.damage(damage);
+      if (extra.source) { player.lastHitBy = extra.source; player.hitAge = 0; }
       player.shake = Math.min(1, player.shake + (extra.shake !== undefined ? extra.shake : r.hullHit ? 0.8 : 0.35));
       ctx.entities.emit('playerHit', { ...r, point, ...extra });
       if (r.destroyed) {
         player.dead = true;
         ctx.explosions.spawn(ship.position, 0.8);
-        ctx.entities.emit('playerDestroyed', {});
+        ctx.entities.emit('playerDestroyed', { killer: player.hitAge < 4 ? player.lastHitBy : null });
       }
     },
     // Back in the fight with full shields and hull (called when you press Launch).
     respawn() {
       player.dead = false; player.spectator = false;
-      player.shake = 0;
+      player.shake = 0; player.lastHitBy = null; player.hitAge = 99;
       defenses.reset();
       ctx.entities.emit('playerRespawn', {});
     },
@@ -47,6 +49,7 @@ export function createPlayer(ship, ctx) {
     player,
     update(dt) {
       player.shake = Math.max(0, player.shake - dt * 2.5);
+      player.hitAge += dt;
       if (player.dead) return;
       defenses.update(dt);
     },

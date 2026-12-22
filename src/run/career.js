@@ -3,7 +3,7 @@
 //
 //   run.career = {
 //     xp, rank (index into CONFIG.run.career.ranks), title, next (the rank after this one, or null), progress (0..1 towards it)
-//     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'offers')
+//     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'wingman:1', 'offers')
 //     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
 //     earn(outcome, kind, mission) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
 //   }

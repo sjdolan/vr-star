@@ -125,7 +125,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const ex = run.fleetExtras();
     if (!ex.length) return '';
     if (missionDef(n.kind, sector()).solo) return `solo mission: your wingmen and other ships sit this one out${run.hasTeleporter() && run.reserves().length ? ' (nobody to teleport into)' : ''}`;
-    const sp = run.specFor(n.kind, n.row), j = sp.joined.length, b = sp.benched.length;
+    const sp = run.specFor(n.kind, n.row, run.people.acesFor(n)), j = sp.joined.length, b = sp.benched.length;
     return `with you: ${sp.joined.map((e) => e.name).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}${sp.squadPay ? `   |   for your squad: ${[sp.moreFoes ? `+${sp.moreFoes} enem${sp.moreFoes === 1 ? 'y' : 'ies'}` : '', sp.tougher ? 'a tougher boss' : ''].filter(Boolean).join(' and ')}, +${sp.squadPay} credits` : ''}`;
   }
 
@@ -189,6 +189,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const M = missionDef(n.kind, sector()), col = KIND_COL[n.kind];
       text(M.label, 70, 694, 34, col, 'left');
       const lw = g.measureText(M.label).width; text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
+      const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
@@ -234,6 +235,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`Your ${shipLabel(o.stored)} is in storage, repaired, with its upgrades.`, W / 2, 330, 32, '#ffffff');
       text('It is waiting for you at the start of your next run, with any ships you had brought from storage.', W / 2, 385, 26, '#d6ecfa', 'center', 'normal');
       text(`Ships in storage: ${run.vault.ships.map((s) => shipLabel(s.ship)).join(', ')}`, W / 2, 470, 26, '#b59bff', 'center', 'normal');
+      wrap(o.fleet.join('   |   '), W - 160, 22).slice(0, 2).forEach((ln, i) => text(ln, W / 2, 620 + i * 28, 22, '#d8ccff', 'center', 'normal'));
       const s = d.stats; text(`This run:  ${s.missions} missions  |  ${s.kills} kills  |  ${s.earned} credits earned   (best ${run.best.money})`, W / 2, 560, 24, '#bcd6ea', 'center', 'normal');
     } else if (o.outcome === 'retreat') {
       text('You left the fight: no credits and no upgrade.', W / 2, 300, 30, '#d6ecfa', 'center', 'normal');
@@ -253,14 +255,13 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text('CREDITS', 300, 545, 34, '#ffe27a', 'left'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
       if (o.outcome === 'win' && o.detail) text(o.detail, W / 2, 606, 22, '#ffe27a', 'center', 'normal');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
-      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal');
+      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 100);
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
       if (o.victory) text('You reached the core and set the beat free.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
         text(`This run:  ${s.missions} missions  |  ${s.kills} kills  |  ${s.earned} credits earned   (best ${run.best.money})`, W / 2, 700, 24, '#bcd6ea', 'center', 'normal');
-        const home = d.fleet.filter((x) => x.vault).length; if (home) text(`${home} ship${home > 1 ? 's' : ''} from storage came home`, W / 2, 728, 22, '#b59bff', 'center', 'normal');
       }
     }
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
@@ -271,6 +272,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   // --- Card screens: reward pick, trader, repair dock ---
   // entries(): what can be chosen on the screen now. { type: 'item' | 'repair' | 'button', id, label, ... }; cards are laid out in a grid, the button sits below.
+  const takers = () => ({ ships: taking.filter((id) => run.vault.ships.some((s) => s.id === id)), mates: taking.filter((id) => run.people.roster.some((w) => w.id === id)) });   // (muster: who comes along)
   function entries() {
     const d = run.data, p = d.pending, out = [];
     if (!p && !['camp', 'stored', 'muster'].includes(mode)) return out;
@@ -300,8 +302,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       for (const s of run.vault.inSlot(ask.ship)) out.push({ type: 'unstore', own: s, price: 0 });
       out.push({ type: 'button', label: 'BACK' });
     } else if (mode === 'muster') {
-      for (const s of run.vault.ships) out.push({ type: 'take', own: s, price: 0, taken: taking.indexOf(s.id) + 1 });
-      out.push({ type: 'button', label: taking.length ? `START WITH ${taking.length} STORED SHIP${taking.length > 1 ? 'S' : ''}` : 'START WITH A NEW SHIP' });
+      for (const s of run.vault.ships) out.push({ type: 'take', own: s, price: 0, taken: takers().ships.indexOf(s.id) + 1 });
+      if (run.people.startMates) for (const w of run.people.roster) out.push({ type: 'mate', mate: w, own: w, price: 0, taken: taking.includes(w.id) });
+      const { ships, mates } = takers(), n = (k, one) => `${k} ${one}${k > 1 ? 'S' : ''}`;
+      out.push({ type: 'button', label: `START WITH ${[ships.length ? n(ships.length, 'STORED SHIP') : 'A NEW SHIP', ...(mates.length ? [n(mates.length, 'WINGMAN').replace('WINGMANS', 'WINGMEN')] : [])].join(' + ')}` });
     } else if (mode === 'swap') {
       for (const s of run.shipsInSlot(run.slotOf(ask.ship))) out.push({ type: 'give', own: s, price: ask.from === 'shop' ? ask.price - run.tradeIn(s) : 0 });
       out.push({ type: 'button', label: 'KEEP MY SHIPS' });
@@ -321,7 +325,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function layout(list) {   // card rects + the button rects (a row along the bottom)
     const cards = list.filter((e) => e.type !== 'button'), n = Math.max(1, cards.length), cols = Math.min(n, 5), rows = Math.ceil(n / cols);
     const cw = Math.min(270, (W - 80 - (cols - 1) * 16) / cols), ch = rows > 1 ? 215 : 300, x0 = (W - (cols * cw + (cols - 1) * 16)) / 2, y0 = rows > 1 ? 215 : 270;
-    const btns = list.filter((e) => e.type === 'button'), bw = btns.length > 1 ? 360 : 460, bx0 = (W - (btns.length * bw + (btns.length - 1) * 20)) / 2;
+    const btns = list.filter((e) => e.type === 'button'), bw = btns.length > 1 ? 360 : mode === 'muster' ? 640 : 460, bx0 = (W - (btns.length * bw + (btns.length - 1) * 20)) / 2;
     let i = 0, b = 0;
     for (const e of list) {
       if (e.type === 'button') { e.rect = { x: bx0 + b * (bw + 20), y: 820, w: bw, h: 70 }; b++; }
@@ -360,6 +364,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if (e.type === 'store') { const s = e.own, sure = ask && ask.sure === s.id; return { ...shipCat(s), name: shipLabel(s.ship), sub: s.vault ? 'from storage: goes home anyway' : run.vault.full(s.ship) ? 'storage full: replaces one' : 'goes into storage', subCol: !s.vault && run.vault.full(s.ship) ? '#ffd34a' : '#d8ccff', lines: [fitted(s)], price: sure ? 'SURE? PRESS AGAIN' : s.vault ? (d.over ? 'GOES HOME' : 'JUST RETIRE') : d.over ? 'STORE' : 'STORE + RETIRE', priceCol: sure ? '#ff7a6a' : '#ffe27a', dim: false }; }
     if (e.type === 'unstore') return { cat: 'IN STORAGE', col: FLEET_COL, name: shipLabel(e.own.ship), lines: [fitted(e.own), 'is given up for good'], price: 'REPLACE', priceCol: '#ff7a6a', dim: false };
+    if (e.type === 'mate') { const w = e.mate, full = !e.taken && takers().mates.length >= run.people.startMates; return { cat: 'WINGMAN', col: '#7dff9a', name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: [`${w.runs} run${w.runs === 1 ? '' : 's'} survived`, e.taken ? 'starts the run with you' : full ? `your rank lets you bring ${run.people.startMates}` : 'waits at the Patchbay'], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: full }; }
     if (e.type === 'take') return { cat: 'IN STORAGE', col: e.taken ? '#7dff9a' : FLEET_COL, name: shipLabel(e.own.ship), sub: e.taken ? (e.taken === 1 ? 'comes along: you fly it' : 'comes along') : 'stays safe in storage', subCol: e.taken ? '#7dff9a' : '#9fd8ee', lines: [fitted(e.own)], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: false };
     if (e.type === 'item' && d.fleet.length > 1) { const it = ITEMS[e.id]; return { cat: it.cat, col: CAT_COL[it.cat], name: it.name, sub: e.overhaul ? `to ${levelName(e.level)}` : `${levelName(e.level)}: for one ship`, subCol: '#d8ccff', lines: [it.blurb(e.level)], price: priceOf(), priceCol, dim }; }
     if (e.type === 'item') { const it = ITEMS[e.id], owned = d.items[e.id] || 0; return { cat: it.cat, col: CAT_COL[it.cat], name: it.name, sub: owned ? `${levelName(owned)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: owned ? '#ffd34a' : '#7dff9a', lines: [it.blurb(e.level)], price: priceOf(), priceCol, dim }; }
@@ -381,7 +386,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawCards() {
     const d = run.data, list = entries();
     layout(list);
-    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT', swap: 'SWAP A SHIP', fit: 'WHICH SHIP?', camp: d.over ? 'KEEP A SHIP' : 'END OF THE SECTOR', stored: 'STORAGE IS FULL', muster: 'SHIPS IN STORAGE' };
+    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT', swap: 'SWAP A SHIP', fit: 'WHICH SHIP?', camp: d.over ? 'KEEP A SHIP' : 'END OF THE SECTOR', stored: 'STORAGE IS FULL', muster: 'WHO COMES ALONG?' };
     const pm = run.priceMult(), own = sector().faction;
     const subs = {
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
@@ -389,7 +394,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       fit: mode === 'fit' && `${ITEMS[ask.id].name}: pick the ship that gets it. It stays on that ship`,
       camp: d.over ? 'your run is complete: store ONE of the ships you gained, with its upgrades, for later runs' : 'carry on, or retire: the run ends and ONE ship you gained goes into storage for later runs, with its upgrades',
       stored: mode === 'stored' && `storage holds ${R.fleet.slots.map((s) => `${s.max} ${s.label.toLowerCase()}`).join(', ')}: which stored ship makes way for your ${shipLabel(ask.ship)}?`,
-      muster: 'which of them come on this run? One that is shot down is gone. The others come home when the run ends',
+      muster: 'ships and wingmen who wait for you. One that is shot down is gone. The others come home when the run ends',
       swap: mode === 'swap' && `new ship: ${shipLabel(ask.ship)}${ask.from === 'shop' ? `, ${ask.price} cr before trade-in` : ', free'}   |   no place left in your fleet: pick the ship it replaces`,
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',
       contact: 'two factions want a job done. Helping one costs standing with the other (or decline)',
@@ -620,7 +625,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if (mode === 'stored') { if (e.type === 'button') closeAsk(); else store(ask.own, e.own.id); return; }
     if (mode === 'muster') {
-      if (e.type === 'button') { run.muster(taking); taking = []; tick(); showNext(); return; }
+      if (e.type === 'button') { const t = takers(); run.muster(t.ships, t.mates); taking = []; tick(); showNext(); return; }
+      if (e.type === 'mate' && !e.taken && takers().mates.length >= run.people.startMates) { audio.misfire && audio.misfire(); return; }
       taking = taking.includes(e.own.id) ? taking.filter((id) => id !== e.own.id) : [...taking, e.own.id]; tick(); return;
     }
     if (e.type === 'ship' && e.swap && !e.sold) { openAsk('swap', e, true); return; }

@@ -914,7 +914,7 @@ export const CONFIG = {
     startShip: 'talon',
     // --- Phase 7: what the pilot keeps between runs (run/career.js, shown in the Patchbay) ---
     // XP is kept however a run ends. Ranks only add things: 'item:' joins the upgrade cards, 'ship:' is a free ship to start in,
-    // 'offers' = more cards for the free starting upgrade, 'paint:' = a cockpit colour in the hangar.
+    // 'offers' = more cards for the free starting upgrade, 'paint:' = a cockpit colour in the hangar, 'wingman:' = start with one from your roster.
     career: {
       xp: { mission: 10, boss: 50, core: 150,   // a won mission; a sector boss; the last boss
         timing: 10, good: 0.7, fair: 0.4, timingShots: 12 },   // up to `timing` per mission for being on the beat: PERFECT counts 1, a miss 0; in full from this many trigger presses
@@ -923,11 +923,36 @@ export const CONFIG = {
       ranks: [
         { xp: 0, name: 'MOONLIGHT MIXER', unlocks: [] },
         { xp: 100, name: 'ONE PLANET WONDER', unlocks: ['ship:kestrel', 'item:syncopation'] },
-        { xp: 300, name: 'ASTEROID BELTER', unlocks: ['item:reverb'] },
+        { xp: 300, name: 'ASTEROID BELTER', unlocks: ['wingman:1', 'item:reverb'] },
         { xp: 600, name: 'STARSYSTEM SENSATION', unlocks: ['ship:bassdrop', 'item:encore'] },
         { xp: 1000, name: 'SUPERNOVA SOLOIST', unlocks: ['item:crowdsurfing'] },
         { xp: 1600, name: 'GALACTIC GROOVEMASTER', unlocks: ['offers', 'item:glasscannon'] },
-        { xp: 2500, name: 'PULSAR SUPERSTAR', unlocks: ['paint:gold'] },
+        { xp: 2500, name: 'PULSAR SUPERSTAR', unlocks: ['paint:gold', 'wingman:2'] },
+      ],
+    },
+    // --- Phase 7c: the people who remember you between runs (run/people.js) ---
+    people: {
+      rosterMax: 4, missingMax: 4,            // wingmen who wait at the Patchbay; lost ones who may turn up in a rescue
+      standingShare: 0.5, standingMax: 2,     // this share of your standing carries over to the next run, at most this far either way
+      eliteChance: 0.6,                       // how often an elite hunt has a Descant ace in it (an ace duel always has)
+      levelMax: 2, levelScale: 0.15,          // an ace gets a level better for each time they shot you down, with this much more shields and hull (the pilots' level itself stops at 5)
+      habitsMax: 2,                           // and keeps this many habits
+      callAfter: 5,                           // seconds into the fight before the ace calls you
+      habits: {                               // what a beaten ace changes before they come back
+        swift: { text: 'faster engines', speed: 1.1 },
+        armoured: { text: 'thicker armour', scale: 1.25 },
+        restless: { text: 'a new flying style', swapStyle: true },
+      },
+      grudge: 'You again. I sang you to sleep once already.',
+      scarred: 'You left me drifting. I have learned a new verse.',
+      eject: 'Ejecting! This song is not over.',
+      // The Descant, the Choir's ace squadron (entries marked `ace` in the missions below)
+      aces: [
+        { id: 'kyrie', name: 'KYRIE', ship: 'cantor', pilot: 'hunter', hello: 'I am Kyrie. Ask for mercy now, it saves time.', gloat: 'Mercy was never in this hymn.' },
+        { id: 'gloria', name: 'GLORIA', ship: 'chorister', pilot: 'ace', hello: 'Gloria, of the Descant. Do try to be worth it.', gloat: 'Glorious. For me.' },
+        { id: 'sanctus', name: 'SANCTUS', ship: 'chorister', pilot: 'hunter', hello: 'This is holy space. I am Sanctus. Kneel or burn.', gloat: 'And so the noise ends.' },
+        { id: 'lacrimosa', name: 'LACRIMOSA', ship: 'cantor', pilot: 'ace', hello: 'Lacrimosa here. I always weep for them afterwards.', gloat: 'I will shed one tear. Only one.' },
+        { id: 'tenebrae', name: 'TENEBRAE', ship: 'chorister', pilot: 'hunter', hello: 'I am Tenebrae. I put the candles out.', gloat: 'One more candle out.' },
       ],
     },
     maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II)
@@ -971,7 +996,7 @@ export const CONFIG = {
       max: 3, lives: 1, level: 3,
       hirePrice: 170,
       ships: ['talon', 'kestrel', 'bassdrop'], pilots: ['ace', 'hunter'],
-      names: ['FUZZ', 'ECHO', 'GLIDE', 'SIDECHAIN', 'VOCODER', 'TREMOLO', 'LFO', 'RESO', 'CHORUS', 'FLANGER', 'PORTAMENTO', 'BITRATE'],
+      names: ['FUZZ', 'ECHO', 'GLIDE', 'SIDECHAIN', 'VOCODER', 'TREMOLO', 'LFO', 'RESO', 'CHORUS', 'FLANGER', 'PORTAMENTO', 'BITRATE', 'VOLT', 'PHASER', 'CUTOFF', 'WAVETABLE', 'OCTAVE', 'DECAY'],
     },
     //   Fighters on loan from a faction (faction contact node): how many depends on your standing with it after the job.
     loans: {
@@ -1034,7 +1059,7 @@ export const CONFIG = {
     missions: {
       patrol:   { danger: 1, solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
       skirmish: { danger: 2, label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
-      elite:    { danger: 3, label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
+      elite:    { danger: 3, label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace', null, { ace: true }]], elite: true },
       bomber:   { danger: 3, label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']],
                   easy: { foes: [['bassdrop', 'ace'], ['kestrel', 'ace']], blurb: 'you + wingman v a heavy bomber and its light escort' } },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
@@ -1044,7 +1069,7 @@ export const CONFIG = {
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
       aceduel:  { danger: 3, solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
-                  foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
+                  foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6, ace: true }]], script: { type: 'duel' } },
       holdline: { danger: 3, label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
                   easy: { foes: [['talon', 'ace'], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'b' }]] },
@@ -1093,7 +1118,7 @@ export const CONFIG = {
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 18, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 50, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
       bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
@@ -1104,7 +1129,7 @@ export const CONFIG = {
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
-                         ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }],
+                         ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },

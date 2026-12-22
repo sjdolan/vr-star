@@ -241,14 +241,14 @@ export function createObjectives(ctx, { scene, ship }) {
   function begin(spec) {
     cleanup(true); orderClock = 0;
     applyRoles(spec && spec.roles);
+    // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
+    if (spec) for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
     if (!spec || !spec.script) return;
     const s = spec.script;
     cur = { script: s, spec, t: 0, over: false, done: false };
     group = new THREE.Group(); scene.add(group);
     api.active = true;
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
-    // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
-    for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
     ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { cleanup(false); }
@@ -273,7 +273,8 @@ export function createObjectives(ctx, { scene, ship }) {
   function startDuel() {
     const f = enemies().find((s) => s.kind === 'foe');
     cur.name = ACE_NAMES[Math.floor(Math.random() * ACE_NAMES.length)];
-    if (f) { f.name = withMarker(`ACE ${cur.name}`, shipMarker(f.cls, f.faction)); }
+    if (f && f.aceId) cur.name = cur.spec.aces[0].name;   // (one of the Descant: they have a name already)
+    else if (f) { f.name = withMarker(`ACE ${cur.name}`, shipMarker(f.cls, f.faction)); }
     say(`ACE ${cur.name}`, '#ff9a3a', 4);
   }
 
@@ -929,7 +930,6 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- RESCUE ----------------
-  const PATCH_NAMES = ['VOLT', 'REVERB', 'TREMOLO', 'FUZZ', 'CHORUS', 'PHASER', 'FLANGER', 'GATE'];
   function startRescue(s) {
     const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
     let pos = null;
@@ -939,7 +939,8 @@ export function createObjectives(ctx, { scene, ship }) {
     for (let k = 0; k < 40 && !pos; k++) { const p = P.clone().add(fwd.clone().applyAxisAngle(UPV, rand(-0.6, 0.6)).multiplyScalar(rand(s.distMin, s.distMax))); if (clearSpot(p, 40)) pos = p; }
     pos = pos || P.clone().addScaledVector(fwd, s.distMin);
     cur.pod = pos; cur.picked = false; cur.saved = null; cur.lost = false;
-    cur.name = PATCH_NAMES[Math.floor(Math.random() * PATCH_NAMES.length)];
+    const lost = ctx.run.people.stranded();   // (a wingman shot down on an earlier run?)
+    cur.name = (lost || ctx.run.makePilot(Math.random)).name;
     cur.wreck = buildSabre(); cur.wreck.root.position.copy(pos); cur.wreck.root.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
     group.add(cur.wreck.root);
     cur.beacon = makeRing(s.pickRadius * 0.8, 0x9dff6a, 1.2); cur.beacon.group.position.copy(pos); cur.beacon.group.lookAt(P); group.add(cur.beacon.group);
@@ -950,7 +951,7 @@ export function createObjectives(ctx, { scene, ship }) {
       f.guard = { position: pos.clone() }; f.noRecall = true;
       f.deployAt(pos.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(s.picketRange)), pos);
     }
-    say(`FIND PILOT ${cur.name}`, '#9dff6a', 4);
+    say(lost ? `YOUR LOST WINGMAN ${cur.name} IS ALIVE` : `FIND PILOT ${cur.name}`, '#9dff6a', 4);
   }
   function updateRescue(dt, s) {
     const pulse = pulseOf();
