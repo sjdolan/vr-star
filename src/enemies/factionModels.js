@@ -449,8 +449,8 @@ function along(pts) {
 //   W, K = half width and keel depth, R = nave height: [z, metres] points; bow, stern = the hull's ends; Z0 = where the nave starts;
 //   blend = metres over which the nave's lean fades out; u = size of the trim; rose = { at (metres up the front), r };
 //   windows = [{ z, y, w, h }]; n = how many slices the hull is built from;
-//   naveEnd = where the nave stops; shell = true: you sit inside the nave (finishF). ridge = false: no gold ridge (it would cross your view). Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
-function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24, naveEnd = stern, shell = null, ridge = true }) {
+//   naveEnd = where the nave stops; shell = true: you sit inside the nave (finishF). ridge = false: no gold ridge (it would cross your view). edge = how thick the gold edge of the front is. Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
+function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24, naveEnd = stern, shell = null, ridge = true, edge = 0.2 }) {
   const W = along(wp), K = along(kp), RT = along(R), RW = (z) => W(z) * 0.86, RAKE = 1.05, tilt = Math.atan(RAKE);
   const zs = Array.from({ length: n - 2 }, (_, i) => bow + i * (stern - bow) / (n - 3));
   const low = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
@@ -470,7 +470,7 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
   for (const s of [-1, 1]) {
     const both = (key, g) => b.add(key, g, 0, 0, 0, 0, 0, 0, s, 1, 1);
     both('hull', keel); both('hull', deck); both(shell ? 'shellHull' : 'hull', face); both(shell ? 'shellDark' : 'dark', nave);
-    both('trim', tube(roofRow(Z0), 12, 0.2 * u));                                          // gold edge round the leaning front
+    both('trim', tube(roofRow(Z0), 12, edge * u));                                          // gold edge round the leaning front
     both('glow', tube(rz.map((z) => [W(z) * 0.98, 0.32 * u, z]), n, 0.13 * u, 5));        // violet light where nave meets hull
     windows.forEach(({ z, y, w, h }, k) => {
       both(shell ? 'shellTrim' : 'trim', pane(z, y, w + 0.45 * u, h + 0.35 * u, 0.06 * u));
@@ -720,6 +720,56 @@ export function buildDiesIraeWide(kind, accent) {
   out.body.position.copy(BASTION_EYE).negate();
   out.length = 90;
   return out;
+}
+
+// VESPER: the Choir corvette, named for the evening prayer. A chapel on a slim hull, two tall candles beside the prow (the forward
+// guns), crescent wings with an organ under each, and an open gothic arch over the stern.
+// Just the hull, centred on its own axis; corvetteModel.js moves it to the pilot's eye and mounts the two ball turrets.
+export function buildVesperHull(kind, accent) {
+  const shell = kind === 'player';
+  const M = factionMats('choir', accent), b = makeBuilder();
+  const H = bladeHull(b, {
+    W: [[-26, 0.05], [-20, 1.5], [-12, 3.4], [-3, 5.0], [6, 5.0], [14, 4.2], [20, 2.9]],
+    K: [[-26, 0.1], [-20, 1.3], [-12, 2.7], [-3, 3.9], [6, 3.9], [14, 3.2], [20, 1.9]],
+    R: [[-9.5, 6.4], [-3, 8.0], [2, 7.6], [7.2, 2.6]],
+    bow: -26, stern: 20, naveEnd: 7.2, Z0: -9.5, blend: 8, deck: 2.3, u: 1, rose: { at: 3.9, r: 2.0 }, n: 18,
+    shell, ridge: !shell, edge: shell ? 0.07 : 0.2, windows: [{ z: -2.6, y: 1.9, w: 1.25, h: 4.6 }, { z: -0.4, y: 1.9, w: 1.25, h: 4.6 }, { z: 1.8, y: 1.9, w: 1.25, h: 3.9 }],
+  });
+  const pod = lathe([[1.45, -18.2], [1.6, -17], [1.8, -13], [1.55, -9], [0.7, -6], [0, -4.5]], 16, 1);
+  // the stern arch: a gothic arch standing over the stern, leaning back a little
+  const AX = 4.4, AH = 12, lean = (y) => 14.6 + y * 0.2, leg = Array.from({ length: 9 }, (_, i) => { const y = i / 8 * AH; return new THREE.Vector3(AX * (1 - Math.pow(y / AH, 2.4)), y + 0.6, lean(y)); });
+  const arch = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leg), 12, 0.62, 8), rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leg.map((q) => new THREE.Vector3(Math.max(0, q.x - 0.5), q.y - 0.12, q.z - 0.42))), 12, 0.2, 4);
+  for (const s of [-1, 1]) {
+    const both = (k, g) => b.add(k, g, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    // the candles: white shafts in gold holders, the twin barrels in front, a violet flame on top
+    b.add('hull', cylZ(0.62, 0.7, 10.5, 12), s * 3.55, 2.6, -10.8);
+    b.add('hull', new THREE.ConeGeometry(0.7, 4, 14).rotateX(PI / 2), s * 3.55, 2.6, -3.6);
+    for (const z of [-15.9, -12.4, -8.2]) b.add('trim', torusZ(0.74, 0.17, 5, 14), s * 3.55, 2.6, z);
+    b.add('dark', cylZ(0.18, 0.22, 5, 8), s * 3.25, 2.6, -18.2); b.add('dark', cylZ(0.18, 0.22, 5, 8), s * 3.85, 2.6, -18.2);
+    b.add('glow', new THREE.SphereGeometry(0.3, 8, 6), s * 3.55, 2.6, -16.3, 0, 0, 0, 1, 1, 2.2);
+    b.add('hull', rbox(0.4, 2.2, 4.4, 0.12), s * 3.3, 1.5, -9.8, 0, 0, -s * 0.12);
+    // crescent wings, dark inlay, a gold-tipped spire and the team light at each tip
+    both('hull', plate([[3.5, -6], [8, -2.5], [11.8, 3], [13.6, 9.5], [13.7, 16], [11.6, 10.8], [8.6, 8.6], [3.5, 9]], 0.5, 0.12));
+    b.add('dark', plate([[5, -2.6], [8, 0], [11, 4.6], [12.4, 9], [9.2, 6.6], [5, 6.4]], 0.1, 0.03), 0, 0.33, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', coneUp(0.42, 4.6, 6), s * 13.3, 0, 10.6, 0.5, 0, 0); b.add('trim', coneUp(0.17, 1, 6), s * 13.3, 3.7, 12.65, 0.5, 0, 0);
+    b.add('accent', new THREE.SphereGeometry(0.5, 8, 6), s * 13.65, 0, 8.4);
+    // an organ under each wing root
+    b.add('hull', pod, s * 7.2, -0.3, 0); b.add('trim', torusZ(1.62, 0.2, 6, 20), s * 7.2, -0.3, 17.4);
+    organPipes(b, s * 7.2, 0.35, 17.2, 3, 0.45, 1.9, 3.2, 2.2); organPipes(b, s * 7.2, -0.75, 17.2, 2, 0.45, 1.0, 2.4, 2.4);
+    buttress(b, s, H, 1.4, 4.6, 7.6, 1); buttress(b, s, H, 4.4, 3.2, 7.6, 1);
+    // the arch, with a small spire on each shoulder
+    both('hull', arch); both('trim', rim);
+    b.add('dark', coneUp(0.62, 5, 6), s * 4.0, 6.0, lean(5.4) + 0.2, 0.25, 0, 0); b.add('trim', coneUp(0.17, 1, 6), s * 4.0, 10.4, lean(5.4) + 1.35, 0.25, 0, 0);
+  }
+  const top = lean(AH);
+  b.add('dark', coneUp(0.85, 5.6, 6), 0, AH + 0.5, top, 0.3, 0, 0); b.add('trim', coneUp(0.2, 1.2, 6), 0, AH + 5.4, top + 1.55, 0.3, 0, 0);
+  b.add('glow', new THREE.SphereGeometry(0.34, 8, 6), 0, AH + 6.75, top + 1.95);
+  // stern and turret mount
+  b.add('hull', cylZ(2.5, 2.9, 2.4, 20), 0, 0, 19.6, 0, 0, 0, 1, 0.7, 1); b.add('trim', torusZ(2.5, 0.16, 6, 24), 0, 0, 20.8, 0, 0, 0, 1, 0.7, 1);
+  organPipes(b, 0, 0.5, 19.6, 5, 0.42, 3.6, 4.4, 2.4); organPipes(b, 0, -0.6, 19.6, 3, 0.42, 1.9, 3.2, 2.4);
+  b.add('hull', new THREE.CylinderGeometry(2.1, 2.7, 2.2, 18), 0, 2.8, 9.5); b.add('trim', new THREE.CylinderGeometry(2.2, 2.1, 0.25, 18), 0, 3.8, 9.5);
+  const out = finishF(b, M);
+  return { ...out, M };
 }
 
 const BUILDERS = { scat: buildScat, shuffle: buildShuffle, lowdown: buildLowdown, hihat: buildHiHat,

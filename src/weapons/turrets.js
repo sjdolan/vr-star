@@ -28,6 +28,12 @@ export function frameOf(t) {
 export const azOf = (t, d) => Math.atan2(d.dot(t.R), d.dot(t.F));
 export const elOf = (t, d) => Math.asin(clamp(d.dot(t.U), -1, 1));
 const cone = new THREE.Vector3();
+// Is direction d (at elevation el) in one of the sectors [az from, az to, el from, el to] (degrees) that the ship's own hull blocks?
+function inSectors(t, d, el, sectors) {
+  if (!sectors) return false;
+  const az = azOf(t, d) / DEG;
+  return sectors.some(([a0, a1, e0, e1]) => (a0 <= a1 ? az >= a0 && az <= a1 : az >= a0 || az <= a1) && el >= e0 && el <= e1);   // a0 > a1: the sector wraps through 180
+}
 // Is a ship-space direction d (unit) inside this turret's arc?
 export function turretAllows(t, d) {
   frameOf(t);
@@ -35,14 +41,7 @@ export function turretAllows(t, d) {
     const r = t.rules, el = elOf(t, d) / DEG;
     if (el < r.elMin || el > r.elMax) return false;
     for (const [x, y, z, deg] of r.cones || []) if (d.dot(cone.set(x, y, z)) > Math.cos(deg * DEG)) return false;
-    if (r.sectors) {
-      const az = azOf(t, d) / DEG;
-      for (const [a0, a1, e0, e1] of r.sectors) {
-        const inAz = a0 <= a1 ? az >= a0 && az <= a1 : az >= a0 || az <= a1;   // a0 > a1: the sector wraps through 180
-        if (inAz && el >= e0 && el <= e1) return false;
-      }
-    }
-    return true;
+    return !inSectors(t, d, el, r.sectors);
   }
   const T = CONFIG.turrets;
   const el = Math.asin(clamp(d.y * t.up, -1, 1)) / DEG;
@@ -50,7 +49,7 @@ export function turretAllows(t, d) {
   if (d.z > Math.cos(T.aftDeg * DEG)) return false;                                   // dead astern
   if (t.up < 0 && -d.z > Math.cos(T.bowDeg * DEG)) return false;                      // ventral: the bow is in the way
   if (t.up > 0 && -d.z > 0 && Math.abs(Math.atan2(d.x, -d.z)) < T.towerAzDeg * DEG && el < T.towerElDeg) return false; // dorsal: the bridge tower
-  return true;
+  return !inSectors(t, d, el, t.blocked);   // (a faction's own hull)
 }
 export const dirOf = (t, az, el, out) => {
   frameOf(t);
@@ -61,7 +60,7 @@ export const dirOf = (t, az, el, out) => {
 export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeavy }) {
   const T = CONFIG.turrets;
   const turrets = parts.map((p) => frameOf({
-    id: p.id, label: p.label || p.id.toUpperCase(), up: p.up, U: p.U, R: p.R, F: p.F, yawSign: p.yawSign, rules: p.rules, flank: p.flank || 0,
+    id: p.id, label: p.label || p.id.toUpperCase(), up: p.up, U: p.U, R: p.R, F: p.F, yawSign: p.yawSign, rules: p.rules, blocked: p.blocked, flank: p.flank || 0,
     scale: p.scale || 1, heavy: !!p.heavy, slot: -1, dmg: p.dmg ?? 1,
     base: p.base, yawGroup: p.yawGroup, pitchGroup: p.pitchGroup, muzzles: p.muzzles,
     az: 0, el: 25 * DEG, crew: 'ai', target: null, retarget: Math.random() * 0.4, cooldown: 0, side: 1, aim: new THREE.Vector3(), __rhBeat: -1, firing: false,
