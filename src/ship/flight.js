@@ -26,6 +26,7 @@ export function createFlight(ship, onToggle) {
     forward: new THREE.Vector3(0, 0, -1),
     impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
     nudge: new THREE.Vector3(), // thruster velocity (world space) added on top of vel; fades in normal flight, sticks in drift
+    thrusterMul: { accel: 1, maxNudge: 1 },   // your ship's thruster upgrades (run/items.js): CONFIG.thrusters is shared with the AI ships
     drift: false,         // true = engine off, momentum preserved
     realigning: false,    // true while the travel direction swings back to the nose after drift
     vel: new THREE.Vector3(0, 0, -f.minSpeed), // the ship's own velocity (world space), without rebound pushes
@@ -97,13 +98,13 @@ export function createFlight(ship, onToggle) {
 
       state.forward.set(0, 0, -1).applyQuaternion(ship.quaternion);
       // Thrusters: controls.thrustX (+right), thrustY (+up), thrustZ (+forward), each -1..1, in the ship's own axes.
-      const T = CONFIG.thrusters;
+      const T = CONFIG.thrusters, up = state.thrusterMul;
       const tx = clampU(controls.thrustX || 0), ty = clampU(controls.thrustY || 0), tz = clampU(controls.thrustZ || 0);
       if (tx || ty || tz) {
-        thrustVec.set(tx, ty, -tz).applyQuaternion(ship.quaternion).multiplyScalar(T.accel * dt);
+        thrustVec.set(tx, ty, -tz).applyQuaternion(ship.quaternion).multiplyScalar(T.accel * up.accel * dt);
         state.nudge.add(thrustVec);
         const n = state.nudge.length();
-        if (n > T.maxNudge) state.nudge.multiplyScalar(T.maxNudge / n);
+        if (n > T.maxNudge * up.maxNudge) state.nudge.multiplyScalar(T.maxNudge * up.maxNudge / n);
       }
       if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
       state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
