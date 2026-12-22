@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, cockpitPalette } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
 
 const COL = CONFIG.cockpit.colors;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -238,7 +238,8 @@ export function createCockpitDetail(ship, glowMat) {
   for (let k = 0; k < 9; k++) B.box(0, -1.075, -1.0 + k * 0.1, 0.46, 0.012, 0.03, 0x3d4655);
   for (const x of [-0.2, 0.2]) B.box(x, -1.07, -0.62, 0.03, 0.02, 0.9, 0x1c2129);
 
-  const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), vertexColors: true, emissive: cockpitPalette() ? cockpitPalette().glow : 0x222c2a });
+  const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), vertexColors: true, emissive: 0x222c2a });
+  onCockpitPalette((P) => hullMat.emissive.setHex(P ? P.glow : 0x222c2a));
   root.add(new THREE.Mesh(B.merge(), hullMat));
   roofGroup.add(new THREE.Mesh(R.merge(), hullMat));
 

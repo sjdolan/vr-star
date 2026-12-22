@@ -29,21 +29,38 @@ export const COCKPIT_PALETTES = {
   teal: { base: ['#6fd0c4', '#62c4b8', '#7edcd0', '#58b8ac'], chip: '#e6fff9', stripe: 'rgba(255,200,40,0.8)', tint: 0xffffff, glow: 0x2f7a70, classic: ['#4fa89e', '#479c92', '#59b4a9', '#40918a', '#62bdb2'] },
   lilac: { base: ['#c9b8e6', '#bda9dc', '#d6c8ee', '#b09bd2'], chip: '#fff5ff', stripe: 'rgba(255,110,160,0.75)', tint: 0xffffff, glow: 0x65559a, classic: ['#9c8bc0', '#9180b6', '#a899cb', '#8574aa', '#b3a5d4'] },
 };
-export function cockpitPalette() {
-  let n = 'default';
-  try { n = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
-  return COCKPIT_PALETTES[n] || null;
+export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac'];
+export const COCKPIT_PALETTE_LABELS = { default: 'CLASSIC GREEN', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC' };
+let paletteName = 'default';
+try { paletteName = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
+if (!(paletteName in COCKPIT_PALETTES)) paletteName = 'default';
+const paletteListeners = [];
+export function cockpitPalette() { return COCKPIT_PALETTES[paletteName] || null; }
+export function cockpitPaletteName() { return paletteName; }
+// Run fn(palette-or-null) now and again every time the colour scheme changes (for materials made from the palette).
+export function onCockpitPalette(fn) { paletteListeners.push(fn); fn(cockpitPalette()); }
+// Switch scheme live: repaint the shared plate textures in place and tell the materials. Remembered in the browser.
+export function setCockpitPalette(name) {
+  if (!(name in COCKPIT_PALETTES) || name === paletteName) return;
+  paletteName = name;
+  try { localStorage.setItem('vrstar.cockpitPalette', name); } catch (e) {}
+  const cached = metalCache.cockpit;
+  if (cached) {
+    const c = cached.image; c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    paintMetal(c.getContext('2d'), c.width, 'cockpit'); cached.needsUpdate = true;
+    const ink = inkCanvas.get(cached.source);
+    if (ink) { inkMetalCanvas('cockpit', ink); const tw = inkTwins.get(cached); if (tw) tw.needsUpdate = true; }
+  }
+  for (const fn of paletteListeners) fn(cockpitPalette());
 }
 
 let tread = null;
 const metalCache = {};
 // variant 'cockpit' = green-grey armour; 'ship' = light neutral paint (tinted by the material colour)
-export function metalTexture(variant = 'cockpit') {
-  if (metalCache[variant]) return metalCache[variant];
+function paintMetal(g, S, variant) {
   const P = variant === 'cockpit' ? cockpitPalette() : null;
   const tones = P ? P.classic : variant === 'ship' ? ['#dfe3ea', '#d3d8e0', '#e6e9ee', '#c8ced8', '#ecefF3'] : ['#6b7d79', '#627370', '#74857f', '#586965', '#7c8e89'];
-  metalCache[variant] = make(256, (g, S) => {
-    // 2 x 2 plates with slightly different paint
+  // 2 x 2 plates with slightly different paint
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
       g.fillStyle = tones[(rnd() * tones.length) | 0]; g.fillRect(i * S / 2, j * S / 2, S / 2, S / 2);
       const gr = g.createLinearGradient(0, j * S / 2, 0, (j + 1) * S / 2); gr.addColorStop(0, 'rgba(255,255,255,0.07)'); gr.addColorStop(1, 'rgba(0,0,0,0.16)');
@@ -70,7 +87,10 @@ export function metalTexture(variant = 'cockpit') {
     }
     // grime streaks running down
     for (let k = 0; k < 10; k++) { const x = rnd() * S, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.12)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 5, S); }
-  });
+}
+export function metalTexture(variant = 'cockpit') {
+  if (metalCache[variant]) return metalCache[variant];
+  metalCache[variant] = make(256, (g, S) => paintMetal(g, S, variant));
   inkSource.set(metalCache[variant].source, () => inkMetalCanvas(variant));
   return metalCache[variant];
 }
@@ -116,8 +136,8 @@ function hatchPatch(g, cx, cy, r, ang, gap, alpha) {
   }
 }
 
-function inkMetalCanvas(variant) {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+function inkMetalCanvas(variant, into) {
+  const S = 512, c = into || document.createElement('canvas'); c.width = c.height = S;   // (resizing clears an old canvas)
   const g = c.getContext('2d');
   const ship = variant === 'ship';
   const P = ship ? null : cockpitPalette();
