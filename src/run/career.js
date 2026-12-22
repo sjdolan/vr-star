@@ -5,12 +5,14 @@
 //     xp, rank (index into CONFIG.run.career.ranks), title, next (the rank after this one, or null), progress (0..1 towards it)
 //     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'wingman:1', 'offers')
 //     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
+//     volume, volumeOpen   how hard the next run is, and the hardest you may choose (run/volume.js); setVolume(v); openVolume(v) -> was it new?
 //     earn(outcome, kind, mission) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
 //   }
 //   Ranks only ADD things: whatever is not named in a rank's `unlocks` was always there.
-//   Saved in localStorage 'vrstar.career': { v, xp, starter }. Fields it does not know are kept; migrate, never wipe.
+//   Saved in localStorage 'vrstar.career': { v, xp, starter, volume, volumeOpen }. Fields it does not know are kept; migrate, never wipe.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { VOLUME_MAX } from './volume.js';
 import { readSave, writeSave } from './saves.js';
 
 const KEY = 'vrstar.career';
@@ -31,6 +33,7 @@ export function createCareer() {
   let data;
   const save = () => writeSave(KEY, data);
   const rankAt = (xp) => { let i = 0; while (i + 1 < C.ranks.length && xp >= C.ranks[i + 1].xp) i++; return i; };
+  const BASE = CONFIG.run.volume.base, level = (v, max) => (Number.isFinite(v) ? Math.max(BASE, Math.min(max, Math.floor(v))) : BASE);
   const career = {
     reload() {
       const d = readSave(KEY);
@@ -46,6 +49,10 @@ export function createCareer() {
     get starters() { return C.starters.filter((s) => career.has('ship:' + s)); },
     get starter() { return career.starters.includes(data.starter) ? data.starter : CONFIG.run.startShip; },
     setStarter(ship) { if (!career.starters.includes(ship)) return false; data.starter = ship; save(); return true; },
+    get volumeOpen() { return level(data.volumeOpen, VOLUME_MAX); },
+    get volume() { return level(data.volume, career.volumeOpen); },
+    setVolume(v) { data.volume = level(v, career.volumeOpen); save(); },
+    openVolume(v) { if (level(v, VOLUME_MAX) <= career.volumeOpen) return false; data.volumeOpen = level(v, VOLUME_MAX); save(); return true; },
     earn(outcome, kind, last, m) {
       const out = missionXp(outcome, kind, last, m), from = data.xp, r0 = career.rank;
       if (out.total) { data.xp += out.total; save(); }

@@ -17,7 +17,7 @@ export function difficultyFor(kind, row, sectorDef = null) {
 // one more once the enemy pilots are VETERAN or better.
 export function dangerFor(kind, row, sectorDef = null) {
   const base = CONFIG.run.missions[missionKey(kind, sectorDef)], M = missionDef(kind, sectorDef);
-  const d = base.danger - (M !== base ? 1 : 0) + (M.foes.length && difficultyFor(kind, row, sectorDef) >= 3 ? 1 : 0);
+  const d = base.danger - (base.easy && M !== base ? 1 : 0) + (M.foes.length && difficultyFor(kind, row, sectorDef) >= 3 ? 1 : 0);
   return Math.max(1, Math.min(CONFIG.difficulty.danger.length, d));
 }
 
@@ -26,7 +26,14 @@ export const missionKey = (kind, sectorDef) => (kind === 'boss' && sectorDef && 
 // In a sector marked `easy` (the first) a mission's own `easy` block, if it has one, replaces those parts of it (fewer foes, usually).
 export function missionDef(kind, sectorDef = null) {
   const M = CONFIG.run.missions[missionKey(kind, sectorDef)];
+  if (M && M.boss && sectorDef && sectorDef.bossWave) return louderBoss(M, sectorDef);
   return M && M.easy && sectorDef && sectorDef.easy ? { ...M, ...M.easy } : M;
+}
+// Volume 10 and up (run/volume.js): the boss launches one more wave after its own last one.
+function louderBoss(M, sectorDef) {
+  const B = sectorDef.bossWave, waves = M.script.waves, last = Math.max(...waves.map((w) => w.at));
+  const foes = B.foes.map((s) => [s === 'gunboat' ? B.gunboats[sectorDef.faction] : s, 'ace', null, { hold: 'encore' }]);
+  return { ...M, info: `${M.info}, and one more wave`, foes: [...M.foes, ...foes], script: { ...M.script, waves: [...waves, { group: 'encore', at: last + B.after, from: 'boss', msg: B.msg }] } };
 }
 
 // --- Faction-owned sectors (phase 5b): the mission lists are written with Collective ships; in a faction's sector each foe

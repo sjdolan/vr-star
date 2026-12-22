@@ -2,7 +2,8 @@
 // patchbay.js - THE PATCHBAY: the campaign's home screen between runs (design doc phase 7).
 //
 //   ctx.openPatchbay() shows it (the title's CAMPAIGN, the sector map's and the results screen's PATCHBAY button); ctx.game.state is
-//   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in,
+//   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in, the volume (how hard the next
+//   run is: run/volume.js), the people who remember you, the codex (run/codexPage.js),
 //   continue / new run, and the backup file (run/saves.js).
 //   Up / down / left / right and Enter / A / trigger, or click / point at a button. Esc / B: the title screen.
 // ---------------------------------------------------------------------------
@@ -11,6 +12,8 @@ import { createMenuPanel } from '../ui/menuPanel.js';
 import { SPEECH, fontsReady } from '../ui/comic.js';
 import { ITEMS, CAT_COL } from './items.js';
 import { shipLabel } from './fleet.js';
+import { createCodexPage } from './codexPage.js';
+import { volumeText } from './volume.js';
 import { protect, downloadBackup, chooseBackup, applyBackup } from './saves.js';
 
 const W = 1280, H = 960;
@@ -27,19 +30,22 @@ export function unlockName(u) {
 }
 
 export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
-  const L = CONFIG.launch, game = ctx.game, C = CONFIG.run.career;
+  const L = CONFIG.launch, game = ctx.game, C = CONFIG.run.career, V = CONFIG.run.volume;
   let sel = 'go', key = '', sure = null, note = null, backup = null, safe = null, up = false, page = 'home';   // sure = the button that waits for a second press; note = { text, col }
 
   // --- the buttons: rows of { id, label, sub, col, do } ---
   function rows() {
+    if (page === 'codex') return codex.rows(goHome);
     const save = run.summary(), career = run.career, more = career.starters.length > 1;
     const sector = save && CONFIG.run.sectors[save.sectorIdx];
     const top = [];
-    if (save) top.push({ id: 'go', label: 'CONTINUE RUN', sub: `${sector.name || 'Sector ' + (save.sectorIdx + 1)}, ${save.stats.missions} missions won`, col: GREEN, do: () => leave(() => ctx.openRun()) });
+    if (save) top.push({ id: 'go', label: 'CONTINUE RUN', sub: `${sector.name || 'Sector ' + (save.sectorIdx + 1)}, ${save.stats.missions} missions won${save.volume > V.base ? `, volume ${save.volume}` : ''}`, col: GREEN, do: () => leave(() => ctx.openRun()) });
     top.push({ id: save ? 'new' : 'go', label: save && sure === 'new' ? 'END IT AND START AGAIN?' : 'NEW RUN', sub: save ? (sure === 'new' ? 'Press again: the run in progress is lost' : 'Ends the run in progress') : 'From the galaxy\'s rim to its core', col: save ? (sure === 'new' ? RED : CYAN) : GREEN, do: startNew });
     top.push({ id: 'ship', label: `START IN: ${shipLabel(career.starter)}`, sub: more ? 'Press to change your free ship' : 'More free ships come with your rank', col: more ? VIOLET : DIM, do: nextStarter });
+    top.push({ id: 'volume', label: `VOLUME ${career.volume}`, sub: career.volumeOpen > V.base ? 'Press to change how hard it is' : 'Win at the Core to turn it up', col: career.volumeOpen > V.base ? GOLD : DIM, do: nextVolume });
     const low = [
       { id: 'people', label: page === 'people' ? 'RANKS AND SHIPS' : 'PEOPLE', col: PINK, do: () => { page = page === 'people' ? 'home' : 'people'; } },
+      { id: 'codex', label: `CODEX ${run.codex.found}/${run.codex.total}`, col: CYAN, do: () => { page = 'codex'; codex.open(); sel = codex.first; } },
       { id: 'save', label: 'SAVE BACKUP', col: DIM, do: saveFile },
       { id: 'load', label: backup ? 'REPLACE EVERYTHING?' : 'LOAD BACKUP', col: backup ? RED : DIM, do: loadFile },
       { id: 'title', label: 'TITLE MENU', col: DIM, do: () => leave(() => ctx.openTitle()) },
@@ -51,7 +57,8 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   const current = () => all().find((b) => b.id === sel) || all()[0];
 
   // --- what they do ---
-  function leave(then) { P.mesh.visible = false; up = false; then(); }
+  function goHome() { codex.close(); page = 'home'; sel = 'codex'; key = ''; }
+  function leave(then) { codex.close(); P.mesh.visible = false; up = false; then(); }
   function startNew() {
     if (run.hasSave() && sure !== 'new') { sure = 'new'; return; }
     leave(() => { run.abandon(); ctx.openRun(); });
@@ -60,6 +67,16 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     const s = run.career.starters;
     if (s.length > 1) run.career.setStarter(s[(s.indexOf(run.career.starter) + 1) % s.length]);
     else note = { text: `The ${shipLabel(C.starters[1])} is yours at ${C.ranks[1].xp} XP.`, col: VIOLET };
+  }
+  function nextVolume() {
+    const c = run.career;
+    if (c.volumeOpen > V.base) c.setVolume(c.volume >= c.volumeOpen ? V.base : c.volume + 1);
+    note = volumeNote();
+  }
+  function volumeNote() {
+    const c = run.career, v = c.volume;
+    if (c.volumeOpen === V.base) return { text: `Win at the Core to open Volume ${V.base + 1}: ${volumeText(V.base + 1)}.`, col: VIOLET };
+    return { text: `Your next run, Volume ${v}: ${volumeText(v)}${v > V.base + 1 ? ', and all that comes before it' : ''}.`, col: GOLD };
   }
   // The browser's file windows need a real click or key press, and cannot open inside VR.
   function filesWork() {
@@ -114,6 +131,8 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   const box = (x, y, w, h, col) => S.panel(x, y, w, h, col);
   const bar = (x, y, w, h, f, col) => { g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x, y, w, h, h / 2); g.fill(); g.fillStyle = col; rrect(x, y, Math.max(h, w * f), h, h / 2); g.fill(); };
 
+  const codex = createCodexPage({ P, ctx, run, W, fit, box });
+
   function drawRanks() {
     const x = 40, y = 112, w = 690, k = run.career, next = k.next;
     box(x, y, w, 520, 'rgba(255,138,240,0.6)');
@@ -147,7 +166,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
       text(cut(what, w - 52, 17), x + 26, cy + 15, 17, items.length ? CAT_COL[ITEMS[items[0][0]].cat] : '#8aa8b8', 'left', 'normal');
     });
     box(x, 518, w, 114, 'rgba(127,182,214,0.5)');
-    [['RUNS', b.runs], ['CORE WINS', b.victories], ['BEST RUN', `${b.missions} missions`]].forEach(([a, v], i) => {
+    [['RUNS', b.runs], ['CORE WINS', b.victories], ['BEST RUN', `${b.missions} mission${b.missions === 1 ? '' : 's'}`]].forEach(([a, v], i) => {
       const cx = x + 80 + i * 158;
       text(a, cx, 552, 17, '#9fd8ee'); text(`${v}`, cx, 592, fit(`${v}`, 150, 30), '#ffffff');
     });
@@ -186,23 +205,27 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
   function draw() {
     const list = all(), cur = current();
-    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known()]);
+    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known(), page === 'codex' && codex.state, run.career.volume]);
     if (k === key) return;
     key = k;
-    S.page('patchbay'); S.heading('THE PATCHBAY', 44, 60, 78, 'left', 480, 'pink');
-    S.note('Your ranks stay with you, and so do the ships and wingmen who get home', W - 36, 62, 20, 'right', 690);
-    if (page === 'people') drawPeople(); else { drawRanks(); drawStore(); }
-    const say = note || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
+    S.page('patchbay'); S.heading(page === 'codex' ? 'THE CODEX' : 'THE PATCHBAY', 44, 60, 78, 'left', 480, 'pink');
+    S.note(page === 'codex' ? 'Every enemy you have beaten, the music, and your record' : 'Your ranks stay with you, and so do the ships and wingmen who get home', W - 36, 62, 20, 'right', 690);
+    if (page === 'codex') { if (codex.draw(cur.id)) key = ''; }   // (pictures still to take: again next frame)
+    else if (page === 'people') drawPeople(); else { drawRanks(); drawStore(); }
+    const say = page === 'codex' ? null : note || (cur.id === 'volume' ? volumeNote() : null) || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
     if (say) S.note(say.text, W / 2, 669, 24);
-    for (const b of list) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col);
-    S.note('Arrows / stick: move   |   Enter / A / trigger: choose   |   Esc / B: title menu   |   or click', W / 2, 916, 17);
+    for (const b of list) if (!b.card) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col);
+    S.note(`Arrows / stick: move   |   Enter / A / trigger: choose   |   Esc / B: ${page === 'home' ? 'title menu' : 'back'}   |   or click`, W / 2, 916, 17);
     P.flush();
   }
 
   function move(dx, dy) {
     const r = rows(), row = Math.max(0, r.findIndex((l) => l.some((b) => b.id === sel))), i = Math.max(0, r[row].findIndex((b) => b.id === sel));
     if (dx) choose(r[row][(i + dx + r[row].length) % r[row].length].id);
-    else { const to = r[(row + 1) % 2]; choose(to[Math.min(to.length - 1, i)].id); }
+    else {   // the button nearest to this one in the next row
+      const from = r[row][i].rect, mid = from.x + from.w / 2, off = (b) => Math.abs(b.rect.x + b.rect.w / 2 - mid);
+      choose(r[(row + dy + r.length) % r.length].reduce((a, b) => (off(b) < off(a) ? b : a)).id);
+    }
   }
 
   fontsReady.then(() => { key = ''; });
@@ -212,14 +235,15 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     protect().then((ok) => { safe = ok; });   // (asked here, not at page load: by now there is something worth keeping)
     ctx.entities.emit('menuOpen', {});
   };
-  ctx.patchbay = { mesh: P.mesh, get sel() { return current().id; }, get note() { return note; }, buttons: () => all().map((b) => ({ id: b.id, label: b.label, rect: b.rect })) };   // (for the tests)
+  ctx.patchbay = { mesh: P.mesh, get sel() { return current().id; }, get note() { return note; }, get page() { return page; }, buttons: () => all().map((b) => ({ id: b.id, label: b.label, rect: b.rect })) };   // (for the tests)
 
   return {
     pointerTarget: P.pointerTarget,
     // Every frame: returns true while this screen owns the controls.
     update(dt, inVR) {
-      if (game.state !== 'patchbay') { if (up) { up = false; P.mesh.visible = false; } return false; }
+      if (game.state !== 'patchbay') { if (up) { up = false; codex.close(); P.mesh.visible = false; } return false; }
       const inp = P.input(ctx.controls, inVR);
+      if (inp.back && page !== 'home') { if (page === 'codex') goHome(); else page = 'home'; audio.select(); return true; }
       if (inp.back) { leave(() => ctx.openTitle()); return true; }
       if (inp.x) move(inp.x, 0); else if (inp.y) move(0, inp.y);
       if (inp.ok) { press(current()); if (game.state !== 'patchbay') return true; }

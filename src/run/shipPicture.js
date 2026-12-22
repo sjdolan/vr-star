@@ -61,9 +61,11 @@ export function createShipPictures(ctx, w, h) {
     return out;
   }
 
+  const keyOf = (cls, faction, view) => `${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}|${view}`;
   return {
+    has: (cls, faction = null, view = 'front') => cache.has(keyOf(cls, faction, view)),   // taken already? (get takes it on the spot: a few milliseconds)
     get(cls, faction = null, view = 'front') {
-      const key = `${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}|${view}`;
+      const key = keyOf(cls, faction, view);
       if (!cache.has(key)) {
         let pic = null;
         try { pic = photograph(cls, faction, view); } catch (e) { console.warn('no picture of', cls, e); }

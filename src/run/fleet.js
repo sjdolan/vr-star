@@ -120,7 +120,8 @@ export function createFleet(ctx, run) {
     return { name: free.length ? free[Math.floor(rnd() * free.length)] : `PILOT ${D().nextId}`, ship: P.ships[Math.floor(rnd() * P.ships.length)], pilot: P.pilots[Math.floor(rnd() * P.pilots.length)] };
   };
   // standing with the sector's owner changes its traders' prices
-  run.priceMult = () => {
+  run.priceMult = () => run.standingPrice() * run.rules.price;   // (a loud run's traders charge more: run/volume.js)
+  run.standingPrice = () => {
     const d = D(), own = R.sectors[d.sectorIdx].faction, st = own && d.standing && d.standing[own] !== undefined ? d.standing[own] : 0;
     return Math.max(0.75, Math.min(1.25, 1 - R.loans.priceStanding * st));
   };

@@ -261,7 +261,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.player.respawn();                         // full shields + hull
     match.endOnPlayerOut = !!(spec && spec.endOnPlayerOut);
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
-    ctx.rhythm.begin(rhythmOn, spec && Number.isInteger(spec.track) ? spec.track : game.track);   // (a campaign sector has its own track)                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.rhythm.begin(rhythmOn, spec && Number.isInteger(spec.track) ? spec.track : game.track, (spec && spec.tempo) || 1);   // (a campaign sector has its own track)                // rhythm mode: start the music and the beat clock (or leave it off)
     ctx.classes.apply(lb.slots[0].ship, lb.slots[0].faction);   // your ship's class numbers go on top of the pacing (faction: the big ships' paint)
     if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
     if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over

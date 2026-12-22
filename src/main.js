@@ -16,6 +16,7 @@ import { createReticle } from './ship/reticle.js';
 import { createTargeting } from './ship/targeting.js';
 import { createLasers } from './weapons/lasers.js';
 import { createRhythm } from './rhythm/rhythm.js';
+import { createBackingDrones } from './weapons/backingDrones.js';
 import { createDrones } from './enemies/drones.js';
 import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
@@ -156,6 +157,7 @@ ctx.warmMeshes = [];                            // meshes to pre-compile at star
 const lasers = createLasers(scene, ship, ctx.warmMeshes);
 entities.add(lasers);
 entities.add(createDrones(scene, ctx));
+ctx.backingDrones = createBackingDrones(ship, ctx, lasers, audio); entities.add(ctx.backingDrones);   // the Backing Vocals upgrade
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
 // AI pilots, built once; the lobby sets each one's ship, team and colour (see modes.js).
 const pool = Array.from({ length: Math.max(CONFIG.lobby.maxPilots, CONFIG.run.maxShips) - 1 }, (_, i) => createFighter(scene, ctx, { kind: 'foe', accent: CONFIG.foeColors[i % CONFIG.foeColors.length] }));   // (a campaign mission may use more of them than the lobby)
