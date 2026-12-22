@@ -12,6 +12,8 @@ p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
+// (a new screen takes a moment to accept input: longer on a busy machine)
+const enter = async () => { await p.waitForFunction(() => window.__vrstar.game.state !== 'run' || window.__vrstar.runScreen.armed, null, { timeout: 20000 }).catch(() => {}); await p.keyboard.press('Enter'); };
 await p.goto('http://127.0.0.1:5199/?lobby');
 await p.evaluate(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await p.waitForTimeout(3500);
@@ -19,9 +21,9 @@ await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);
 ok((await mode()) === 'story', 'a new run opens on a story card');
 ok((await p.evaluate(() => window.__vrstar.runScreen.story.id)) === 'intro', 'the intro card first');
 await p.waitForTimeout(3200); await p.screenshot({ path: out + '/story-intro.png' });
-for (let i = 0; i < 4 && (await mode()) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
+for (let i = 0; i < 4 && (await mode()) === 'story'; i++) { await enter(); await p.waitForTimeout(500); await enter(); await p.waitForTimeout(600); }
 ok((await mode()) === 'reward', 'then the free upgrade (' + (await mode()) + ')');
-for (let i = 0; i < 8 && (await mode()) === 'reward'; i++) { await p.waitForTimeout(600); await p.keyboard.press('Enter'); await p.waitForTimeout(400); }   // (a card takes no key for its first moments)
+for (let i = 0; i < 8 && (await mode()) === 'reward'; i++) { await p.waitForTimeout(600); await enter(); await p.waitForTimeout(400); }   // (a card takes no key for its first moments)
 ok((await mode()) === 'map', 'then the map');
 await p.screenshot({ path: out + '/map-syndicate.png' });
 // a regular mission in the Syndicate sector: foes are Syndicate ships
@@ -34,13 +36,13 @@ await p.evaluate(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(1
 ok((await mode()) === 'result', 'quitting a mission = retreat result');
 const kill = () => p.evaluate(() => { const c = window.__vrstar; for (const f of c.fighters.all) if (f.active && !f.dead && f.team !== c.player.team && f.role === 'boss') f.hit(99999, f.position, { source: c.player }); });
 for (const si of (process.env.SECTORS || '0,1,2,3').split(',').map(Number)) {   // (SECTORS=0,1 flies only those bosses)
-  await p.evaluate((si) => { const c = window.__vrstar; c.run.data.sectorIdx = si; c.player.defenses.hull = c.player.defenses.maxHull; c.run.data.hullFrac = 1;
+  await p.evaluate((si) => { const c = window.__vrstar; c.run.data.sectorIdx = si; c.run.data.current = null; c.player.defenses.hull = c.player.defenses.maxHull; c.run.data.hullFrac = 1;
     const sec = c.CONFIG.run.sectors[si]; c.run.data.sector = { rows: [[{ id: 'x', kind: 'boss', row: sec.rows, next: [] }]], boss: null }; c.runScreen.show('map'); }, si);
   await p.waitForTimeout(4000);
-  await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+  await enter(); await p.waitForTimeout(900);
   ok((await mode()) === 'story', `sector ${si}: the boss taunts first`);
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/taunt-${si}.png` });
-  for (let i = 0; i < 3 && (await p.evaluate(() => window.__vrstar.game.state)) === 'run'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
+  for (let i = 0; i < 3 && (await p.evaluate(() => window.__vrstar.game.state)) === 'run'; i++) { await enter(); await p.waitForTimeout(500); }
   await p.waitForTimeout(3000);
   info = await p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, map: c.map, bosses: c.fighters.all.filter((f) => f.active && f.role === 'boss').map((f) => `${f.name}/${f.cls}/${f.faction}/${Math.round(f.defenses.maxHull)}`), foes: c.fighters.all.filter((f) => (f.active || f.held) && f.team !== c.player.team).length, allies: c.fighters.all.filter((f) => f.active && f.team === c.player.team).length, track: c.rhythm.track && c.rhythm.track.name }; });
   console.log(`sector ${si}`, JSON.stringify(info));
@@ -61,16 +63,18 @@ for (const si of (process.env.SECTORS || '0,1,2,3').split(',').map(Number)) {   
   const m = await mode(), sid = await p.evaluate(() => window.__vrstar.runScreen.story && window.__vrstar.runScreen.story.id);
   ok(m === 'story' && /^beaten_/.test(sid || ''), `sector ${si}: boss down -> last words (${m} ${sid})`);
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/beaten-${si}.png` });
-  for (let i = 0; i < 6 && (await mode()) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
+  for (let i = 0; i < 6 && (await mode()) === 'story'; i++) { await enter(); await p.waitForTimeout(500); }
+  if (si === 3) { ok((await mode()) === 'camp', 'after the finale you may store a ship'); await p.waitForTimeout(1500); await enter(); await p.waitForTimeout(1000); }
   const r = await p.evaluate(() => { const c = window.__vrstar; return { mode: c.runScreen.mode, last: c.run.last.outcome, victory: c.run.last.victory, idx: c.run.data.sectorIdx, story: c.run.data.story }; });
   console.log('  result', JSON.stringify(r));
   ok(r.mode === 'result' && r.last === 'win', `sector ${si}: results`);
-  if (si < 3) ok(r.idx === si + 1 && r.story.includes('arrive_' + ['syndicate', 'choir', 'authority', 'core'][si + 1]), `sector ${si}: on to the next sector, its arrival card queued`);
+  if (si < 3) ok(r.idx === si + 1 && (await p.evaluate(() => window.__vrstar.run.data.crossroads)), `sector ${si}: on to the next sector, carry on or retire`);
   else ok(r.victory, 'finale wins the run');
   await p.screenshot({ path: `${out}/result-${si}.png` });
-  if (si < 3) { await p.keyboard.press('Enter'); await p.waitForTimeout(900); ok((await mode()) === 'story', `sector ${si}: arrival card`); await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/arrive-${si + 1}.png` });
-    for (let i = 0; i < 6 && (await mode()) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); }
-    if ((await mode()) === 'reward') { await p.keyboard.press('Enter'); await p.waitForTimeout(600); } }
+  if (si < 3) { for (let i = 0; i < 6 && (await mode()) !== 'story'; i++) { if ((await mode()) === 'reward') { await p.evaluate(() => { window.__vrstar.run.takeReward(null); window.__vrstar.runScreen.show('map'); window.__vrstar.run.carryOn(); window.__vrstar.openRun(); }); } else await enter(); await p.waitForTimeout(1500); }
+    ok((await mode()) === 'story', `sector ${si}: arrival card`); await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/arrive-${si + 1}.png` });
+    for (let i = 0; i < 6 && (await mode()) === 'story'; i++) { await enter(); await p.waitForTimeout(500); }
+    if ((await mode()) === 'reward') { await enter(); await p.waitForTimeout(600); } }
 }
 // Garrison Orbit (no station) and the Core map, numbers
 for (const id of ['garrison', 'core', 'pulsar_syndicate']) {
