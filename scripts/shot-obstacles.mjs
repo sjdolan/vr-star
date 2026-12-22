@@ -1,5 +1,5 @@
 // Pictures of the maps and their obstacles without the cockpit, the draw loop stopped (one render per picture).
-// Needs vite dev on :5199 and PW_PATH.   node scripts/shot-obstacles.mjs <outdir> <map> [views: fwd,down,tunnel,spire,crystal,gate,mine]
+// Needs vite dev on :5199 and PW_PATH.   node scripts/shot-obstacles.mjs <outdir> <map> [views: fwd,down,up,side,back,tunnel,spire,crystal,gate,mine]
 const { chromium } = await import(process.env.PW_PATH);
 const [, , out, map, views = 'fwd,down,tunnel,spire,crystal,gate,mine'] = process.argv;
 const fs = await import('fs'); fs.mkdirSync(out, { recursive: true });
@@ -15,6 +15,7 @@ for (const v of views.split(',')) {
     const T = { tunnel: c.shapes.solid.list.find((r) => r.kind === 'tunnel'), spire: c.shapes.solid.list.find((r) => r.kind === 'spire'), crystal: c.shapes.solid.list.find((r) => r.kind === 'crystal'), gate: c.gates.list[0], mine: c.mines.list[0] }[v];
     if (v === 'fwd') { s.position.set(0, 0, 0); s.rotation.set(0.05, 0, 0); }
     else if (v === 'down') { s.position.set(0, 0, 0); s.rotation.set(-1.0, 0.4, 0, 'YXZ'); }
+    else if (v === 'side' || v === 'up' || v === 'back') { s.position.set(0, 0, 0); s.rotation.set(v === 'up' ? 1.1 : 0.1, v === 'side' ? 1.4 : v === 'back' ? 3.14 : 0, 0, 'YXZ'); }
     else if (!T) return null;
     else {
       const R = T.bound || 12, d = new V(0, 0, 1).applyQuaternion(T.quat); if (v === 'spire' || v === 'crystal') d.set(0.4, 0.15, 1).normalize(); d.y += 0.1; d.x += 0.2;

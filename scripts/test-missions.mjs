@@ -96,9 +96,9 @@ for (const kind of kinds) {
     // the rest
     for (let i = 1; i < 20; i++) {
       await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, -3); o.prev.copy(c.ship.position); }, i);
-      await p.waitForTimeout(80);
+      await p.evaluate(() => new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q))));
       await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, 3); }, i);
-      await p.waitForTimeout(150);
+      await p.waitForFunction((i) => { const o = window.__vrstar.objective.state; return !o || o.passed > i; }, i, { timeout: 3000 }).catch(() => {});
     }
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'all rings -> win: ' + s.result);
     ok(s.money >= 20 * 10 + 40, 'credits for rings + medal: ' + s.money);

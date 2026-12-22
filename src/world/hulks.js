@@ -21,7 +21,7 @@ import { metalTexture, projectUV } from '../ship/textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
-import { station, drumStation } from './stationDesign.js';
+import { station, drumStation, hubRing, spaceport, panelFrame } from './stationDesign.js';
 import { stationCentre } from './keepout.js';
 import { hulkSegments } from './solidKernels.js';
 
@@ -269,6 +269,9 @@ export function createHulks(scene) {
   const kind = CONFIG.station.kind;
   if (kind === 'tunnels') add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
   else if (kind === 'cylinder') add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
+  else if (kind === 'hub') { const q = new THREE.Quaternion(); if (CONFIG.planet.mega) q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmp.set(...CONFIG.planet.mega.towardStar).normalize()); add(make(hubRing(), stationCentre.clone(), q)); }   // (its axis along the tube)
+  else if (kind === 'port') add(make(spaceport(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0))));
+  else if (kind === 'frame') add(make(panelFrame(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0.1))));
   for (let i = 0; i < Math.min(fixed.length, H.count); i++) add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
   // 2) Loose wrecks scattered around.
   for (let i = fixed.length; i < H.count; i++) {
