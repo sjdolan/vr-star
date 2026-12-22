@@ -45,7 +45,7 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 //   paint  a faction paint (CONFIG.paints) for a reskinnable ship (the freighter); cargo = what a freighter carries (CONFIG.run.cargo)
 //   role   a job in the mission script ('scavenger', 'rescued', 'boss', ...: run/objectives.js)
 //   name   a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
-// Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull for a foe by sector.
+// Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull by sector to its ships marked { strike: true }.
 // standing = { authority, syndicate } (run.data.standing): at a boss, good standing with the owner thins out and turns its escorts.
 // extras = your own pilots for this mission (phase 6, run/fleet.js): [{ ship, pilot, faction, name, tag, level, lives }] in priority order.
 //   They take a generic mission wingman's place first (a plain SAWTOOTH / ARP on your side), then any free slot; the rest sit it out.
@@ -54,9 +54,9 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const R = CONFIG.run, key = missionKey(kind, sectorDef), M = R.missions[key], N = CONFIG.lobby.maxPilots;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
-  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale, paint: o.paint, cargo: o.cargo, role: o.role, name: o.name });
-  const foeLevel = difficultyFor(kind, row, sectorDef);
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;
+  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name });
+  const foeLevel = difficultyFor(kind, row, sectorDef);
   const foes = [];
   for (const [s, pilot, lives, o = {}] of M.foes) {
     const fs = o.faction || (CONFIG.classes.list[s] || {}).faction ? { ship: s, faction: o.faction || null } : factionShip(s, owner);

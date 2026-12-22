@@ -114,8 +114,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.out = false; f.guard = null; f.focus = null;
-      f.route = null; f.routeIdx = 0; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.active = !!slot; f.out = false; f.guard = null; f.focus = null; f.focusMul = 0;
+      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
@@ -356,7 +356,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         score = dg * ES.guardWeight + d * (1 - ES.guardWeight);
         if (!G.anchor && aimOf(s) === G) score *= ES.threatMul;   // going for my ship: deal with it first
       }
-      if (s === F) score *= AI.escort.focusMul;
+      if (s === F) score *= f.focusMul || AI.escort.focusMul;
       if (FA && FA.swarm && !G) { let n = 0; for (const o of ctx.ships) if (o !== f && o.team === f.team && !o.dead && o.target === s) n++; if (n) score *= Math.pow(FA.swarm, Math.min(n, 3)); }   // Syndicate: gang up
       if (FA && FA.focus && !G && lead && lead.target === s) score *= 0.45;   // Authority: the flight takes its leader's target
       if (s === tgt) score *= AI.stickiness;
@@ -1215,27 +1215,64 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
 
   // One frame of flying and fighting for a live ship (shared by the AI fighters and the autopilot).
-  // ROUTE mode (a freighter: run/objectives.js sets f.route = [Vector3...]): ignore the fight, head for each waypoint in turn
-  // (its turret still fires), and at the last one set f.arrived (the mission script jumps it out).
-  // A waypoint it makes no headway on for `stallTime` seconds (its obstacle sense keeps pushing it off) is skipped.
-  let routeBest = Infinity, routeStall = 0, routeAt = -1;
+  // ROUTE mode (a freighter: run/objectives.js sets f.route = [start, gate], a straight lane it has checked is clear): ignore the
+  // fight and hold the heading for the gate. None of the fighters' avoidance applies: it was forever turning the freighter off its
+  // line, and with its slow turn it never got back. All it does about trouble is ROLL (steerRoute) to bring its turret to bear, and
+  // slide sideways on its thrusters if some drifting rock gets close. At the gate it sets f.arrived (the mission script jumps it out).
+  const routeDir = new THREE.Vector3(), rollUp = new THREE.Vector3(), rollHit = { normal: new THREE.Vector3(), depth: 0 };
+  let rollRate = 0, rolling = false, threat = null, threatClock = 0;
   function routeFly(dt) {
-    const R = f.route, FR = CONFIG.freighter;
-    tgt = null; f.target = null; f.state = 'attack';
-    let wp0 = R[f.routeIdx];
-    while (wp0 && f.routeIdx < R.length - 1) {   // reached it, or already past it (it lies behind me and the next one is ahead)
-      const d = root.position.distanceTo(wp0);
-      v1.copy(R[f.routeIdx + 1]).sub(wp0);
-      if (d < FR.waypointRadius || v2.copy(root.position).sub(wp0).dot(v1) > 0) { f.routeIdx++; wp0 = R[f.routeIdx]; } else break;
-    }
-    desired.copy(wp0).sub(root.position);
-    const d = desired.length(); desired.normalize();
-    if (routeAt !== f.routeIdx) { routeAt = f.routeIdx; routeBest = d; routeStall = 0; }
-    if (d < routeBest - 5) { routeBest = d; routeStall = 0; } else routeStall += dt;
-    const last = f.routeIdx === R.length - 1;
-    if (routeStall > FR.stallTime) { if (!last) f.routeIdx++; else if (d < FR.stallArrive) f.arrived = true; routeStall = 0; }
-    if (last && d < FR.waypointRadius) f.arrived = true;
+    const R = f.route, FR = CONFIG.freighter, gate = R[R.length - 1];
+    tgt = null; f.target = null; f.state = 'attack'; f.avoidUrgency = 0; f.drift = false; f.realigning = false;
+    routeDir.copy(gate).sub(R[0]).normalize();
+    const left = v1.copy(gate).sub(root.position).dot(routeDir);   // metres to go along the lane (negative: past the gate)
+    if (left < FR.jumpDistance) f.arrived = true;
+    // steer for a point beyond the gate, so a freighter knocked off its line comes back gently instead of swinging round at the end
+    desired.copy(gate).addScaledVector(routeDir, FR.aimBeyond).sub(root.position).normalize();
     f.idleSpeed = E.cruiseSpeed;
+    // a rock drifting in close: slide away from it on the side thrusters, nose still on the gate
+    threatClock -= dt;
+    if (threatClock > 0) return;
+    threatClock = 0.2;
+    f.ctl.thrustX = f.ctl.thrustY = 0;
+    if (ctx.solids && ctx.solids.contact(v1.copy(root.position).addScaledVector(f.velocity, FR.slideAhead), E.hitRadius + FR.slideRange, rollHit)) {
+      v1.copy(rollHit.normal).applyQuaternion(qTmp.copy(root.quaternion).invert());
+      if (Math.abs(v1.x) > 0.25) f.ctl.thrustX = Math.sign(v1.x);
+      if (Math.abs(v1.y) > 0.25) f.ctl.thrustY = Math.sign(v1.y);
+    }
+    // who the turret should be looking at: the nearest enemy in its range
+    threat = null; let best = CONFIG.turrets.range * CONFIG.turrets.range;
+    for (const s of ctx.ships) {
+      if (s === f || s.dead || s.team === f.team) continue;
+      const d2 = s.position.distanceToSquared(root.position);
+      if (d2 < best) { best = d2; threat = s; }
+    }
+  }
+  // The nose turns only toward the gate; the roll (about the nose, so it never changes the heading) lifts the turret toward the threat.
+  function steerRoute(dt) {
+    const FR = CONFIG.freighter;
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    const off = fwd.angleTo(desired);
+    if (off > 1e-4) {
+      v1.crossVectors(fwd, desired);
+      if (v1.lengthSq() < 1e-10) v1.set(0, 1, 0).applyQuaternion(root.quaternion);
+      root.quaternion.premultiply(dq.setFromAxisAngle(v1.normalize(), Math.min(off, E.turnRate * DEG * dt))).normalize();
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    }
+    up.set(0, 1, 0).applyQuaternion(root.quaternion);
+    if (threat && !threat.dead) rollUp.copy(threat.position).sub(root.position).normalize(); else rollUp.copy(UP);   // (nobody near: back to level)
+    rollUp.addScaledVector(fwd, -rollUp.dot(fwd));
+    let want = 0;
+    if (rollUp.lengthSq() > 0.04) {   // (someone dead ahead or astern: no roll helps)
+      rollUp.normalize();
+      const a = Math.atan2(v1.crossVectors(up, rollUp).dot(fwd), up.dot(rollUp)), mag = Math.abs(a) / DEG;
+      if (mag > FR.rollStartDeg || !threat) rolling = true; else if (mag < FR.rollStopDeg) rolling = false;   // (the turret swings by itself for the rest)
+      if (rolling) want = Math.sign(a) * Math.min(FR.rollRate * DEG, Math.sqrt(1.6 * FR.rollAccel * DEG * Math.abs(a)));
+    }
+    const dv = FR.rollAccel * DEG * dt;
+    rollRate += clamp(want - rollRate, -dv, dv);
+    root.quaternion.premultiply(dq.setFromAxisAngle(fwd, rollRate * dt)).normalize();
+    angVel.set(0, 0, 0); bank = 0; body.rotation.z = 0;
   }
   // GOTO mode (a scavenger: f.goto = a point, set by run/objectives.js): fly there flat out, but fight back when someone is on
   // my tail (hit in the last few seconds, or an enemy close behind and aiming at me).
@@ -1261,13 +1298,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       formationFly(dist, dt);   // (Authority: hold formation until the fight is close)
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
     } else idle(dt);
-    holdPost();
-    if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
-    if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
-    avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
-    if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
-    separate();
-    steer(dt);
+    if (f.route) steerRoute(dt);
+    else {
+      holdPost();
+      if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
+      if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
+      avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
+      if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
+      separate();
+      steer(dt);
+    }
     nearClock -= dt;
     if (nearClock <= 0 && ctx.solids && tgt && dist < 600) { nearClock = 0.25; f.stats.fightT = (f.stats.fightT || 0) + 0.25; if (ctx.solids.contact(root.position, 70, nearHit)) f.stats.fightNearT = (f.stats.fightNearT || 0) + 0.25; }
     f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }

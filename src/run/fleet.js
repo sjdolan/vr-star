@@ -4,7 +4,7 @@
 //   Saved in run.data:
 //     fleet   [{ id, ship, hull }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
 //     escorts true = the ships you are not flying come along as AI escorts; false = they wait in the hangar
-//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into the next ship you own
+//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
 //     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
 //     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
 //   Any ship of yours that is shot down (by AI or under you) is LOST for the run.
@@ -81,12 +81,12 @@ export function createFleet(ctx, run) {
     return { fac, n };
   };
 
-  // --- a mission's extra pilots: loaners first (use them or lose them), then The Patch, then your other ships ---
+  // --- a mission's extra pilots: the ships you own first, then loaners (use them or lose them), then The Patch ---
   run.fleetExtras = () => {
     const d = D(), out = [];
+    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
     for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
     for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
-    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
     return out;
   };
 
@@ -98,7 +98,7 @@ export function createFleet(ctx, run) {
     // owned escorts carry their damage, like your own ship
     for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
   };
-  // the ships you could still jump into: escorts alive on the field first (nearest), then ships waiting in the hangar
+  // the ships you could still jump into: your own ships alive on the field, nearest first (one left in the hangar is out of reach)
   function candidates() {
     const m = run.mission, d = D();
     if (!m) return [];
@@ -106,8 +106,8 @@ export function createFleet(ctx, run) {
     for (const s of d.fleet) {
       if (s.id === m.flag || m.lost.has('ship:' + s.id)) continue;
       const f = fighterOf('ship:' + s.id);
-      if (f && (f.dead || f.out)) continue;
-      out.push({ s, f: f || null, dist: f ? f.position.distanceTo(ctx.ship.position) : 1e9 });
+      if (!f || f.dead || f.out) continue;
+      out.push({ s, f, dist: f.position.distanceTo(ctx.ship.position) });
     }
     return out.sort((a, b) => a.dist - b.dist);
   }
@@ -125,19 +125,16 @@ export function createFleet(ctx, run) {
       const c = candidates()[0];
       if (!c) return null;
       const m = run.mission;
-      let hull = c.s.hull, placed = false;
-      if (c.f) {   // an escort on the field: you take its place (and its damage)
-        hull = c.f.maxHull ? c.f.hull / c.f.maxHull : hull;
-        ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
-        c.f.vanish();
-        ctx.ships = ctx.ships.filter((x) => x !== c.f);
-        placed = true;
-      }
+      // you take the escort's place (and its damage)
+      const hull = c.f.maxHull ? c.f.hull / c.f.maxHull : c.s.hull;
+      ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
+      c.f.vanish();
+      ctx.ships = ctx.ships.filter((x) => x !== c.f);
       m.flag = c.s.id;
       if (ctx.items) ctx.items.restore();             // (upgrades come off, the new class goes on, the upgrades go back on top)
       ctx.classes.apply(c.s.ship);
       if (ctx.items) ctx.items.apply(D().items);
-      return { placed, ship: c.s.ship, label: label(c.s.ship), hull, fromHangar: !c.f };
+      return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull };
     },
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
   };
