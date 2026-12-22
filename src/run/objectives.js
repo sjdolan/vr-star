@@ -51,7 +51,7 @@ export function createObjectives(ctx, { scene, ship }) {
   panel.renderOrder = 1004; panel.visible = false;
   ship.add(panel);
   const arrows = createObjectiveArrows(ctx, ship);
-  api.arrows = arrows;
+  api.arrows = arrows; api.aims = () => aims();   // (for the tests)
   let toast = null, toastT = 0, panelKey = '';
   const say = (text, color = '#ffd34a', seconds = 3) => { toast = { text, color }; toastT = seconds; panelKey = ''; };
   api.say = say;

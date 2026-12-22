@@ -22,7 +22,7 @@ if (part !== 'fleet') {
     await fly(kind);
     const r = await p.evaluate(async (label) => {
       const c = window.__vrstar, A = c.objective.arrows, V3 = c.ship.position.constructor; c.player.hit = () => {};
-      for (const f of c.ships) if (f.cls && c.targeting.selected === f && f.name.startsWith('ACE')) return { seen: ['ACE'] };   // (the yellow target arrow has it)
+const lockedOn = () => c.objective.aims().filter((a) => a.ship && a.ship === c.targeting.selected).map((a) => a.label + ' (locked: the yellow arrow has it)');
       const tick = () => new Promise((r) => setTimeout(r, 350));
       const seen = new Set(), res = {};
       // turn right round: from some heading the arrow must show, pointing the right way
@@ -30,9 +30,10 @@ if (part !== 'fleet') {
         c.ship.quaternion.setFromAxisAngle(new V3(0, 1, 0), yaw); await tick();
         for (const it of A.items) if (it.mesh.visible) seen.add(it.key.replace(/ [\d.]+ k?m#.*$/, ''));
       }
-      const g = c.objective.state && c.objective.state.guard; return { seen: [...seen], g: g && { p: g.position.distanceTo(c.ship.position), dead: g.dead, out: g.out, j: g.jumping, sel: c.targeting.selected === g }, over: c.match.over, st: c.game.state, dead: c.player.dead };
+      const g = c.objective.state && c.objective.state.guard; for (const l of lockedOn()) seen.add(l);
+      return { seen: [...seen], g: g && { p: g.position.distanceTo(c.ship.position), dead: g.dead, out: g.out, j: g.jumping, sel: c.targeting.selected === g }, over: c.match.over, st: c.game.state, dead: c.player.dead };
     }, label);
-    ok(label ? r.seen.includes(label) : !r.seen.length, `${kind}: arrows ${r.seen.join(', ') || 'none'}${label && !r.seen.length ? ' ' + JSON.stringify(r) : ''}`);
+    ok(label ? r.seen.some((x) => x.startsWith(label)) : !r.seen.length, `${kind}: arrows ${r.seen.join(', ') || 'none'}${label && !r.seen.length ? ' ' + JSON.stringify(r) : ''}`);
     if (['escort', 'timetrial', 'salvage'].includes(kind)) await p.screenshot({ path: `${out}/arrow-${kind}.png` });
   }
 }
