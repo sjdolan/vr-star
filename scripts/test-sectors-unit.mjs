@@ -3,6 +3,7 @@ import { CONFIG } from '../src/config.js';
 import { missionSpec, missionDef, factionText } from '../src/run/missions.js';
 import { makeSector, makeRng } from '../src/run/map.js';
 import { MAPS, MAP_KEYS } from '../src/maps.js';
+import { TRACKS } from '../src/rhythm/tracks.js';
 import { STORY, storyLines } from '../src/run/story.js';
 let bad = 0; const fail = (m) => { console.log('FAIL', m); bad++; };
 const R = CONFIG.run;
@@ -28,6 +29,8 @@ R.sectors.forEach((sec, si) => {
     }
   }
   const boss = missionSpec('boss', 'talon', sec, sec.rows, si, { authority: 0, syndicate: 0 });
+  if (!TRACKS[boss.track] || TRACKS[boss.track].faction !== (sec.id === 'core' ? 'collective' : sec.faction)) fail(`${sec.id}: boss music ${boss.track}`);
+  if (R.songs.includes(boss.track)) fail(`${sec.id}: the boss track is also an ordinary song`);
   console.log(`${sec.id}: map ${sec.map}, boss ${boss.key} on ${boss.map}, level ${boss.level}, kinds ${[...kinds].join(' ')}`);
   console.log('   boss foes:', boss.lobby.slots.filter((x) => x.on && x.team === 2).map((x) => `${x.ship}${x.name ? '(' + x.name + ')' : ''}${x.hold ? '[' + x.hold + ']' : ''}`).join(' '));
   for (const lv of [2, 4, 5]) {
