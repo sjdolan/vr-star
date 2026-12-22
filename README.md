@@ -19,7 +19,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Grips (squeeze)** | Roll: left grip banks left, right grip banks right (squeeze harder = roll faster) |
 | **Y / X (hold)** | Throttle up / down (it stays where you leave it) |
 | **Right thumbstick** | Thrusters: slide up / down / left / right |
-| **Left trigger** | Afterburner boost while held (4 s of charge, refills over 10 s; the BOOST gauge on the left panel shows it) |
+| **Left trigger** | Afterburner boost while held |
 | **Right trigger** | Fire (hold for continuous fire; the controller buzzes) |
 | **A** | Lock a target / cycle to the next |
 | **B** | Drift mode on / off (engine off, keep your momentum, turn freely) |
@@ -38,6 +38,10 @@ Tuning is in `src/config.js` under `xr` (dead zones, throttle rate, the hold tim
 On the launch screen there is a **RHYTHM MODE** switch (key **R**, Xbox **Back**, or click / point at it). It is ON by default.
 
 With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot whose damage depends on your timing: PERFECT (within 70 ms) 4.5x, GOOD (170 ms) 3x, FAIR (230 ms) 1.5x, each with its own sound; off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Rhythm mode also slows every ship down and widens the cannon auto-aim cone (CONFIG.rhythm.overrides) so the fight matches the pulse. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
+
+## Boost
+
+A full charge gives 4 seconds of boost and refills over 10. The BOOST gauge on the left cockpit panel shows what is left. If it runs dry, let go of the button and press again. Numbers: `boostSeconds` and `boostRefillSeconds` in `CONFIG.flight`.
 
 ## Test on a PC (no headset)
 
