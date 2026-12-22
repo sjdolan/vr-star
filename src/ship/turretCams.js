@@ -79,8 +79,10 @@ export function createTurretCams({ renderer, scene, ship, ctx }) {
       const xr = renderer.xr.enabled, prev = renderer.getRenderTarget();
       renderer.xr.enabled = false;
       root.visible = false;                       // (the windows must not show up in each other)
+      const restore = ctx.ink && ctx.ink.hideOutlines ? ctx.ink.hideOutlines() : null;   // (no ink outlines in a 256 px window: ~40% fewer draw calls)
       renderer.setRenderTarget(p.target);
       renderer.render(scene, cam);
+      if (restore) restore();
       renderer.setRenderTarget(prev);
       renderer.xr.enabled = xr;
       root.visible = true;
