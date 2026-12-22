@@ -23,7 +23,7 @@ await p.evaluate(() => window.__press(12)); await p.waitForTimeout(300); await p
 s = await st(); ok(s.state === 'run', 'A on NEW RUN opens the run');
 await p.evaluate(() => { const c = window.__vrstar; c.run.data.story = []; c.run.data.pending = null; for (const n of c.run.data.sector.rows[0]) n.kind = 'skirmish'; c.runScreen.show('map'); }); await p.waitForTimeout(1000);   // (past the story cards and the free upgrade)
 await p.evaluate(() => window.__press(13)); await p.waitForTimeout(300);   // d-pad down: next node
-await p.evaluate(() => window.__press(0)); await p.waitForTimeout(2500);
+await p.evaluate(() => window.__press(0)); await p.waitForFunction(() => window.__vrstar.runScreen.mode === 'cover' && window.__vrstar.runScreen.armed, null, { timeout: 20000 }); await p.evaluate(() => window.__press(0)); await p.waitForTimeout(2500);   // (the mission's cover first)
 s = await st(); ok(s.state === 'playing' && s.inMission, 'A flies the chosen mission');
 await p.evaluate(() => window.__press(9)); await p.waitForTimeout(500);   // Start
 s = await st(); ok(s.paused, 'Start pauses');

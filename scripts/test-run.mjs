@@ -24,7 +24,7 @@ ok((await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length)) 
 await p.evaluate(() => { for (const n of window.__vrstar.run.data.sector.rows[0]) n.kind = 'skirmish'; });   // (row 0 can now be a ring trial or mining)
 await p.screenshot({ path: out + '/map.png' });
 await p.waitForTimeout(800);
-await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
+await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__vrstar.runScreen.mode === 'cover' && window.__vrstar.runScreen.armed, null, { timeout: 20000 }); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);   // (the mission's cover first)
 s = await st(); ok(s.state === 'playing' && s.inMission && s.mm, 'Enter flies the mission'); ok(s.rhythm, 'rhythm on'); ok(s.ships >= 2, 'ships: ' + s.ships);
 // on-beat hit pays
 await p.evaluate(() => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active); c.entities.emit('hit', { target: f, point: f.position, damage: 2, heavy: true, perfect: true }); });
@@ -61,7 +61,7 @@ const s2 = await st(); ok(s2.state === 'run' && s2.cur === s.cur && s2.money ===
 // fly again and lose
 await p.waitForTimeout(800);
 await p.evaluate(() => { for (const n of window.__vrstar.run.available()) n.kind = 'skirmish'; });   // (the only way on may be a trader or a dock)
-await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
+await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__vrstar.runScreen.mode === 'cover' && window.__vrstar.runScreen.armed, null, { timeout: 20000 }); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);   // (the mission's cover first)
 await p.evaluate(() => { const c = window.__vrstar; c.player.hit(9999, c.ship.position); });
 await p.waitForTimeout(14000);
 s = await st(); ok(s.state === 'run' && s.last === 'lose', 'death ends the run (' + JSON.stringify(s) + ')');
