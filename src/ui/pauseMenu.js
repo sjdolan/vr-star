@@ -7,6 +7,8 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { createComicMenu } from './comicMenu.js';
+import { fontsReady } from './comic.js';
 import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
@@ -23,7 +25,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   panel.position.set(0, 0, -L.panelDistance * 0.9); panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
   ship.add(panel);
 
-  const rects = ITEMS.map((_, i) => ({ x: 120, y: 170 + i * 92, w: 560, h: 80 }));
+  const rects = ITEMS.map((_, i) => ({ x: 120, y: 164 + i * 92, w: 560, h: 76 }));
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
   function size(inVR) {
@@ -31,27 +33,24 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     if (!inVR) { const visH = 2 * L.panelDistance * 0.9 * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * 0.6, visH * 0.7 * (W / H)); }
     panel.scale.set(w, w, 1);
   }
-  function rrect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-  function text(s, x, y, px, color, weight = 'bold') { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y); }
-  function draw() {
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(4,12,26,0.93)'; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    g.shadowColor = '#35e0ff'; g.shadowBlur = 22; text('PAUSED', W / 2, 90, 64, '#eaffff'); g.shadowBlur = 0;
-    ITEMS.forEach((label, i) => {
-      const r = rects[i], on = i === sel;
-      g.fillStyle = on ? 'rgba(53,224,255,0.22)' : 'rgba(53,224,255,0.06)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ffffff' : '#2a8aa6'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      if (label === 'LOOK') label = `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`;
-      if (label === 'VR DETAIL') label = `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`;
-      if (label === 'RENDERER') label = `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`;
-      if (label === 'PERFORMANCE') label = `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}`;
-      text(label, W / 2, r.y + r.h / 2 + 2, 40, on ? '#ffffff' : '#9fd8ec');
-    });
-    if (ctx.vrDetail && ctx.vrDetail.pending) text('* the new VR resolution starts next time you enter VR (sharper / blurrier edges now)', W / 2, H - 66, 18, '#ffd98a', 'normal');
-    text('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18, '#7fb6d6', 'normal');
+  const S = createComicMenu(g, W, H);
+  let drawn = '';
+  const face = (label) => (label === 'LOOK' ? `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`
+    : label === 'VR DETAIL' ? `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`
+      : label === 'RENDERER' ? `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`
+        : label === 'PERFORMANCE' ? `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}` : label);
+  function draw(note = '') {
+    const labels = ITEMS.map(face), key = [sel, note, ...labels].join('|');
+    if (key === drawn) return;
+    drawn = key;
+    S.page('pause'); S.heading('PAUSED', W / 2, 86, 118);
+    labels.forEach((label, i) => S.button(rects[i], label, { on: i === sel, tint: ITEMS[i] === 'QUIT TO MAIN MENU' ? '#ff7a6a' : null, px: 48 }));
+    if (note) S.note(note, W / 2, H - 78, 22);
+    else if (ctx.vrDetail && ctx.vrDetail.pending) S.note('* the new VR resolution starts next time you enter VR (sharper / blurrier edges now)', W / 2, H - 78, 18);
+    S.note('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18);
     tex.needsUpdate = true;
   }
+  fontsReady.then(() => { drawn = ''; });
 
   function setPaused(on, inVR) {
     if (on === paused) return;
@@ -66,7 +65,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     else if (ITEMS[i] === 'CALIBRATE SOUND') { panel.visible = false; ctx.calibrate.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else if (ITEMS[i] === 'VR DETAIL') { if (ctx.vrDetail) ctx.vrDetail.next(); draw(); }
-    else if (ITEMS[i] === 'RENDERER') { text('Reloading...', W / 2, H - 92, 22, '#ffd98a'); tex.needsUpdate = true; setTimeout(() => setMultiview(!ctx.multiview), 50); }
+    else if (ITEMS[i] === 'RENDERER') { draw('Reloading...'); setTimeout(() => setMultiview(!ctx.multiview), 50); }
     else if (ITEMS[i] === 'PERFORMANCE') { if (ctx.perf) ctx.perf.toggle(); draw(); }
     else { setPaused(false); if (ctx.openMenu) ctx.openMenu(null); }
   }

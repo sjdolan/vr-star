@@ -10,6 +10,7 @@
 //   api: reset() draw() move(dx, dy) ok() click(p) hover(p), get key (changes when it needs drawing again)
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { SPEECH, INK, rays, dots } from '../ui/comic.js';
 import { ORDERS, shipLabel } from './fleet.js';
 import { factionColour } from './story.js';
 import { createShipPictures } from './shipPicture.js';
@@ -24,7 +25,7 @@ const COCKPIT_SHORT = { default: 'GREEN', sand: 'SAND', arctic: 'ARCTIC', teal: 
 const COCKPIT_COL = { default: '#7fa08c', sand: '#e0c890', arctic: '#9cc4e8', teal: '#5fd8c8', lilac: '#b8a0e8', gold: '#ffd34a' };
 
 export function createHangar({ ctx, run, ui, act }) {
-  const { g, W, text, button, rrect, wrap, inR } = ui, R = CONFIG.run;
+  const { g, W, S, text, button, rrect, wrap, inR } = ui, R = CONFIG.run;
   const pictures = createShipPictures(ctx, PIC.w, PIC.h);
   let picked = null, focus = { row: 'list', i: 0 }, hovered = null;   // picked = the id of the ship shown; focus = where the cursor is
 
@@ -93,7 +94,7 @@ export function createHangar({ ctx, run, ui, act }) {
   }
 
   // --- drawing ---
-  const fit = (s, w, px) => { while (px > 13) { g.font = `bold ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; if (g.measureText(s).width <= w) break; px--; } return px; };
+  const fit = (s, w, px) => { while (px > 13) { g.font = `bold ${px}px ${SPEECH}`; if (g.measureText(s).width <= w) break; px--; } return px; };
   const bar = (x, y, w, h, frac, col) => { g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(x, y, w, h, h / 2); g.fill(); g.fillStyle = col; rrect(x, y, Math.max(h, w * Math.min(1, frac)), h, h / 2); g.fill(); };
   const isOn = (row, i) => focus.row === row && focus.i === i;
 
@@ -113,16 +114,17 @@ export function createHangar({ ctx, run, ui, act }) {
   }
   function drawShip(c) {
     const C = CONFIG.classes.list[c.ship] || {};
-    text(c.name, X, 166, fit(c.name, 560, 44), '#ffffff', 'left');
+    S.title(c.name, X, 168, 50, '#ffffff', 'left', 560);
     text(c.badge, X + RW, 166, 22, c.flag ? CYAN : c.badge === 'FLIES WITH YOU' ? GREEN : '#ffb27a', 'right');
     text(c.own ? c.type : `${shipLabel(c.ship)}  |  ${c.type}`, X, 202, 20, c.col, 'left', 'normal');
     // the picture
-    const sky = g.createRadialGradient(PIC.x + PIC.w / 2, PIC.y + PIC.h / 2, 20, PIC.x + PIC.w / 2, PIC.y + PIC.h / 2, 300);
-    sky.addColorStop(0, '#2b4468'); sky.addColorStop(1, '#0b1730');
-    g.fillStyle = sky; rrect(PIC.x, PIC.y, PIC.w, PIC.h, 16); g.fill();
+    g.save(); g.beginPath(); g.rect(PIC.x, PIC.y, PIC.w, PIC.h); g.clip();   // (its own little comic panel)
+    const mx = PIC.x + PIC.w / 2, my = PIC.y + PIC.h / 2;
+    g.fillStyle = '#ffc72e'; g.fillRect(PIC.x, PIC.y, PIC.w, PIC.h); rays(g, mx, my, '#ffe88a', 22, 320);
+    dots(g, PIC.x, PIC.y, PIC.w, PIC.h, 14, '#ff7a3a', (x, y) => (Math.hypot(x - mx, y - my) - 120) / 230); g.restore();
     const pic = pictures.get(c.ship, c.faction);
     if (pic) g.drawImage(pic, PIC.x, PIC.y);
-    g.strokeStyle = c.col; g.lineWidth = 2; rrect(PIC.x, PIC.y, PIC.w, PIC.h, 16); g.stroke();
+    g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(PIC.x, PIC.y, PIC.w, PIC.h);
     // the stats beside it
     const sx = X + PIC.w + 24, sw = RW - PIC.w - 24;
     let y = 240;
@@ -141,7 +143,7 @@ export function createHangar({ ctx, run, ui, act }) {
     wrap(C.blurb || '', PIC.w, 18).slice(0, 3).forEach((ln, i) => text(ln, X, 545 + i * 23, 18, '#cfe8ff', 'left', 'normal'));
   }
   function drawOrders(c, orders) {
-    text(c.flag ? 'YOU FLY THIS ONE' : 'ORDERS', X, 626, 22, c.flag ? CYAN : '#ffe27a', 'left');
+    S.title(c.flag ? 'YOU FLY THIS ONE' : 'ORDERS', X, 626, 30, c.flag ? CYAN : '#ffe27a');
     if (c.flag) {
       const msg = run.hasTeleporter() ? 'Teleporter fitted: when this ship dies you jump into another of your ships flying with you.' : 'No Teleporter: if this ship dies, the run ends. Traders sell one.';
       wrap(`${msg} Pick another ship on the left to give it orders or to fly it yourself.`, RW, 20).forEach((ln, i) => text(ln, X, 664 + i * 28, 20, '#cfe8ff', 'left', 'normal'));
@@ -163,12 +165,12 @@ export function createHangar({ ctx, run, ui, act }) {
     reset() { focus = { row: 'list', i: 0 }; hovered = null; picked = run.data.flag; },
     draw() {
       const d = run.data, list = crew(), c = chosen(list), r = rows(c);
-      g.save(); g.shadowColor = VIOLET; g.shadowBlur = 20; text('HANGAR', 40, 62, 56, '#e8f8ff', 'left'); g.restore();
-      text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
-      text(`${R.fleet.slots.map((s) => `${s.label.toLowerCase()} ${run.shipsInSlot(s).length}/${s.max}`).join('   |   ')}   |   wingmen ${d.patch.length}/${R.patch.max}   |   squad ${run.squad().length + 1}/${R.fleet.squad} (solo missions: just you)`, 42, 112, 18, '#d8ccff', 'left', 'normal');
+      S.heading('HANGAR', 44, 56, 78, 'left', 420); S.heading(`${Math.round(d.money)} CREDITS`, W - 44, 56, 46, 'right', 420, 'white');
+      S.note(`${R.fleet.slots.map((s) => `${s.label.toLowerCase()} ${run.shipsInSlot(s).length}/${s.max}`).join('   |   ')}   |   wingmen ${d.patch.length}/${R.patch.max}   |   squad ${run.squad().length + 1}/${R.fleet.squad} (solo missions: just you)`, 44, 109, 18, 'left');
+      S.panel(24, 132, W - 48, 680, '#b59bff');
       drawList(list, c); drawShip(c); drawOrders(c, r.orders);
       r.bottom.forEach((b, i) => button(b.rect, b.label, b.col, isOn('bottom', i), 23));
-      text('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: map   |   or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+      S.note('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: map   |   or click / point + trigger', W / 2, 922, 17);
     },
     // the cursor: dx, dy = -1, 0 or 1
     move(dx, dy) {

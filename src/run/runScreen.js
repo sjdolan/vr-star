@@ -30,7 +30,8 @@ import { unlockName } from './patchbay.js';
 import { createHangar } from './hangar.js';
 import { createStoryPage } from './storyPage.js';
 import { createMissionCover, coverCast, COVER_BLURB } from './missionCover.js';
-import { fontsReady } from '../ui/comic.js';
+import { INK, LETTERS, SPEECH, fontsReady } from '../ui/comic.js';
+import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -59,14 +60,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!inVR) { const visH = 2 * L.panelDistance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * 0.88, visH * 0.88 * (W / H)); }
     panel.scale.set(w, w, 1);
   }
-  const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const text = (s, x, y, px, color, align = 'center', weight = 'bold', maxW = undefined) => { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y, maxW); };
+  const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: ui/comicMenu.js)
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-  const button = (r, label, color, on, px = 36) => {
-    g.fillStyle = on ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.10)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-    g.strokeStyle = on ? '#ffffff' : color; g.lineWidth = on ? 6 : 3; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-    text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, px, '#ffffff');
-  };
+  const button = (r, label, color, on) => S.button(r, label, { on, tint: color });
 
   // --- Layout (canvas pixels) ---
   const launchBtn = { x: 520, y: 820, w: 370, h: 76 };
@@ -106,7 +102,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
   function pips(x, y, lv, alpha) {   // five small bars, lit up to the mission's danger
     const n = CONFIG.difficulty.danger.length;
-    g.globalAlpha = alpha;
+    g.globalAlpha = alpha; g.fillStyle = INK; g.fillRect(x - n * 5 - 4, y - 4, n * 10 + 6, 20);
     for (let k = 0; k < n; k++) { g.fillStyle = k < lv ? levelCol(lv) : 'rgba(159,220,255,0.2)'; g.fillRect(x - n * 5 + k * 10, y, 8, 12); }
     g.globalAlpha = 1;
   }
@@ -131,7 +127,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function drawMap(pulse) {
     const d = run.data, sec = sector(), av = run.available();
-    text(sec.name, 40, 62, 50, '#e8f8ff', 'left');
+    S.heading(sec.name, 44, 50, 64, 'left', 720); S.heading(`${d.money} CREDITS`, W - 44, 50, 46, 'right', 400, 'white');
+    S.panel(24, 88, W - 48, 720, sec.faction && CONFIG.factions[sec.faction] ? factionColour(sec.faction) : '#35e0ff');
     button(shipBtn, 'HANGAR', '#b59bff', false, 30);
     const FN = sec.faction && CONFIG.factions[sec.faction];
     text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}${FN ? `  -  ${FN.short} SPACE` : ''}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, FN ? factionColour(sec.faction) : '#7fb6d6', 'left', 'normal');
@@ -139,7 +136,6 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`, W - 40, 140, 18, '#bcd6ea', 'right', 'normal');
     text(fleetLine(), 42, 140, 18, '#b59bff', 'left', 'normal', W - 82 - g.measureText(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`).width - 24);   // (squeezed to end before the standing)
     // credits and hull
-    text(`CREDITS  ${d.money}`, W - 40, 56, 44, '#ffe27a', 'right');
     g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(W - 340, 96, 300, 22, 10); g.fill();
     const hc = d.hullFrac > 0.6 ? '#7dff6b' : d.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a';
     g.fillStyle = hc; rrect(W - 340, 96, Math.max(10, 300 * d.hullFrac), 22, 10); g.fill();
@@ -150,7 +146,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!owned.length) text(run.reserves().length ? 'no upgrades on the ship you fly (see the HANGAR for the others)' : 'no upgrades yet: win a mission and pick one', 42, 172, 18, '#5f8aa0', 'left', 'normal');
     for (const [id, l] of owned) {
       const label = `${ITEMS[id].name} ${levelName(l)}`;
-      g.font = 'bold 16px system-ui, sans-serif';
+      g.font = `bold 16px ${SPEECH}`;
       const w = g.measureText(label).width + 22;
       if (tx + w > W - 40) { tx = 40; ty += 32; }
       g.fillStyle = 'rgba(255,255,255,0.07)'; rrect(tx, ty - 13, w, 26, 13); g.fill();
@@ -174,21 +170,20 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     for (const row of d.sector.rows) for (const n of row) {
       const q = nodePos(n), isAv = av.includes(n), isSel = isAv && av[sel] === n, r = n.kind === 'boss' ? 62 : 46, col = KIND_COL[n.kind];
       g.globalAlpha = n.done ? 0.5 : isAv ? 1 : 0.38;
-      g.fillStyle = 'rgba(8,20,36,0.95)'; g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = isSel ? '#ffffff' : col; g.lineWidth = isSel ? 9 : isAv ? 5 + pulse * 2 : 3; g.stroke();
-      if (isSel) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, r + 12, 0, Math.PI * 2); g.stroke(); }
-      text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y - 4, n.kind === 'boss' ? 56 : 42, n.done ? '#7dff6b' : col);
+      g.fillStyle = n.done ? '#7a8c98' : col; g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = INK; g.lineWidth = 7; g.stroke();
+      if (isAv) { g.strokeStyle = isSel ? '#ffffff' : col; g.lineWidth = isSel ? 9 : 3 + pulse * 2; g.beginPath(); g.arc(q.x, q.y, r + (isSel ? 9 : 8), 0, Math.PI * 2); g.stroke(); }
+      g.font = `${n.kind === 'boss' ? 66 : 50}px ${LETTERS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y - (combat(n.kind) ? 7 : 0));
       g.globalAlpha = 1;
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
       if (combat(n.kind)) { pips(q.x, q.y + r - 22, dangerFor(n.kind, n.row, sector()), n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
     // the chosen mission
     const n = av[sel];
-    g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 668, W - 80, 128, 16); g.fill();
+    g.fillStyle = '#2a1d52'; g.fillRect(40, 668, W - 80, 126); g.strokeStyle = INK; g.lineWidth = 4; g.strokeRect(40, 668, W - 80, 126);
     if (n && combat(n.kind)) {
       const M = missionDef(n.kind, sector()), col = KIND_COL[n.kind];
-      text(M.label, 70, 694, 34, col, 'left');
-      const lw = g.measureText(M.label).width; text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
+      const lw = S.title(M.label, 70, 694, 40, col); text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
       const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
@@ -203,14 +198,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
     } else if (n) {
       const M = R.nodes[n.kind], col = KIND_COL[n.kind];
-      text(M.label, 70, 702, 36, col, 'left');
+      S.title(M.label, 70, 702, 42, col);
       text(M.blurb, 70, 740, 22, '#d6ecfa', 'left', 'normal');
       text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
-    button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
+    button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', null, true);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    S.note('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16);
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
@@ -228,8 +223,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const o = run.last, d = run.data;
     const head = o.outcome === 'win' ? (o.victory ? 'RUN COMPLETE' : 'MISSION CLEARED') : o.outcome === 'lose' ? 'RUN OVER' : o.outcome === 'fail' ? 'MISSION FAILED' : o.outcome === 'retired' ? 'RETIRED' : 'RETREATED';
     const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : o.outcome === 'fail' ? '#ff9a3a' : o.outcome === 'retired' ? '#b59bff' : '#ffd34a';
-    g.save(); g.shadowColor = col; g.shadowBlur = 24; text(head, W / 2, 110, 84, col); g.restore();
-    text(`${o.label}`, W / 2, 176, 30, '#9fd8ee');
+    S.page(o.outcome === 'win' ? 'win' : o.outcome === 'lose' ? 'lose' : o.outcome === 'retired' ? 'hangar' : 'fail');
+    S.heading(head, W / 2, 88, 128, 'center', W - 120, o.outcome === 'win' ? 'gold' : o.outcome === 'lose' ? 'red' : 'white');
+    S.panel(60, 182, W - 120, 610, col); if (o.label) S.note(o.label, W / 2, 172, 26);
     if (o.xp && o.xp.total) drawXp(o.xp);
     if (o.outcome === 'retired') {
       text(`Your ${shipLabel(o.stored)} is in storage, repaired, with its upgrades.`, W / 2, 330, 32, '#ffffff');
@@ -252,11 +248,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       rows.forEach(([a, b], i) => { text(a, 300, 270 + i * 54, 28, '#cfe8ff', 'left', 'normal'); text(b, 980, 270 + i * 54, 30, '#ffffff', 'right'); });
       if (o.fleet && o.fleet.length) wrap(o.fleet.join('   |   '), W - 160, 20).slice(0, 2).forEach((ln, i) => text(ln, W / 2, 738 + i * 26, 20, '#d8ccff', 'center', 'normal'));   // (phase 6: ships, wingmen, loans)
       g.fillStyle = 'rgba(255,226,122,0.12)'; rrect(260, 500, 760, 90, 16); g.fill();
-      text('CREDITS', 300, 545, 34, '#ffe27a', 'left'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
+      S.title('CREDITS', 300, 545, 46, '#ffe27a'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
       if (o.outcome === 'win' && o.detail) text(o.detail, W / 2, 606, 22, '#ffe27a', 'center', 'normal');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
-      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 100);
-      if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
+      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 160);
+      if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal', W - 160);
       if (o.victory) text('You reached the core and set the beat free.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
@@ -267,7 +263,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
     else if (o.outcome === 'retreat') button(contBtn, 'TO THE MAP', '#35e0ff', false, 40);
     else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'PATCHBAY', '#7fb6d6', sel === 1, 38); }
-    text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    S.note('Enter / Space / A / click', W / 2, 922, 17);
   }
 
   // --- Card screens: reward pick, trader, repair dock ---
@@ -324,7 +320,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function layout(list) {   // card rects + the button rects (a row along the bottom)
     const cards = list.filter((e) => e.type !== 'button'), n = Math.max(1, cards.length), cols = Math.min(n, 5), rows = Math.ceil(n / cols);
-    const cw = Math.min(270, (W - 80 - (cols - 1) * 16) / cols), ch = rows > 1 ? 215 : 300, x0 = (W - (cols * cw + (cols - 1) * 16)) / 2, y0 = rows > 1 ? 215 : 270;
+    const cw = Math.min(270, (W - 80 - (cols - 1) * 16) / cols), ch = rows > 2 ? 200 : rows > 1 ? 280 : 300, x0 = (W - (cols * cw + (cols - 1) * 16)) / 2, y0 = rows > 1 ? 180 : 270;
     const btns = list.filter((e) => e.type === 'button'), bw = btns.length > 1 ? 360 : mode === 'muster' ? 640 : 460, bx0 = (W - (btns.length * bw + (btns.length - 1) * 20)) / 2;
     let i = 0, b = 0;
     for (const e of list) {
@@ -333,7 +329,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
   }
   function wrap(str, maxW, px) {
-    g.font = `normal ${px}px system-ui, sans-serif`;
+    g.font = `normal ${px}px ${SPEECH}`;
     const lines = []; let cur = '';
     for (const w of str.split(' ')) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur);
@@ -344,6 +340,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const fitted = (s) => { const u = Object.entries(s.items || {}).filter(([id]) => ITEMS[id]); return u.length ? u.map(([id, l]) => `${ITEMS[id].name} ${levelName(l)}`).join(', ') : 'no upgrades'; };
   const condition = (v) => ({ sub: `condition ${Math.round(v * 100)}%`, subCol: v > 0.6 ? '#7dff6b' : v > 0.3 ? '#ffd34a' : '#ff5a4a' });
   const shipCat = (s) => (s.id === run.data.flag ? { cat: 'YOU FLY THIS', col: '#35e0ff' } : { cat: 'YOUR SHIP', col: FLEET_COL });
+  const cut = new Set();   // (cards whose words did not all fit: for the tests)
   function cardInfo(e) {
     const d = run.data, broke = e.price > d.money;
     const priceOf = () => (e.sold ? (e.type === 'repair' && !run.fleetNeedsRepair() ? 'FULL' : 'SOLD') : mode === 'reward' ? (e.free ? 'FREE SHIP' : 'PICK') : e.price === 0 ? 'FREE' : `${e.price} cr`);
@@ -399,26 +396,27 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',
       contact: 'two factions want a job done. Helping one costs standing with the other (or decline)',
     };
-    const glow = { shop: '#ffe27a', dock: '#7dff6b', contact: FLEET_COL, swap: FLEET_COL, camp: FLEET_COL, stored: FLEET_COL, muster: FLEET_COL };
-    g.save(); g.shadowColor = glow[mode] || '#35e0ff'; g.shadowBlur = 20; text(heads[mode], W / 2, 72, 64, '#e8f8ff'); g.restore();
-    text(subs[mode], W / 2, 128, 22, '#9fd8ee', 'center', 'normal');
-    if (!['dock', 'contact', 'camp', 'stored', 'muster'].includes(mode)) text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
+    S.page({ shop: 'shop', dock: 'dock', reward: 'reward', fit: 'reward' }[mode] || 'contact');
+    const rich = !['dock', 'contact', 'camp', 'stored', 'muster'].includes(mode);
+    S.heading(heads[mode], rich ? 44 : W / 2, 66, 84, rich ? 'left' : 'center', rich ? 760 : W - 100); S.note(subs[mode], W / 2, 134, 22);
+    if (rich) S.heading(`${Math.round(d.money)} CREDITS`, W - 44, 62, 46, 'right', 380, 'white');
     list.forEach((e, i) => {
       const r = e.rect, on = i === sel;
       if (e.type === 'button') { button(r, e.label, '#7fb6d6', on, 28); return; }
       const c = cardInfo(e), a0 = c.dim ? 0.45 : 1;
+      S.panel(r.x, r.y, r.w, r.h, on ? null : c.col, on ? '#3d2a78' : undefined);
+      if (on) { g.strokeStyle = '#ffe93b'; g.lineWidth = 8; g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8); }
       g.globalAlpha = a0;
-      g.fillStyle = on ? 'rgba(53,224,255,0.20)' : 'rgba(20,50,80,0.75)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ffffff' : c.col; g.lineWidth = on ? 6 : 3; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      g.fillStyle = c.col; g.globalAlpha = a0 * 0.3; rrect(r.x + 4, r.y + 4, r.w - 8, 32, 12); g.fill(); g.globalAlpha = a0;
-      text(c.cat, r.x + r.w / 2, r.y + 21, 16, '#ffffff');
-      const nl = wrap(c.name, r.w - 24, 24);
-      nl.forEach((ln, k) => text(ln, r.x + r.w / 2, r.y + 62 + k * 28, 24, '#ffffff'));
-      let y = r.y + 62 + nl.length * 28 + 8;
-      if (c.sub) { text(c.sub, r.x + r.w / 2, y, 18, c.subCol); y += 28; }
-      const yMax = r.y + r.h - 58;   // (keep clear of the price)
-      for (const para of c.lines) for (const ln of wrap(para, r.w - 28, 17)) { if (y > yMax) break; text(ln, r.x + r.w / 2, y + (c.plain ? 6 : 0), c.plain ? 20 : 17, '#cfe8ff', 'center', 'normal'); y += c.plain ? 28 : 22; }
-      text(c.price, r.x + r.w / 2, r.y + r.h - 28, c.price.length > 9 ? 22 : 30, c.priceCol);
+      g.fillStyle = c.col; g.fillRect(r.x + 5, r.y + 5, r.w - 10, 34);
+      text(c.cat, r.x + r.w / 2, r.y + 23, S.fit(c.cat, r.w - 24, 19), INK);
+      S.title(c.name, r.x + r.w / 2, r.y + 64, 34, '#ffffff', 'center', r.w - 28);
+      let y = r.y + 94;
+      if (c.sub) { text(c.sub, r.x + r.w / 2, y, S.fit(c.sub, r.w - 20, 18), c.subCol); y += 25; }
+      const yMax = r.y + r.h - 60;   // (keep clear of the price)
+      let px = 21, lines; const gap = () => px * 1.2;
+      do { px--; lines = c.lines.flatMap((para) => wrap(para, r.w - 26, px)); } while (px > 14 && y + (lines.length - 1) * gap() > yMax);
+      lines.forEach((ln, k) => { if (y + k * gap() > yMax + 4) { cut.add(c.name); return; } text(ln, r.x + r.w / 2, y + k * gap(), px, '#dcecff', 'center', 'normal'); });
+      S.title(c.price, r.x + r.w / 2, r.y + r.h - 27, 34, c.priceCol, 'center', r.w - 28);
       g.globalAlpha = 1;
     });
   }
@@ -455,16 +453,15 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function drawShip() {
     const d = run.data, v = viewed(), items = v.items || {}, hull = run.hullOf(v), C = CONFIG.classes.list[v.ship] || { label: v.ship };
-    g.save(); g.shadowColor = '#35e0ff'; g.shadowBlur = 20; text('SHIP OVERVIEW', 40, 62, 56, '#e8f8ff', 'left'); g.restore();
-    text(`${C.label || v.ship.toUpperCase()}${v.id === d.flag ? ' (you fly this)' : ''}   -   ${Object.values(items).reduce((a, b) => a + b, 0)} upgrade level(s) fitted`, 42, 108, 22, '#7fb6d6', 'left', 'normal');
-    text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 44, '#ffe27a', 'right');
+    S.heading('SHIP OVERVIEW', 44, 56, 78, 'left', 560); S.heading(`${Math.round(d.money)} CREDITS`, W - 44, 50, 46, 'right', 420, 'white');
+    S.note(`${C.label || v.ship.toUpperCase()}${v.id === d.flag ? ' (you fly this)' : ''}   -   ${Object.values(items).reduce((a, b) => a + b, 0)} upgrade level(s) fitted`, 44, 116, 20, 'left', 740); g.fillStyle = INK; g.fillRect(W - 446, 88, 416, 38);
     const hc = d.hullFrac > 0.6 ? '#7dff6b' : d.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a';
     g.fillStyle = 'rgba(255,255,255,0.12)'; rrect(W - 340, 96, 300, 22, 10); g.fill();
     g.fillStyle = hc; rrect(W - 340, 96, Math.max(10, 300 * d.hullFrac), 22, 10); g.fill();
     text(`HULL ${Math.round(d.hullFrac * 100)}%`, W - 350, 108, 18, '#cfe8ff', 'right');
     // stats
-    g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(40, 150, 600, 680, 16); g.fill();
-    text('STATS   (base  \u2192  now)', 70, 182, 26, '#35e0ff', 'left');
+    S.panel(40, 150, 600, 680, '#35e0ff');
+    text('base  \u2192  now', 70 + S.title('STATS', 70, 182, 34, '#35e0ff') + 18, 183, 19, '#bcd6ea', 'left', 'normal');
     const fmt = (v, dp) => (dp ? v.toFixed(dp) : String(Math.round(v)));
     shipStats().forEach((s, i) => {
       const y = 232 + i * 44, up = Math.abs(s.now - s.base) > 1e-6, better = s.label === 'Recharge starts after' ? s.now < s.base : s.now > s.base;
@@ -474,8 +471,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(fmt(s.now, s.dp) + s.unit, 610, y, 24, up ? (better ? '#7dff9a' : '#ff9a7a') : '#d6ecfa', 'right');
     });
     // upgrades
-    g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(660, 150, 580, 680, 16); g.fill();
-    text('UPGRADES', 690, 182, 26, '#35e0ff', 'left');
+    S.panel(660, 150, 580, 680, '#ff6fc4');
+    S.title('UPGRADES', 690, 182, 34, '#ff9ad8');
     // (fitted ones get two lines; the rest one, so the whole list fits. What your rank has not unlocked yet is left out)
     const known = ITEM_IDS.filter((id) => items[id] || run.career.has('item:' + id)), fitted = known.filter((id) => items[id]).length;
     const thin = 24, tall = Math.min(41, (612 - thin * (known.length - fitted)) / Math.max(1, fitted));
@@ -490,7 +487,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       g.globalAlpha = 1;
     });
     button(backBtn, 'BACK TO HANGAR', '#35e0ff', false, 30);
-    text('Enter / Esc / H / Back / click to return', W / 2, 940, 16, '#9fd8ee', 'center', 'normal');
+    S.note('Enter / Esc / H / Back / click to return', W / 2, 936, 15);
   }
 
   function draw(pulse) {
@@ -498,11 +495,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
-    g.clearRect(0, 0, W, H);
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
-    g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = mode === 'story' && story ? factionColour(STORY[story.id].faction) : mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : mode === 'hangar' || ['contact', 'swap', 'camp', 'stored', 'muster'].includes(mode) ? '#b59bff' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
+    if (mode === 'map') S.page(owner() || 'collective'); else if (mode === 'ship' || mode === 'hangar') S.page('hangar'); else g.clearRect(0, 0, W, H);   // (the others paint their own page)
     if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else if (mode === 'cover') drawCover(); else drawCards();
     tex.needsUpdate = true;
   }
@@ -567,7 +560,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function drawCover() { front.draw(g, { ...cover.art, buttons: [{ r: coverBack, label: 'BACK TO MAP', on: sel === 1 }, { r: coverGo, label: 'LAUNCH!', on: sel === 0 }] }); }
   function closeCover() { const i = cover.from; cover = null; tick(); show('map'); sel = i; }
-  const hangar = createHangar({ ctx, run, ui: { g, W, text, button, rrect, wrap, inR }, act: (what) => show(what === 'upgrades' ? 'ship' : 'map') });
+  const hangar = createHangar({ ctx, run, ui: { g, W, S, text, button, rrect, wrap, inR }, act: (what) => show(what === 'upgrades' ? 'ship' : 'map') });
   const cardMode = () => ['reward', 'shop', 'dock', 'contact', 'swap', 'fit', 'camp', 'stored', 'muster'].includes(mode);
   // --- Actions ---
   function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
@@ -728,7 +721,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get armed() { return armed; }, get story() { return story; }, hangar };
+  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {
