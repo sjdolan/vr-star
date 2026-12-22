@@ -8,7 +8,7 @@
 //             rest = true: it waits in reserve. So do wingmen and loaners with `rest`; everybody else is your SQUAD and flies with you
 //             (CONFIG.run.fleet.squad at most, you included). When a mission costs you squad members, reserves take their places.
 //     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
-//     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
+//     patch   [{ id, name, ship, pilot, roster }]   permanent wingmen (one life: shot down = gone for the run; between runs: run/people.js)
 //     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
 //   Places: four fighters, one corvette and one destroyer (CONFIG.run.fleet.slots). When a slot is full, a new ship replaces one in it.
 //   Any ship of yours that is shot down (by AI or under you) is LOST for the run.
@@ -116,7 +116,7 @@ export function createFleet(ctx, run) {
   run.shipPrice = (k) => Math.round(FL.ships[k].price * (1 + R.sectorPriceRise * D().sectorIdx) * run.priceMult() / 5) * 5;
   // a pilot for hire: a random name not already in The Patch
   run.makePilot = (rnd) => {
-    const P = R.patch, used = new Set(D().patch.map((w) => w.name)), free = P.names.filter((n) => !used.has(n));
+    const P = R.patch, used = new Set([...D().patch.map((w) => w.name), ...run.people.names()]), free = P.names.filter((n) => !used.has(n));
     return { name: free.length ? free[Math.floor(rnd() * free.length)] : `PILOT ${D().nextId}`, ship: P.ships[Math.floor(rnd() * P.ships.length)], pilot: P.pilots[Math.floor(rnd() * P.pilots.length)] };
   };
   // standing with the sector's owner changes its traders' prices
@@ -216,10 +216,10 @@ export function createFleet(ctx, run) {
     const old = d.flag;
     if (m.flag !== old) { news.push(`TELEPORTED into your ${label(run.flagship({ ...d, flag: m.flag }).ship)}: it is now your ship`); d.flag = m.flag; }
     for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${label(s.ship)} was destroyed: LOST`); }
-    for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); news.push(`${w.name} was shot down: gone for the run`); }
+    for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); run.people.shotDown(w); news.push(`${w.name} was shot down: gone for this run`); }
     for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }
     if (combat) for (const l of [...d.loans]) { l.left--; if (l.left <= 0) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} returns to the ${CONFIG.factions[l.faction].short}: loan over`); } }
-    for (const w of m.recruits || []) { const e = run.addWingman(w); news.push(e ? `${w.name} joins THE PATCH (your wingmen)` : `${w.name} is safe, but THE PATCH is full`); }
+    for (const w of m.recruits || []) { const e = run.addWingman(w); news.push(e ? `${w.name} joins THE PATCH (your wingmen)` : `${w.name} is safe, but THE PATCH is full${run.people.enrol(w) ? ': waits for you at the Patchbay' : ''}`); }
     if (d.fleet.length) {
       const f = run.flagship(); d.ship = f.ship; delete f.rest;
       for (const e of others()) {   // reserves step up until the squad is as big as it was

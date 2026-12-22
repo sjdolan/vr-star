@@ -97,6 +97,18 @@ export function createHud(view, entities) {
     msg.visible = true; msgTime = seconds; msgHold = seconds <= 0;
   }
 
+  // A line on the radio (run/people.js): who speaks, then their words on up to three lines
+  function showRadio({ speaker, text, color }) {
+    mg.clearRect(0, 0, 512, 128);
+    mg.textAlign = 'center'; mg.textBaseline = 'middle';
+    mg.fillStyle = color; mg.font = 'bold 28px system-ui, sans-serif'; mg.fillText(speaker, 256, 18);
+    mg.fillStyle = '#ffffff'; mg.font = 'bold 26px system-ui, sans-serif';
+    const lines = ['']; for (const w of text.split(' ')) { const t = `${lines[lines.length - 1]} ${w}`.trim(); if (mg.measureText(t).width > 490) lines.push(w); else lines[lines.length - 1] = t; }
+    lines.slice(0, 3).forEach((ln, i) => mg.fillText(ln, 256, 50 + i * 30));
+    mtex.needsUpdate = true;
+    msg.visible = true; msgTime = 4.5; msgHold = false;
+  }
+
   // --- Drift mode: "DRIFT" label under the crosshair + a travel-direction marker ---
   // The marker shows where you are really heading. Fly the nose onto it to be going "straight ahead" again.
   const D = CONFIG.drift;
@@ -169,6 +181,7 @@ export function createHud(view, entities) {
     vignetteMat.userData = { peak: e.hullHit ? 0.7 : 0.4 };
   });
   entities.on('playerDestroyed', () => showMessage('Ship Destroyed', '#ff4a3a', 0));
+  entities.on('radio', showRadio);
   entities.on('playerRespawn', () => { msg.visible = false; msgHold = false; });
   entities.on('menuOpen', () => { msg.visible = false; msgHold = false; });   // (the lobby / run screens cover the view: no ghost "VICTORY" behind them)
   entities.on('enemyDestroyed', (e) => { if (e.byPlayer && !CONFIG.fx.comic.on) showMessage('Enemy Destroyed', '#7dff6b', 2.2); });

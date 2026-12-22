@@ -13,7 +13,7 @@ export function createModes(ctx) {
   const L = CONFIG.lobby;
   ctx.ships = [ctx.player];
   ctx.applyLobby = (lobby) => {
-    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; f.runTag = null; f.order = null; }
+    for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; f.runTag = null; f.aceId = null; f.order = null; }
     const me = lobby.slots[0];
     ctx.player.startLives = me.lives || 0;   // each card can carry its own lives (launch screen)
     ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
@@ -31,6 +31,7 @@ export function createModes(ctx) {
       f.configure({ team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac, items: s.items });
       f.startLives = s.lives || 0;
       f.runTag = s.tag || null;   // a campaign ship, wingman or loaner of yours (run/fleet.js keeps track of it)
+      f.aceId = s.ace || null;     // one of the Descant (run/people.js)
       f.order = s.order || null;   // your standing order for it (campaign hangar; run/objectives.js carries it out)
       if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
