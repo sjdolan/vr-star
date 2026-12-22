@@ -20,7 +20,7 @@ await p.waitForTimeout(500);
 await p.screenshot({ path: out + '/map-items.png' });
 const before = await ev(() => { const c = window.__vrstar; return { sh: c.player.defenses.maxShield, hull: c.player.defenses.maxHull, dm: c.CONFIG.rhythm.damageMult, pitch: c.CONFIG.flight.maxPitchRate }; });
 await ev(() => { for (const n of window.__vrstar.run.data.sector.rows[0]) n.kind = 'skirmish'; });   // (row 0 can now be a ring trial or mining)
-await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
+await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__vrstar.runScreen.mode === 'cover' && window.__vrstar.runScreen.armed, null, { timeout: 20000 }); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);   // (the mission's cover first)
 const during = await ev(() => { const c = window.__vrstar; return { sh: c.player.defenses.maxShield, hull: c.player.defenses.maxHull, dm: c.CONFIG.rhythm.damageMult, pitch: c.CONFIG.flight.maxPitchRate, shield: c.player.defenses.shield }; });
 ok(Math.abs(during.sh - before.sh * 1.6) < 0.01, `shield capacitor Mk II +60% (${before.sh} -> ${during.sh})`);
 ok(Math.abs(during.hull - before.hull * 1.25) < 0.01, `armour Mk I +25% (${before.hull} -> ${during.hull})`);

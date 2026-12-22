@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // shipPicture.js - a still picture of a ship for the campaign hangar, taken from its real 3D model.
 //
-//   const pictures = createShipPictures(ctx, w, h);   pictures.get(cls, faction) -> a canvas (w x h, clear background)
+//   const pictures = createShipPictures(ctx, w, h);   pictures.get(cls, faction, view) -> a canvas (w x h, clear background)
+//   view: 'front' (it comes towards you) or 'behind' (it flies away, up and to the right)
 // The model is built, photographed once and thrown away; the picture is kept, so the hangar costs nothing per frame (Quest).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -10,9 +11,9 @@ import { buildShipModel } from '../enemies/buildShip.js';
 
 export function createShipPictures(ctx, w, h) {
   const cache = new Map();
-  const VIEW = new THREE.Vector3(-0.62, 0.4, -0.85).normalize();   // from the front, a little to one side and above
+  const VIEWS = { front: new THREE.Vector3(-0.62, 0.4, -0.85).normalize(), behind: new THREE.Vector3(0.6, 0.6, 0.75).normalize() };   // from a little to one side and above
 
-  function photograph(cls, faction) {
+  function photograph(cls, faction, view) {
     // (the BOTH EYES trial renderer cannot hand its pixels back straight away: borrow a small standard one for the photo)
     const renderer = ctx.multiview ? new THREE.WebGLRenderer({ antialias: false }) : ctx.renderer, ink = ctx.ink, W = w * 2, H = h * 2;   // (taken at twice the size, then shrunk: smoother edges)
     const scene = new THREE.Scene();
@@ -23,7 +24,7 @@ export function createShipPictures(ctx, w, h) {
 
     // frame it by the ship's real outline as the camera sees it (its box would leave a small ship in a big empty frame)
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
-    cam.position.copy(VIEW).multiplyScalar(400); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+    cam.position.copy(VIEWS[view]).multiplyScalar(400); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
     const seen = new THREE.Box3(), p = new THREE.Vector3(), m = new THREE.Matrix4();
     model.root.traverse((o) => {
       if (!o.isMesh || !o.visible) return;
@@ -61,11 +62,11 @@ export function createShipPictures(ctx, w, h) {
   }
 
   return {
-    get(cls, faction = null) {
-      const key = `${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}`;
+    get(cls, faction = null, view = 'front') {
+      const key = `${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}|${view}`;
       if (!cache.has(key)) {
         let pic = null;
-        try { pic = photograph(cls, faction); } catch (e) { console.warn('no picture of', cls, e); }
+        try { pic = photograph(cls, faction, view); } catch (e) { console.warn('no picture of', cls, e); }
         cache.set(key, pic);
       }
       return cache.get(key);
