@@ -81,7 +81,7 @@ export function createAvoidService(ctx) {
       syncWorld();
       if (!reqs.length || !usable) return;
       const pr = ctx.solids.providers;
-      const dyn = dynIdx.map((i) => [i, pr[i].positions()]);
+      const dyn = dynIdx.map((i) => (pr[i].radii ? [i, pr[i].positions(), pr[i].radii()] : [i, pr[i].positions()]));
       worker.postMessage({ t: 'probe', ver, dyn, reqs });
       reqs = []; inFlight++; stats.batches++;
     },

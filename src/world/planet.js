@@ -16,26 +16,27 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { buildDisk } from './neutronDisk.js';
+import { SKINS } from './planetSkins.js';
 
 const P = CONFIG.planet;
 const DEG = Math.PI / 180;
-const clamp01 = (x) => Math.min(1, Math.max(0, x));
+export const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // --- tiny 3D value noise (sampled on the sphere so the texture has no seam) ---
 function hash3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
-function vnoise(x, y, z) {
+export function vnoise(x, y, z) {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
   return lerp(lerp(lerp(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), lerp(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
               lerp(lerp(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), lerp(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v), w);
 }
-function fbm(x, y, z, oct) {
+export function fbm(x, y, z, oct) {
   let a = 0.5, f = 1, s = 0, n = 0;
   for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.3, y * f - i * 5.1, z * f + i * 9.7); n += a; a *= 0.5; f *= 2.03; }
   return s / n;
 }
-const mix3 = (out, a, b, t) => { out[0] = lerp(a[0], b[0], t); out[1] = lerp(a[1], b[1], t); out[2] = lerp(a[2], b[2], t); };
+export const mix3 = (out, a, b, t) => { out[0] = lerp(a[0], b[0], t); out[1] = lerp(a[1], b[1], t); out[2] = lerp(a[2], b[2], t); };
 
 // Tileable 2D value noise (for the detail texture the shader repeats over the surface).
 function pnoise(x, y, per) {
@@ -145,8 +146,17 @@ void main() {
 }`;
 // Lit by the sun, fine cloud detail, blue limb. gl_FragDepth is the depth of the TRUE (unscaled) surface point.
 const BODY_FRAG = `
-uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim; uniform vec3 uCloud; uniform float uCloudAmt; uniform vec2 uStretch;
+uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim; uniform vec3 uCloud; uniform float uCloudAmt; uniform vec2 uStretch; uniform float uMode; uniform vec3 uGlowA; uniform vec3 uGlowB; uniform float uDay;
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
+float hb(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+// One layer of street lights: bright lines round square blocks. Each line keeps its brightness on average when it gets thinner than a pixel.
+float streets(vec2 g, float w) { vec2 f = fwidth(g), d = min(fract(g), 1.0 - fract(g)); vec2 l = smoothstep(vec2(w) + f, vec2(w), d) * min(vec2(1.0), vec2(w) * 2.0 / max(f, 1e-5) + 0.15); return max(l.x, l.y); }
+// One crater per cell: a dark bowl, lit on one side, with a bright rim. -0.4 .. 0.4
+float crater(vec2 g) {
+  vec2 id = floor(g), f = fract(g) - 0.5 + (vec2(hb(id + 3.1), hb(id + 9.7)) - 0.5) * 0.4;
+  float r = 0.06 + 0.22 * hb(id) * hb(id + 1.7), e = length(f) / r;
+  return 0.4 * smoothstep(1.25, 1.0, e) * smoothstep(0.8, 1.0, e) + (1.0 - smoothstep(0.8, 1.0, e)) * (0.3 * f.x / r - 0.2);
+}
 void main() {
   vec2 w1 = texture2D(uDetail, vUv * vec2(14.0, 7.0)).rg - 0.5;
   vec2 uv = vUv + w1 * 0.006;                       // wobble the lookup so coastlines and cloud edges lose the big texel steps
@@ -160,7 +170,32 @@ void main() {
   vec3 N = normalize(vNw);
   float nd = dot(N, uSun);
   float diff = smoothstep(-0.1, 0.4, nd);
-  col *= 0.03 + 0.78 * diff;
+  col *= 0.03 + 0.78 * diff * uDay;
+  // The newer worlds (planetSkins.js): the texture's alpha says where they glow, the shader draws the fine detail
+  if (uMode > 0.5) {
+    float px = max(fwidth(vUv.x), fwidth(vUv.y) * 2.0);      // how much of the texture one screen pixel covers: detail fades out before it gets finer than that
+    if (uMode > 1.5 && uMode < 2.5) {   // 2: a city at night: streets, avenues and lit windows
+      vec2 g = vUv * vec2(2600.0, 1300.0), wg = g * vec2(8.0, 7.0), wf = abs(fract(wg) - 0.5);
+      float near1 = 1.0 - smoothstep(0.35, 0.9, px * 2600.0 * 8.0);
+      float win = step(0.66, hb(floor(wg))) * step(wf.x, 0.3) * step(wf.y, 0.34);
+      float block = hb(floor(g) + 7.0);
+      float dens = smoothstep(0.25, 0.7, b.a + (d2.r - 0.5) * 0.35);
+      vec3 neon = mix(uGlowA, uGlowB, smoothstep(0.35, 0.65, hb(floor(g / 14.0))));
+      vec3 lamps = mix(vec3(1.0, 0.68, 0.32), neon, step(0.75, block));
+      col += dens * 0.8 * (neon * (streets(g / 7.0, 0.012) * 1.1 + streets(g, 0.03) * 0.3) + lamps * mix(0.07, win, near1) * (0.2 + 0.7 * block) * step(0.2, block));
+    } else {
+      // 1: molten cracks (lava), 3: an airless moon: craters, with glowing rifts. The cracks follow the level lines of the cloud noise.
+      vec3 fade = 1.0 - smoothstep(vec3(1.0), vec3(3.5), px * 512.0 * vec3(60.0, 210.0, 900.0));
+      float cr = mix(0.12, 1.0 - smoothstep(0.0, 0.045, abs(d1.r - 0.5)), fade.x) + 0.7 * mix(0.12, 1.0 - smoothstep(0.0, 0.05, abs(d2.r - 0.5)), fade.y) + 0.45 * mix(0.12, 1.0 - smoothstep(0.0, 0.07, abs(d3.r - 0.5)), fade.z);
+      if (uMode > 2.5) {
+        vec2 f = 1.0 - smoothstep(vec2(0.1), vec2(0.4), px * vec2(300.0, 1300.0));
+        col *= 1.0 + 0.9 * crater(vUv * vec2(300.0, 150.0)) * f.x + 0.8 * crater(vUv * vec2(1300.0, 650.0) + 5.0) * f.y;
+        cr *= smoothstep(0.1, 0.6, b.a) * 0.9;
+      }
+      float heat = clamp((uMode > 2.5 ? 0.12 + b.a : 0.42 + b.a) * cr * 0.95 + smoothstep(uMode > 2.5 ? 0.6 : 0.3, 1.0, b.a) * (0.3 + 0.7 * d2.g), 0.0, 1.4);
+      col += mix(uGlowA, uGlowB, smoothstep(0.08, 0.6, heat)) * heat * (uMode > 2.5 ? 1.0 : 1.5);
+    }
+  }
   vec3 V = normalize(cameraPosition - vPw);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 9.0);
   col += uAtmo * rim * (0.15 + diff) * 1.2 * uRim;
@@ -257,12 +292,14 @@ export function createPlanet(scene, ctx) {
   center = dir.clone().multiplyScalar(R + P.startAlt);   // true centre, in world metres
   const ice = P.palette === 'ice';
   const color = new THREE.Color(P.atmosphereColor);
-  const surfTex = cached(P.palette, () => ice ? paintIce(P.textureSize[0], P.textureSize[1]) : paintTexture(P.textureSize[0], P.textureSize[1]));
+  const skin = SKINS[P.palette] || (ice ? { paint: paintIce, clouds: 0.4, stretch: [0.35, 3.5] } : { paint: paintTexture, clouds: 0.95 });   // (the newer worlds: planetSkins.js)
+  const surfTex = cached(P.palette, () => skin.paint(P.textureSize[0], P.textureSize[1]));
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
     uniforms: { uMap: { value: surfTex }, uDetail: { value: cached('detail', () => paintDetail(512)) },
       uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 },
-      uCloud: { value: new THREE.Vector3(...P.cloudColor) }, uCloudAmt: { value: ice ? 0.4 : 0.95 }, uStretch: { value: ice ? new THREE.Vector2(0.35, 3.5) : new THREE.Vector2(1, 1) } } });
+      uCloud: { value: new THREE.Vector3(...P.cloudColor) }, uCloudAmt: { value: skin.clouds }, uStretch: { value: new THREE.Vector2(...(skin.stretch || [1, 1])) },
+      uMode: { value: skin.mode || 0 }, uGlowA: { value: new THREE.Vector3(...(skin.glowA || [0, 0, 0])) }, uGlowB: { value: new THREE.Vector3(...(skin.glowB || [0, 0, 0])) }, uDay: { value: skin.day === undefined ? 1 : skin.day } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
   body.rotation.set(0, P.spin, P.tilt); // which part of the world is below the arena
   body.renderOrder = -10; body.frustumCulled = false;
@@ -385,7 +422,7 @@ export function createPlanet(scene, ctx) {
       sign.visible = inside;
       if (inside) {
         const altTxt = `ALTITUDE ${Math.max(0, Math.round(alt))} m   -   CLIMB AWAY`;
-        if (burning) { drawSign('HULL BURNING', altTxt, '#ff4a3a'); sign.material.opacity = 0.8 + 0.2 * Math.sin(flashT * 5); }
+        if (burning) { drawSign(P.burnText, altTxt, '#ff4a3a'); sign.material.opacity = 0.8 + 0.2 * Math.sin(flashT * 5); }
         else { drawSign(P.warnText, altTxt, '#ffb13a'); sign.material.opacity = 0.85 + 0.15 * Math.sin(flashT * 3); }
       }
 

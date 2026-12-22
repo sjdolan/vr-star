@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
 import { nearStation } from './keepout.js';
+import { addSkyObjects } from './sky.js';
 
 const W = CONFIG.world;
 const A = CONFIG.asteroids;
@@ -70,6 +71,7 @@ export function createSpace(scene) {
   glow.scale.setScalar(LT.glowSize);
   glow.position.copy(SUN_DIR).multiplyScalar(W.sunDistance);
   sky.add(glow);
+  addSkyObjects(sky, W.sky || [], SUN_DIR);   // moons, extra suns, nebula (per map)
   scene.add(sky);
 
   // Asteroids: one InstancedMesh = one draw call for all of them.

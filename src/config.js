@@ -186,8 +186,8 @@ export const CONFIG = {
   // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
   hulks: {
     sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
-    count: 18,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
-    clusters: 8,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    count: 13,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 7,            // groups of wrecks packed together: tight lanes to thread, lots of cover
     perClusterMin: 3,       // wrecks per cluster (a random number between these)
     perClusterMax: 5,
     clusterRadius: 640,     // clusters spread this far from their middle (smaller = tighter)
@@ -217,6 +217,42 @@ export const CONFIG = {
     tube: 0.38,             // thickness of the stone ring relative to the ring radius
     spheres: 22,            // collision spheres around the ring
     solidFactor: 1.08,      // collision sphere size relative to the visible tube
+  },
+
+  // --- Big rock shapes (src/world/shapes.js). Each kind is one draw call however many there are. Maps change the counts ---
+  // near = this share of them stands within nearRadius of the middle of the arena, where the fighting is.
+  shapes: {
+    near: 0.45, nearRadius: 950,
+    gap: 45,                // clear space kept between a shape and any other solid when it is placed (your ship is 12 m wide)
+    // TUNNELS: long hollow rocks, gently bent, that you can fly right through
+    tunnels: { count: 2, scaleMin: 30, scaleMax: 40 },          // scale = radius of the bore in metres; the rock is ~5.5x as long
+    // SPIRES: tall stone needles standing in groves, all leaning the same way: a slalom
+    spires: { groves: 2, perGrove: 5, spread: 260, scaleMin: 80, scaleMax: 150 },   // scale = half the needle's height
+    // CRYSTALS: clusters of glowing shards that pulse on the beat
+    crystals: { count: 4, scaleMin: 45, scaleMax: 85, color: 0x35e0ff },            // scale = length of the longest shard
+    damageScale: 1,
+  },
+
+  // --- Mines (src/world/mines.js): drift near one and it arms, beeps and blows up. Shoot one and it blows up at once ---
+  mines: {
+    fields: 2, perField: 5, spread: 170,   // small minefields; mines in a field are spread this far apart
+    radius: 6,              // size of the mine itself
+    trigger: 48,            // a fighter this close arms it...
+    fuse: 1.0,              // ...and it goes off this many seconds later (keep moving and it misses you)
+    blast: 85,              // blast radius: everyone inside is hurt, friend or foe
+    damage: 14, edgeDamage: 4,   // at the mine / at the edge of the blast
+    respawn: 25,            // seconds before a spent mine is replaced (never while a ship is close)
+    avoid: 62,              // the AI pilots steer this far round them
+  },
+
+  // --- Beat gates (src/world/gates.js): big frames with an energy curtain that switches on and off with the music ---
+  gates: {
+    count: 3,
+    scaleMin: 55, scaleMax: 75,   // radius of the frame in metres
+    onBeats: 8, offBeats: 8,      // curtain on for this many beats, then open for this many
+    warnBeats: 2,                 // it flickers for this many beats before it comes back on
+    damage: 9,                    // flying through a live curtain costs this much (shields first). Lasers do not pass it either
+    color: 0xff4fd8,
   },
 
   // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
@@ -980,6 +1016,7 @@ export const CONFIG = {
     sunDistance: 4300,
     sunDir: [-0.5, 0.35, -0.75],   // where the sun (or the neutron star) is
     light: { sun: 0xfff2dd, sunIntensity: 2.6, sky: 0x6677aa, ground: 0x151018, hemi: 0.7, glow: 0xffffff, glowSize: 1100 },
+    sky: [],                 // things hanging in the sky: moons, suns, a nebula (src/world/sky.js; see src/maps.js)
     arenaCentre: [-450, 330, -850], // with no station: where the opposing teams gather round at the start
   },
 
@@ -988,8 +1025,9 @@ export const CONFIG = {
   planet: {
     enabled: true,
     kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js)
-    palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands
+    palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands; 'gas', 'lava', 'city', 'moon': see planetSkins.js
     rings: null,             // ice giant: { inner, outer, lat (deg: how high the ring arc stands), azimuth (deg), color }
+    burnText: 'HULL BURNING', // the sign deeper in, where it hurts
     warnText: 'ATMOSPHERIC ENTRY', // the cockpit warning sign inside the danger zone
     direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
     radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc

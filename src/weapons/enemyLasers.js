@@ -64,7 +64,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
         if (!hit && rockU >= 0) {
           closest.set(prevX, prevY, prevZ).addScaledVector(seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ), rockU);
           ctx.explosions.spawn(closest, 0.12, 8, 0.35);
-          ctx.entities.emit('rockHit', { point: closest.clone() });
+          ctx.entities.emit('rockHit', { point: closest.clone(), source: owner });
           hit = true;
         }
         if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }

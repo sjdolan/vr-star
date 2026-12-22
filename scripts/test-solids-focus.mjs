@@ -4,11 +4,13 @@ const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pl
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 480, height: 270 } });
 let fails = 0;
-for (const map of ['orbit', 'ice', 'neutron']) {
+for (const map of process.argv.slice(2).length ? process.argv.slice(2) : ['orbit', 'ice', 'neutron', 'moon']) {
   await p.goto('http://127.0.0.1:5199/'); await p.evaluate((m) => localStorage.setItem('vrstar.map', m), map);
   await p.reload(); await p.waitForTimeout(3000);
   const r = await p.evaluate(() => {
     const c = window.__vrstar, S = c.solids, V = c.ship.position.constructor;
+    // beat gates and mines answer the AI's focused look-ahead differently on purpose (always shut / with room round them)
+    for (const x of [c.gates.solid, c.mines.solid]) { const i = S.providers.indexOf(x); if (i >= 0) S.providers.splice(i, 1); }
     let diff = 0, hits = 0, n = 0, tFull = 0, tFoc = 0;
     const rnd = (a, b) => a + Math.random() * (b - a);
     for (let k = 0; k < 200; k++) {

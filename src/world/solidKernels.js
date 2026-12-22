@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // solidKernels.js - the segment tests of the holed rocks (arches) and the wrecks, as plain code over plain lists,
 // so the same tests run in the game (arches.js / hulks.js) and in the AI's avoid worker (avoidWorker.js).
-//   archSegments(list, field)  list items: { pos, world: [offsets], sr, bound }        (Vector3s)
+//   archSegments(list, field)  list items: { pos, world: [offsets], sr, bound, radii }  (Vector3s; radii: one per sphere, or leave it out = all sr)
 //   hulkSegments(hulks, field) items: { center, quat, invQuat, boundR, parts: [{ half, rot, inv (Matrix4), c, r }] }
 // Each returns { focus(centre, R), segmentHit(a, b, normalOut) } with the solids.js meaning.
 // ---------------------------------------------------------------------------
@@ -39,9 +39,10 @@ export function archSegments(list, field) {
       const u0 = Math.max(0, Math.min(1, rel.dot(d) / len2));
       s.copy(d).multiplyScalar(u0).sub(rel);
       if (s.lengthSq() > r.bound * r.bound) continue;
-      for (const w of r.world) {
-        const cc = cc0.copy(rel).add(w); // sphere centre relative to a (reused vector: no garbage per test)
-        const B = cc.dot(d) / len2, C = (cc.lengthSq() - r.sr * r.sr) / len2;
+      const rw = r.world, rr = r.radii;
+      for (let k = 0; k < rw.length; k++) {
+        const cc = cc0.copy(rel).add(rw[k]); // sphere centre relative to a (reused vector: no garbage per test)
+        const sr = rr ? rr[k] : r.sr, B = cc.dot(d) / len2, C = (cc.lengthSq() - sr * sr) / len2;
         const disc = B * B - C;
         if (disc < 0) continue;
         const u = C <= 0 ? 0 : B - Math.sqrt(disc);

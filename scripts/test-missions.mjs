@@ -77,7 +77,7 @@ for (const kind of kinds) {
     const frozen = await p.evaluate(async () => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && !x.dead); if (!f) return 'none'; const a = f.position.clone(); await new Promise((r) => setTimeout(r, 400)); return a.distanceTo(f.position) < 0.01; });
     ok(frozen === true || frozen === 'none', 'enemies stop when the mission is decided: ' + frozen);
     await p.waitForTimeout(9000);
-    const n = await p.evaluate(() => window.__vrstar.solids.providers.length); ok(n === 4, 'belt solids removed after: ' + n);
+    const n = await p.evaluate(() => window.__vrstar.solids.providers.length); ok(n === 7, 'belt solids removed after: ' + n);
   }
   if (kind === 'timetrial') {
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; return { n: o.rings.length, par: o.par, limit: o.limit, len: o.rings.map((x) => Math.round(x.radius)).join(',') }; });
