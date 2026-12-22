@@ -385,10 +385,12 @@ export const CONFIG = {
     defaultPaint: 'collective',
     jumpDistance: 45,       // it jumps this many metres short of the gate, so the jump streaks through the ring
     jumpTime: 1.1,          // seconds of the jump-out stretch before it is gone
-    aimBeyond: 400,         // it steers for a point this far past the gate (a knocked freighter eases back onto its line)
+    aimBeyond: 150,         // it steers for a point this far past the gate (a knocked freighter eases back onto its line)
+    maxLeanDeg: 6,          // ...and its nose never points further than this off the straight line
     rollRate: 20, rollAccel: 14,           // degrees per second (and per second squared) of the turret roll
     rollStartDeg: 50, rollStopDeg: 15,     // it starts rolling when the enemy is this far off the top of the ship, and stops inside this
-    slideRange: 25, slideAhead: 1.5,       // a rock this close to the hull (now or this many seconds ahead): slide away on the thrusters
+    slideRange: 25, slideAhead: 1.5,       // a rock this close to the hull (now or this many seconds ahead): slide away on the thrusters...
+    slideMax: 30,                          // ...but no further than this off its line (after that it just shoulders the rock aside)
     // finding the lane (run/objectives.js findLane): metres kept clear all round it (the first that works), headings tried for each,
     // and how far a heading may stray from the one wanted
     lane: { clear: [90, 65, 45], tries: 80, maxTurnDeg: 80, maxPitch: 0.35 },

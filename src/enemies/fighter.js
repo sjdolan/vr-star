@@ -1229,13 +1229,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (left < FR.jumpDistance) f.arrived = true;
     // steer for a point beyond the gate, so a freighter knocked off its line comes back gently instead of swinging round at the end
     desired.copy(gate).addScaledVector(routeDir, FR.aimBeyond).sub(root.position).normalize();
+    const lean = desired.angleTo(routeDir) / DEG;
+    if (lean > FR.maxLeanDeg) desired.lerp(routeDir, 1 - FR.maxLeanDeg / lean).normalize();   // never far off the lane's own heading
+    const offLane = v1.copy(root.position).sub(gate).addScaledVector(routeDir, left).length();   // metres beside the lane
     f.idleSpeed = E.cruiseSpeed;
     // a rock drifting in close: slide away from it on the side thrusters, nose still on the gate
     threatClock -= dt;
     if (threatClock > 0) return;
     threatClock = 0.2;
     f.ctl.thrustX = f.ctl.thrustY = 0;
-    if (ctx.solids && ctx.solids.contact(v1.copy(root.position).addScaledVector(f.velocity, FR.slideAhead), E.hitRadius + FR.slideRange, rollHit)) {
+    if (ctx.solids && offLane < FR.slideMax && ctx.solids.contact(v1.copy(root.position).addScaledVector(f.velocity, FR.slideAhead), E.hitRadius + FR.slideRange, rollHit)) {
       v1.copy(rollHit.normal).applyQuaternion(qTmp.copy(root.quaternion).invert());
       if (Math.abs(v1.x) > 0.25) f.ctl.thrustX = Math.sign(v1.x);
       if (Math.abs(v1.y) > 0.25) f.ctl.thrustY = Math.sign(v1.y);

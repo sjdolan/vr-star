@@ -1,6 +1,6 @@
 // Do the cargo freighters always fly straight to their gate? node scripts/test-lanes.mjs [tries]   (vite :5199, or BASE=url; PW_PATH)
 // Steps the freighters' own update on a fast clock (no fight), on every sector's map, for Cargo Escort and Convoy Raid. Checks: all jump
-// out, how long it takes, how far the nose ever strays from the gate, whether anything solid is touched, and that rolling to face
+// out, how long it takes, how far the nose ever strays from the straight line to the gate, whether anything solid is touched, and that rolling to face
 // an enemy leaves the heading alone.
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const tries = +(process.argv[2] || 5);
@@ -27,8 +27,8 @@ for (let sector = 0; sector < 4; sector++) for (const kind of ['escort', 'raid']
         while (!f.arrived && t < 300) {
           if (foe) foe.position.copy(f.position).add(d.set(200, -260, 0));   // someone sits under its belly: it should roll over
           entity.update(1 / 30); t += 1 / 30;
-          fwd.set(0, 0, -1).applyQuaternion(f.quaternion); d.copy(gate).sub(f.position);
-          if (d.length() > 150) worst = Math.max(worst, fwd.angleTo(d) * 57.3);
+          fwd.set(0, 0, -1).applyQuaternion(f.quaternion); d.copy(gate).sub(f.route[0]);
+          worst = Math.max(worst, fwd.angleTo(d) * 57.3);
           up.set(0, 1, 0).applyQuaternion(f.quaternion); roll = Math.max(roll, up.angleTo(up0) * 57.3);
           if (c.solids.contact(f.position, 22, hit)) touch++;
         }
@@ -41,9 +41,10 @@ for (let sector = 0; sector < 4; sector++) for (const kind of ['escort', 'raid']
     }, { sector, kind }));
     await p.waitForTimeout(300);
   }
-  const all = rows.flatMap((r) => r.out), max = (f) => Math.max(...all.map(f)), fails = all.filter((r) => !r.ok || r.touch || r.worst > 10).length;
+  const all = rows.flatMap((r) => r.out), max = (f) => Math.max(...all.map(f)), fails = all.filter((r) => !r.ok || r.touch || r.worst > 15 || r.miss > 70).length;
   bad += fails;
-  console.log(`${rows[0].map} ${kind}: ${all.filter((r) => r.ok).length}/${all.length} reached the gate, ${Math.min(...all.map((r) => r.t))}-${max((r) => r.t)} s, nose off the gate max ${max((r) => r.worst)} deg, touched something ${all.filter((r) => r.touch).length}, rolled up to ${max((r) => r.roll)} deg, jumps ${max((r) => r.miss)} m from the ring centre`);
+  for (const r of all) if (!r.ok || r.touch || r.worst > 15 || r.miss > 70) console.log('   BAD ' + JSON.stringify(r));
+  console.log(`${rows[0].map} ${kind}: ${all.filter((r) => r.ok).length}/${all.length} reached the gate, ${Math.min(...all.map((r) => r.t))}-${max((r) => r.t)} s, nose off the line max ${max((r) => r.worst)} deg, touched something ${all.filter((r) => r.touch).length}, rolled up to ${max((r) => r.roll)} deg, jumps ${max((r) => r.miss)} m from the ring centre`);
 }
 if (errs.length) console.log('ERRORS', errs.slice(0, 5));
 await b.close();
