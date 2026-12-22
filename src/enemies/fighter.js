@@ -91,6 +91,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     vel: new THREE.Vector3(),      // engine velocity (like flight.state.vel); in drift mode it stays put while the nose turns
     nudge: new THREE.Vector3(),    // thruster velocity on top (like flight.state.nudge)
     drift: false, realigning: false,
+    boosting: false, boostCharge: 1, boostSpent: false,   // the afterburner's charge, same limit as yours (limitBoost)
     ctl: { thrustX: 0, thrustY: 0 }, // thruster inputs, the same names the player's controls use
     hitAge: 99, lastHitBy: null,
     stats: { drift: 0, flips: 0, covers: 0, coverReached: 0, ambushes: 0, threads: 0, threadsDone: 0, rechargeRuns: 0, rechargeTime: 0, crashes: 0, driftAborts: 0, damageTaken: 0, shots: 0, hits: 0, time: 0, hidden: 0 },
@@ -225,6 +226,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
   }
   function resetMotion() {
+    f.boosting = false; f.boostCharge = 1; f.boostSpent = false;
     f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.ctl.thrustX = f.ctl.thrustY = 0;
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
@@ -1129,6 +1131,20 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     body.rotation.z = -bank;
   }
 
+  // Anything above the ship's normal top speed is afterburner, and that runs on a charge just like the player's: 4 s, 10 s to refill.
+  // Out of charge = held to normal top speed until it is CONFIG.ai.boostRelight full (so it boosts in proper bursts, not flickers).
+  function limitBoost(want, dt) {
+    const F = CONFIG.flight, top = E.maxSpeed * skill().speed;
+    if (f.boostSpent && f.boostCharge >= AI.boostRelight) f.boostSpent = false;
+    f.boosting = !f.drift && !f.boostSpent && want > top * 1.01;
+    if (f.boosting) {
+      f.boostCharge = Math.max(0, f.boostCharge - dt / F.boostSeconds); f.stats.boostT = (f.stats.boostT || 0) + dt;
+      if (f.boostCharge === 0) f.boostSpent = true;
+      return want;
+    }
+    f.boostCharge = Math.min(1, f.boostCharge + dt / F.boostRefillSeconds);
+    return Math.min(want, top);
+  }
   function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
   function speedTarget0(dist) {
     if (gotoNow) return E.maxSpeed * AI.goto.speed;
@@ -1255,7 +1271,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     nearClock -= dt;
     if (nearClock <= 0 && ctx.solids && tgt && dist < 600) { nearClock = 0.25; f.stats.fightT = (f.stats.fightT || 0) + 0.25; if (ctx.solids.contact(root.position, 70, nearHit)) f.stats.fightNearT = (f.stats.fightNearT || 0) + 0.25; }
     f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
-    if (!f.drift) f.speed += (Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1) - f.speed) * Math.min(1, dt * 1.2);
+    const wantSpeed = limitBoost(Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1), dt);
+    if (!f.drift) f.speed += (wantSpeed - f.speed) * Math.min(1, dt * 1.2);
     if (f.smart) move(dt);
     else {
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
@@ -1291,7 +1308,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
   // before the AI flies the ship and back out after, so the instruments, the rocks' collisions and the player's own flight
   // model carry on from wherever the AI left it.
-  const fl = ctx.flight ? ctx.flight.state : null, Fmin = () => CONFIG.flight.minSpeed, Fmax = () => CONFIG.flight.maxSpeed;
+  const fl = ctx.flight ? ctx.flight.state : null, Fidle = () => CONFIG.flight.idleSpeed, Fmax = () => CONFIG.flight.maxSpeed;
   f.engage = () => {   // the player left the pilot seat
     f.active = true; f.dead = false; f.state = 'attack'; timer = 0; calm = 1; tailTimer = 0; tgt = null; retarget = 0;
     angVel.set(0, 0, 0); coverCool = threadCool = flipCool = 2; decideClock = 0.3; f.hitAge = 99; relightWait = 0;
@@ -1314,14 +1331,15 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const impulseStep = new THREE.Vector3();
   function drive(dt) {
     f.vel.copy(fl.vel); f.nudge.copy(fl.nudge); f.speed = fl.speed; f.drift = fl.drift; f.realigning = fl.realigning;
+    f.boostCharge = fl.boostCharge;   // (the autopilot burns and refills YOUR charge)
     live(dt);
     fl.vel.copy(f.vel); fl.nudge.copy(f.nudge); fl.speed = f.speed; fl.drift = f.drift; fl.realigning = f.realigning;
     root.position.addScaledVector(fl.impulse, dt); fl.impulse.multiplyScalar(Math.exp(-2.5 * dt));
-    fl.boosting = false;
+    fl.boosting = f.boosting; fl.boostCharge = f.boostCharge;
     fl.forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     fl.velocity.copy(fl.vel).add(fl.impulse).add(fl.nudge);
     fl.velSpeed = fl.velocity.length(); if (fl.velSpeed > 0.01) fl.velDir.copy(fl.velocity).divideScalar(fl.velSpeed);
-    fl.throttle = clamp((fl.speed - Fmin()) / Math.max(1, Fmax() - Fmin()), 0, 1);
+    fl.throttle = clamp((fl.speed - Fidle()) / Math.max(1, Fmax() - Fidle()), 0, 1);
     fl.speedFraction = Math.max(fl.speed, fl.vel.length()) / (CONFIG.flight.maxSpeed * CONFIG.flight.boostMultiplier);
   }
 

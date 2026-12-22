@@ -45,7 +45,7 @@ export function createMatch(ctx, camera) {
     fade.set(0);
     if (ctx.spawns) {   // every team in its own group, the groups well apart; you go to your team's place
       ctx.spawns.plan();
-      if (ctx.spawns.startFor(ctx.player, ctx.ship.position, ctx.ship.quaternion)) { ctx.flight.reset(); ctx.controls.throttle = 0; }
+      if (ctx.spawns.startFor(ctx.player, ctx.ship.position, ctx.ship.quaternion)) { ctx.flight.reset(); ctx.controls.throttle = CONFIG.flight.launchThrottle; }
     }
     ctx.entities.emit('matchStart', { lives });
   };
@@ -85,7 +85,7 @@ export function createMatch(ctx, camera) {
     const tp = ctx.teleport && ctx.teleport.active() ? ctx.teleport.jump() : null;   // swaps the ship class; may put you where that ship was
     if (!tp || !tp.placed) ctx.spawns.respawnFor(p, ctx.ship.position, ctx.ship.quaternion);
     ctx.flight.reset();
-    ctx.controls.throttle = 0;
+    ctx.controls.throttle = CONFIG.flight.launchThrottle;
     p.respawn();
     p.protect = M.respawnProtect;
     if (tp) ctx.teleport.arrived(tp);   // (the hull that ship had)

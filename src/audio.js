@@ -71,14 +71,15 @@ export function createAudio() {
     start,
     // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
     rig() { return ac ? { ac, master, noise } : null; },
-    // Rhythm mode's on-beat shot: a deep, weighty boom under the pew. `perfect` adds a bright ping.
-    heavyLaser(perfect) {
+    // Rhythm mode's on-beat shot: a deep, weighty boom under the pew, and a different one for each timing grade:
+    //   'perfect' full boom + a bright two-note chime, 'good' full boom + one soft lower note, 'fair' a duller, quieter, thinner shot.
+    heavyLaser(grade = 'good') {
       if (!ready()) return;
-      const t = ac.currentTime;
+      const t = ac.currentTime, fair = grade === 'fair';
       const f = ac.createBiquadFilter(); f.type = 'lowpass';
-      f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.35);
+      f.frequency.setValueAtTime(fair ? 1600 : 5000, t); f.frequency.exponentialRampToValueAtTime(fair ? 300 : 500, t + 0.35);
       const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.65, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fair ? 0.5 : 0.65, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
       f.connect(g).connect(master);
       for (const [type, f0, f1, vol] of [['sawtooth', 1500, 120, 1], ['square', 750, 60, 0.7], ['sine', 180, 40, 1.2]]) {
         const o = ac.createOscillator(), og = ac.createGain();
@@ -86,11 +87,13 @@ export function createAudio() {
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.32);
         o.connect(og).connect(f); o.start(t); o.stop(t + 0.42);
       }
-      if (perfect) {
-        const o = ac.createOscillator(), og = ac.createGain();
-        o.type = 'sine'; o.frequency.value = 1760;
-        og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.25, t + 0.01); og.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-        o.connect(og).connect(master); o.start(t); o.stop(t + 0.52);
+      // the chime on top: [frequency (Hz), start (s), volume, length (s)]
+      const notes = grade === 'perfect' ? [[1760, 0, 0.22, 0.45], [2637, 0.07, 0.2, 0.5]] : grade === 'good' ? [[1175, 0, 0.13, 0.28]] : [];
+      for (const [hz, at, vol, len] of notes) {
+        const o = ac.createOscillator(), og = ac.createGain(), s = t + at;
+        o.type = 'sine'; o.frequency.value = hz;
+        og.gain.setValueAtTime(0.0001, s); og.gain.exponentialRampToValueAtTime(vol, s + 0.01); og.gain.exponentialRampToValueAtTime(0.001, s + len);
+        o.connect(og).connect(master); o.start(s); o.stop(s + len + 0.02);
       }
     },
     // Rhythm mode: you pressed off the beat. A dull, dry "clunk" (no pew).

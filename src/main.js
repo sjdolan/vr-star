@@ -167,8 +167,8 @@ ctx.targeting = targeting;
 entities.add(targeting);
 entities.on('fire', (e) => {
   if (e && e.heavy) { // rhythm mode's heavy shot
-    audio.heavyLaser(e.perfect);
-    xrInput.pulse('right', e.perfect ? 0.9 : 0.6, 70);
+    audio.heavyLaser(e.grade);
+    xrInput.pulse('right', e.perfect ? 0.9 : e.grade === 'fair' ? 0.4 : 0.6, 70);
     desktopInput.rumble(e.perfect ? 0.6 : 0.4, 0.4, 90);
     return;
   }
@@ -237,11 +237,11 @@ const run = createRun(ctx);   // the campaign run: state, money, saving (src/run
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
 const launchScreen = createLaunchScreen({
   ship, camera, element: renderer.domElement, ctx, audio, modes, match,
-  onLaunch() { // a fresh sortie: ship back at the start, at rest
+  onLaunch() { // a fresh sortie: ship back at the start, moving slowly
     ship.position.set(0, 0, 0);
     ship.quaternion.identity();
     flight.reset();
-    controls.throttle = 0;
+    controls.throttle = CONFIG.flight.launchThrottle;
     updateHelp();
   },
 });
@@ -342,7 +342,7 @@ renderer.setAnimationLoop(() => {
     const s = flight.state;
     speedEl.textContent = seats.gunner ? `${Math.round(s.velSpeed)} m/s  |  ${seats.label()}` : s.drift
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
-      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
+      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
   turretCams.render(dt);
   ink.update(dt, camera);

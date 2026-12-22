@@ -145,7 +145,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
           if (ctx.controls.fire && ctx.rhythm.halfBeatReady && ctx.rhythm.halfBeatReady(owner)) { shoot('plasma', P.rhythmDamage); ctx.entities.emit('fire', { linked: false }); }
         } else {
           const shot = ctx.rhythm.takeShot();
-          if (shot) { shoot('flak', F.rhythmDamage * (shot.perfect ? CONFIG.rhythm.perfectMult : 1)); ctx.entities.emit('fire', { linked: true, heavy: true, perfect: shot.perfect }); }
+          if (shot) { shoot('flak', F.rhythmDamage * shot.mult); ctx.entities.emit('fire', { linked: true, heavy: true, grade: shot.grade, perfect: shot.perfect }); }
         }
       } else if (ctx.controls.fire && cooldown <= 0) {
         if (api.mode === 'plasma') { cooldown = 1 / P.rate; shoot('plasma', P.damage); ctx.entities.emit('fire', { linked: false }); }

@@ -265,7 +265,7 @@ export function createInstruments(ship) {
   let lKey = '';
   function drawLeft(s, throttle, others, matchOn, alt, P) {
     const sq = others.map((f) => `${f.name}${f.lives}${f.out ? 'o' : ''}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
-    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 40)}|${s.boosting}|${s.drift}|${s.realigning}|${sq}`;
+    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 40)}|${s.boosting}${Math.round(s.boostCharge * 26)}|${s.drift}|${s.realigning}|${sq}`;
     if (key === lKey) return;
     lKey = key;
     const g = left.g;
@@ -285,7 +285,10 @@ export function createInstruments(ship) {
       g.fillStyle = on ? col : 'rgba(255,150,40,0.10)'; g.fillRect(x, 134, 104, 26);
       text(g, label, x + 52, 148, 17, on ? '#140800' : COL.dim, 'center');
     };
-    lamp(22, 'BOOST', s.boosting, COL.main);
+    // the boost lamp doubles as its charge gauge: it drains while you boost and fills again after (red when nearly empty)
+    g.fillStyle = 'rgba(255,150,40,0.10)'; g.fillRect(22, 134, 104, 26);
+    g.fillStyle = s.boostCharge < 0.25 ? COL.warn : s.boosting ? COL.main : COL.dim; g.fillRect(22, 134, 104 * s.boostCharge, 26);
+    text(g, 'BOOST', 74, 148, 17, s.boostCharge > 0.6 && s.boosting ? '#140800' : '#ffe9cc', 'center');
     lamp(134, s.realigning ? 'REALIGN' : 'DRIFT', s.drift || s.realigning, COL.shield);
     lamp(246, 'ENGINE', !s.drift, COL.friend);
     g.fillStyle = COL.dim; g.fillRect(18, 172, 348, 2);

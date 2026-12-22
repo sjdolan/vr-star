@@ -100,6 +100,7 @@ export function createRun(ctx) {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
     mission.hits++;
     if (e.perfect) { mission.perfect++; mission.onBeat++; pay(R.money.perfect); }
+    else if (e.grade === 'fair') { mission.onBeat++; pay(R.money.fair); }
     else if (e.heavy) { mission.onBeat++; pay(R.money.onBeat); }
     else pay(R.money.hit);
   });

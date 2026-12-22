@@ -21,6 +21,7 @@ export function createFlight(ship, onToggle) {
     speed: f.minSpeed,    // metres per second right now
     throttle: 0,          // actual throttle 0..1 (eases toward controls.throttle)
     boosting: false,
+    boostCharge: 1,       // 0..1 of the afterburner's charge (CONFIG.flight.boostSeconds)
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
     impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
@@ -33,6 +34,7 @@ export function createFlight(ship, onToggle) {
     velSpeed: f.minSpeed,                           // length of velocity
   };
   let lastToggle = false;
+  let boostSpent = false;   // ran dry with the button held: let go before it will light again (no stuttering on the trickle of charge)
   const target = new THREE.Vector3();
   // Smoothed stick values, so abrupt input does not jerk the ship.
   const smooth = { pitch: 0, yaw: 0, roll: 0 };
@@ -46,7 +48,7 @@ export function createFlight(ship, onToggle) {
     state,
     // Back to a standing start (used by the launch screen). The caller puts the ship itself back.
     reset() {
-      state.speed = f.minSpeed; state.throttle = 0; state.boosting = false; state.speedFraction = 0;
+      state.speed = f.minSpeed; state.throttle = f.launchThrottle; state.boosting = false; state.boostCharge = 1; boostSpent = false; state.speedFraction = 0;
       state.drift = false; state.realigning = false; state.impulse.set(0, 0, 0); state.nudge.set(0, 0, 0);
       state.vel.set(0, 0, -f.minSpeed); state.velocity.copy(state.vel); state.velDir.set(0, 0, -1); state.velSpeed = f.minSpeed;
       smooth.pitch = smooth.yaw = smooth.roll = 0;
@@ -105,7 +107,12 @@ export function createFlight(ship, onToggle) {
       }
       if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
       state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
-      state.boosting = !!controls.boost && !state.drift; // no afterburner with the engine cut
+      if (!controls.boost) boostSpent = false;
+      state.boosting = !!controls.boost && !state.drift && !boostSpent && state.boostCharge > 0; // no afterburner with the engine cut
+      if (state.boosting) {
+        state.boostCharge = Math.max(0, state.boostCharge - dt / f.boostSeconds);
+        if (state.boostCharge === 0) boostSpent = true;
+      } else state.boostCharge = Math.min(1, state.boostCharge + dt / f.boostRefillSeconds);
 
       if (state.drift) {
         // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.
@@ -114,8 +121,9 @@ export function createFlight(ship, onToggle) {
         state.speed = state.vel.length();
       } else {
         // Speed: the throttle eases to its target, then speed eases to the throttle's speed.
-        let tgt = f.minSpeed + (f.maxSpeed - f.minSpeed) * state.throttle;
-        if (state.boosting) tgt *= f.boostMultiplier;
+        // Zero throttle = idleSpeed (a stop); the afterburner always pushes, even from a standstill.
+        let tgt = f.idleSpeed + (f.maxSpeed - f.idleSpeed) * state.throttle;
+        if (state.boosting) tgt = Math.max(tgt, f.minSpeed) * f.boostMultiplier;
         state.speed += (tgt - state.speed) * ease(f.speedEase, dt);
         target.copy(state.forward).multiplyScalar(state.speed);
         if (state.realigning) {
@@ -123,7 +131,7 @@ export function createFlight(ship, onToggle) {
           const k2 = ease(D.realignRate, dt), len = state.vel.length() + (state.speed - state.vel.length()) * k2;
           state.vel.lerp(target, k2);
           if (state.vel.lengthSq() > 1e-6) state.vel.setLength(len); // keep speed steady while the direction swings round
-          if (state.vel.angleTo(target) < EPS_ALIGN && Math.abs(state.vel.length() - state.speed) < 3) state.realigning = false;
+          if ((state.speed < 1 || state.vel.angleTo(target) < EPS_ALIGN) && Math.abs(state.vel.length() - state.speed) < 3) state.realigning = false;
         } else {
           state.vel.copy(target); // normal flight: you go exactly where the nose points
         }
@@ -137,6 +145,7 @@ export function createFlight(ship, onToggle) {
       state.velocity.copy(state.vel).add(state.impulse).add(state.nudge);
       state.velSpeed = state.velocity.length();
       if (state.velSpeed > 0.01) state.velDir.copy(state.velocity).divideScalar(state.velSpeed);
+      if (state.velSpeed < 0.5) state.velDir.copy(state.forward);   // stopped: no travel direction, so no drift marker off the nose
     },
   };
 }

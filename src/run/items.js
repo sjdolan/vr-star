@@ -25,7 +25,7 @@ export const ITEMS = {
   rcs: { name: 'THRUSTER TUNING', cat: 'HANDLING', price: 70, blurb: (l) => `thrusters +${30 * l}% (and drift nudges)`, fx: (l, t) => { t.mul(t.cfg.thrusters, 'accel', 1 + 0.3 * l); t.mul(t.cfg.thrusters, 'maxNudge', 1 + 0.3 * l); } },
   heavycells: { name: 'HEAVY CELLS', cat: 'WEAPONS', price: 110, blurb: (l) => `on-beat shots hit +${20 * l}% harder`, fx: (l, t) => t.mul(t.cfg.rhythm, 'damageMult', 1 + 0.2 * l) },
   lens: { name: 'FOCUSING LENS', cat: 'WEAPONS', price: 80, blurb: (l) => `cannon auto-aim cone +${3 * l} degrees`, fx: (l, t) => t.add(t.cfg.weapons.gimbal, 'coneDeg', 3 * l) },
-  metronome: { name: 'PRECISION METRONOME', cat: 'WEAPONS', price: 90, blurb: (l) => `more forgiving beat window (+${20 * l} ms, PERFECT +${10 * l} ms)`, fx: (l, t) => { t.add(t.cfg.rhythm, 'window', 0.02 * l); t.add(t.cfg.rhythm, 'perfect', 0.01 * l); } },
+  metronome: { name: 'PRECISION METRONOME', cat: 'WEAPONS', price: 90, blurb: (l) => `more forgiving beat window (+${20 * l} ms, GOOD +${20 * l} ms, PERFECT +${10 * l} ms)`, fx: (l, t) => { t.add(t.cfg.rhythm, 'window', 0.02 * l); t.add(t.cfg.rhythm, 'good', 0.02 * l); t.add(t.cfg.rhythm, 'perfect', 0.01 * l); } },
   salvagerig: { name: 'SALVAGE RIG', cat: 'ECONOMY', price: 120, blurb: (l) => `+${25 * l}% credits from hits and kills`, credits: (l) => 1 + 0.25 * l, fx: () => {} },
 };
 export const ITEM_IDS = Object.keys(ITEMS);

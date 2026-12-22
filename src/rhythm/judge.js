@@ -12,13 +12,19 @@ export function nearestBeat(m, t0, spb) {
   return { k, err: m - (t0 + k * spb) };
 }
 
-// Judge one trigger press. Returns { grade: 'perfect' | 'hit' | 'miss', k, err }.
+// Judge one trigger press. Returns { grade: 'perfect' | 'good' | 'fair' | 'miss', k, err }.
 // A beat can only be used once: a second press on the same beat is a miss.
 export function judgePress(m, t0, spb, lastUsed, cfg) {
   const { k, err } = nearestBeat(m, t0, spb);
   if (k < 0 || k === lastUsed || Math.abs(err) > cfg.window) return { grade: 'miss', k, err };
-  return { grade: Math.abs(err) <= cfg.perfect ? 'perfect' : 'hit', k, err };
+  return { grade: gradeOf(Math.abs(err), cfg), k, err };
 }
+
+// The grade for a press this many seconds off the beat (inside the outer window).
+export const gradeOf = (off, cfg) => (off <= cfg.perfect ? 'perfect' : off <= cfg.good ? 'good' : 'fair');
+
+// How hard a shot of this grade hits, relative to a GOOD one.
+export const gradeMult = (grade, cfg) => (grade === 'perfect' ? cfg.perfectMult : grade === 'fair' ? cfg.fairMult : 1);
 
 // Beat phase 0..1 since the last beat (0 = on the beat), and the index of that beat.
 export function beatPhase(m, t0, spb) {
