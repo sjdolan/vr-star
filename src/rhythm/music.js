@@ -228,16 +228,22 @@ export function createMusic({ ac, master, noise }) {
   let bakedBytes = 0;
   const BAKE_MAX_BYTES = 64e6;
   function voice(name, body, dests, secs) {
-    return (t, ...args) => {
-      const key = name + '|' + args.map(String).join('|'), b = baked.get(key);
+    const keyOf = (args) => name + '|' + args.map(String).join('|');
+    const play = (t, ...args) => {
+      const key = keyOf(args), b = baked.get(key);
       if (b && typeof b === 'object') {
         const src = ac.createBufferSource(); src.buffer = b;
         for (const d of dests(...args)) src.connect(d);
         src.start(t);
         return;
       }
-      body(t, ...args);
-      if (b || !OAC || !CONFIG.audio.prerender || bakedBytes > BAKE_MAX_BYTES) return;
+      body(t, ...args);   // not recorded yet (or recording failed): play it live
+      if (!b) bake(key, args);
+    };
+    // Record a note without playing it (used ahead of time by prepare()).
+    play.bake = (...args) => { const key = keyOf(args); if (!baked.has(key)) bake(key, args); };
+    function bake(key, args) {
+      if (!OAC || !CONFIG.audio.prerender || bakedBytes > BAKE_MAX_BYTES) return;
       const keep = [ac, noise, bus, padBus, echo, reverbIn, gate];
       try {
         const off = new OAC(1, Math.ceil(ac.sampleRate * secs(...args)), ac.sampleRate);
@@ -249,7 +255,8 @@ export function createMusic({ ac, master, noise }) {
         baked.set(key, 'pending');
         off.startRendering().then((buf) => { baked.set(key, buf); bakedBytes += buf.length * 4; }).catch(() => baked.set(key, 'failed'));
       } catch (e) { baked.set(key, 'failed'); } finally { [ac, noise, bus, padBus, echo, reverbIn, gate] = keep; }
-    };
+    }
+    return play;
   }
   const V = {
     kick: voice('kick', kick, () => [bus], () => 0.37),
@@ -263,15 +270,16 @@ export function createMusic({ ac, master, noise }) {
   };
 
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
-  function schedule(step, t) {
+  function schedule(step, t, VV = V) {
+    const V = VV;
     const inBar = step % 16, bars = track.bars, bar = Math.floor(step / 16) % bars.length, loop = Math.floor(step / (16 * bars.length));
     if (inBar % 4 === 0) {                                           // every beat
       V.kick(t, inBar === 0);
-      envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);    // pumping: the pads dip as the kick lands and swell back
+      if (!VV.dry) envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);    // pumping: the pads dip as the kick lands and swell back
     }
     if (inBar === 4 || inBar === 12) {                               // beats 2 and 4
       V.snare(t);
-      envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
+      if (!VV.dry) envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
     }
     const I = {
       hat: (vol, open) => V.hat(t, vol, !!open),
@@ -279,9 +287,23 @@ export function createMusic({ ac, master, noise }) {
       pad: (tones, steps) => V.pad(t, tones.slice(0, 3), steps * sixteenth),
       arp: (midi, vol, voice) => V.arp(t, midi, vol, voice || 'saw'),
       lead: (midi, steps, vol) => V.lead(t, midi, steps * sixteenth, vol),
-      tom: (midi) => { V.tom(t, midi); envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
+      tom: (midi) => { V.tom(t, midi); if (!VV.dry) envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
     };
     track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
+  }
+
+  // Record every note a track will use before it starts (the launch fade covers it), so during play nothing
+  // is built live. The tracks vary over 4 times round (breakdowns every 4th loop, melodies every 2nd), so walk 4.
+  const prepared = new Set();
+  function prepare(trk) {
+    if (!OAC || !CONFIG.audio.prerender || prepared.has(trk)) return;
+    prepared.add(trk);
+    const keep = [track, sixteenth];
+    track = trk; sixteenth = 60 / trk.bpm / 4;
+    const dry = { dry: true };
+    for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
+    try { for (let step = 0; step < 16 * trk.bars.length * 4; step++) schedule(step, 0, dry); } catch (e) { /* live fallback */ }
+    [track, sixteenth] = keep;
   }
 
   // --- Scheduler ---
@@ -299,8 +321,11 @@ export function createMusic({ ac, master, noise }) {
 
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
+    prepare,
+    recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
     // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
     start(startTime, trk = TRACKS[0]) {
+      prepare(trk);
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
       echo.delayTime.setValueAtTime(sixteenth * 3, ac.currentTime);
       t0 = startTime; nextStep = 0;

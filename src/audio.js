@@ -30,7 +30,7 @@ export function createAudio() {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
-    if (!engine) buildEngine();
+    if (!engine) { buildEngine(); prebake(); }
   }
 
   // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
@@ -380,10 +380,21 @@ export function createAudio() {
     crash: [0.65, () => 'crash', (k = 1) => k, () => [1]],
     rockHit: [0.12, () => 'rockHit', (v = 1) => v, () => [1], ['rockHit', 2], 0.03],
   };
+  const live = {};
+  // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
+  // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
+  function prebake() {
+    const calls = [['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote'].includes(name)) calls.push([name]);
+    for (const [name, ...args] of calls) {
+      const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
+      if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));
+    }
+  }
   for (const [name, [secs, keyOf, gainOf, unitArgs, cap, minGain]] of Object.entries(PRE)) {
-    const live = api[name].bind(api);
+    const live1 = live[name] = api[name].bind(api);
     api[name] = (...args) => {
-      if (baking) return live(...args);   // a sound inside another one's bake (the choir note's pew)
+      if (baking) return live1(...args);   // a sound inside another one's bake (the choir note's pew)
       if (!ready()) return;
       const gain = gainOf(...args);
       if (minGain !== undefined && gain <= minGain) return;
@@ -396,8 +407,8 @@ export function createAudio() {
         src.start(); return;
       }
       roomChecked = true;
-      try { live(...args); } finally { roomChecked = false; }
-      if (!buf) bake(key, secs, () => live(...unitArgs(...args)));
+      try { live1(...args); } finally { roomChecked = false; }
+      if (!buf) bake(key, secs, () => live1(...unitArgs(...args)));
     };
   }
   api.prerendered = () => Object.keys(bakes).filter((k) => typeof bakes[k] === 'object');
