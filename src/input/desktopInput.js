@@ -100,6 +100,9 @@ export function createDesktopInput(element) {
       controls.menuA = pad ? pad.a : false;                                                    // lobby: pad A clicks
       controls.keyLaunch = mouseFire || keys.has('Space') || keys.has('Enter') || keys.has('KeyF') || keys.has('ControlLeft') || keys.has('ControlRight');   // lobby: keyboard / mouse launch
       controls.pauseNavY = clamp(axis('ArrowDown', 'ArrowUp') + axis('KeyS', 'KeyW') + (pad ? (pad.dpadY || -pad.ly) : 0));   // pause menu: up / down
+      controls.pauseNavX = clamp(axis('ArrowLeft', 'ArrowRight') + axis('KeyA', 'KeyD') + (pad ? (pad.dpadX || pad.lx) : 0));   // title / calibration menus: left / right
+      controls.menuStart = pad ? pad.pause : false;                                             // lobby: pad Start = next map
+      controls.menuBack = pad ? pad.drift : false;                                              // title / calibration menus: pad B
       controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
       controls.menuSelect = keys.has('Enter') || keys.has('Space');
       controls.seatCycle = keys.has('Tab') || (pad ? pad.seat : false);                       // corvette: next seat

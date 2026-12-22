@@ -56,3 +56,15 @@ export function addMiss(J, m, t0, spb, cfg) {
   return 'short';
 }
 export function addHit(J) { J.row = 0; J.bar = false; }
+
+// Sound calibration (ui/calibrate.js): `taps` are seconds since the first click (reported output delay already taken off), one click
+// every C.interval seconds. Each tap is matched to a click, allowing for sound that arrives late (up to interval - C.earliest); the
+// middle value is the delay in ms. Not ok when too few taps came or they are scattered (half of them further than C.spread from it).
+export function tapOffset(taps, C) {
+  const median = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+  const errs = taps.map((t) => { const x = t + C.earliest; return x - Math.floor(x / C.interval) * C.interval - C.earliest; });
+  if (errs.length < C.minTaps) return { ok: false, why: 'few', n: errs.length };
+  const mid = median(errs), spread = median(errs.map((e) => Math.abs(e - mid)));
+  if (spread > C.spread) return { ok: false, why: 'uneven', n: errs.length, spread };
+  return { ok: true, ms: Math.round(mid * 200) * 5, n: errs.length, spread };   // (to the nearest 5 ms)
+}

@@ -1,0 +1,137 @@
+// ---------------------------------------------------------------------------
+// calibrate.js - SOUND TIMING: tap along to a click so the game learns how late your sound arrives.
+//
+// Headphones (Bluetooth most of all) play sound a little late. You fire on what you hear, so without a correction good shots are
+// called late. Here a steady click plays, you pull the trigger along with it, and the middle (median) difference between your taps and
+// the clicks becomes the rhythm mode latency setting (rhythm.js, remembered). Nothing flashes on the click on purpose: a flash would
+// be ahead of late sound and you would tap to that instead. Taps are read exactly as shots are (controls.fire, once per frame), so
+// whatever delay the input has is measured along with it.
+//
+//   ctx.calibrate.open(onClose)   from the title screen or the pause menu (both wait while it is up)
+//   main.js calls update() every frame before the pause menu; true = it owns the controls and the game stands still.
+// It has its own audio context, because the game's is suspended while the pause menu is up.
+// Numbers in CONFIG.calibrate; the sums are tapOffset() below (tested in scripts/test-calibrate.mjs).
+// ---------------------------------------------------------------------------
+import { CONFIG } from '../config.js';
+import { createMenuPanel } from './menuPanel.js';
+import { tapOffset } from '../rhythm/judge.js';
+
+const W = 1000, H = 720;
+
+export function createCalibrate({ ship, camera, element, ctx, audio }) {
+  const C = CONFIG.calibrate;
+  let phase = 'closed', sel = 0, done = () => {}, key = '';   // closed | intro | wait | tap | result | failed
+  let ac = null, t0 = 0, waited = 0, taps = [], lastFire = true, result = 0, before = 0, why = '';
+  const listening = () => phase === 'wait' || phase === 'tap';
+  const signed = (ms) => `${ms > 0 ? '+' : ''}${ms} ms`;
+
+  const items = () => (phase === 'intro' ? [['start', 'START'], ['adjust', null], ['back', 'BACK']]
+    : phase === 'result' ? [['keep', 'KEEP IT'], ['start', 'TRY AGAIN'], ['undo', 'CANCEL']]
+      : phase === 'failed' ? [['start', 'TRY AGAIN'], ['back', 'BACK']] : []);
+  const rect = (i) => ({ x: 200, y: 372 + i * 98, w: 600, h: 84 });
+  const hit = (p) => items().findIndex((_, i) => P.inR(rect(i), p));
+  const P = createMenuPanel({
+    ship, camera, element, W, H, distance: CONFIG.launch.panelDistance * 0.85, widthDeg: 50, fill: 0.76, order: 5010,
+    isOpen: () => phase !== 'closed' && !listening(),   // (while you tap, the trigger is a tap wherever the laser points)
+    onClick: (p) => { const i = hit(p); if (i < 0) return; sel = i; const [id] = items()[i]; if (id === 'adjust') nudge(p.x < W / 2 ? -1 : 1); else choose(id); },
+    onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
+  });
+
+  function nudge(d) { ctx.rhythm.setLatency(ctx.rhythm.latencyMs + d * C.stepMs); }
+  function go(p) { phase = p; sel = 0; key = ''; P.rearm(); }
+  function closeAudio() { if (ac) { ac.close().catch(() => {}); ac = null; } }
+  function close() { closeAudio(); phase = 'closed'; P.mesh.visible = false; done(); }
+  function choose(id) {
+    if (id === 'start') start();
+    else if (id === 'keep') { ctx.rhythm.setLatency(result); close(); }
+    else if (id === 'undo') { ctx.rhythm.setLatency(before); close(); }
+    else if (id === 'back') close();
+  }
+  function start() {
+    closeAudio(); ac = audio.openContext();
+    if (!ac) { why = 'No sound here, so there is nothing to time.'; go('failed'); return; }
+    ac.resume().catch(() => {});
+    waited = 0; taps = []; lastFire = true; go('wait');
+  }
+  // all the clicks at once, on the audio clock: a higher one every fourth
+  function schedule() {
+    t0 = ac.currentTime + C.startDelay;
+    const out = ac.createGain(); out.gain.value = C.volume; out.connect(ac.destination);
+    for (let i = 0; i < C.leadIn + C.clicks; i++) {
+      const o = ac.createOscillator(), e = ac.createGain(), t = t0 + i * C.interval;
+      o.type = 'square'; o.frequency.value = i % 4 === 0 ? 1320 : 880;
+      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.002); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(e).connect(out); o.start(t); o.stop(t + 0.09);
+    }
+  }
+  function finish() {
+    closeAudio();
+    const r = tapOffset(taps, C);
+    if (!r.ok) { why = r.why === 'few' ? `Only ${r.n} taps counted. Tap once for every click.` : 'Those taps were too uneven to measure.'; go('failed'); return; }
+    result = r.ms; go('result');
+  }
+
+  function draw() {
+    const now = ctx.rhythm.latencyMs, beat = phase === 'tap' ? Math.floor((ac.currentTime - t0) / C.interval) : 0;
+    const k = [phase, sel, now, result, taps.length, beat < C.leadIn].join('|');
+    if (k === key) return;
+    key = k;
+    const { g, text } = P;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(8,6,28,0.96)'; P.rrect(8, 8, W - 16, H - 16, 28); g.fill();
+    g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; P.rrect(8, 8, W - 16, H - 16, 28); g.stroke();
+    text('SOUND TIMING', W / 2, 84, 62, '#ffffff');
+    const say = (lines, px = 32) => lines.forEach((ln, i) => text(ln, W / 2, 178 + i * 48, px, '#d6ecfa', 'center', 'normal'));
+    const trigger = ctx.controls.vr ? 'Pull the right trigger' : 'Press F or the pad\'s right trigger';
+    if (phase === 'intro') {
+      say(['Headphones can play sound a little late.', `${trigger} along with a steady click,`, `for about ${Math.round((C.leadIn + C.clicks) * C.interval)} seconds, and the game will allow for it.`]);
+    } else if (phase === 'wait') say(['Starting the click...']);
+    else if (phase === 'tap') {
+      say([beat < C.leadIn ? 'Listen, then join in.' : `${trigger} on every click.`]);
+      text(`${Math.min(taps.length, C.clicks)} / ${C.clicks}`, W / 2, 360, 120, '#ffffff');
+      text('Close your eyes if it helps. Go by the sound only.', W / 2, 500, 30, '#b9d9ea', 'center', 'normal');
+    } else if (phase === 'result') {
+      say([Math.abs(result) < 15 ? 'Your sound is right on time.' : result > 0 ? `You hear the beat about ${result} ms late.` : `You tap about ${-result} ms ahead of the beat.`,
+        'From now on the game allows for that.'], 36);
+    } else if (phase === 'failed') say([why, 'Try again, one tap for each click.'], 34);
+    items().forEach(([id, label], i) => {
+      P.button(rect(i), id === 'adjust' ? `\u25c0   NOW: ${signed(now)}   \u25b6` : label, '', i === sel, id === 'adjust' ? '#ffd34a' : '#35e0ff', id === 'adjust' ? 38 : 42);
+    });
+    P.flush();
+  }
+
+  const api = {
+    get phase() { return phase; }, get isOpen() { return phase !== 'closed'; }, get clock() { return ac && phase === 'tap' ? { t0, now: ac.currentTime, reported: ac.outputLatency || ac.baseLatency || 0 } : null; },   // (for the tests)
+    pointerTarget: P.pointerTarget,
+    open(onClose = () => {}) { done = onClose; before = ctx.rhythm.latencyMs; go('intro'); P.mesh.visible = true; },
+    update(dt, controls, inVR) {
+      if (phase === 'closed') return false;
+      const inp = P.input(controls, inVR);
+      if (listening()) {
+        const fire = !!controls.fire, tap = fire && !lastFire; lastFire = fire;
+        if (inp.back) { closeAudio(); go('intro'); }
+        else if (phase === 'wait') {
+          waited += dt;
+          if (ac.state === 'running') { schedule(); phase = 'tap'; key = ''; }
+          else if (waited > 3) { closeAudio(); why = 'The browser did not start the sound.'; go('failed'); }
+        } else {
+          // the same clock the game judges shots by: audio time less the delay the browser itself reports
+          const t = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0) - t0;
+          if (tap && t > (C.leadIn - 0.5) * C.interval) taps.push(t);
+          if (t > (C.leadIn + C.clicks) * C.interval) finish();
+        }
+      } else {
+        const list = items();
+        if (inp.y) { sel = (sel + inp.y + list.length) % list.length; audio.select(); }
+        if (inp.x && list[sel][0] === 'adjust') { nudge(inp.x); audio.select(); }
+        if (inp.ok && list[sel][0] !== 'adjust') choose(list[sel][0]);
+        else if (inp.back) choose(phase === 'result' ? 'undo' : 'back');
+      }
+      if (phase === 'closed') return true;
+      P.size(inVR); draw();
+      return true;
+    },
+  };
+  ctx.calibrate = api;
+  return api;
+}

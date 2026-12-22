@@ -1393,7 +1393,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     update(dt) {
       lasers.update(dt, ctx, possess ? ctx.player : f);
       if (possess) return;
-      if (ctx.game && ctx.game.state === 'menu') return; // launch screen up: nothing fights
+      if (ctx.game && ctx.game.state !== 'playing') return; // a menu is up: nothing fights
       if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.dead) {

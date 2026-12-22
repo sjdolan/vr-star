@@ -8,7 +8,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const one = async (kind) => {
   const p = await b.newPage({ viewport: { width: 320, height: 180 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
   await p.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
-  await p.goto(process.env.BASE || 'http://127.0.0.1:5199/'); await p.waitForTimeout(2500);
+  await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(2500);
   const lines = [];
   for (const order of [null, 'attack', 'defend', 'stay']) {
     const r = await p.evaluate(async ({ kind, order, tries, ship, secs }) => {

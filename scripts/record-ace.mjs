@@ -13,7 +13,7 @@ let all = [];
 await Promise.all(MAPS.map(async (id, mi) => {
   const p = await b.newPage({ viewport: { width: 320, height: 180 } });
   p.on('pageerror', (e) => console.error('pageerror', id, String(e).slice(0, 200)));
-  await p.goto(process.env.URL || 'http://127.0.0.1:5199/');
+  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby');
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id);
   await p.reload(); await p.waitForTimeout(3000);
   for (let sd = 0; sd < SEEDS; sd++) for (const st of SETUPS) {

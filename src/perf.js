@@ -150,7 +150,7 @@ export function createPerf({ renderer, ship, ctx }) {
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyP' || e.repeat) return;
     // (in the lobby P changes the AI personality; the PERF button / F key is used there)
-    if (ctx.game && ctx.game.state === 'menu') return;
+    if (ctx.game && ctx.game.state !== 'playing') return;
     if (e.shiftKey) reset(); else set(!on);
   });
   renderer.xr.addEventListener('sessionstart', () => { settle = SKIP; apply(); });

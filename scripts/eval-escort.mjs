@@ -7,7 +7,7 @@ const kinds = process.argv.slice(3).length ? process.argv.slice(3) : ['holdline'
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 480, height: 270 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 for (const kind of kinds) {
   await p.evaluate((kind) => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind, row: 3 }); }, kind);
   await p.waitForTimeout(2000);

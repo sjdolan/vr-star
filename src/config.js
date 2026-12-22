@@ -826,11 +826,38 @@ export const CONFIG = {
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
   launch: {
-    title: 'NOVA STRIKER',        // working title: change it here
-    subtitle: 'ARCADE DOGFIGHT',
+    title: 'PULSAR SUPERSTAR',    // on the title screen (also in index.html)
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+  },
+
+  // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---
+  calibrate: {
+    interval: 0.75,         // seconds between clicks (80 a minute)
+    leadIn: 4, clicks: 16,  // clicks to listen to first, then clicks to tap to
+    startDelay: 0.6, volume: 0.35,
+    earliest: 0.2,          // a tap up to this many seconds before a click belongs to it; anything later than that belongs to the click before
+    minTaps: 10,            // fewer than this: try again
+    spread: 0.05,           // half of the taps must be within this many seconds of the middle one, or they are too uneven to use
+    stepMs: 5,              // left / right on the screen changes the setting by this much
+  },
+
+  // --- The flying lesson (src/run/tutorial.js), from the title screen ---
+  tutorial: {
+    cardDeg: 44, cardUpDeg: 17,   // the card with the words: width and height above the crosshair, in degrees of view
+    listenSeconds: 6, shots: 4,
+    ringRadius: 34, ringLost: 1100,
+    rings: [[420, 12, 4], [420, 28, 10], [420, 35, -12]],   // [metres ahead, degrees right, degrees up] of where you are facing (the side may flip)
+    boostRing: [650, 8, 0], boostSeconds: 1,   // ...and how long you must have boosted on the way to it
+    rocks: [[330, 0, 5], [380, 22, 8], [400, -25, -4]], rockRadius: 16,
+    jamReadSeconds: 5, jamSkipSeconds: 25,
+    mission: {
+      kind: 'tutorial', map: 'gas', track: 2,   // (track 2 = Chrome Horizon, 80 BPM, the slowest)
+      lobby: { ffa: false, slots: [{ on: true, ship: 'talon', team: 1, pilot: 'ace', lives: 1 },
+        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' }] },
+      script: { type: 'tutorial', hpPerMetre: 0.4, valuePerMetre: 0, perfectMult: 1 },
+    },
   },
 
   // --- Targeting HUD ---
@@ -1023,6 +1050,7 @@ export const CONFIG = {
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
     objectives: {
+      frontDistance: 650,   // the tutorial's fighter appears this far in front of you
       altMargin: 150, ambushDistance: 650, waveDistance: 1700,
       // HUD arrows to the mission's key objectives (run/objectiveArrows.js), degrees from the crosshair: ringDeg = where they sit (outside
       // the yellow target arrow), hideDeg = hidden when the objective is this close to your nose, spreadDeg = kept this far apart round the ring
@@ -1117,7 +1145,8 @@ export const CONFIG = {
     perfect: 0.07,          // PERFECT (was 0.05)
     good: 0.17,             // GOOD (was 0.14)
     window: 0.23,           // FAIR: the outer edge (keep it, plus the metronome upgrade's 0.04, under half a beat = 0.33 s at 90 BPM)
-    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
+    latencyMax: 500,        // (the calibration screen and the keys stay within this)
+    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. The title screen's CALIBRATE SOUND measures it; in game [ and ] change it by 10 ms
     lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
     missesToJamBar: 2,      // ...and this many misses in a row jam them for the rest of the bar (pressing while jammed counts as a miss)
     damageMult: 3,          // a GOOD shot hits this hard (normal bolts do 1)

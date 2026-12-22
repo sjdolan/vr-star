@@ -9,7 +9,7 @@ await p.addInitScript(() => {
   window.__pad = pad; navigator.getGamepads = () => [pad];
   window.__press = async (i, ms = 120) => { pad.buttons[i].value = 1; await new Promise(r => setTimeout(r, ms)); pad.buttons[i].value = 0; await new Promise(r => setTimeout(r, 120)); };
 });
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, ship0: c.lobby().slots[0].ship }; });
 console.log('start       ', JSON.stringify(await st()));
 await p.evaluate(() => window.__press(0)); console.log('A on card 0 ', JSON.stringify(await st()), '(ship should change)');

@@ -14,7 +14,7 @@ const CFG = JSON.parse(process.env.CFG || '{}'), CFGB = process.env.CFGB ? JSON.
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-await p.goto('' + (process.env.URL || 'http://127.0.0.1:5199/') + '');
+await p.goto('' + (process.env.URL || 'http://127.0.0.1:5199/?lobby') + '');
 const all = [];
 for (const id of maps) {
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id);

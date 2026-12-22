@@ -11,7 +11,7 @@ await p.addInitScript(() => {
   window.__press = async (i, ms = 120) => { pad.buttons[i].value = 1; pad.buttons[i].pressed = true; await new Promise((r) => setTimeout(r, ms)); pad.buttons[i].value = 0; pad.buttons[i].pressed = false; await new Promise((r) => setTimeout(r, 160)); };
 });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, inMission: c.run.inMission, paused: !!c.paused }; });
 for (let i = 0; i < 11; i++) await p.evaluate(() => window.__press(15));   // d-pad right: cards 1..9, LAUNCH, RUN
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(600);

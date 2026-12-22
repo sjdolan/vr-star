@@ -15,9 +15,9 @@ await p.addInitScript(() => {
     BaseAudioContext.prototype[k] = function (...a) { window.__au.nodes[k] = (window.__au.nodes[k] || 0) + 1; window.__au.total++; return f.apply(this, a); };
   }
 });
-await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('vrstar.rhythmOn', '1'); });
+await p.goto(`http://127.0.0.1:${port}/?lobby`); await p.evaluate(() => { localStorage.setItem('vrstar.rhythmOn', '1'); });
 for (const [key, label] of [['Digit1', 'duel'], ['Digit5', 'fleet5']]) {
-  await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(3500);
+  await p.goto(`http://127.0.0.1:${port}/?lobby`); await p.waitForTimeout(3500);
   await p.keyboard.press(key); await p.waitForTimeout(300);
   await p.keyboard.press('Space'); await p.waitForTimeout(4000);
   const a = await p.evaluate(() => ({ ...window.__au, nodes: { ...window.__au.nodes }, t: performance.now(), rh: !!(window.__vrstar.rhythm && window.__vrstar.rhythm.active) }));

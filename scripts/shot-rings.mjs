@@ -2,7 +2,7 @@
 const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/playwright/index.js'); const { chromium } = PWM.default || PWM;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => { localStorage.removeItem('vrstar.run'); });
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => { localStorage.removeItem('vrstar.run'); });
 await p.reload(); await p.waitForTimeout(3500);
 await p.evaluate(() => { Math.random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(); const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind: 'timetrial', row: 2 }); });
 await p.waitForTimeout(2500);

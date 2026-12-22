@@ -115,7 +115,7 @@ export function createXRInput(xr, rig) {
     const pick = (p, q) => (Math.abs(p) >= Math.abs(q) ? p : q);
     controls.menuNav = pick(ls.x, rs.x);
     controls.menuNavY = -pick(ls.y, rs.y);
-    controls.pauseNavY = controls.menuNavY;
+    controls.pauseNavY = controls.menuNavY; controls.pauseNavX = controls.menuNav;
     controls.menuA = raw.a || raw.rt;
     controls.menuSelect = raw.a;
     controls.menuPreset = raw.rg > 0.6 ? 1 : raw.lg > 0.6 ? -1 : 0;   // grips = LB / RB: presets

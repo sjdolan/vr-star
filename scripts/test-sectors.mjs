@@ -12,7 +12,7 @@ p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
-await p.goto('http://127.0.0.1:5199/');
+await p.goto('http://127.0.0.1:5199/?lobby');
 await p.evaluate(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);

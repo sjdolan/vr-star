@@ -17,7 +17,7 @@ const SC = {
 async function run(cfg, scen) {
   const p = await b.newPage({ viewport: { width: 320, height: 180 } });
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-  await p.goto(process.env.URL || 'http://127.0.0.1:5199/'); await p.waitForTimeout(5000);
+  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(5000);
   const r = await p.evaluate(async ({ spec, secs, cfg }) => {
     const c = window.__vrstar;
     const { CONFIG } = await import('/src/config.js');

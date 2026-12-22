@@ -8,7 +8,7 @@ const p = await b.newPage({ viewport: { width: 1000, height: 700 } });
 const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
 await p.addInitScript(() => { localStorage.clear(); });
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(5000);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(5000);
 console.log('button:', await p.evaluate(() => document.getElementById('VRButton') && document.getElementById('VRButton').textContent)); await p.evaluate(() => { const q = window.__iwer.controllers.right.quaternion; q.set(Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)); }); await p.click('#VRButton', { force: true });
 await p.waitForTimeout(2500);
 const R = (h) => `window.__iwer.controllers.${h}`;

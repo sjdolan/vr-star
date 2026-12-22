@@ -42,6 +42,8 @@ import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
+import { createTitleScreen } from './ui/titleScreen.js';
+import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
@@ -286,7 +288,9 @@ const launchScreen = createLaunchScreen({
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
-const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
+const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, titleScreen.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -347,6 +351,7 @@ renderer.setAnimationLoop(() => {
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
+  if (calibrate.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
@@ -367,6 +372,7 @@ renderer.setAnimationLoop(() => {
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
+  if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }

@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 960 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || /no picture/.test(m.text())) errs.push(m.text()); });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
-await p.goto(process.env.BASE || 'http://127.0.0.1:5199/'); await ev(() => localStorage.removeItem('vrstar.run')); await p.reload(); await wait(3000);
+await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await ev(() => localStorage.removeItem('vrstar.run')); await p.reload(); await wait(3000);
 const st = () => ev(() => { const h = window.__vrstar.runScreen.hangar, r = window.__vrstar.run; return { mode: window.__vrstar.runScreen.mode, picked: h.picked, row: h.focus.row, i: h.focus.i, flag: r.data.flag, orders: Object.fromEntries([...r.data.fleet, ...r.data.loans, ...r.data.patch].map((x) => [x.id, x.order || null])), escorts: r.data.escorts }; });
 const key = async (...ks) => { for (const k of ks) { await p.keyboard.press(k); await wait(350); } };
 const shot = async (n) => { await wait(900); await p.screenshot({ path: `${out}/${n}.png` }); };

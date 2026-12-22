@@ -8,14 +8,20 @@ import { CONFIG } from './config.js';
 export function createAudio() {
   let ac = null, master = null, noise = null;
 
+  // An audio context with the game's buffer setting (also used by ui/calibrate.js, so that it measures the same delay).
+  function openContext() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !CONFIG.audio.enabled) return null;
+    let hint = CONFIG.audio.latencyHint || 'interactive';
+    try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
+    try { return new AC({ latencyHint: hint }); } catch (e) { return new AC(); }
+  }
+
   function start() {
     if (!CONFIG.audio.enabled) return;
     if (!ac) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      let hint = CONFIG.audio.latencyHint || 'interactive';
-      try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
-      try { ac = new AC({ latencyHint: hint }); } catch (e) { ac = new AC(); }
+      ac = openContext();
+      if (!ac) return;
       master = ac.createGain();
       master.gain.value = CONFIG.audio.volume;
       // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
@@ -98,7 +104,7 @@ export function createAudio() {
   }
 
   const api = {
-    start,
+    start, openContext,
     // Play a sound from a direction: audio.from(place, () => audio.explosion()).
     from(where, play) { place = where; try { play(); } finally { place = null; } },
     // Every frame or so: how loud (0..1), where, and the pitch factor of the nearest enemy's engine.

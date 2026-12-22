@@ -4,7 +4,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.addInitScript(() => { localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'bassdrop', team: 1 }, { on: true, ship: 'corvette', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] })); localStorage.setItem('vrstar.rhythmOn', '1'); });
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4000);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4000);
 await p.keyboard.press('Space'); await p.waitForTimeout(3000);
 const r = await p.evaluate(async () => {
   const c = window.__vrstar, out = {};

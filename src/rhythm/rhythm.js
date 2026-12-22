@@ -102,8 +102,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   window.addEventListener('keydown', (e) => {
     if (!api.enabled || e.repeat) return;
     if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
-    latencyMs += e.code === 'BracketRight' ? 10 : -10;
-    try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (err) { /* fine */ }
+    api.setLatency(latencyMs + (e.code === 'BracketRight' ? 10 : -10));
     say(`SYNC ${latencyMs > 0 ? '+' : ''}${latencyMs} ms`, '#ffd34a', 'called EARLY? press [   LATE? press ]');
   });
 
@@ -148,6 +147,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   }
 
   Object.assign(api, {
+    // The sound delay to allow for, remembered (ui/calibrate.js measures it; [ and ] nudge it).
+    setLatency(ms) {
+      latencyMs = Math.max(-R.latencyMax, Math.min(R.latencyMax, Math.round(ms)));
+      try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (e) { /* fine */ }
+    },
     // The launch screen calls this when a sortie starts (on = the switch is on).
     begin(on, choice = 'shuffle') {
       api.stop();

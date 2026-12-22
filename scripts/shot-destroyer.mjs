@@ -9,9 +9,9 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console',
 const slot = (ship, team, on = true) => ({ on, ship, team, pilot: 'ace' });
 const lobby = (me) => ({ ffa: false, slots: [slot(me, 1), slot('lance', 2), slot('bastion', 2), slot('talon', 1), ...Array(6).fill(slot('talon', 2, false))] });
 async function launch(me) {
-  if (p.url() === 'about:blank') { await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(1500); }
+  if (p.url() === 'about:blank') { await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(1500); }
   await p.evaluate((l) => { localStorage.setItem('vrstar.lobby', JSON.stringify(l)); localStorage.setItem('vrstar.rhythmOn', '1'); }, lobby(me));
-  await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(3500);
+  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(3500);
   await p.keyboard.press('Space'); await p.waitForTimeout(3000);
 }
 // park one AI destroyer side-on in front of you (its turrets keep working: they track you), screenshot it
