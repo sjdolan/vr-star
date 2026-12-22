@@ -21,7 +21,7 @@ ok((await p.evaluate(() => window.__vrstar.runScreen.story.id)) === 'intro', 'th
 await p.waitForTimeout(3200); await p.screenshot({ path: out + '/story-intro.png' });
 for (let i = 0; i < 4 && (await mode()) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); await p.keyboard.press('Enter'); await p.waitForTimeout(600); }
 ok((await mode()) === 'reward', 'then the free upgrade (' + (await mode()) + ')');
-await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+for (let i = 0; i < 8 && (await mode()) === 'reward'; i++) { await p.waitForTimeout(600); await p.keyboard.press('Enter'); await p.waitForTimeout(400); }   // (a card takes no key for its first moments)
 ok((await mode()) === 'map', 'then the map');
 await p.screenshot({ path: out + '/map-syndicate.png' });
 // a regular mission in the Syndicate sector: foes are Syndicate ships
@@ -33,7 +33,7 @@ ok(info.foes.length && info.foes.every((x) => x.endsWith(':syndicate')), 'skirmi
 await p.evaluate(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(1200);   // quit = retreat
 ok((await mode()) === 'result', 'quitting a mission = retreat result');
 const kill = () => p.evaluate(() => { const c = window.__vrstar; for (const f of c.fighters.all) if (f.active && !f.dead && f.team !== c.player.team && f.role === 'boss') f.hit(99999, f.position, { source: c.player }); });
-for (let si = 0; si < 4; si++) {
+for (const si of (process.env.SECTORS || '0,1,2,3').split(',').map(Number)) {   // (SECTORS=0,1 flies only those bosses)
   await p.evaluate((si) => { const c = window.__vrstar; c.run.data.sectorIdx = si; c.player.defenses.hull = c.player.defenses.maxHull; c.run.data.hullFrac = 1;
     const sec = c.CONFIG.run.sectors[si]; c.run.data.sector = { rows: [[{ id: 'x', kind: 'boss', row: sec.rows, next: [] }]], boss: null }; c.runScreen.show('map'); }, si);
   await p.waitForTimeout(4000);
