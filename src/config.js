@@ -860,6 +860,10 @@ export const CONFIG = {
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
     latencyHint: 'playback', prerender: true,
+    // Sounds come from where they happen: panned left / right, and duller from behind (audio.from). The nearest enemy's engine
+    // can be heard within `range` metres, its pitch bending as it passes.
+    direction: { pan: 0.9, behindHz: 1100 },
+    enemyEngine: { range: 380, volume: 0.5, doppler: 1 / 500, updateHz: 20 },
   },
 
   // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
@@ -911,6 +915,7 @@ export const CONFIG = {
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
+    minHull: 0.05,           // leave a mission nearly dead and your ship still has this share of its hull
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
     money: { hit: 1, fair: 2, onBeat: 4, perfect: 8, kill: 40 },
     // The songs for ordinary missions (indexes into rhythm/tracks.js), played in turn: each mission you fly gets the next one.
@@ -1074,6 +1079,18 @@ export const CONFIG = {
     disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
   },
 
+  // --- Hit direction (src/ship/hud.js): the edge flash lights the side a shot came from ---
+  hud: {
+    hitDirection: {
+      seconds: 1.0,          // how long it shows
+      arcDeg: 95,            // how much of the edge lights up (wider when the shot came from behind)
+      innerDeg: 22, fullDeg: 36,   // degrees off the middle of your view where the light starts, and where it is strongest
+      aheadDeg: 12,          // an attacker this close to dead ahead lights the whole edge instead
+      shieldPeak: 0.6, hullPeak: 0.9,   // brightness
+      max: 4,                // attackers shown at once
+    },
+  },
+
   // --- Cockpit instruments (src/ship/instruments.js) ---
   // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
   cockpit: {
@@ -1102,6 +1119,7 @@ export const CONFIG = {
     window: 0.23,           // FAIR: the outer edge (keep it, plus the metronome upgrade's 0.04, under half a beat = 0.33 s at 90 BPM)
     latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
     lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
+    missesToJamBar: 2,      // ...and this many misses in a row jam them for the rest of the bar (pressing while jammed counts as a miss)
     damageMult: 3,          // a GOOD shot hits this hard (normal bolts do 1)
     perfectMult: 1.5,       // ...times this for a PERFECT shot (4.5)
     fairMult: 0.5,          // ...times this for a FAIR shot (1.5)

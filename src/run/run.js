@@ -9,7 +9,9 @@
 //     newRun()        throw the saved run away and start again
 //     available()     the nodes you may fly next
 //     startMission(node)   fly it (launchScreen.launchMission)
-//     endMission(result)   called by the launch screen when the match ends (result = { outcome } | null if you quit)
+//     endMission(result)   called by the launch screen when the match ends (result = { outcome } | null if you quit: you keep the damage and
+//                          the losses, get no pay, and the mission is closed; a boss stays open)
+//     noteHull()           called just before that, while the ship's class and upgrades are still on: remembers your hull share
 //     last            what the results screen shows: { outcome, node, earned, bonus, kills, hits, onBeat, perfect, repaired, victory }
 //   }
 //   Money: every hit on an enemy ship pays (more on the beat, most on a PERFECT beat), every kill pays, a won mission pays its bonus.
@@ -130,19 +132,25 @@ export function createRun(ctx) {
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
+  let endHull = 1;
+  run.noteHull = () => { endHull = Math.max(0, Math.min(1, ctx.player.defenses.hullFraction)); };
   run.endMission = (result) => {
     const m = mission, node = m.node;
     run.inMission = false;
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     m.money = Math.round(m.money);
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
-    if (result) out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
-    if (!result) {                                            // you quit to the menu: nothing counts, the node stays open
-      out.outcome = 'retreat'; out.earned = 0;
+    if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
+    out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
+    if (!result) {                                            // you quit: no pay, but the damage and losses are real and the mission is gone (a boss waits for you)
+      out.outcome = 'retreat'; out.earned = 0; out.stays = node.kind === 'boss';
+      data.hullFrac = Math.max(R.minHull, endHull); run.repairFleet(0); out.hullFrac = data.hullFrac;
+      if (!out.stays) { node.done = true; data.current = node.id; }
+      save();
     } else if (result.outcome === 'win') {
       out.outcome = 'win'; out.bonus = def.bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + def.bonus;
-      const before = ctx.player.defenses.hullFraction;
+      const before = endHull;
       data.hullFrac = before; run.repairFleet(R.repairAfterWin);   // (every ship you own gets the repair)
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
@@ -166,7 +174,7 @@ export function createRun(ctx) {
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
       out.outcome = 'fail'; out.why = result.names || '';
       data.money += m.money;
-      data.hullFrac = ctx.player.defenses.hullFraction; run.repairFleet(0); out.hullFrac = data.hullFrac;
+      data.hullFrac = Math.max(R.minHull, endHull); run.repairFleet(0); out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       save();

@@ -287,6 +287,10 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     sinceMenu = 0; armed = false; drawnKey = '';
     lastMapBtn = true;   // (Esc / Start may still be held from the pause menu)
     panel.visible = !missionOver;
+    if (missionOver) {
+      ctx.run.noteHull();                         // (the hull share, read while your ship's own numbers still apply)
+      if (!result && ctx.match && ctx.match.over) result = ctx.match.result;   // you quit during the fade-out: the mission was already decided
+    }
     if (ctx.items) ctx.items.restore();           // (campaign upgrades come off first: they were applied last)
     if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
     if (ctx.rhythm) ctx.rhythm.stop();

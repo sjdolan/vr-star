@@ -1208,7 +1208,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         ctx.turretGuns.fireBomb(v2, onCone ? v1 : fwd, v3, rh ? B.aiDamage * skill().dmg : B.damage, f);
       }
     }
-    ctx.entities.emit('enemyFire', { distance: root.position.distanceTo(ctx.ship.position), ally: isAlly, note: rh && f.choirNote !== undefined && factionAI() && factionAI().canon ? f.choirNote : undefined });
+    ctx.entities.emit('enemyFire', { position: root.position, distance: root.position.distanceTo(ctx.ship.position), ally: isAlly, note: rh && f.choirNote !== undefined && factionAI() && factionAI().canon ? f.choirNote : undefined });
   }
 
   // One frame of flying and fighting for a live ship (shared by the AI fighters and the autopilot).

@@ -206,8 +206,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : o.outcome === 'fail' ? '#ff9a3a' : '#ffd34a';
     g.save(); g.shadowColor = col; g.shadowBlur = 24; text(head, W / 2, 110, 84, col); g.restore();
     text(`${o.label}`, W / 2, 180, 30, '#9fd8ee');
-    if (o.outcome === 'retreat') text('You left the fight: nothing counts and the mission is still open.', W / 2, 300, 28, '#d6ecfa', 'center', 'normal');
-    else {
+    if (o.outcome === 'retreat') {
+      text('You left the fight: no credits and no upgrade.', W / 2, 300, 30, '#d6ecfa', 'center', 'normal');
+      text(o.stays ? 'The boss is still waiting for you.' : 'The mission is closed. Pick your next one on the map.', W / 2, 350, 28, '#d6ecfa', 'center', 'normal');
+      text(`HULL ${Math.round(o.hullFrac * 100)}%`, W / 2, 450, 54, o.hullFrac > 0.6 ? '#7dff6b' : o.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a');
+      if (o.fleet && o.fleet.length) wrap(o.fleet.join('   |   '), W - 160, 20).slice(0, 3).forEach((ln, i) => text(ln, W / 2, 540 + i * 28, 20, '#d8ccff', 'center', 'normal'));
+    } else {
       const rows = [
         ['Enemies downed', `${o.kills}`],
         ['Hits', `${o.hits}   (${o.onBeat} on the beat, ${o.perfect} perfect)`],
@@ -230,7 +234,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       }
     }
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
-    else if (o.outcome === 'retreat') button(contBtn, 'BACK TO THE MAP', '#35e0ff', false, 40);
+    else if (o.outcome === 'retreat') button(contBtn, 'TO THE MAP', '#35e0ff', false, 40);
     else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'LOBBY', '#7fb6d6', sel === 1, 38); }
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }

@@ -32,3 +32,27 @@ export function beatPhase(m, t0, spb) {
   const k = Math.floor(x);
   return { k, p: x - k };
 }
+
+// --- Misses and jams ---
+// A press off the beat jams the guns for cfg.lockBeats. cfg.missesToJamBar misses in a row (two) jam them for the rest of the bar.
+// Pulling the trigger while the guns are jammed is a miss too, or hammering it would hide most of the misses inside the first jam.
+// `J` = createJam(): { row: misses in a row, until: model time the guns work again, bar: true while it is the long jam, last: time of the last miss }
+export const createJam = () => ({ row: 0, until: -Infinity, bar: false, last: -Infinity });
+
+// The start of the next bar, early enough that a shot on its first beat still counts.
+export function barJamEnd(m, t0, spb, cfg) {
+  const beats = (m + cfg.window - t0) / spb;
+  return t0 + (Math.floor(beats / 4) + 1) * 4 * spb - cfg.window;
+}
+// Record a miss at model time m. Returns 'bar' (just jammed for the rest of the bar), 'short', or 'held' (already jammed for the bar: nothing changes).
+export function addMiss(J, m, t0, spb, cfg) {
+  if (J.bar && m < J.until) return 'held';
+  if (m - J.last > 4 * spb) J.row = 0;             // a miss more than a bar ago is forgotten
+  const wasJammed = m < J.until;
+  J.row++; J.last = m;
+  if (J.row >= cfg.missesToJamBar) { J.until = Math.max(J.until, barJamEnd(m, t0, spb, cfg)); J.bar = true; J.row = 0; return 'bar'; }
+  if (!wasJammed) J.until = m + cfg.lockBeats * spb;
+  J.bar = false;
+  return 'short';
+}
+export function addHit(J) { J.row = 0; J.bar = false; }
