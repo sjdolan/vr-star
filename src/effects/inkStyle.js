@@ -177,9 +177,9 @@ export function createInkStyle(scene, renderer) {
     const m = o.material;
     return !Array.isArray(m) && m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial);   // Phong (shiny ice) gets outlines only
   }
-  function scan() {
+  function scan(root = scene) {
     const found = [];
-    scene.traverse((o) => { if (wantsInk(o)) found.push(o); });
+    root.traverse((o) => { if (wantsInk(o)) found.push(o); });
     for (const o of found) {
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -203,7 +203,14 @@ export function createInkStyle(scene, renderer) {
     get on() { return on; },
     set(v) { on = !!v; apply(); },
     toggle() { on = !on; apply(); return on; },
-    scan,
+    scan: () => scan(),
+    // Ink a model that is not in the scene (a hangar picture). Returns a function that drops its outlines again.
+    dress(root) {
+      const n = outlines.length;
+      scan(root);
+      const mine = outlines.slice(n);
+      return () => { for (const e of mine) { e.mesh.remove(e.line); const i = outlines.indexOf(e); if (i >= 0) outlines.splice(i, 1); lit.delete(e.mesh.material); } };
+    },
     update(dt, camera) {
       scanT += dt;
       if (scanT > 0.5) { scanT = 0; scan(); }

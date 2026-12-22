@@ -6,7 +6,7 @@
 //   RESULTS     after a mission: credits earned, hull, then the reward pick, then back to the map - or the end of the run.
 //   REWARD      pick 1 of 3 upgrades (or skip for credits).   TRADER  spend credits on upgrades and a hull repair.
 //   REPAIR DOCK a free hull repair, or overhaul one upgrade you own to the next level.
-//   HANGAR      (phase 6) the ships you own (pick the one you fly), escorts on / off, The Patch and loaners; STATS = ship overview.
+//   HANGAR      every ship on your side: picture, stats, orders, and which one you fly (run/hangar.js); UPGRADES = ship overview.
 //   CONTACT     (phase 6) a faction contact: do a job for the Authority or the Syndicate (standing + fighters on loan).
 //
 //   Keyboard: arrows / Tab choose a node, Enter / Space fly it, Esc back to the lobby (the run stays saved). Click works too.
@@ -20,6 +20,7 @@ import { difficultyFor, missionDef, factionShip, factionText } from './missions.
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
 import { shipLabel } from './fleet.js';
+import { createHangar } from './hangar.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -238,15 +239,6 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // entries(): what can be chosen on the screen now. { type: 'item' | 'repair' | 'button', id, label, ... }; cards are laid out in a grid, the button sits below.
   function entries() {
     const d = run.data, p = d.pending, out = [];
-    if (mode === 'hangar') {
-      for (const sh of d.fleet) out.push({ type: 'fleet', id: sh.id, ship: sh.ship, hull: sh.id === d.flag ? d.hullFrac : sh.hull, flag: sh.id === d.flag });
-      for (const w of d.patch) out.push({ type: 'wing', w });
-      for (const l of d.loans) out.push({ type: 'loan', l });
-      out.push({ type: 'button', act: 'escorts', label: `ESCORTS: ${d.escorts ? 'ON' : 'OFF'}` });
-      out.push({ type: 'button', act: 'stats', label: 'SHIP STATS' });
-      out.push({ type: 'button', act: 'back', label: 'BACK TO MAP' });
-      return out;
-    }
     if (!p) return out;
     const shipE = (k, price, extra = {}) => ({ type: 'ship', ship: k, price, ...extra });
     if (mode === 'reward') {
@@ -305,9 +297,6 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (e.type === 'ship') return { cat: 'SHIPYARD', col: FLEET_COL, name: C.label, sub: `fleet ${d.fleet.length}/${R.fleet.max}`, subCol: '#d8ccff', lines: [C.blurb.replace(/^Corvette\. /, 'Corvette: ')], price: priceOf(), priceCol, dim };
     if (e.type === 'relic') { const T = R.fleet.teleporter; return { cat: 'RELIC', col: '#ff7af0', name: T.name, sub: run.reserves().length ? `${run.reserves().length} ship(s) to jump into` : 'you need a 2nd ship too', subCol: '#ffc8f8', lines: [T.blurb], price: priceOf(), priceCol, dim }; }
     if (e.type === 'pilot') { const w = e.pilot; return { cat: 'PILOT FOR HIRE', col: '#7dff9a', name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: ['joins THE PATCH: flies with you every mission. Shot down = gone for the run'], price: priceOf(), priceCol, dim }; }
-    if (e.type === 'fleet') return { cat: e.flag ? 'YOU FLY THIS' : d.escorts ? 'ESCORT (AI)' : 'IN THE HANGAR', col: e.flag ? '#35e0ff' : FLEET_COL, name: C.label, sub: `hull ${Math.round(e.hull * 100)}%`, subCol: e.hull > 0.6 ? '#7dff6b' : e.hull > 0.3 ? '#ffd34a' : '#ff5a4a', lines: [e.flag ? 'your ship' : run.hasTeleporter() ? 'a ship to teleport into' : 'no teleporter: you cannot jump into it'], price: e.flag ? 'FLYING' : 'FLY THIS', priceCol: e.flag ? '#35e0ff' : '#ffe27a', dim: false };
-    if (e.type === 'wing') return { cat: 'THE PATCH', col: '#7dff9a', name: e.w.name, sub: `${shipLabel(e.w.ship)}  |  ${e.w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: ['wingman: one life, shot down = gone for the run'], price: 'WINGMAN', priceCol: '#7dff9a', dim: false };
-    if (e.type === 'loan') return { cat: `ON LOAN: ${CONFIG.factions[e.l.faction].short}`, col: factionColour(e.l.faction), name: shipLabel(e.l.ship), sub: e.l.name, subCol: '#e8f8ff', lines: [`${e.l.left} more combat mission${e.l.left === 1 ? '' : 's'}`], price: 'LOAN', priceCol: factionColour(e.l.faction), dim: false };
     if (e.type === 'job') {
       const F = CONFIG.factions[e.fac], st = d.standing[e.fac] || 0, sgn = (v) => (v > 0 ? '+' : '') + Math.round(v * 2) / 2;
       return { cat: F.short, col: factionColour(e.fac), name: `HELP THE ${F.short}`, sub: `standing ${sgn(st)} \u2192 ${sgn(e.after)}`, subCol: '#ffffff',
@@ -318,20 +307,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawCards() {
     const d = run.data, list = entries();
     layout(list);
-    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', hangar: 'HANGAR', contact: 'FACTION CONTACT' };
+    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT' };
     const pm = run.priceMult(), own = sector().faction;
     const subs = {
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
       shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}`,
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',
-      hangar: `pick the ship you fly  |  ${run.hasTeleporter() ? 'TELEPORTER fitted: when your ship dies you jump into another one flying with you' : 'no TELEPORTER: if your ship dies the run ends (traders sell one)'}`,
       contact: 'two factions want a job done. Helping one costs standing with the other (or decline)',
     };
-    const glow = { shop: '#ffe27a', dock: '#7dff6b', hangar: FLEET_COL, contact: FLEET_COL };
+    const glow = { shop: '#ffe27a', dock: '#7dff6b', contact: FLEET_COL };
     g.save(); g.shadowColor = glow[mode] || '#35e0ff'; g.shadowBlur = 20; text(heads[mode], W / 2, 72, 64, '#e8f8ff'); g.restore();
     text(subs[mode], W / 2, 128, 22, '#9fd8ee', 'center', 'normal');
     if (mode !== 'dock' && mode !== 'contact') text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
-    if (mode === 'hangar') text(`fleet ${d.fleet.length}/${R.fleet.max}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} of your ships, loaners and wingmen join a mission (your ships first)`, W / 2, 168, 18, '#d8ccff', 'center', 'normal');
     list.forEach((e, i) => {
       const r = e.rect, on = i === sel;
       if (e.type === 'button') { button(r, e.label, '#7fb6d6', on, 28); return; }
@@ -417,7 +404,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + d.flag + d.escorts + d.patch.length + d.loans.length : ''}|${run.last ? run.last.outcome + run.last.earned : ''}`;
+    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + d.flag + d.escorts + d.patch.length + d.loans.length : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);
@@ -425,7 +412,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
     g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
     g.strokeStyle = mode === 'story' && story ? factionColour(STORY[story.id].faction) : mode === 'result' && run.last ? (run.last.outcome === 'win' ? '#5dff8a' : run.last.outcome === 'lose' ? '#ff5a4a' : '#ffd34a') : mode === 'shop' ? '#ffe27a' : mode === 'dock' ? '#7dff6b' : mode === 'hangar' || mode === 'contact' ? '#b59bff' : '#35e0ff'; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'story') drawStory(); else drawCards();
+    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else drawCards();
     tex.needsUpdate = true;
   }
 
@@ -484,9 +471,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
-  const cardMode = () => ['reward', 'shop', 'dock', 'contact', 'hangar'].includes(mode);
+  const hangar = createHangar({ ctx, run, ui: { g, W, text, button, rrect, wrap, inR }, act: (what) => show(what === 'upgrades' ? 'ship' : 'map') });
+  const cardMode = () => ['reward', 'shop', 'dock', 'contact'].includes(mode);
   // --- Actions ---
-  function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; ctx.entities.emit('menuOpen', {}); }
+  function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => { const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
   function toLobby() { panel.visible = false; ctx.openMenu(null); }
@@ -520,19 +508,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (e.type === 'job' && run.doJob(e.fac)) { tick(); show('map'); }
       return;
     }
-    if (mode === 'hangar') {
-      if (e.type === 'button') {
-        if (e.act === 'escorts') { run.setEscorts(!run.data.escorts); tick(); stay(); }
-        else if (e.act === 'stats') { tick(); show('ship'); }
-        else { tick(); show('map'); }
-        return;
-      }
-      if (e.type === 'fleet' && run.setFlag(e.id)) { tick(); stay(); }
-    }
   }
   function ok() {
     if (mode === 'story') { storyOk(); return; }
     if (mode === 'ship') { tick(); show('hangar'); return; }
+    if (mode === 'hangar') { tick(); hangar.ok(); return; }
     if (mode === 'map') fly();
     else if (mode === 'result') {
       const o = run.last;
@@ -548,7 +528,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     else if (mode === 'result') { const o = run.last; if (goesOn(o)) showNext(); else toLobby(); }
     else if (mode === 'shop' || mode === 'dock' || mode === 'contact') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
   }
-  function move(d) {
+  function move(dx, dy) {
+    if (mode === 'hangar') { hangar.move(dx, dy); tick(); return; }
+    const d = dx || dy;
     if (mode === 'story') { if (story && story.shown >= story.lines.length && STORY[story.id].choice) { sel = 1 - sel; tick(); } return; }
     if (mode === 'map') { const n = run.available().length; if (n) { sel = (sel + d + n) % n; confirmAbandon = false; tick(); } }
     else if (mode === 'result' && (run.last.outcome === 'lose' || run.last.victory)) { sel = 1 - sel; tick(); }
@@ -556,6 +538,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function clickAt(p) {
     if (mode === 'story') { if (story && STORY[story.id].choice && story.shown >= story.lines.length) { if (inR(payBtn, p)) { sel = 0; storyOk(); } else if (inR(refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
+    if (mode === 'hangar') { if (hangar.click(p)) tick(); return; }
     if (mode === 'map') {
       const n = nodeAt(p), av = run.available();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
@@ -579,8 +562,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // --- Input: keyboard, mouse, pad, Quest ---
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'run' || e.repeat || !armed) return;
-    if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') move(-1);
-    else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'Tab') { e.preventDefault(); move(1); }
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], Tab: [0, 1] }[e.code];
+    if (step) { e.preventDefault(); move(...step); }
     else if (e.code === 'Enter' || e.code === 'Space') ok();
   });
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -599,14 +582,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get story() { return story; } };
+  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {
       panel, W, H,
       active: () => game.state === 'run',
       click: (p) => { if (armed) clickAt(p); },
-      hover: (p) => { if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0) sel = i; } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
+      hover: (p) => { if (mode === 'hangar') hangar.hover(p); else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0) sel = i; } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
     },
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {
@@ -615,10 +598,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const c = ctx.controls, q = inVR && c.xr ? c.xr : null;
       if (sinceShow > L.armDelay && !c.menuA && !(inVR ? false : c.keyLaunch)) armed = true;   // let go of the buttons first
       const nav = Math.abs(c.menuNav) > 0.6 ? Math.sign(c.menuNav) : 0;
-      if (armed && nav && nav !== lastNav) move(nav);
+      if (armed && nav && nav !== lastNav) move(nav, 0);
       lastNav = nav;
       const navY = Math.abs(c.menuNavY) > 0.6 ? Math.sign(c.menuNavY) : 0;
-      if (armed && navY && navY !== lastNavY) move(-navY);
+      if (armed && navY && navY !== lastNavY) move(0, -navY);
       lastNavY = navY;
       if (armed && c.menuA && !lastA) ok();
       lastA = !!c.menuA;

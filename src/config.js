@@ -682,6 +682,13 @@ export const CONFIG = {
       retargetTime: 1.2,    // escorts re-think more often (an attacker can switch to the ship they guard)
       orbit: 280,           // with nothing to fight: circle the guarded ship at this radius
       anchorLeash: 1100, anchorOrbit: 450, anchorRadius: 350,   // a capital ship holding its post (Hold the Line): fights enemies this near its post; past anchorRadius it is pulled back (fully by 2x)
+      // Your standing orders (campaign hangar; run/objectives.js applyOrders)
+      closeLeash: 600,      // guarding YOU (stay with me): only takes on enemies this close to you
+      closeRadius: 400,     // ...and further from you than this, even in a fight, it is pulled back (fully by 2x)
+      catchUp: 450,         // ...and burns its afterburner to rejoin when it is this far from its place on your wing
+      bigWingMul: 2.4,      // a corvette or destroyer flies this much further out on your wing
+      orderEvery: 0.5,      // seconds between looks at who the objective is
+      orderFocusMul: 0.05,  // 'attack objective': the target looks this much closer, so only an enemy right on its tail distracts it
       focusMul: 0.55,       // an attacker: the mission's target looks this much closer than it is (you can still pull them off it)
       // the attackers' plan (objectives.js plan): objective or escort? Scores; the highest wins (distance costs perKm per km)
       plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
