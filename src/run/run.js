@@ -116,6 +116,12 @@ export function createRun(ctx) {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row);
+    // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
+    if (!Number.isInteger(mission.spec.track)) {
+      data.songsPlayed = data.songsPlayed || 0;
+      mission.spec.track = R.songs[(data.seed + data.songsPlayed++) % R.songs.length];
+      save();
+    }
     // with the TELEPORTER every other ship of yours that flies with you is one more "life" (match.js asks ctx.teleport where to put you)
     const me = mission.spec.lobby.slots[0];
     me.lives = R.playerLives + (run.hasTeleporter() ? mission.spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
