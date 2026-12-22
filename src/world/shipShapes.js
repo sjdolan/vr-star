@@ -60,10 +60,13 @@ const DESTROYER_BOXES = {
     [0, 0, 13.5, 7, 7, 3.2],       // nozzle ring
   ] },
   canticle: { eye: [0, 0, 0], boxes: [
-    [0, 1.5, 0, 5.4, 6.6, 17.8],   // nave + roof
-    [-6.2, 5, -7, 2.6, 3.4, 2.6], [6.2, 5, -7, 2.6, 3.4, 2.6],   // bell towers
-    [-4.2, 11, 13, 2.2, 8, 2.2], [4.2, 11, 13, 2.2, 8, 2.2],     // stern spires
-    [0, 0, 21, 5.6, 4.6, 3.4],     // the organ pipes
+    [0, -1.2, 4, 4.8, 2.6, 14],    // hull
+    [0, 3.4, 5, 2.9, 3.1, 11.5],   // nave
+    [0, -0.6, -15.5, 2.4, 1.6, 6.5],   // the long prow
+    [-5.7, 3.3, -3.2, 1.7, 4.6, 4], [5.7, 3.3, -3.2, 1.7, 4.6, 4],   // bell towers + turrets
+    [0, -0.1, 11.5, 11.4, 0.6, 3.2],   // swept wings
+    [0, 9, 13.5, 2.9, 5, 2.2],     // stern spires
+    [0, 0.5, 20.3, 3.6, 2, 2.6],   // the organ pipes
   ] },
   freighter: { eye: [0, 0, 0], boxes: [   // (freighterModel.js: origin at the middle of the spine)
     [0, 0.5, -32, 6.2, 4.6, 9],    // bridge block + nose step
