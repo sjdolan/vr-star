@@ -13,8 +13,8 @@ await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, ship0: c.lobby().slots[0].ship }; });
 console.log('start       ', JSON.stringify(await st()));
 await p.evaluate(() => window.__press(0)); console.log('A on card 0 ', JSON.stringify(await st()), '(ship should change)');
-for (let i = 0; i < 8; i++) await p.evaluate(() => window.__press(15));   // d-pad right x8: cards 1..7 then LAUNCH
-await p.screenshot({ path: '/mnt/project-files/vr-star/m53/lobby-launch-focus.png' });
+for (let i = 0; i < 10; i++) await p.evaluate(() => window.__press(15));   // d-pad right x10: cards 1..9 then LAUNCH
+await p.screenshot({ path: '/tmp/lobby-launch-focus.png' });
 console.log('on LAUNCH   ', JSON.stringify(await st()), '(still menu)');
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(800);
 console.log('A on LAUNCH ', JSON.stringify(await st()));

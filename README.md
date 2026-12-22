@@ -1,6 +1,6 @@
-# VR Star
+# Pulsar Superstar
 
-An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. Milestone 3 adds a **Talon** enemy fighter to duel, with shields and hull for both of you.
+An original arcade starfighter game that runs in the web browser of a **Meta Quest 3** (and also on a PC for testing). You sit in a cockpit, fly through space with the Quest controllers, and dodge asteroids. You fire on the beat of a synthwave soundtrack, in a campaign or in skirmishes you set up yourself.
 
 ## How to play on the Quest 3
 
@@ -35,7 +35,9 @@ Tuning is in `src/config.js` under `xr` (dead zones, throttle rate, the hold tim
 
 ## Rhythm mode (experimental)
 
-On the launch screen there is a **RHYTHM MODE** switch (key **R**, Xbox **Back**, or click / point at it). It is ON by default.
+On the title screen, **TUTORIAL** teaches the basics in a few minutes and **CALIBRATE SOUND** measures how late your headphones play the beat (tap along to a click for 15 seconds; also in the pause menu).
+
+In the skirmish lobby there is a **RHYTHM MODE** switch (key **R**, Xbox **Back**, or click / point at it). It is ON by default.
 
 With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot whose damage depends on your timing: PERFECT (within 70 ms) 4.5x, GOOD (170 ms) 3x, FAIR (230 ms) 1.5x, each with its own sound; off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Rhythm mode also slows every ship down and widens the cannon auto-aim cone (CONFIG.rhythm.overrides) so the fight matches the pulse. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
 

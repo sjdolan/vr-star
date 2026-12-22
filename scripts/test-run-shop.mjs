@@ -8,8 +8,9 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console',
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);
-await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForTimeout(800);   // the free starting upgrade
 const ev = (f) => p.evaluate(f);
+const toMap = () => ev(() => { const c = window.__vrstar; c.run.data.story = []; c.run.data.pending = null; c.runScreen.show('map'); });
+await toMap(); await p.waitForTimeout(900);   // (past the story cards and the free starting upgrade)
 // the map has a trader and a repair dock
 const kinds = await ev(() => window.__vrstar.run.data.sector.rows.flat().map((n) => n.kind));
 ok(kinds.includes('trader') && kinds.includes('repair'), 'map has a trader and a repair dock: ' + kinds.join(','));
