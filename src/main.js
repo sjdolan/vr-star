@@ -4,6 +4,8 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { WebGPURenderer } from 'three/webgpu';
+import { MULTIVIEW, noInk, standIns } from './render/multiview.js';
 import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
@@ -47,7 +49,10 @@ import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 
 // --- Renderer (light settings for the Quest 3) ---
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// TRIAL (pause menu RENDERER): three.js's newer renderer on WebGL, which draws both VR eyes in one pass (src/render/multiview.js)
+const renderer = MULTIVIEW
+  ? new WebGPURenderer({ forceWebGL: true, multiview: true, antialias: true, powerPreference: 'high-performance' })
+  : new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDesktopPixelRatio));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -92,7 +97,7 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
 // ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
-const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
+const ctx = { renderer, multiview: MULTIVIEW, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
 ctx.vrDetail = {
   get level() { return vrDetail; },
   get label() { return XD.levels[vrDetail].label; },
@@ -255,12 +260,13 @@ const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, 
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
 // A first-time shader build can freeze a PC for a noticeable moment.
 function warmUp() {
+  if (MULTIVIEW) standIns(scene);
   if (ctx.ink) ctx.ink.scan();   // patch new models for the ink look FIRST, or their shaders are built twice (now, and again mid-fight)
   const saved = [];
   scene.traverse((o) => { saved.push([o, o.visible]); o.visible = true; });
   const extras = [];
   for (const [geo, mat] of ctx.warmMeshes) { const m = new THREE.Mesh(geo, mat); scene.add(m); extras.push(m); }
-  renderer.compile(scene, camera);
+  if (MULTIVIEW) renderer.compileAsync(scene, camera).catch(() => {}); else renderer.compile(scene, camera);
   for (const m of extras) scene.remove(m);
   for (const [o, v] of saved) o.visible = v;
 }
@@ -299,6 +305,7 @@ window.addEventListener('resize', () => {
 // --- Game loop ---
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
+let mvScan = 0;
 renderer.setAnimationLoop(() => {
   const now = performance.now();   // (also the start of this frame's CPU work: the perf readout's 'game' time)
   perf.frame();
@@ -346,6 +353,7 @@ renderer.setAnimationLoop(() => {
   }
   turretCams.render(dt);
   ink.update(dt, camera);
+  if (MULTIVIEW && (mvScan -= dt) <= 0) { mvScan = 0.5; standIns(scene); }   // (trial) plain stand-ins for shaders it can't draw
   // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
   // at once, behind the launch fade, rather than one by one the first time each thing shows up mid-fight.
   const st = ctx.game && ctx.game.state;
@@ -359,7 +367,7 @@ renderer.setAnimationLoop(() => {
 });
 
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
-const ink = createInkStyle(scene, renderer);
+const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer);
 ctx.ink = ink;
 warmUp();
 // Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
