@@ -760,6 +760,9 @@ export const CONFIG = {
     thread: {
       range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.1, maxTime: 7, speed: 150, minAlign: 0.85,
     },
+    // Going into the station after someone who hides in there (fighter.js siege): start after this many seconds without a view of them;
+    // line up `start` metres out from the middle (the mouth is at 446) within `lined` metres of the tunnel's axis, then creep in; `middle` metres from the middle it stops aiming and runs on out of the far side.
+    siege: { after: 8, start: 640, mouth: 500, lined: 26, middle: 70, speed: 55, maxTime: 45 },
     fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
     fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
     fleeChaseRange: 600,    // ...but not while someone is on its tail closer than this (it turns and fights instead); corvettes never run

@@ -26,7 +26,7 @@ import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
 import { probeAvoid } from './avoidProbe.js';
 import { createShipLod } from '../effects/shipLod.js';
-import { findHide, findArch, findTunnel, insideStation, inStationVoid, stationExit, arenaNear } from './cover.js';
+import { findHide, findArch, findTunnel, inStationVoid, stationExit, stationWay, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
 // Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json (see brains.js). A lobby personality 'net:<name>' flies one.
@@ -444,6 +444,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     tailTimer = chased ? tailTimer + dt : Math.max(0, tailTimer - dt * 2);
     calm -= dt;
+    if (f.smart && siege(dt, dist, p)) return;
     // HUNTER personality: flies like the test bot (your own stick limits, bank-and-pull, a reaction lag), never breaks off. The script still gets it out of the station.
     if (f.pilot === 'hunter' && f.smart && E.hitRadius < 10) {
       if (!inStationVoid(ctx, root.position) && f.state !== 'leave') { hunterThink(dt, dist); return; }
@@ -579,7 +580,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Behaviour cloning (scripts/clone-brain.mjs): what the net would see, and what the scripted pilot decided (before obstacle avoidance).
   const recLocal = new THREE.Vector3();
   function record(dist) {
-    if (['leave', 'recharge', 'thread'].includes(f.state)) return;   // (station navigation stays scripted)
+    if (['leave', 'recharge', 'thread', 'siege'].includes(f.state)) return;   // (station navigation stays scripted)
     fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     bUp.set(0, 1, 0).applyQuaternion(root.quaternion); bRight.set(1, 0, 0).applyQuaternion(root.quaternion);
     bIn.tgt = tgt; bIn.dist = dist; bIn.shieldF = defenses.shield / defenses.maxShield; bIn.hullF = defenses.hull / defenses.maxHull;
@@ -672,6 +673,42 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     enter('leave', 22); f.stats.leaves = (f.stats.leaves || 0) + 1; return true;
   };
 
+  // SIEGE: the target has gone inside the station and stays out of my sight. Circling outside never finds it, so go to the mouth of one
+  // of the tunnels, line up, and creep in with the guns on whatever shows; from the middle, run straight on out of the far side (turning
+  // round in the hub scrapes the walls), and in again if it is still hiding. Every ship prefers a tunnel nobody else is using.
+  let blindT = 0, blindClock = 0, siegeIn = false;
+  const siegeWay = { centre: new THREE.Vector3(), axis: new THREE.Vector3() };
+  function siege(dt, dist, p) {
+    const S = AI.siege;
+    if (f.state !== 'siege') {
+      f.siegeAxis = null;
+      if (!ctx.station || E.hitRadius > 10 || (blindClock -= dt) > 0) return false;
+      blindClock = 0.5;
+      const hidden = !['leave', 'recharge', 'thread', 'flee', 'cover'].includes(f.state) && !guardOf() && inStationVoid(ctx, tgt.position) && !inStationVoid(ctx, root.position) && losBlocked(root.position, tgt.position);
+      blindT = hidden ? blindT + 0.5 : 0;
+      if (blindT < S.after) return false;
+      const taken = ctx.ships.filter((s) => s !== f && !s.dead && s.siegeAxis).map((s) => s.siegeAxis);
+      if (!stationWay(ctx, root.position, taken, siegeWay)) { blindT = 0; return false; }
+      f.siegeAxis = siegeWay.axis; siegeIn = false; blindT = 0;
+      if (f.drift) relight();
+      enter('siege', S.maxTime); f.stats.sieges = (f.stats.sieges || 0) + 1;
+    }
+    timer -= dt;
+    tr.copy(root.position).sub(siegeWay.centre);
+    const along = tr.dot(siegeWay.axis), lat = v1.copy(tr).addScaledVector(siegeWay.axis, -along).length();
+    // out the far side, out of time, or it came out before I was in there
+    if (along < -S.start + 60 || timer <= 0 || (along > S.mouth && !inStationVoid(ctx, tgt.position))) { f.siegeAxis = null; siegeIn = false; endManoeuvre(1); return false; }
+    if (!siegeIn && along > S.mouth && lat < S.lined) { siegeIn = true; timer = S.maxTime; }
+    if (siegeIn && along > S.mouth && lat > S.lined * 2) siegeIn = false;   // knocked off the line before the mouth: line up again
+    f.ctl.thrustX = f.ctl.thrustY = 0;
+    aimAt(tgt, dist, p, dt);
+    if (!siegeIn) { desired.copy(siegeWay.centre).addScaledVector(siegeWay.axis, S.start).sub(root.position).normalize(); return true; }
+    const seen = along > S.middle && lat < S.lined * 0.7 && !losBlocked(root.position, tgt.position);
+    if (seen) desired.copy(aim).sub(root.position).normalize();
+    else { carrot.copy(siegeWay.centre).addScaledVector(siegeWay.axis, along - clamp(lat * 2, 60, 160)); desired.copy(carrot).sub(root.position).normalize(); }
+    speedMode = along > -S.middle || lat > S.lined ? 'siege' : 'thread'; skipAvoid = Math.abs(along) < S.mouth + 40;
+    return true;
+  }
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
     coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
@@ -1152,6 +1189,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (speedMode === 'cover') return E.maxSpeed * 0.95 * (1 - AI.avoidSlow * (f.avoidUrgency || 0));
     if (speedMode === 'thread') return AI.thread.speed;
     if (speedMode === 'loiter') return 32;
+    if (speedMode === 'siege') return AI.siege.speed;
     if (speedMode === 'tight') return 40;
     if (speedMode === 'form') return formSpeed;
     const ps = tgt.speed || E.cruiseSpeed;
@@ -1178,7 +1216,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt; bombCool -= dt;
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
-    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt') || !gunTgt) return;
+    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt' || f.state === 'siege') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
     if (E.noGuns) return;                          // a destroyer: turrets only (turrets.js)
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
@@ -1304,7 +1342,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
       avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
-      if (!(confined || f.state === 'leave' || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
+      if (!(confined || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
       separate();
       steer(dt);
     }
