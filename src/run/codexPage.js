@@ -53,17 +53,16 @@ export function createCodexPage({ P, ctx, run, W, fit, box }) {
     return shadows.get(key);
   }
   function wrapped(s, x, y, w, px, col) {
-    g.font = `normal ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
     let line = '';
     const put = () => { text(line, x, y, px, col, 'left', 'normal'); y += px * 1.45; };
-    for (const word of s.split(' ')) { const next = line ? line + ' ' + word : word; if (line && g.measureText(next).width > w) { put(); line = word; } else line = next; }
+    for (const word of s.split(' ')) { const next = line ? line + ' ' + word : word; if (line && fit(next, w, px, 'normal') < px) { put(); line = word; } else line = next; }
     if (line) put();
     return y;
   }
 
   function drawCard(c, on) {
     const r = c.rect, e = c.entry, playing = c.track !== undefined && ctx.rhythm.listening === c.track;
-    g.fillStyle = on ? 'rgba(53,224,255,0.2)' : playing ? 'rgba(255,138,240,0.2)' : 'rgba(12,28,58,0.72)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
+    g.fillStyle = on ? '#1d4a68' : playing ? '#43235c' : '#101a38'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
     g.strokeStyle = on ? '#ffffff' : e && !e.beaten ? 'rgba(127,182,214,0.35)' : c.col; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
     if (!e) {
       const t = TRACKS[c.track];
