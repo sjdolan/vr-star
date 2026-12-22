@@ -21,7 +21,7 @@ const measure = (label) => p.evaluate((label) => new Promise((res) => {
   step();
 }), label);
 for (const s of scen) {
-  const map = s.startsWith('ice') ? 'ice' : s === 'neutron' ? 'neutron' : s.startsWith('garrison') ? 'garrison' : ['gas', 'lava', 'neon', 'moon'].find((m) => s.startsWith(m)) || 'orbit';
+  const map = s.startsWith('ice') ? 'ice' : s === 'neutron' ? 'neutron' : s.startsWith('garrison') ? 'garrison' : ['gas', 'lava', 'neon', 'moon', 'ring', 'topo', 'dyson'].find((m) => s.startsWith(m)) || 'orbit';
   await p.goto((process.env.URL || 'http://127.0.0.1:5199/?lobby')); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
   await p.reload(); await p.waitForTimeout(3500);
   if (s === 'rings') { await p.evaluate(() => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind: 'timetrial', row: 2 }); }); await p.waitForTimeout(3000); }

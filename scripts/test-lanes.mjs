@@ -1,5 +1,5 @@
-// Do the cargo freighters always fly straight to their gate? node scripts/test-lanes.mjs [tries]   (vite :5199, or BASE=url; PW_PATH)
-// Steps the freighters' own update on a fast clock (no fight), on every sector's map, for Cargo Escort and Convoy Raid. Checks: all jump
+// Do the cargo freighters always fly straight to their gate? node scripts/test-lanes.mjs [tries] [map,map]   (vite :5199, or BASE=url; PW_PATH)
+// Steps the freighters' own update on a fast clock (no fight), on every map the campaign uses for them, for Cargo Escort and Convoy Raid. Checks: all jump
 // out, how long it takes, how far the nose ever strays from the straight line to the gate, whether anything solid is touched, and that rolling to face
 // an enemy leaves the heading alone.
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
@@ -9,13 +9,16 @@ const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 let bad = 0;
-for (let sector = 0; sector < 4; sector++) for (const kind of ['escort', 'raid']) {
+const { maps, sectorOf } = await p.evaluate(() => { const c = window.__vrstar, R = c.CONFIG.run, sectorOf = {}; R.sectors.forEach((s, i) => R.places[s.id].flat().forEach((m) => { if (m !== 'topo') sectorOf[m] = i; })); return { maps: Object.keys(sectorOf), sectorOf }; });   // (nobody flies freighters inside the topopolis: CONFIG.run.places.long)
+const only = process.argv[3] ? process.argv[3].split(',') : maps;
+for (const place of only) for (const kind of ['escort', 'raid']) {
+  const sector = sectorOf[place];
   const rows = [];
   for (let k = 0; k < tries; k++) {
-    rows.push(await p.evaluate(async ({ sector, kind }) => {
+    rows.push(await p.evaluate(async ({ sector, kind, place }) => {
       const c = window.__vrstar;
       c.run.newRun(); c.run.data.sectorIdx = sector;
-      c.run.startMission({ id: 't', kind, row: 1 });
+      c.run.placeOf = () => place; c.run.startMission({ id: 't', kind, row: 1 });
       await new Promise((r) => setTimeout(r, 300));
       const o = c.objective.state, list = o.ward && !o.frs ? [o.ward] : o.frs;
       const out = [], V = c.ship.position.constructor, hit = { normal: new V(), depth: 0 };
@@ -38,7 +41,7 @@ for (let sector = 0; sector < 4; sector++) for (const kind of ['escort', 'raid']
       const map = c.run.mission.spec.map;
       c.match.conclude('lose', ''); c.run.inMission = false;
       return { map, out };
-    }, { sector, kind }));
+    }, { sector, kind, place }));
     await p.waitForTimeout(300);
   }
   const all = rows.flatMap((r) => r.out), max = (f) => Math.max(...all.map(f)), fails = all.filter((r) => !r.ok || r.touch || r.worst > 15 || r.miss > 70).length;

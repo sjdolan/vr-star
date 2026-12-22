@@ -204,7 +204,7 @@ export const CONFIG = {
 
   // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
   station: {
-    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'none' = no station (see src/maps.js)
+    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'hub' / 'port' / 'frame' = the megastructure maps' centre pieces, 'none' = no station (see src/maps.js)
     position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
     radius: 700,            // size of the station's keep-out ball
     keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
@@ -965,6 +965,16 @@ export const CONFIG = {
       { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
       { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], bossTrack: 7 },
     ],
+    // Where each sector's missions are flown (src/run/places.js; map names from src/maps.js): one list per row of the sector map, from
+    // the way in to the boss. The run goes from the barren rim (ice, gas, dead moons, lava) by the pulsar and the first settled worlds
+    // to cities and megastructures round the core. Bosses keep their own map (bossMap above).
+    places: {
+      syndicate: [['ice', 'gas'], ['gas', 'moon'], ['moon', 'ice'], ['lava', 'moon'], ['ice', 'lava']],
+      choir: [['lava', 'neutron'], ['neutron', 'moon'], ['neutron', 'gas'], ['neutron', 'colony'], ['colony', 'neutron']],
+      authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
+      core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
+      long: ['escort', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+    },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission in a faction's sector changes it (onWin); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
     //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
@@ -1092,7 +1102,7 @@ export const CONFIG = {
   // Positions are metres from where you start. Altitude = distance above the surface.
   planet: {
     enabled: true,
-    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js)
+    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js), 'mega' = a megastructure (see megastructures.js)
     palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands; 'gas', 'lava', 'city', 'moon': see planetSkins.js
     rings: null,             // ice giant: { inner, outer, lat (deg: how high the ring arc stands), azimuth (deg), color }
     burnText: 'HULL BURNING', // the sign deeper in, where it hurts
@@ -1117,6 +1127,7 @@ export const CONFIG = {
     atmosphereColor: 0x4f9bff,
     cloudColor: [0.72, 0.72, 0.72], // cloud tops (the ice giant's are pale cyan)
     disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
+    mega: null,              // megastructure maps: { kind: 'ringworld' | 'topopolis' | 'dyson', ...its sizes in metres } (see megastructures.js)
   },
 
   // --- Hit direction (src/ship/hud.js): the edge flash lights the side a shot came from ---

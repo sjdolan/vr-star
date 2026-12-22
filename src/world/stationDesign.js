@@ -150,3 +150,55 @@ export function drumStation() {
   }
   return { parts: P, scale: [1, 1], greeb: 260, perPart: 8, hollow: false };
 }
+
+// --- The centre pieces of the megastructure maps ---
+const ringOf = (n, f) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; f(a, Math.cos(a), Math.sin(a), k); } };
+
+// TOPOPOLIS: the hub ring round the tube's axis (z): an 18-sided ring you can fly through, an inner ring, six spokes and four masts.
+export function hubRing() {
+  const P = [], R = 330, n = 18, side = 2 * R * Math.tan(Math.PI / n);
+  const turned = (x, y, z, w, h, d, c, rz) => ({ ...part(x, y, z, w, h, d, 0, 0, 0, rz), glow: c + 1 });
+  ringOf(n, (a, c, s, k) => {
+    P.push(part(R * c, R * s, 0, side * 1.04, 44, 120, k % 3 ? 0 : 3, 0, 0, a - Math.PI / 2));
+    for (const z of [-40, 40]) P.push(turned((R - 22.4) * c, (R - 22.4) * s, z, side * 0.9, 0.6, 3, 0, a - Math.PI / 2));
+    if (k % 3 === 0) P.push(turned((R + 22.6) * c, (R + 22.6) * s, 0, 30, 0.6, 70, 1, a - Math.PI / 2));
+  });
+  ringOf(8, (a, c, s) => P.push(part(110 * c, 110 * s, 0, 96, 20, 50, 1, 0, 0, a - Math.PI / 2)));
+  ringOf(6, (a, c, s) => P.push(part(214 * c, 214 * s, 0, 190, 14, 20, 2, 0, 0, a), turned(214 * c, 214 * s, 10.4, 170, 2, 0.6, 2, a)));   // spokes, along their own x
+  ringOf(4, (a, c, s) => P.push(part((R + 82) * Math.cos(a + 0.4), (R + 82) * Math.sin(a + 0.4), 0, 124, 16, 16, 1, 0, 0, a + 0.4)));
+  return { parts: P, scale: [1, 1], greeb: 240, perPart: 8, hollow: false };
+}
+
+// RING WORLD: a spaceport: a tall mast with three docking rings round it and landing arms.
+export function spaceport() {
+  const P = [part(0, 0, 0, 44, 760, 44, 0), part(0, 395, 0, 12, 90, 12, 1), part(0, -395, 0, 90, 60, 90, 1)];
+  for (const s of [-1, 1]) P.push(glow(s * 22.4, 0, 0, 0.6, 700, 3, 0), glow(0, 0, s * 22.4, 3, 700, 0.6, 1));
+  [[-190, 210, 12], [60, 150, 10], [260, 100, 8]].forEach(([y, R, n], j) => {
+    const side = 2 * R * Math.tan(Math.PI / n);
+    ringOf(n, (a, c, s, k) => {
+      const ry = Math.PI / 2 - a;
+      P.push(part(R * c, y, R * s, side * 1.04, 26, 30, k % 2 ? 0 : 3, 0, ry, 0), { ...part((R + 15.4) * c, y, (R + 15.4) * s, side * 0.8, 3, 0.6, 0, 0, ry, 0), glow: 1 + (j % 2) });
+    });
+    ringOf(4, (a, c, s) => P.push(part((R / 2 + 5) * c, y, (R / 2 + 5) * s, R - 34, 9, 12, 2, 0, -a, 0)));
+  });
+  for (const s of [-1, 1]) P.push(part(s * 270, -190, 0, 100, 6, 70, 1), glow(s * 270, -186.8, 0, 80, 0.5, 3, 2), glow(s * 270, -186.8, 0, 3, 0.5, 50, 2));
+  return { parts: P, scale: [1, 1], greeb: 240, perPart: 8, hollow: false };
+}
+
+// DYSON SPHERE: a hexagonal frame waiting for its panel, one third plated; you can fly through the open part.
+export function panelFrame() {
+  const P = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z), R = 480, at = (k, r = R, z = 0) => V3(r * Math.cos(k * Math.PI / 3), r * Math.sin(k * Math.PI / 3), z);
+  for (let k = 0; k < 6; k++) {
+    for (const z of [-34, 34]) P.push(beam(at(k, R, z), at(k + 1, R, z), 20, z > 0 ? 0 : 1));
+    for (let j = 0; j < 5; j++) { const a = at(k).lerp(at(k + 1), (j + 0.5) / 5); P.push(beam(a.clone().setZ(-34), a.clone().setZ(34), 9, 2)); }
+    P.push(part(at(k).x, at(k).y, 0, 64, 64, 110, 3, 0, 0, k * Math.PI / 3));                        // corner blocks
+    const m = at(k).lerp(at(k + 1), 0.5); m.multiplyScalar(1 - 11 / m.length()); P.push({ ...part(m.x, m.y, 34, 380, 1, 3, 0, 0, 0, (k + 0.5) * Math.PI / 3 - Math.PI / 2), glow: 2 });
+  }
+  for (const k of [0, 1, 2]) P.push(beam(at(k), at(k + 3), 16, 1));                                     // girders across
+  ringOf(6, (a, c, s) => P.push(part(0.1 + 60 * c, 60 * s, 0, 70, 24, 40, 0, 0, 0, a - Math.PI / 2)));
+  for (const k of [0, 1]) for (let i = 0; i < 4; i++) {                                                 // two of the six triangles already plated, in strips
+    const r0 = 110 + i * 88, m = at(k, r0 + 40).lerp(at(k + 1, r0 + 40), 0.5), w = (r0 + 40) * 0.92;
+    P.push(part(m.x, m.y, 0, w, 72, 8, i % 2 ? 1 : 0, 0, 0, (k + 0.5) * Math.PI / 3 - Math.PI / 2));
+  }
+  return { parts: P, scale: [1, 1], greeb: 240, perPart: 8, hollow: false };
+}
