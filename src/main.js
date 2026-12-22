@@ -31,6 +31,7 @@ import { createSpawns } from './spawns.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createExplosions } from './effects/explosions.js';
+import { createComicHits } from './effects/comicHits.js';
 import { createSparks } from './effects/sparks.js';
 import { createComfort } from './effects/comfort.js';
 import { createInkStyle } from './effects/inkStyle.js';
@@ -134,6 +135,8 @@ const explosions = createExplosions(scene);
 ctx.explosions = explosions;
 ctx.sparks = createSparks(scene, renderer);     // the fireworks: bolt trails, hit sprays, flak star-shells (one draw call)
 explosions.sparks = ctx.sparks;
+ctx.comicHits = createComicHits(scene, renderer, ctx);   // ZAP! POW! BOOM! beside your kills
+entities.add(ctx.comicHits);
 entities.add(ctx.sparks);
 ctx.reticle = reticle;
 entities.add(reticle);

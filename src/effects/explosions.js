@@ -54,7 +54,7 @@ export function createExplosions(scene) {
     // A free slot, or else the oldest one still playing.
     let s = slots.find((x) => !x.active);
     if (!s) s = slots.reduce((a, b) => (b.age / b.life > a.age / a.life ? b : a));
-    s.active = true; s.age = 0; s.life = life; s.size = size; s.count = count; s.small = count < COUNT;
+    s.active = true; s.noFlash = false; s.age = 0; s.life = life; s.size = size; s.count = count; s.small = count < COUNT;
     for (let i = 0; i < count; i++) {
       s.pos[i * 3] = position.x; s.pos[i * 3 + 1] = position.y; s.pos[i * 3 + 2] = position.z;
       let vx = Math.random() - 0.5, vy = Math.random() - 0.5, vz = Math.random() - 0.5;
@@ -78,6 +78,8 @@ export function createExplosions(scene) {
   const api = {
     sparks: null,
     spawn,
+    // Take the white flash off the explosion at this spot (a comic star takes its place: comicHits.js)
+    noFlash(position) { for (const s of slots) if (s.active && s.age === 0 && s.flash.position.equals(position)) { s.noFlash = true; s.flash.visible = false; } },
     update(dt) {
       for (const s of slots) {
         if (!s.active) continue;
@@ -88,7 +90,7 @@ export function createExplosions(scene) {
         s.geo.attributes.position.needsUpdate = true;
         s.mat.opacity = 1 - s.age / s.life;
         const f = s.age / (s.small ? 0.12 : FLASH_LIFE);
-        s.flash.visible = f < 1;
+        s.flash.visible = f < 1 && !s.noFlash;
         s.flash.scale.setScalar((20 + 70 * f) * s.size);
         s.flash.material.opacity = Math.max(0, 1 - f);
       }

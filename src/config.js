@@ -151,6 +151,13 @@ export const CONFIG = {
       crackle: 40, crackleSize: 8,                 // late white crackles
     },
     boom: { stars: 110, life: 1.8, size: 7 },   // ships blowing up throw out a multicolour shell too
+    comic: {                  // ZAP! POW! BOOM! beside the ships you shoot down (src/effects/comicHits.js)
+      on: true,
+      deg: 13, bigDeg: 19,    // how big the star looks, in degrees of your view (a fighter / a gunboat or bigger)
+      bigRadius: 14,          // ships with at least this hit radius (m) get KABLAM! or KABOOM!
+      pop: 0.1, hold: 0.55, fade: 0.16,   // seconds: springs up, stays, shrinks away
+      max: 3,                 // stars on screen at once
+    },
   },
   weapons: {
     fireRate: 6,            // shots per second (cannons alternate left / right)
