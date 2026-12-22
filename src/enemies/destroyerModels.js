@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { turretGroup } from './corvetteModel.js';
 import { CONFIG } from '../config.js';
-import { dressCapital } from './factionModels.js';
+import { dressCapital, buildDiesIrae } from './factionModels.js';
 
 const PALETTES = {
   foe: { hull: 0xa29aa6, dark: 0x4f4650, emi: 0x2e2028 },
@@ -145,6 +145,7 @@ export function buildBastion(kind = 'foe', accent = 0xff4a3a, faction = null) {
 
 // faction: a rival faction's dress (phase 5a): its palette, plus its touches on the hull (factionModels.js dressCapital)
 export function buildDestroyer(cls, kind, accent, faction = null) {
+  if (cls === 'lance' && faction === 'choir') return buildDiesIrae(kind, accent);   // the Choir's own hull on the Lance's guns
   const out = cls === 'bastion' ? buildBastion(kind, accent, faction) : buildLance(kind, accent, faction);
   if (faction && kind !== 'player') dressCapital(out, faction, cls === 'bastion' ? { len: 80, w: 15.6, h: 5.5, y: 0, z: 4 } : { len: 100, w: 9.2, h: 5, y: 0, z: -2 }, accent);
   return out;
