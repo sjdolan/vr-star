@@ -21,12 +21,13 @@ export function unlockName(u) {
   if (type === 'ship') return `start in the ${shipLabel(id)}`;
   if (type === 'item') return ITEMS[id].name;
   if (type === 'offers') return `${CONFIG.run.career.rankOffers} starting upgrades to pick from`;
+  if (type === 'wingman') return id === '1' ? 'start with a wingman from your roster' : 'a second starting wingman';
   return `${id} cockpit paint`;
 }
 
 export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   const L = CONFIG.launch, game = ctx.game, C = CONFIG.run.career;
-  let sel = 'go', key = '', sure = null, note = null, backup = null, safe = null, up = false;   // sure = the button that waits for a second press; note = { text, col }
+  let sel = 'go', key = '', sure = null, note = null, backup = null, safe = null, up = false, page = 'home';   // sure = the button that waits for a second press; note = { text, col }
 
   // --- the buttons: rows of { id, label, sub, col, do } ---
   function rows() {
@@ -37,6 +38,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     top.push({ id: save ? 'new' : 'go', label: save && sure === 'new' ? 'END IT AND START AGAIN?' : 'NEW RUN', sub: save ? (sure === 'new' ? 'Press again: the run in progress is lost' : 'Ends the run in progress') : 'From the galaxy\'s rim to its core', col: save ? (sure === 'new' ? RED : CYAN) : GREEN, do: startNew });
     top.push({ id: 'ship', label: `START IN: ${shipLabel(career.starter)}`, sub: more ? 'Press to change your free ship' : 'More free ships come with your rank', col: more ? VIOLET : DIM, do: nextStarter });
     const low = [
+      { id: 'people', label: page === 'people' ? 'RANKS AND SHIPS' : 'PEOPLE', col: PINK, do: () => { page = page === 'people' ? 'home' : 'people'; } },
       { id: 'save', label: 'SAVE BACKUP', col: DIM, do: saveFile },
       { id: 'load', label: backup ? 'REPLACE EVERYTHING?' : 'LOAD BACKUP', col: backup ? RED : DIM, do: loadFile },
       { id: 'title', label: 'TITLE MENU', col: DIM, do: () => leave(() => ctx.openTitle()) },
@@ -149,17 +151,49 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
       text(a, cx, 552, 17, '#9fd8ee'); text(`${v}`, cx, 592, fit(`${v}`, 150, 30), '#ffffff');
     });
   }
+  // --- the other page: the people who remember you (run/people.js) ---
+  function drawPeople() {
+    const pp = run.people, P0 = CONFIG.run.people, st = pp.standing(), sgn = (v) => (v > 0 ? '+' : '') + v;
+    let x = 40, y = 112, w = 590;
+    box(x, y, w, 390, 'rgba(125,255,154,0.6)');
+    text('THE PATCH: YOUR WINGMEN', x + 26, y + 38, 26, '#7dff9a', 'left');
+    text(`${pp.roster.length} / ${P0.rosterMax}`, x + w - 26, y + 38, 22, '#7dff9a', 'right');
+    if (!pp.roster.length) ['Nobody yet. Rescue or hire a pilot, and keep them', 'alive until the run ends: they will wait for you here.'].forEach((s, i) => text(s, x + 26, y + 92 + i * 30, 19, '#cfe8ff', 'left', 'normal'));
+    pp.roster.forEach((m, i) => {
+      const cy = y + 84 + i * 48;
+      text(m.name, x + 26, cy, 22, '#ffffff', 'left'); text(shipLabel(m.ship), x + 220, cy, 19, '#c8ffd4', 'left', 'normal');
+      text(m.out ? 'away on a run' : `${m.runs} run${m.runs === 1 ? '' : 's'} survived`, x + w - 26, cy, 18, m.out ? GOLD : DIM, 'right', 'normal');
+    });
+    if (pp.missing.length) { const s = `Missing: ${pp.missing.map((m) => m.name).join(', ')}. Look out for rescue missions`; text(s, x + 26, y + 300, fit(s, w - 52, 19, 'normal'), '#ffb86a', 'left', 'normal'); }
+    const n = pp.startMates, rank = C.ranks.find((r) => r.unlocks.includes(n ? 'wingman:2' : 'wingman:1'));
+    const can = n ? `You can start a run with ${n === 1 ? 'one' : 'two'} of them${n === 1 ? `, with two from ${rank.name}` : ''}` : `From ${rank.name} on, one of them can start a run with you`;
+    text(can, x + 26, y + 352, fit(can, w - 52, 19, 'normal'), '#d8ccff', 'left', 'normal');
+    box(x, 518, w, 114, 'rgba(127,182,214,0.5)');
+    text('THE FACTIONS REMEMBER YOU: a new run starts with', x + 26, 550, 18, '#9fd8ee', 'left', 'normal');
+    text(`AUTHORITY ${sgn(st.authority)}`, x + 26, 596, 28, '#ffffff', 'left'); text(`SYNDICATE ${sgn(st.syndicate)}`, x + w / 2 + 10, 596, 28, '#ffffff', 'left');
+    x = 650; w = 590;
+    box(x, y, w, 520, 'rgba(255,154,58,0.6)');
+    text('THE DESCANT: THE CHOIR\'S ACES', x + 26, y + 38, 26, '#ff9a3a', 'left');
+    pp.known().forEach((a, i) => {
+      const cy = y + 92 + i * 88;
+      if (!a.met) { text('? ? ?', x + 26, cy, 26, '#8a7a6a', 'left'); text('You have not met them yet', x + 26, cy + 30, 18, '#8a9aa8', 'left', 'normal'); return; }
+      text(a.name, x + 26, cy, 26, '#ffffff', 'left');
+      text(`you beat them ${a.lost}   |   they beat you ${a.won}`, x + w - 26, cy, 18, '#ffd8a8', 'right', 'normal');
+      const s = [a.mood === 'grudge' ? 'is looking for you' : a.mood === 'scarred' ? 'scarred, and wants a rematch' : 'got away', ...(a.level ? [`${a.level} level${a.level > 1 ? 's' : ''} better than before`] : []), ...a.habits].join(', ');
+      text(s, x + 26, cy + 30, fit(s, w - 52, 18, 'normal'), a.mood === 'grudge' ? '#ff9a8a' : '#c4dcea', 'left', 'normal');
+    });
+  }
   function draw() {
     const list = all(), cur = current();
-    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best]);
+    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known()]);
     if (k === key) return;
     key = k;
     g.clearRect(0, 0, W, H);
     const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0a0726'); bg.addColorStop(0.7, '#1e0b3c'); bg.addColorStop(1, '#0a0420');
     g.fillStyle = bg; rrect(6, 6, W - 12, H - 12, 28); g.fill(); g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; g.stroke();
     g.save(); g.shadowColor = '#ff5cf0'; g.shadowBlur = 22; text('THE PATCHBAY', 40, 62, 54, '#ffe8fb', 'left'); g.restore();
-    text('Your ranks and stored ships stay with you, whatever happens on a run', W - 40, 66, 20, '#c8b8e8', 'right', 'normal');
-    drawRanks(); drawStore();
+    text('Your ranks stay with you, and so do the ships and wingmen who get home', W - 40, 66, 20, '#c8b8e8', 'right', 'normal');
+    if (page === 'people') drawPeople(); else { drawRanks(); drawStore(); }
     const say = note || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
     if (say) text(say.text, W / 2, 669, fit(say.text, W - 100, 23), say.col);
     for (const b of list) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col, fit(b.label, b.rect.w - 40, b.sub ? 32 : 24));
@@ -174,7 +208,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
 
   ctx.openPatchbay = () => {
-    game.state = 'patchbay'; sel = 'go'; sure = note = backup = null; key = ''; up = true;
+    game.state = 'patchbay'; sel = 'go'; page = 'home'; sure = note = backup = null; key = ''; up = true;
     P.rearm(); P.mesh.visible = true;
     protect().then((ok) => { safe = ok; });   // (asked here, not at page load: by now there is something worth keeping)
     ctx.entities.emit('menuOpen', {});

@@ -37,7 +37,7 @@ for (const kind of kinds) {
   }
   if (kind === 'aceduel') {
     const r = await p.evaluate(() => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && x.team !== c.player.team); return { name: f.name, hull: f.defenses.maxHull, lvl: f.level }; });
-    ok(/^[A-Z]F\d ACE /.test(r.name) && r.hull > 0, 'ace named ' + JSON.stringify(r));
+    ok(/^[A-Z]F\d (KYRIE|GLORIA|SANCTUS|LACRIMOSA|TENEBRAE)$/.test(r.name) && r.hull > 0, 'ace named ' + JSON.stringify(r));
     await p.waitForTimeout(800); await p.screenshot({ path: `${out}/mission-aceduel.png` });
     for (let i = 0; i < 8; i++) { await killFoes(); await p.waitForTimeout(300); }
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'duel won: ' + s.result);

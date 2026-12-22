@@ -27,6 +27,7 @@ import { ITEM_IDS, fits, priceOf, creditMult, maxLevel } from './items.js';
 import { createFleet } from './fleet.js';
 import { createVault } from './vault.js';
 import { createCareer } from './career.js';
+import { createPeople } from './people.js';
 import { readSave } from './saves.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
@@ -51,14 +52,15 @@ export function createRun(ctx) {
   createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
   run.vault = createVault(run);   // ships kept between runs
   run.career = createCareer();    // XP, ranks and the free starting ship
+  run.people = createPeople(ctx, run);   // wingmen, rival aces and factions who remember you
   const readBest = () => { run.best = { money: 0, missions: 0, victories: 0, runs: 0, ...readSave(BEST) }; };
   readBest();
-  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); readBest(); };   // a backup was loaded: read everything again
+  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); run.people.reload(); readBest(); };   // a backup was loaded: read everything again
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
     return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null,
-      standing: { authority: 0, syndicate: 0 }, story: [], flags: {}, sectorWins: 0,
+      standing: run.people.standing(), acesOut: [], story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
   function buildSector() {
@@ -75,16 +77,17 @@ export function createRun(ctx) {
   run.summary = () => { try { const d = JSON.parse(load(KEY) || 'null'); return validSave(d) ? d : null; } catch (e) { return null; } };
 
   run.newRun = () => {
-    run.vault.recall();
+    run.vault.recall(); run.people.recall();
     data = fresh(); run.initFleet(data); buildSector(); run.last = null;
     data.story = ['intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
     data.pending = { type: 'reward', offers: pickOffers(run.career.has('offers') ? R.career.rankOffers : R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
-    data.muster = run.vault.ships.length > 0;   // ships in storage: first choose which of them come along (run.muster)
+    data.muster = run.vault.ships.length > 0 || (run.people.startMates > 0 && run.people.roster.length > 0);   // ships in storage, or wingmen waiting: first choose who comes along (run.muster)
     save();
     ctx.entities.emit('runStart', {});
   };
   // The start of a run: the stored ships you take (vault ids). You fly the first one; the starter comes too if there is a place for it.
-  run.muster = (ids) => {
+  // mates: the wingmen from the roster who come along (run/people.js ids).
+  run.muster = (ids, mates = []) => {
     if (!data || !data.muster) return;
     const starter = data.fleet[0], taken = run.vault.take(ids);
     if (taken.length) {
@@ -92,6 +95,7 @@ export function createRun(ctx) {
       if (!run.slotFull(starter.ship)) data.fleet.push(starter);
       data.flag = data.fleet[0].id; data.hullFrac = 1; data.ship = data.fleet[0].ship;
     }
+    for (const w of run.people.take(mates)) run.addWingman({ name: w.name, ship: w.ship, pilot: w.pilot, roster: w.id });
     run.fitSquad(); data.muster = false; save();
   };
   run.resume = () => {
@@ -109,7 +113,12 @@ export function createRun(ctx) {
     return n ? n.next.map((id) => nodeById(data.sector, id)) : [];
   };
   // however a run ends, the ships from storage that are still in one piece go home
-  const sendHome = () => { for (const s of data.fleet) if (s.vault) run.vault.home(s.vault, s.items); };
+  // (so do your wingmen). Returns news lines.
+  const sendHome = () => {
+    const ships = data.fleet.filter((s) => s.vault);
+    for (const s of ships) run.vault.home(s.vault, s.items);
+    return [...(ships.length ? [`${ships.length} ship${ships.length > 1 ? 's' : ''} from storage came home`] : []), ...run.people.runEnd()];
+  };
   run.abandon = () => { if (!data && run.hasSave()) run.resume(); if (data && !data.over) sendHome(); data = null; store(KEY, null); run.last = null; };
 
   // --- Money ---
@@ -124,7 +133,8 @@ export function createRun(ctx) {
   // A pilot you rescued and brought home (rescue mission): kept on the run for the wingman roster (design doc phase 6, The Patch)
   run.noteRescued = (name) => {
     if (!data) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name);
-    if (mission && mission.recruits && !mission.recruits.some((w) => w.name === name)) mission.recruits.push({ name, ship: 'talon', pilot: 'ace' });   // joins The Patch when the mission ends
+    const old = run.people.found(name);   // (a wingman you lost on an earlier run comes back in the ship they flew)
+    if (mission && mission.recruits && !mission.recruits.some((w) => w.name === name)) mission.recruits.push({ name, ship: old ? old.ship : 'talon', pilot: old ? old.pilot : 'ace' });   // joins The Patch when the mission ends
   };   // credits from a mission script (run/objectives.js: rings, ore)
   ctx.entities.on('hit', (e) => {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
@@ -145,11 +155,11 @@ export function createRun(ctx) {
 
   // --- Mission life-cycle ---
   run.placeOf = (node) => placeFor(node, run.sectorDef, data.seed);
-  run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras());
+  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces);
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;
-    mission.spec = run.specFor(node.kind, node.row);
+    mission.spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
     mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
     if (!Number.isInteger(mission.spec.track)) {
@@ -161,7 +171,7 @@ export function createRun(ctx) {
     const me = mission.spec.lobby.slots[0];
     me.lives = R.playerLives + (run.hasTeleporter() ? mission.spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
     ctx.launchMission({ ...mission.spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
-    run.fleetBegin(mission);
+    run.fleetBegin(mission); run.people.missionStart(mission.spec.aces);
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
@@ -176,6 +186,7 @@ export function createRun(ctx) {
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
     if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
     out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
+    out.fleet.unshift(...run.people.missionEnd(m));
     if (!result) {                                            // you quit: no pay, but the damage and losses are real and the mission is gone (a boss waits for you)
       out.outcome = 'retreat'; out.earned = 0; out.stays = node.kind === 'boss';
       data.hullFrac = Math.max(R.minHull, endHull); run.repairFleet(0); out.hullFrac = data.hullFrac;
@@ -205,7 +216,7 @@ export function createRun(ctx) {
         data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
         if (node.kind === 'boss' && R.fleet.bossShip) { const ks = shuffled(run.shipsForSale()); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship (no room for it? you may swap one of yours)
       }
-      if (out.victory) finishRun(true); else save();
+      if (out.victory) out.fleet.push(...finishRun(true)); else save();
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
       out.outcome = 'fail'; out.why = result.names || '';
       data.money += m.money;
@@ -217,7 +228,7 @@ export function createRun(ctx) {
       out.outcome = 'lose';
       data.over = true; data.money += m.money;
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
-      finishRun(false);
+      out.fleet.push(...finishRun(false));
     }
     out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m);
     out.total = data.money;
@@ -225,12 +236,13 @@ export function createRun(ctx) {
     ctx.entities.emit('runMissionEnd', out);
   };
   function finishRun(won) {
-    sendHome();
+    const news = sendHome();
     store(KEY, null);
     const b = run.best;
     b.runs++; b.money = Math.max(b.money, data.money); b.missions = Math.max(b.missions, data.stats.missions); if (won) b.victories++;
     store(BEST, JSON.stringify(b));
     ctx.entities.emit('runOver', { won });
+    return news;
   }
 
   // --- Standing (phase 5b): -5..+5 with the Authority and the Syndicate (CONFIG.run.standing) ---
@@ -334,8 +346,8 @@ export function createRun(ctx) {
     if (replaceId) for (const x of data.fleet) if (x.vault === replaceId) x.vault = null;   // (it gave up its place)
     data.crossroads = false;
     if (data.over) return true;
-    data.over = true; finishRun(false);
-    run.last = { outcome: 'retired', label: '', stored: s.ship, fleet: [], total: data.money };
+    data.over = true;
+    run.last = { outcome: 'retired', label: '', stored: s.ship, fleet: finishRun(false), total: data.money };
     return true;
   };
   return run;
