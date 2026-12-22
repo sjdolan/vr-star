@@ -1,0 +1,273 @@
+// ---------------------------------------------------------------------------
+// rhythm.js - rhythm mode: you (and the AI) can only fire on the beat of the music.
+//
+// ctx.rhythm = {
+//   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
+//   takeShot()  lasers.js calls this each frame: null, or { damage, mult, grade, perfect, bar } for one heavy shot to fire now
+//   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
+//   begin(on, track) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle')
+//   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
+// }
+//
+// How a shot works (strict, "Crypt of the NecroDancer" style): each trigger press is compared with the
+// nearest beat. Inside the window it fires ONE heavy shot (PERFECT, GOOD or FAIR by how close it was: the closer, the harder it hits);
+// outside it, the guns misfire and jam for half a beat. One shot per beat.
+// All the numbers are in CONFIG.rhythm. The timing maths is in judge.js, the music in music.js.
+// Beat indicator: a ring that closes on the crosshair, four bar pips, cockpit light strips that
+// pulse, PERFECT / GOOD / FAIR / miss text, and a tick in the Quest controllers (and Xbox pad).
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { judgePress, beatPhase, gradeOf, gradeMult } from './judge.js';
+import { createMusic } from './music.js';
+import { TRACKS } from './tracks.js';
+
+// What each grade looks like: the text, and the closing ring's colour while a press now would earn it.
+const GRADES = {
+  perfect: { text: 'PERFECT', color: '#ffd34a', ring: 0xffd34a },
+  good: { text: 'GOOD', color: '#7dff6b', ring: 0x7dff6b },
+  fair: { text: 'FAIR', color: '#c9d6e2', ring: 0xc9d6e2 },
+};
+
+export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput }) {
+  const R = CONFIG.rhythm;
+  let spb = 60 / R.bpm;
+  let trackChoice = 'shuffle', track = TRACKS[0], lastShuffled = -1;
+
+  // --- Settings the player can nudge (remembered) ---
+  let latencyMs = R.latencyMs;
+  try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
+
+  // --- State ---
+  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, cfg: R, get latencyMs() { return latencyMs; } };
+  let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
+  let ac = null, music = null;
+  let t0 = 0, lastUsed = -1, lockUntil = -Infinity, combo = 0;
+  let wasFire = false, fireArmed = false, lastTickK = -1;
+  let shot = null;
+
+  const rawNow = () => (ac ? ac.currentTime : performance.now() / 1000);
+  // Model time: what the player is hearing / seeing right now (audio output delay and the latency setting removed).
+  const outLat = () => (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0);
+  const modelNow = () => rawNow() - outLat() - latencyMs / 1000;
+
+  // --- The beat indicator, drawn around the crosshair (children of the reticle so they follow its gimbal slide) ---
+  const r = CONFIG.weapons.convergence * Math.tan(Math.PI / 180); // metres (at the crosshair distance) per degree of view: sizes below are in degrees
+  const hud = new THREE.Group();
+  hud.visible = false;
+  reticle.object.add(hud);
+  const mk = (color, opacity = 1) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthTest: false, depthWrite: false, toneMapped: false, fog: false, blending: THREE.AdditiveBlending });
+  const ringGeo = new THREE.RingGeometry(0.88, 1, 72);
+  const closeMat = mk(0x35e0ff), shockMat = mk(0xffffff);
+  const closing = new THREE.Mesh(ringGeo, closeMat), shock = new THREE.Mesh(ringGeo, shockMat);
+  for (const m of [closing, shock]) { m.renderOrder = 1001; hud.add(m); }
+  // four pips = the four beats of the bar (the one that just landed is lit)
+  const pipGeo = new THREE.CircleGeometry(r * 0.32, 14);
+  const pipOff = mk(0x2a6a80, 0.5), pipOn = mk(0x9ff6ff, 1), pipHome = mk(0xff5cf0, 1);
+  const pips = [0, 1, 2, 3].map((i) => {
+    const m = new THREE.Mesh(pipGeo, pipOff); m.position.set((i - 1.5) * r * 1.1, -r * 3.3, 0); m.renderOrder = 1001; hud.add(m); return m;
+  });
+  // Bass Drop bomb pip (only while you fly a bomber): a ring under the bar pips with a pink core that fills through the bar
+  // (beat 1 -> 4) and burns bright for the bar-line shot; it flashes white when a bomb is dropped.
+  const bombGroup = new THREE.Group(); bombGroup.position.set(0, -r * 5.6, 0); bombGroup.visible = false; hud.add(bombGroup);
+  const bombRingMat = mk(0xff4fd8, 0.9), bombCoreMat = mk(0xff4fd8, 0.9);
+  const bombRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r * 0.75, 28), bombRingMat), bombCore = new THREE.Mesh(new THREE.CircleGeometry(r * 0.56, 24), bombCoreMat);
+  for (const m of [bombRing, bombCore]) { m.renderOrder = 1001; bombGroup.add(m); }
+  let bombFlash = 0;
+  // feedback text: a canvas on a plane under the pips
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const g2 = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const fbMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const fb = new THREE.Mesh(new THREE.PlaneGeometry(r * 14, r * 3.5), fbMat);
+  fb.position.set(0, r * 6.5, 0); fb.renderOrder = 1002; hud.add(fb);
+  let fbT = 0, fbDur = 0.8;
+  function say(main, color, sub = '') {
+    g2.clearRect(0, 0, 512, 128);
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = 'bold 64px system-ui, "Segoe UI", sans-serif';
+    g2.shadowColor = color; g2.shadowBlur = 18; g2.fillStyle = color;
+    g2.fillText(main, 256, sub ? 48 : 64);
+    if (sub) { g2.shadowBlur = 0; g2.font = 'bold 34px system-ui, "Segoe UI", sans-serif'; g2.fillStyle = '#d6ecfa'; g2.fillText(sub, 256, 100); }
+    tex.needsUpdate = true; fbT = fbDur;
+  }
+
+  // --- Cockpit light strips: pulse with the beat (warm orange normally) ---
+  const baseGlow = glowMat.color.clone();
+  const hot = new THREE.Color(0x35e0ff), hotBar = new THREE.Color(0xff3df0);
+  const glowNow = new THREE.Color();
+
+  // [ and ] nudge the latency setting by 10 ms (in game, rhythm mode only)
+  window.addEventListener('keydown', (e) => {
+    if (!api.enabled || e.repeat) return;
+    if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
+    latencyMs += e.code === 'BracketRight' ? 10 : -10;
+    try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (err) { /* fine */ }
+    say(`SYNC ${latencyMs > 0 ? '+' : ''}${latencyMs} ms`, '#ffd34a', 'called EARLY? press [   LATE? press ]');
+  });
+
+  function tickHaptics(bar) {
+    if (!R.haptics) return;
+    const k = R.hapticStrength;
+    if (bar) { xrInput.pulse('right', k * 1.6, 30); xrInput.pulse('left', k * 1.6, 30); } else xrInput.pulse('right', k, 18);
+    if (R.padRumble) desktopInput.rumble(0, bar ? 0.35 : 0.18, 40);
+  }
+
+  // --- Easier pacing: swap CONFIG.rhythm.overrides into CONFIG while rhythm mode runs, restore afterwards ---
+  const saved = [];
+  function applyPace() {
+    for (const [path, value] of Object.entries(R.overrides || {})) {
+      const keys = path.split('.'), last = keys.pop();
+      let o = CONFIG; for (const k of keys) o = o[k];
+      saved.push([o, last, o[last]]); o[last] = value;
+    }
+  }
+  function restorePace() { while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; } }
+
+  function actuallyStart() {
+    pending = false;
+    ac = null;
+    const rig = audio.rig();
+    if (rig && rig.ac.state === 'running') ac = rig.ac;
+    // pick the track: the one chosen on the launch screen, or (shuffle) a different one from last time
+    let i = Number.isInteger(trackChoice) && TRACKS[trackChoice] ? trackChoice : -1;
+    if (i < 0) { do i = Math.floor(Math.random() * TRACKS.length); while (TRACKS.length > 1 && i === lastShuffled); lastShuffled = i; }
+    track = TRACKS[i];
+    spb = 60 / track.bpm;
+    t0 = rawNow() + R.startDelay;
+    if (ac) {
+      if (!music) music = createMusic(rig);
+      music.start(t0, track);
+    }
+    lastUsed = -1; lockUntil = -Infinity; combo = 0; lastTickK = -1; shot = null;
+    fireArmed = false; wasFire = true;      // the trigger that launched the game is probably still down: it must be let go first
+    api.started = true;
+    hud.visible = true;
+    say('FIRE ON THE BEAT', '#35e0ff', `\u266a ${track.name}  ${track.bpm} BPM`);
+  }
+
+  Object.assign(api, {
+    // The launch screen calls this when a sortie starts (on = the switch is on).
+    begin(on, choice = 'shuffle') {
+      api.stop();
+      if (!on) return;
+      trackChoice = choice;
+      api.enabled = true; pending = true; pendingFor = 0;
+      applyPace();
+    },
+    stop() {
+      api.enabled = false; api.started = false; pending = false; shot = null;
+      restorePace();
+      if (music) music.stop();
+      hud.visible = false;
+      glowMat.color.copy(baseGlow);
+    },
+    clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
+    // lasers.js: one heavy shot to fire this frame, or null.
+    takeShot() { const s = shot; shot = null; return s; },
+    // fighter.js: may this ship fire right now? True once per beat, just after it lands (and only sometimes, so they are not machines).
+    aiBeatReady(ship, chance = R.aiFireChance) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / spb, k = Math.floor(x);
+      if (k < 0 || (x - k) * spb > 0.06 || ship.__rhBeat === k) return false;
+      ship.__rhBeat = k;
+      return Math.random() < chance;
+    },
+    // fighter.js: after aiBeatReady said yes, was that the bar line (beat 1 of 4)? A Bass Drop bombs on it.
+    isBar(ship) { return (((ship.__rhBeat % 4) + 4) % 4) === 0; },
+    // turretGuns.js: true once per half beat (on the beat and on the "and"), just after it lands. `owner` remembers which one it last gave.
+    halfBeatReady(owner) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / (spb / 2), k = Math.floor(x);
+      if (k < 0 || (x - k) * (spb / 2) > 0.08 || owner.k === k) return false;
+      owner.k = k; return true;
+    },
+    // turrets.js (destroyers' rolling broadside): true once, just after one of this owner's half beats of the bar lands.
+    // slots = which of the bar's 8 half beats (0 = the bar line) belong to it.
+    slotReady(owner, slots) {
+      if (!api.started) return false;
+      const x = (rawNow() - t0) / (spb / 2), k = Math.floor(x);
+      if (k < 0 || (x - k) * (spb / 2) > 0.08 || owner.__rhSlot === k || !slots.includes(k % 8)) return false;
+      owner.__rhSlot = k; return true;
+    },
+    say(main, color, sub) { say(main, color, sub); },
+    update(dt, ctx) {
+      if (!api.enabled) return;
+      // keep the music scheduled from the frame loop too: in a VR session the browser may run page timers late
+      if (api.started && music && ac) music.pump();
+      if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
+        pendingFor += dt;
+        const rig = audio.rig();
+        if ((rig && rig.ac.state === 'running') || pendingFor > 1.5) actuallyStart();
+        else return;
+      }
+      const m = modelNow();
+      const { k, p } = beatPhase(m, t0, spb);
+
+      // --- Beat indicator ---
+      const close = Math.pow(p, 2.2);                              // 0 just after a beat .. 1 on the next one
+      const locked = m < lockUntil;
+      const off = Math.min(p, 1 - p) * spb, inWindow = off <= R.window;   // seconds from the nearest beat
+      const cs = r * (1.7 + 5.3 * (1 - p));                          // ring radius: wide just after a beat, on the crosshair as the next lands
+      closing.scale.setScalar(cs);
+      closeMat.opacity = k < 0 ? 0.2 : (locked ? 0.25 : 0.15 + 0.85 * close);
+      closeMat.color.setHex(locked ? 0xff3a2a : inWindow ? GRADES[gradeOf(off, R)].ring : 0x35e0ff);
+      const sp = p * spb / 0.22;                                    // the shock ring: a quick flash outward when a beat lands
+      shock.visible = k >= 0 && sp < 1;
+      if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * 0.9; shockMat.color.setHex(k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
+      const bar = ((k % 4) + 4) % 4;
+      for (let i = 0; i < 4; i++) pips[i].material = (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
+      if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
+      else fbMat.opacity = 0;
+      // bomb pip: charge 0..1 through the bar; lit up for the bar-line shot (the last beat's window and beat 1's)
+      {
+        const bomber = !!(ctx.classes && ctx.classes.spec().bomb);
+        bombGroup.visible = bomber && k >= 0;
+        if (bomber) {
+          const charge = Math.min(1, (bar + p) / 4), ready = bar === 3 && p > 0.5 || bar === 0 && p * spb <= R.window;
+          bombFlash = Math.max(0, bombFlash - dt * 2.5);
+          bombCore.scale.setScalar(0.12 + 0.88 * (ready ? 1 : charge));
+          const flash = bombFlash > 0;
+          bombCoreMat.color.setHex(flash ? 0xffffff : ready ? 0xffd0f6 : 0xff4fd8); bombCoreMat.opacity = ready || flash ? 1 : 0.55;
+          bombRingMat.color.setHex(ready ? 0xffd0f6 : 0xff4fd8); bombRingMat.opacity = ready ? 1 : 0.7;
+          bombGroup.scale.setScalar(1.9 * (1 + (ready ? 0.18 * Math.pow(1 - p, 2) : 0) + bombFlash * 0.5));
+        }
+      }
+      // cockpit strips: a flash on each beat that decays (magenta on the bar line)
+      const pulse = k >= 0 ? Math.pow(1 - p, 3) : 0;
+      glowNow.copy(baseGlow).lerp(k % 4 === 0 ? hotBar : hot, pulse * 0.9);
+      glowMat.color.copy(glowNow);
+      // haptic tick as each beat lands
+      if (k >= 0 && k !== lastTickK) { lastTickK = k; tickHaptics(bar === 0); }
+
+      // --- Trigger ---
+      const fire = ctx.controls.fire;
+      if (!fire) fireArmed = true;
+      const unarmed = ctx.classes && ctx.classes.spec().noGuns && !(ctx.seats && ctx.seats.gunner);   // a destroyer's bridge has no guns: nothing to judge
+      if (fire && !wasFire && fireArmed && !unarmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
+        if (m < lockUntil) { say('GUNS JAMMED', '#ff3a2a'); audio.misfire(); }
+        else {
+          const j = judgePress(m, t0, spb, lastUsed, R);
+          if (j.grade === 'miss') {
+            lockUntil = m + R.lockBeats * spb; combo = 0;
+            const used = j.k === lastUsed && Math.abs(j.err) <= R.window;
+            say(used ? 'ONE SHOT PER BEAT' : j.err < 0 ? 'TOO EARLY' : 'TOO LATE', '#ff3a2a', `${Math.round(Math.abs(j.err) * 1000)} ms off`);
+            audio.misfire();
+            xrInput.pulse('right', 0.7, 80); desktopInput.rumble(0.5, 0, 90);
+            ctx.entities.emit('rhythmMiss', {});
+          } else {
+            lastUsed = j.k; combo++;
+            const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R);
+            const bar = (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
+            shot = { grade: j.grade, perfect, bar, mult, damage: R.damageMult * mult };
+            const ms = Math.round(j.err * 1000);
+            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+          }
+        }
+      }
+      wasFire = fire;
+    },
+  });
+  return api;
+}

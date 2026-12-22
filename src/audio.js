@@ -1,0 +1,416 @@
+// ---------------------------------------------------------------------------
+// audio.js - tiny synthesised sound effects (no sound files needed).
+// Browsers only allow sound after the player has interacted with the page, so
+// the audio context is created on the first click / key press / VR entry.
+// ---------------------------------------------------------------------------
+import { CONFIG } from './config.js';
+
+export function createAudio() {
+  let ac = null, master = null, noise = null;
+
+  function start() {
+    if (!CONFIG.audio.enabled) return;
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      let hint = CONFIG.audio.latencyHint || 'interactive';
+      try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
+      try { ac = new AC({ latencyHint: hint }); } catch (e) { ac = new AC(); }
+      master = ac.createGain();
+      master.gain.value = CONFIG.audio.volume;
+      // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
+      // this their sum clips (harsh distortion). Fast attack, high ratio, just under full scale.
+      const limiter = ac.createDynamicsCompressor();
+      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+      limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      master.connect(limiter); limiter.connect(ac.destination);
+      // One second of white noise, reused for explosions.
+      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (!engine) { buildEngine(); prebake(); }
+  }
+
+  // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
+  // all through a low-pass filter. update() raises pitch, brightness and volume with speed.
+  let engine = null, engineT = -1, engineKey = '';
+  function buildEngine() {
+    const out = ac.createGain(); out.gain.value = 0;
+    const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = 2;
+    const o1 = ac.createOscillator(); o1.type = 'sawtooth';
+    const o2 = ac.createOscillator(); o2.type = 'square';
+    const g2 = ac.createGain(); g2.gain.value = 0.5;
+    const wob = ac.createOscillator(), wobGain = ac.createGain(); // slow throb so the hum feels alive
+    wob.frequency.value = 5.5; wobGain.gain.value = 0.6;
+    wob.connect(wobGain); wobGain.connect(o1.detune); wobGain.connect(o2.detune);
+    o1.connect(filter); o2.connect(g2).connect(filter);
+    const n = ac.createBufferSource(); n.buffer = noise; n.loop = true;
+    const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 0.6;
+    const ng = ac.createGain(); ng.gain.value = 0;
+    n.connect(nf).connect(ng).connect(out);
+    filter.connect(out); out.connect(master);
+    for (const node of [o1, o2, wob, n]) node.start();
+    engine = { out, filter, o1, o2, nf, ng };
+  }
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start);
+
+  // While a sound is being pre-rendered (see bake below) the sound functions draw into an offline context.
+  let baking = false, roomChecked = false;
+  const ready = () => baking || (ac && ac.state === 'running');
+  // Busy sounds (other ships' shots, bolt splats, hit ticks) can fire dozens of times a second in a
+  // 5v5. Each one builds a few audio nodes, so cap how many of each start per 100 ms.
+  const recent = {};
+  const room = (kind, max) => {
+    if (baking || roomChecked) return true;
+    const now = ac.currentTime, r = recent[kind] || (recent[kind] = []);
+    while (r.length && now - r[0] > 0.1) r.shift();
+    if (r.length >= max) return false;
+    r.push(now); return true;
+  };
+
+  const api = {
+    start,
+    // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
+    rig() { return ac ? { ac, master, noise } : null; },
+    // Rhythm mode's on-beat shot: a deep, weighty boom under the pew, and a different one for each timing grade:
+    //   'perfect' full boom + a bright two-note chime, 'good' full boom + one soft lower note, 'fair' a duller, quieter, thinner shot.
+    heavyLaser(grade = 'good') {
+      if (!ready()) return;
+      const t = ac.currentTime, fair = grade === 'fair';
+      const f = ac.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(fair ? 1600 : 5000, t); f.frequency.exponentialRampToValueAtTime(fair ? 300 : 500, t + 0.35);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fair ? 0.5 : 0.65, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      f.connect(g).connect(master);
+      for (const [type, f0, f1, vol] of [['sawtooth', 1500, 120, 1], ['square', 750, 60, 0.7], ['sine', 180, 40, 1.2]]) {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = type; og.gain.value = vol;
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.32);
+        o.connect(og).connect(f); o.start(t); o.stop(t + 0.42);
+      }
+      // the chime on top: [frequency (Hz), start (s), volume, length (s)]
+      const notes = grade === 'perfect' ? [[1760, 0, 0.22, 0.45], [2637, 0.07, 0.2, 0.5]] : grade === 'good' ? [[1175, 0, 0.13, 0.28]] : [];
+      for (const [hz, at, vol, len] of notes) {
+        const o = ac.createOscillator(), og = ac.createGain(), s = t + at;
+        o.type = 'sine'; o.frequency.value = hz;
+        og.gain.setValueAtTime(0.0001, s); og.gain.exponentialRampToValueAtTime(vol, s + 0.01); og.gain.exponentialRampToValueAtTime(0.001, s + len);
+        o.connect(og).connect(master); o.start(s); o.stop(s + len + 0.02);
+      }
+    },
+    // Rhythm mode: you pressed off the beat. A dull, dry "clunk" (no pew).
+    misfire() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+      o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 400;
+      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+      g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.16);
+    },
+    // Engine hum follows the flight state: call every frame.
+    //   speedFraction 0..1 of top boosted speed, boosting = afterburner on.
+    engine(speedFraction, boosting, cut) {
+      if (!engine || !ready()) return;
+      const t = ac.currentTime;
+      // 6 parameter changes go to the audio thread per call: at 90 frames a second that is a steady stream of work
+      // for it. The changes glide anyway (time constants 0.12-0.3 s), so 20 updates a second sound the same.
+      // ...and only when something changed: cruising at a steady throttle sends nothing at all (long-lived nodes
+      // should not pile up automation events over a whole match).
+      const key = cut ? 'cut' : `${Math.round(speedFraction * 50)}${boosting ? 'b' : ''}`;
+      if (t - engineT < 0.05 || key === engineKey) return;
+      engineT = t; engineKey = key;
+      if (cut) { // drift mode: engine off, just a faint low rumble
+        engine.o1.frequency.setTargetAtTime(30, t, 0.25);
+        engine.o2.frequency.setTargetAtTime(30.3, t, 0.25);
+        engine.filter.frequency.setTargetAtTime(110, t, 0.25);
+        engine.out.gain.setTargetAtTime(0.025, t, 0.3);
+        engine.nf.frequency.setTargetAtTime(150, t, 0.25);
+        engine.ng.gain.setTargetAtTime(0.01, t, 0.3);
+        return;
+      }
+      const f = Math.max(0, Math.min(1, speedFraction));
+      const lift = boosting ? 1 : 0;
+      const base = 48 + f * 70 + lift * 22;          // pitch (Hz)
+      engine.o1.frequency.setTargetAtTime(base, t, 0.15);
+      engine.o2.frequency.setTargetAtTime(base * 1.01, t, 0.15);
+      engine.filter.frequency.setTargetAtTime(220 + f * 700 + lift * 900, t, 0.15);
+      engine.out.gain.setTargetAtTime(0.16 + f * 0.2 + lift * 0.12, t, 0.2);
+      engine.nf.frequency.setTargetAtTime(350 + f * 800 + lift * 1500, t, 0.15);
+      engine.ng.gain.setTargetAtTime(0.1 + f * 0.25 + lift * 0.7, t, 0.12); // whoosh swells on boost
+    },
+    // Classic "pew": a bright snap on the front, then a fast pitch drop.
+    // Two layers (saw + square an octave down) give it body; a short noise click gives punch.
+    laser() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const v = 1 + (Math.random() - 0.5) * 0.08; // tiny variation so it is not robotic
+      const f = ac.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(6000, t);
+      f.frequency.exponentialRampToValueAtTime(900, t + 0.18);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      f.connect(g).connect(master);
+      for (const [type, f0, f1, vol] of [['sawtooth', 2200, 260, 1], ['square', 1100, 130, 0.6]]) {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = type; og.gain.value = vol;
+        o.frequency.setValueAtTime(f0 * v, t);
+        o.frequency.exponentialRampToValueAtTime(f1 * v, t + 0.16);
+        o.connect(og).connect(f);
+        o.start(t); o.stop(t + 0.22);
+      }
+      const click = ac.createBufferSource(), cg = ac.createGain();
+      click.buffer = noise;
+      cg.gain.setValueAtTime(0.35, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      click.connect(cg).connect(master);
+      click.start(t); click.stop(t + 0.04);
+    },
+    // Small "tick" when a bolt hits a drone.
+    hit() {
+      if (!ready()) return;
+      if (!room('hit', 2)) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(420, t);
+      o.frequency.exponentialRampToValueAtTime(120, t + 0.08);
+      g.gain.setValueAtTime(0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.12);
+    },
+    // Soft double beep when a target is selected.
+    // Drift on: pitch falls as the engine cuts. Drift off: rising whine as it relights.
+    drift(on) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(on ? 300 : 70, t);
+      o.frequency.exponentialRampToValueAtTime(on ? 60 : 320, t + 0.5);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.6);
+    },
+    select() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      for (const [i, f] of [[0, 880], [1, 1320]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + i * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.06 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.08);
+        o.connect(g).connect(master);
+        o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.1);
+      }
+    },
+    // Rumbling boom: filtered noise fading out.
+    explosion() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise;
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(1800, t);
+      f.frequency.exponentialRampToValueAtTime(120, t + 0.9);
+      g.gain.setValueAtTime(1.0, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+      src.connect(f).connect(g).connect(master);
+      src.start(t); src.stop(t + 1.0);
+    },
+    // Enemy cannon: a lower, softer "pew". `closeness` 0..1 (louder when the enemy is near).
+    enemyLaser(closeness = 1) {
+      if (!ready() || closeness <= 0.02) return;
+      if (!room('enemyLaser', 3)) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+      o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 2500;
+      o.frequency.setValueAtTime(900, t);
+      o.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.28 * closeness, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(f).connect(g).connect(master);
+      o.start(t); o.stop(t + 0.22);
+    },
+    // A Pulsar Choir pilot's shot (factions, phase 5a): a short sung "ah", `semi` semitones above A3, so a Choir group firing in
+    // its round plays a melody. Two detuned triangles a fifth apart with a little vibrato, then the usual low pew under it.
+    choirNote(closeness = 1, semi = 0) {
+      if (!ready() || closeness <= 0.02) return;
+      if (!room('choirNote', 4)) return;
+      const t = ac.currentTime, f0 = 220 * Math.pow(2, semi / 12);
+      const g = ac.createGain(), flt = ac.createBiquadFilter(), lfo = ac.createOscillator(), lg = ac.createGain();
+      flt.type = 'bandpass'; flt.frequency.value = 900; flt.Q.value = 0.8;
+      lfo.frequency.value = 5.5; lg.gain.value = f0 * 0.012; lfo.connect(lg);
+      for (const [mul, det] of [[1, -6], [1, 6], [1.5, 0]]) {
+        const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = f0 * mul; o.detune.value = det; lg.connect(o.frequency);
+        o.connect(flt); o.start(t); o.stop(t + 0.5);
+      }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22 * closeness, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+      flt.connect(g).connect(master);
+      lfo.start(t); lfo.stop(t + 0.5);
+      this.enemyLaser(closeness * 0.5);
+    },
+    // You were hit and the shields held: an electric zap.
+    shieldHit() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1500, t);
+      o.frequency.exponentialRampToValueAtTime(380, t + 0.25);
+      lfo.frequency.value = 55; lg.gain.value = 300; lfo.connect(lg).connect(o.frequency);
+      g.gain.setValueAtTime(0.4, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.32); lfo.start(t); lfo.stop(t + 0.32);
+    },
+    // You were hit on the hull: a heavy crunch (low thump plus noise) and a warning beep.
+    hullHit() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(130, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+      g.gain.setValueAtTime(0.7, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.37);
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
+      src.buffer = noise; f.type = 'lowpass'; f.frequency.value = 1400;
+      ng.gain.setValueAtTime(0.7, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(f).connect(ng).connect(master);
+      src.start(t); src.stop(t + 0.32);
+      const b = ac.createOscillator(), bg = ac.createGain();
+      b.type = 'square'; b.frequency.value = 1000;
+      bg.gain.setValueAtTime(0.0001, t + 0.05); bg.gain.exponentialRampToValueAtTime(0.15, t + 0.06);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      b.connect(bg).connect(master); b.start(t + 0.05); b.stop(t + 0.22);
+    },
+    // Shields just failed: a falling "power down" sweep.
+    shieldDown() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(900, t);
+      o.frequency.exponentialRampToValueAtTime(70, t + 0.6);
+      g.gain.setValueAtTime(0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.7);
+    },
+    // Crashing into rock: a deep thud and a grinding crunch. `k` 0..1 = how hard.
+    crash(k = 1) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(28, t + 0.45);
+      g.gain.setValueAtTime(0.9 * k, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.52);
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
+      src.buffer = noise; f.type = 'lowpass';
+      f.frequency.setValueAtTime(2200, t);
+      f.frequency.exponentialRampToValueAtTime(200, t + 0.5);
+      ng.gain.setValueAtTime(0.9 * k, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      src.connect(f).connect(ng).connect(master);
+      src.start(t, Math.random() * 0.4); src.stop(t + 0.6);
+    },
+    // Quiet little "tck" when a bolt splats on a rock. `vol` 0..1 (fainter when far away).
+    rockHit(vol = 1) {
+      if (!ready() || vol <= 0.03) return;
+      if (!room('rockHit', 2)) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.18 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      src.connect(f).connect(g).connect(master);
+      src.start(t, Math.random() * 0.5); src.stop(t + 0.1);
+    },
+  };
+
+  // --- Pre-rendered sound effects -------------------------------------------------------------------------------
+  // Every sound above is built live from oscillators and filters whose pitch sweeps sample by sample. That is
+  // costly for the sound thread: 4 rhythm shots a second took a quarter of a PC core (30 s of sound rendered in
+  // 7.6 s), and on the Quest that pushed the sound thread past its time, so the music crackled and distorted.
+  // So the first time a sound plays, it plays live and is also rendered once into a buffer in the background;
+  // from then on it is a single buffer playback (about 20x cheaper) that sounds the same.
+  // Volume-like arguments (closeness, vol, k) become the playback gain; the laser keeps its slight pitch wobble.
+  const bakes = {};   // key -> AudioBuffer, or 'pending' while it renders
+  function bake(key, secs, run) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OAC || !CONFIG.audio.prerender) return;
+    const sr = ac.sampleRate, off = new OAC(1, Math.ceil(sr * secs), sr);
+    const offNoise = off.createBuffer(1, noise.length, sr);
+    offNoise.getChannelData(0).set(noise.getChannelData(0));
+    const keep = [ac, master, noise];
+    ac = off; master = off.destination; noise = offNoise; baking = true;
+    try { run(); } catch (e) { bakes[key] = 'failed'; return; } finally { [ac, master, noise] = keep; baking = false; }
+    bakes[key] = 'pending';
+    off.startRendering().then((buf) => { bakes[key] = buf; }).catch(() => { bakes[key] = 'failed'; });
+  }
+  // name: [length (s), key(args), gain(args), unit args for the bake, cap [kind, max per 100 ms], quietest gain]
+  const PRE = {
+    heavyLaser: [0.6, (g = 'good') => 'heavy:' + g, () => 1, (g = 'good') => [g]],
+    laser: [0.25, () => 'laser', () => 1, () => []],
+    misfire: [0.2, () => 'misfire', () => 1, () => []],
+    hit: [0.15, () => 'hit', () => 1, () => [], ['hit', 2]],
+    drift: [0.65, (on) => 'drift:' + !!on, () => 1, (on) => [on]],
+    select: [0.2, () => 'select', () => 1, () => []],
+    explosion: [1.05, () => 'explosion', () => 1, () => []],
+    enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
+    choirNote: [0.55, (c, semi = 0) => 'choir:' + semi, (c = 1) => c, (c, semi = 0) => [1, semi], ['choirNote', 4], 0.02],
+    shieldHit: [0.35, () => 'shieldHit', () => 1, () => []],
+    hullHit: [0.4, () => 'hullHit', () => 1, () => []],
+    shieldDown: [0.75, () => 'shieldDown', () => 1, () => []],
+    crash: [0.65, () => 'crash', (k = 1) => k, () => [1]],
+    rockHit: [0.12, () => 'rockHit', (v = 1) => v, () => [1], ['rockHit', 2], 0.03],
+  };
+  const live = {};
+  // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
+  // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
+  function prebake() {
+    const calls = [['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote'].includes(name)) calls.push([name]);
+    for (const [name, ...args] of calls) {
+      const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
+      if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));
+    }
+  }
+  for (const [name, [secs, keyOf, gainOf, unitArgs, cap, minGain]] of Object.entries(PRE)) {
+    const live1 = live[name] = api[name].bind(api);
+    api[name] = (...args) => {
+      if (baking) return live1(...args);   // a sound inside another one's bake (the choir note's pew)
+      if (!ready()) return;
+      const gain = gainOf(...args);
+      if (minGain !== undefined && gain <= minGain) return;
+      if (cap && !room(cap[0], cap[1])) return;
+      const key = keyOf(...args), buf = bakes[key];
+      if (buf && typeof buf === 'object') {
+        const src = ac.createBufferSource(); src.buffer = buf;
+        if (name === 'laser') src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.08;
+        if (gain !== 1) { const g = ac.createGain(); g.gain.value = gain; src.connect(g).connect(master); } else src.connect(master);
+        src.start(); return;
+      }
+      roomChecked = true;
+      try { live1(...args); } finally { roomChecked = false; }
+      if (!buf) bake(key, secs, () => live1(...unitArgs(...args)));
+    };
+  }
+  api.prerendered = () => Object.keys(bakes).filter((k) => typeof bakes[k] === 'object');
+  return api;
+}

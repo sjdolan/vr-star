@@ -1,0 +1,935 @@
+// ---------------------------------------------------------------------------
+// objectives.js - the mission "director" for campaign missions that are more than a straight dogfight (design doc phase 3).
+//
+//   ctx.objective = { active, begin(spec), end() }   launchScreen calls begin(spec) right after a mission launches, end() when the menu returns.
+//   spec.script = { type, ... } (CONFIG.run.missions[kind].script, see config.js):
+//     'duel'   an elite ace: named, tougher; normal last-one-standing rules
+//     'waves'  reinforcements arrive on a timer (or after the first kill): AMBUSH (win = clear them all), HOLD THE LINE (win = survive
+//              the clock with your corvette alive). The late ships are lobby slots with opts.hold = group name (run/missions.js).
+//     'run'    ASTEROID RUN: fly through a dense belt of solid rocks to a beacon while hunters chase you
+//     'rings'  RING TIME TRIAL: rings pulse on the beat; pass them all against the clock. Fire ON the beat just after a ring = a short speed boost.
+//     'mine'   TIMED MINING: shoot as many ore rocks as you can before the clock runs out (credits per rock)
+//   Phase 4, cargo (the freighter flies f.route to a jump gate, fighter.js routeFly; 'fail' = the job failed but you got away, the run goes on):
+//     'escort'  CARGO ESCORT: your freighter flies its route past the wrecks; raiders come in waves. Win = it jumps out (pay by its hull)
+//     'raid'    CONVOY RAID: three enemy freighters run for their gate; each one destroyed pays its cargo. Win = at least one
+//     'salvage' SALVAGE RACE: cargo pods in the wrecks; rival scavengers race you for them (fighter.js gotoFly). Win = most pods
+//     'rescue'  RESCUE: fly through a stranded pilot's beacon; they join the fight. Win = clear the hunters (pay more if they live)
+//   The director ends the mission with ctx.match.conclude('win' | 'lose'): the campaign then pays the node's bonus and what you earned.
+//   Credits from the script go through ctx.run.award(amount). A death still ends the run (the usual rule).
+// Draws its own small panel (top left of your view): the goal, the clock, a hint arrow and short toasts.
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { rockGeometry } from '../world/space.js';
+import { createSphereField } from '../world/sphereField.js';
+import { buildSabre } from '../enemies/shipModels.js';
+
+const DEG = Math.PI / 180;
+const rand = (a, b) => a + Math.random() * (b - a);
+const ACE_NAMES = ['CRESCENDO', 'STACCATO', 'FALSETTO', 'VIBRATO', 'SYNCOPE', 'ARPEGGIO'];
+
+export function createObjectives(ctx, { scene, ship }) {
+  const O = CONFIG.run.objectives;
+  const api = { active: false, get state() { return cur; }, begin, end, update };
+  ctx.objective = api;
+  let cur = null;          // the running mission: { script, t, ... }
+  let group = null;        // everything the mission added to the scene
+  let ownSolids = null;    // an extra solids provider we added (asteroid run)
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+
+  // ---------------- the panel ----------------
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192;
+  const g = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv);
+  const dist = CONFIG.weapons.convergence;
+  const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true }));
+  const pw = dist * Math.tan(17 * DEG);
+  panel.scale.set(pw, pw * 0.375, 1);
+  panel.position.set(-dist * Math.tan(14 * DEG), dist * Math.tan(11 * DEG), -dist);
+  panel.renderOrder = 1004; panel.visible = false;
+  ship.add(panel);
+  let toast = null, toastT = 0, panelKey = '';
+  const say = (text, color = '#ffd34a', seconds = 3) => { toast = { text, color }; toastT = seconds; panelKey = ''; };
+  api.say = say;
+  function drawPanel(title, lines, hint) {
+    const key = title + '|' + lines.join('|') + '|' + hint + '|' + (toastT > 0 ? toast.text : '');
+    if (key === panelKey) return;
+    panelKey = key;
+    g.clearRect(0, 0, 512, 192);
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillStyle = '#35e0ff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText(title, 10, 24);
+    g.fillStyle = '#ffffff'; g.font = 'bold 42px system-ui, sans-serif';
+    lines.forEach((ln, i) => g.fillText(ln, 10, 68 + i * 46));
+    if (hint) { g.fillStyle = '#9fd8ee'; g.font = 'bold 28px system-ui, sans-serif'; g.fillText(hint, 10, 160); }
+    if (toastT > 0) { g.fillStyle = toast.color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(toast.text, 10, 184); }
+    tex.needsUpdate = true;
+  }
+  const clock = (s) => { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+
+  // ---------------- helpers ----------------
+  const playerTeam = () => ctx.player.team;
+  const enemies = () => (ctx.ships || []).filter((s) => s !== ctx.player && !s.out && s.team !== playerTeam());
+  const pendingFoes = () => ctx.fighters.all.filter((f) => f.held && f.held.slot.team !== playerTeam());
+  const safeAlt = () => (ctx.planet ? ctx.planet.entryAlt + CONFIG.planet.aiMargin + O.altMargin : -Infinity);
+  const altOk = (p) => !ctx.planet || ctx.planet.altitude(p) >= safeAlt();
+  const clearSpot = (p, r) => altOk(p) && !(ctx.solids && ctx.solids.blocked(p, r));
+  const win = () => ctx.match && ctx.match.conclude('win', '');
+  function beatPhase() {   // 0..1 since the last beat (0 when the music is not running)
+    const c = ctx.rhythm && ctx.rhythm.started ? ctx.rhythm.clock() : null;
+    if (!c || !c.started) return 0;
+    const p = (c.m - c.t0) / c.spb; return p - Math.floor(p);
+  }
+  const pulseOf = () => Math.exp(-beatPhase() * 5);
+  const award = (n, why) => { if (ctx.run && ctx.run.award) ctx.run.award(n, why); };
+
+  // ---------------- begin / end ----------------
+  // ---------------- mission roles for the AI (CONFIG.run.missions[kind].roles; tuning in CONFIG.ai.escort) ----------------
+  //   escort: 'ally' | 'foe'   that side's fighters guard their side's ward (its capital ship, else its bomber) and stay with it
+  //   focus:  'ally' | 'foe'   that side's fighters go for the OTHER side's ward first
+  //   hold:   true             the escort side's ward holds its starting post instead of chasing the fight across the map
+  let roles = null;
+  const sideOf = (f) => (f.team === playerTeam() ? 'ally' : 'foe');
+  function wardOf(side) {
+    const ships = ctx.fighters.all.filter((f) => f.active && sideOf(f) === side);
+    const L = (f) => CONFIG.classes.list[f.cls] || {};
+    return ships.find((f) => f.cls === 'corvette' || L(f).capital) || ships.find((f) => L(f).bomb) || null;
+  }
+  function assignRole(f) {
+    if (!roles || !f.active) return;
+    f.guard = null; f.focus = null;
+    const side = sideOf(f), ward = roles.wards[side];
+    if (f === ward) { if (roles.hold && roles.escort === side) f.guard = roles.post; return; }
+    if (roles.escort === side && ward) f.guard = ward;
+    if (roles.focus === side) f.focus = roles.wards[side === 'ally' ? 'foe' : 'ally'];
+  }
+  function applyRoles(r) {
+    roles = null;
+    if (!r) return;
+    roles = { ...r, wards: { ally: wardOf('ally'), foe: wardOf('foe') } }; planClock = 0;
+    const w = roles.escort && roles.wards[roles.escort];
+    roles.post = w ? { position: w.position.clone(), anchor: true } : null;
+    for (const f of ctx.fighters.all) assignRole(f);
+  }
+  api.roles = () => roles;
+
+  // ---- the attackers' plan: go for the objective (the other side's ward) or tie up an escort? ----
+  // Every `every` seconds each attacker scores the ward and each defender (CONFIG.ai.escort.plan) and the squad is shared out:
+  //   the ward scores higher the weaker its shields and hull are; a defender scores higher when it is on MY tail (or attacking a
+  //   squad mate), when it is close, when it is hurt, and when it sits by the ward (it will intercept anyone going in).
+  //   An attacker that is badly hurt keeps away from a capital ship's turrets. Not everyone goes for one escort: past `perEscort`
+  //   on one defender the rest go for the ward, and at least one attacker always keeps the pressure on the ward.
+  // The pick goes into f.focus (fighter.js chooseTarget favours it; it still hits back at whoever is on its tail).
+  let planClock = 0;
+  const frac = (d) => (d.shield + d.hull) / Math.max(1, d.maxShield + d.maxHull);
+  const aimAt = (s) => (s === ctx.player ? ctx.targeting && ctx.targeting.selected : s.target);
+  function plan(dt) {
+    if (!roles || !roles.focus) return;
+    planClock -= dt;
+    if (planClock > 0) return;
+    const P = CONFIG.ai.escort.plan;
+    planClock = P.every;
+    const side = roles.focus, other = side === 'ally' ? 'foe' : 'ally', ward = roles.wards[other];
+    const live = (f) => f && !f.dead && !f.out;
+    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && sideOf(f) === side && f !== roles.wards[side]);
+    if (!attackers.length) return;
+    if (!live(ward)) { for (const a of attackers) { a.focus = null; a.plan = null; } return; }
+    const defenders = ctx.ships.filter((s) => live(s) && s !== ward && (s === ctx.player ? side === 'foe' : !s.held && sideOf(s) === other));
+    const wardScore = P.ward + P.wardShieldsDown * (1 - ward.defenses.shieldFraction) + P.wardHurt * (1 - ward.defenses.hullFraction);
+    const opts = [];
+    for (const a of attackers) {
+      const hurt = frac(a.defenses);
+      const dW = a.position.distanceTo(ward.position);
+      let uw = wardScore - P.perKm * dW / 1000 - (hurt < P.hurtBelow ? P.hurtAvoidWard : 0) + (a.focus === ward ? P.keep : 0);
+      opts.push({ a, t: ward, u: uw });
+      for (const e of defenders) {
+        const d = a.position.distanceTo(e.position), at = aimAt(e);
+        let u = P.escort - P.perKm * d / 1000 + P.hurtTarget * (1 - frac(e.defenses));
+        if (at === a && d < P.threatRange) u += P.onMe;                                   // it is on my tail: deal with it
+        else if (at && attackers.includes(at) && at.position.distanceTo(e.position) < P.threatRange) u += P.onMate;   // it is on a squad mate
+        if (e.position.distanceTo(ward.position) < P.screenRange) u += P.screen;          // it guards the way in
+        if (a.focus === e) u += P.keep;
+        opts.push({ a, t: e, u });
+      }
+    }
+    // share out: best scores first, each attacker once, at most perEscort on one defender
+    opts.sort((x, y) => y.u - x.u);
+    const pick = new Map(), onE = new Map();
+    for (const o of opts) {
+      if (pick.has(o.a)) continue;
+      if (o.t !== ward && (onE.get(o.t) || 0) >= P.perEscort) continue;
+      pick.set(o.a, o); if (o.t !== ward) onE.set(o.t, (onE.get(o.t) || 0) + 1);
+    }
+    // keep at least one on the objective (the one it suits best), unless everyone is in a fight for its life
+    if (attackers.length >= 2 && ![...pick.values()].some((o) => o.t === ward)) {
+      let best = null;
+      for (const o of opts) if (o.t === ward && (!best || o.u > best.u) && !(pick.get(o.a).u - o.u > P.onMe * 0.8)) best = o;
+      if (best) pick.set(best.a, best);
+    }
+    for (const [a, o] of pick) { a.focus = o.t; a.plan = o.t === ward ? 'objective' : 'escort'; }
+  }
+
+  function begin(spec) {
+    cleanup(true);
+    applyRoles(spec && spec.roles);
+    if (!spec || !spec.script) return;
+    const s = spec.script;
+    cur = { script: s, spec, t: 0, over: false, done: false };
+    group = new THREE.Group(); scene.add(group);
+    api.active = true;
+    if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
+    // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
+    for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue })[s.type](s);
+  }
+  function end() { cleanup(false); }
+  function cleanup(keepLobby) {
+    if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
+    if (!cur && !group) return;
+    if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
+    if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
+    if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
+    if (!keepLobby) for (const f of ctx.fighters.all) { f.held = null; f.scale = 0; f.route = null; f.goto = null; f.noRecall = false; }
+    cur = null; api.active = false; panel.visible = false;
+    if (ctx.match) ctx.match.scripted = false;
+  }
+  function scaleShip(f, k) {
+    const d = f.defenses;
+    d.maxShield *= k; d.maxHull *= k; d.shield = d.maxShield; d.hull = d.maxHull;
+  }
+  ctx.entities.on('menuOpen', () => end());
+
+  // ---------------- DUEL (elite ace) ----------------
+  function startDuel() {
+    const f = enemies().find((s) => s.kind === 'foe');
+    cur.name = ACE_NAMES[Math.floor(Math.random() * ACE_NAMES.length)];
+    if (f) { f.name = `ACE ${cur.name}`; }
+    say(`ACE ${cur.name}`, '#ff9a3a', 4);
+  }
+
+  // ---------------- STRIKE (a destroyer, weakened by the sector's threat budget) ----------------
+  function startStrike() { cur.target = ctx.fighters.all.find((f) => f.active && f.team !== playerTeam() && CONFIG.classes.list[f.cls].capital) || null; say('DESTROY THE DESTROYER', '#ff8a3a', 4); }
+  function updateStrike() {
+    const t = cur.target, n = enemies().length;
+    drawPanel('DESTROYER STRIKE', [t && !t.out ? `${t.name} ${Math.round(100 * (t.defenses.hull + t.defenses.shield) / (t.defenses.maxHull + t.defenses.maxShield))}%` : 'DESTROYER DOWN', ''], `${n} hostile${n === 1 ? '' : 's'} left`);
+  }
+
+  // ---------------- BOSS (phase 5b: a faction boss, or the finale) ----------------
+  // The ships with role 'boss' must all go down to win (the rest then break off). Waves launch out of the boss (from: 'boss').
+  // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
+  function startBoss(s) {
+    cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
+    cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
+    cur.kills = 0;
+    say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
+    const sp = cur.spec, fac = sp && sp.owner && CONFIG.factions[sp.owner];
+    if (sp && (sp.defectors || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !sp.defectors ? 'ALLIED WING JOINS YOU' : `${sp.defectors} ${fac ? fac.short : ''} SHIP${sp.defectors === 1 ? '' : 'S'} DEFECT${sp.defectors === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
+  }
+  function updateBoss(dt, s) {
+    timedWaves();
+    const left = cur.bosses.filter((b) => !b.out && !(b.dead && !b.lives));
+    if (!left.length) { say(`${s.title || 'BOSS'} DEFEATED`, '#5dff8a', 4); return finish('win'); }
+    const pct = (b) => Math.round(100 * (b.defenses.hull + b.defenses.shield) / Math.max(1, b.defenses.maxHull + b.defenses.maxShield));
+    const lines = cur.bosses.slice(0, 2).map((b) => (left.includes(b) ? `${b.name} ${pct(b)}%` : `${b.name} DOWN`));
+    const n = enemies().length;
+    drawPanel(s.title || 'BOSS', lines, `${n} hostile${n === 1 ? '' : 's'}${cur.waves.some((w) => !w.fired) ? '  -  more launching' : ''}`);
+  }
+
+  // ---------------- WAVES (ambush, hold the line) ----------------
+  function startWaves(s) {
+    cur.waves = s.waves.map((w) => ({ ...w, fired: false }));
+    cur.kills = 0;
+    cur.guard = s.guard ? ctx.fighters.all.find((f) => f.active && f.kind === 'ally' && f.cls === 'corvette') || null : null;
+    cur.timeLeft = s.time || 0;
+    say(s.intro || '', '#ffd34a', 4);
+  }
+  ctx.entities.on('enemyDestroyed', () => { if (cur) cur.kills = (cur.kills || 0) + 1; });
+  function releaseGroup(name, from, msg) {
+    const fs = ctx.fighters.all.filter((f) => f.held && f.held.group === name);
+    const w = cur.ward && !cur.ward.dead ? cur.ward : null;
+    const bossShip = from === 'boss' && cur.bosses ? cur.bosses.find((b) => !b.dead && !b.out) : null;
+    const cen = bossShip ? bossShip.position : from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
+    const wf = w ? tmp3.set(0, 0, -1).applyQuaternion(w.quaternion).clone() : null;
+    const back = tmp.set(0, 0, 1).applyQuaternion(ctx.ship.quaternion);
+    fs.forEach((f, i) => {
+      const h = f.held; f.held = null;
+      f.configure(h.slot); f.startLives = h.lives; f.lives = h.lives || CONFIG.run.enemyLives; f.out = false;
+      if (h.scale) scaleShip(f, h.scale);
+      let pos = new THREE.Vector3();
+      for (let k = 0; k < 20; k++) {
+        if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
+        else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
+        else if (bossShip) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(220, 380)));   // launched out of the boss's bays
+        else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
+        else pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(O.waveDistance * rand(0.9, 1.2)));
+        if (clearSpot(pos, 60)) break;
+      }
+      if (!ctx.ships.includes(f)) ctx.ships.push(f);
+      f.deployAt(pos, cen);
+      assignRole(f);
+    });
+    if (msg) say(msg, '#ff5a4a', 3.5);
+    if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
+  }
+  function updateWaves(dt, s) {
+    for (const w of cur.waves) {
+      if (w.fired) continue;
+      const byTime = w.at !== undefined && cur.t >= w.at, byKill = w.afterKills !== undefined && cur.kills >= w.afterKills;
+      if (byTime || byKill) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
+    }
+    if (s.win === 'time') {
+      cur.timeLeft -= dt;
+      if (cur.guard && (cur.guard.out || (cur.guard.dead && !cur.guard.lives))) { say('CORVETTE LOST', '#ff5a4a', 3); return finish('lose'); }
+      if (cur.timeLeft <= 0) { say('LINE HELD', '#5dff8a', 3); return finish('win'); }
+      const alive = enemies().filter((e) => !e.dead).length;
+      drawPanel('HOLD THE LINE', [clock(cur.timeLeft), cur.guard ? `CORVETTE ${Math.round(100 * cur.guard.defenses.hullFraction)}%` : ''], `${alive} hostile${alive === 1 ? '' : 's'} on scope`);
+    } else {
+      const left = enemies().length + pendingFoes().length;
+      if (left === 0) return finish('win');
+      const waiting = cur.waves.some((w) => !w.fired);
+      drawPanel(s.title || 'AMBUSH', [`${left} hostile${left === 1 ? '' : 's'}`], waiting ? 'stay sharp: more may come' : '');
+    }
+  }
+  // why: shown on the results screen for a fail; detail: a pay breakdown shown for a win
+  function finish(outcome, why = '', detail = '') { if (cur.over) return; cur.over = true; if (ctx.match) { ctx.match.conclude(outcome, why); if (ctx.match.result) ctx.match.result.detail = detail; } }
+  function timedWaves() { for (const w of cur.waves || []) if (!w.fired && w.at !== undefined && cur.t >= w.at) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); } }
+
+  // ---------------- ASTEROID RUN ----------------
+  // Three beacons in a chain. The first lies BEYOND the hunters (head for where they are, and go a good way past them); the next two bend away from there.
+  function startRun(s) {
+    const start = ctx.ship.position.clone();
+    const foes = enemies().map((e) => e.position.clone());
+    const foeCen = foes.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, foes.length));
+    const toFoes = foes.length ? foeCen.clone().sub(start) : tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone().multiplyScalar(s.distance);
+    const foeDist = toFoes.length(), base = toFoes.clone().normalize();
+    const leg1 = Math.max(s.distance, foeDist + s.pastFoes);
+    const okLeg = (from, d, len) => { const e = from.clone().addScaledVector(d, len); return altOk(e) && altOk(from.clone().addScaledVector(d, len / 2)) && clearSpot(e, 200); };
+    let dir = null;
+    for (let k = 0; k < 40 && !dir; k++) {
+      const d = k === 0 ? base.clone() : base.clone().add(new THREE.Vector3(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(0.05 * k)).normalize();   // small tilts if the straight line is no good
+      if (okLeg(start, d, leg1) && altOk(start.clone().addScaledVector(d, foeDist))) dir = d;
+    }
+    dir = dir || base;
+    const pts = [start, start.clone().addScaledVector(dir, leg1)], dirs = [dir];
+    for (let b = 1; b < s.beacons; b++) {   // the later beacons: bend 40-70 degrees away, alternating sides
+      const from = pts[pts.length - 1], prev = dirs[dirs.length - 1], side = b % 2 ? 1 : -1;
+      let nd = null;
+      for (let k = 0; k < 60 && !nd; k++) {
+        const yaw = side * rand(40, 70) * DEG * (k > 30 ? -1 : 1), pitch = rand(-18, 18) * DEG;
+        const d = prev.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).applyAxisAngle(new THREE.Vector3().crossVectors(prev, new THREE.Vector3(0, 1, 0)).normalize(), pitch).normalize();
+        if (okLeg(from, d, s.legLater)) nd = d;
+      }
+      nd = nd || prev.clone();
+      dirs.push(nd); pts.push(from.clone().addScaledVector(nd, s.legLater));
+    }
+    cur.start = start; cur.beacons = []; cur.nextB = 0;
+    // the belt: solid rocks scattered along every leg, never closer to each other than a ship can slip through
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dv = pts[i + 1].clone().sub(pts[i]), len = dv.length(), dn = dv.clone().normalize();
+      const a1 = new THREE.Vector3().crossVectors(dn, new THREE.Vector3(0, 1, 0)); if (a1.lengthSq() < 0.01) a1.set(1, 0, 0); a1.normalize();
+      segs.push({ from: pts[i], dn, len, a1, a2: new THREE.Vector3().crossVectors(dn, a1).normalize() });
+    }
+    const total = segs.reduce((a, x) => a + x.len, 0), rocks = [];
+    for (let tries = 0; tries < s.rocks * 40 && rocks.length < s.rocks; tries++) {
+      let pick = Math.random() * total, sg = segs[0];
+      for (const x of segs) { if (pick < x.len) { sg = x; break; } pick -= x.len; }
+      const u = rand(i0(sg, s.beltStart), sg.len - s.beltEnd), rr = Math.sqrt(Math.random()) * s.beltRadius, ang = rand(0, 6.283);
+      const pos = sg.from.clone().addScaledVector(sg.dn, u).addScaledVector(sg.a1, Math.cos(ang) * rr).addScaledVector(sg.a2, Math.sin(ang) * rr);
+      const scale = rand(s.rockMin, s.rockMax), radius = scale * CONFIG.asteroids.solidRadius;
+      if (!clearSpot(pos, radius + 25) || !altOk(pos) || foes.some((f) => f.distanceTo(pos) < radius + 160) || pts.slice(1).some((q) => q.distanceTo(pos) < radius + s.goalRadius * 3)) continue;   // never on a hunter's start or a beacon
+      if (rocks.some((r) => r.pos.distanceTo(pos) < r.radius + radius + s.gap)) continue;
+      rocks.push({ pos, scale, radius, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))) });
+    }
+    const ice = CONFIG.asteroids.style === 'ice';
+    const geo = rockGeometry(ice);
+    const mat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 70, specular: 0x8fb4d0, emissive: 0x15304a }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, rocks.length)); mesh.frustumCulled = false;
+    const dummy = new THREE.Object3D(), col = new THREE.Color(), A = CONFIG.asteroids;
+    rocks.forEach((r, i) => { dummy.position.copy(r.pos); dummy.quaternion.copy(r.quat); dummy.scale.setScalar(r.scale); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, col.setHSL(A.color[0], A.color[1], A.color[2] + Math.random() * A.color[3])); });
+    group.add(mesh);
+    ownSolids = createSphereField(rocks, 1e8, CONFIG.asteroids.damageScale);
+    ctx.solids.providers.push(ownSolids);
+    cur.rockCount = rocks.length;
+    for (let i = 1; i < pts.length; i++) {
+      const bc = makeRing(s.goalRadius, 0x5dff8a, 4);
+      bc.group.position.copy(pts[i]); bc.group.lookAt(pts[i - 1]); bc.pos = pts[i];
+      group.add(bc.group); cur.beacons.push(bc);
+    }
+    cur.goal = pts[pts.length - 1];
+    cur.marker = makeMarker('#5dff8a'); group.add(cur.marker);
+    say(`REACH ${s.beacons} BEACONS`, '#5dff8a', 4);
+  }
+  const i0 = (sg, v) => (sg.from === ctx.objective.state.start ? v : 120);   // (the first leg starts clear of you; later legs just past the beacon)
+  function updateRun(dt, s) {
+    const B = cur.beacons, p = ctx.ship.position;
+    const nb = B[cur.nextB], d = p.distanceTo(nb.pos), pulse = pulseOf();
+    B.forEach((bc, i) => { bc.setColor(i === cur.nextB ? 0x5dff8a : 0x35e0ff); bc.pulse(i === cur.nextB ? pulse : 0.2, i === cur.nextB ? 1 : 0.4); bc.mat.opacity = i < cur.nextB ? 0.15 : 1; });
+    cur.marker.position.copy(nb.pos); markerScale(cur.marker);
+    if (d < s.goalRadius * 1.6) {
+      cur.nextB++;
+      if (cur.nextB >= B.length) { say('ALL BEACONS!', '#5dff8a', 3); return finish('win'); }
+      say(`BEACON ${cur.nextB}/${B.length}`, '#5dff8a', 2);
+      return;
+    }
+    const n = enemies().length;
+    drawPanel('ASTEROID RUN', [`BEACON ${cur.nextB + 1}/${B.length}`, `${(d / 1000).toFixed(2)} km`], `${n} hunter${n === 1 ? '' : 's'} chasing  |  ${aimHint(nb.pos)}`);
+  }
+
+  // ---------------- rings & markers (shared) ----------------
+  function makeRing(radius, color, thick = 1.6) {
+    const gr = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, transparent: true });
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(radius, thick, 10, 56), mat);
+    const discMat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), discMat);
+    gr.add(torus, disc);
+    const base = new THREE.Color(color), white = new THREE.Color(0xffffff), c = new THREE.Color();
+    return {
+      group: gr, radius, mat, discMat,
+      // pulse 0..1 (1 on the beat): brighter and a touch fatter
+      pulse(p, strength) { c.copy(base).lerp(white, p * 0.7 * strength); mat.color.copy(c); discMat.opacity = (0.07 + 0.16 * p) * strength; torus.scale.setScalar(1 + 0.025 * p * strength); },
+      setColor(hex) { base.set(hex); },
+    };
+  }
+  // All the rings still waiting their turn in a ring trial, drawn as 2 draw calls (tori + discs) instead of 2 per ring.
+  // Same look as makeRing(): every ring keeps its own radius but the same tube thickness (the shader builds the torus from
+  // its centre line + tube offset). The next ring and the ones fading out after a pass use their own makeRing() meshes.
+  function makeRingSet(rings, thick = 1.6) {
+    const N = rings.length;
+    const tg = new THREE.TorusGeometry(1, 0.25, 10, 56), tp = tg.attributes.position, centre = new Float32Array(tp.count * 3), tube = new Float32Array(tp.count * 3);
+    for (let i = 0; i < tp.count; i++) {
+      const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i), a = Math.atan2(y, x), cx = Math.cos(a), cy = Math.sin(a);
+      centre[i * 3] = cx; centre[i * 3 + 1] = cy; tube[i * 3] = (x - cx) * 4; tube[i * 3 + 1] = (y - cy) * 4; tube[i * 3 + 2] = z * 4;   // (unit tube offsets)
+    }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setIndex(tg.index); geo.setAttribute('position', new THREE.BufferAttribute(centre, 3)); geo.setAttribute('ringTube', new THREE.BufferAttribute(tube, 3));
+    const radiusA = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); geo.setAttribute('ringRadius', radiusA);
+    const tmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.55 });
+    tmat.onBeforeCompile = (sh) => {
+      sh.uniforms.uThick = { value: thick };
+      sh.vertexShader = 'uniform float uThick;\nattribute vec3 ringTube;\nattribute float ringRadius;\n' + sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position * ringRadius + ringTube * uThick;');
+    };
+    tmat.customProgramCacheKey = () => 'ring-set';
+    const tori = new THREE.InstancedMesh(geo, tmat, N);
+    const dmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40), dmat, N);
+    tori.frustumCulled = discs.frustumCulled = false;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), white = new THREE.Color(0xffffff), c = new THREE.Color(), up = new THREE.Vector3();
+    // instance k = ring N-1-k, so the rings still to come are always instances 0 .. count-1
+    for (let k = 0; k < N; k++) { radiusA.setX(k, rings[N - 1 - k].radius); tori.setColorAt(k, c.set(0x35e0ff)); discs.setColorAt(k, c.set(0x35e0ff)); }   // (a disc keeps the ring's first colour, as in makeRing)
+    const grp = new THREE.Group(); grp.add(tori, discs);
+    return {
+      group: grp,
+      // next: index of the next ring (drawn on its own); p: beat pulse 0..1; colorOf(ring) -> hex
+      update(next, p, colorOf) {
+        const n = Math.max(0, N - 1 - next), strength = 0.5, pp = p * 0.4;
+        tori.count = discs.count = n;
+        const grow = 1 + 0.025 * pp * strength;
+        for (let k = 0; k < n; k++) {
+          const r = rings[N - 1 - k];
+          q.copy(r.group.quaternion);
+          m4.compose(r.pos, q, sc.setScalar(grow)); tori.setMatrixAt(k, m4);
+          m4.compose(r.pos, q, sc.setScalar(r.radius)); discs.setMatrixAt(k, m4);
+          tori.setColorAt(k, c.set(colorOf(r)).lerp(white, pp * 0.7 * strength));
+        }
+        tori.instanceMatrix.needsUpdate = discs.instanceMatrix.needsUpdate = true;
+        if (tori.instanceColor) tori.instanceColor.needsUpdate = true;
+        dmat.opacity = (0.07 + 0.16 * pp) * strength;
+      },
+    };
+  }
+  const markerTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.moveTo(32, 6); x.lineTo(58, 32); x.lineTo(32, 58); x.lineTo(6, 32); x.closePath(); x.stroke(); return new THREE.CanvasTexture(c); })();
+  function makeMarker(color) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color, depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true }));
+    sp.renderOrder = 997; return sp;
+  }
+  function markerScale(sp) { const d = sp.position.distanceTo(ctx.ship.position); sp.visible = d > 60; sp.scale.setScalar(d * Math.tan(2.2 * DEG)); }
+  // "turn left / up" style hint for something off to the side
+  function aimHint(p) {
+    tmp3.copy(p).sub(ctx.ship.position); tmpQ.copy(ctx.ship.quaternion).invert(); tmp3.applyQuaternion(tmpQ);
+    const yaw = Math.atan2(tmp3.x, -tmp3.z) / DEG, pitch = Math.atan2(tmp3.y, Math.hypot(tmp3.x, tmp3.z)) / DEG;
+    if (Math.abs(yaw) < 12 && Math.abs(pitch) < 12) return 'dead ahead';
+    return `${Math.abs(yaw) >= 12 ? (yaw > 0 ? 'right' : 'left') : ''} ${Math.abs(pitch) >= 12 ? (pitch > 0 ? 'up' : 'down') : ''}`.trim();
+  }
+
+  // ---------------- RING TIME TRIAL ----------------
+  function startRings(s) {
+    const P = ctx.ship.position;
+    let pos = P.clone(), dir = tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
+    const rings = [];
+    let pathLen = 0;
+    // a dip into the planet's upper atmosphere: a few rings inside the ATMOSPHERIC ENTRY zone but above the burn zone (planet maps only)
+    const PL = ctx.planet && CONFIG.planet.kind === 'planet' ? CONFIG.planet : null;
+    const dipFrom = Math.floor(s.count * 0.55), dipAlt = PL ? PL.entryAlt - 80 : 0;
+    const upV = new THREE.Vector3();
+    const ringAltOk = (q) => !ctx.planet || ctx.planet.altitude(q) >= (PL ? PL.entryAlt + 120 : safeAlt());
+    for (let i = 0; i < s.count; i++) {
+      const dip = !!PL && i >= dipFrom && i < dipFrom + (s.dipRings || 0);
+      const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (s.count > 1 ? i / (s.count - 1) : 0);
+      let best = null, bestScore = -1;
+      for (let k = 0; k < 60; k++) {
+        const leg = rand(s.legMin, s.legMax), spread = (k < 24 ? 55 : 120) * DEG;
+        tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize();
+        const d = dir.clone().multiplyScalar(2.2).add(tmp2.multiplyScalar(spread / 1.2)).normalize();
+        const cand = pos.clone().addScaledVector(d, leg);
+        if (dip) { ctx.planet.up(cand, upV); cand.addScaledVector(upV, dipAlt - ctx.planet.altitude(cand)); }   // drop to the dip height
+        if (dip ? (ctx.solids.blocked(cand, radius + 30) || ctx.planet.altitude(cand) < PL.damageAlt + 100) : (!ringAltOk(cand) || ctx.solids.blocked(cand, radius + 30))) continue;
+        if (ctx.planet && ctx.planet.altitude(pos.clone().lerp(cand, 0.5)) < (PL ? PL.damageAlt + 80 : -Infinity)) continue;   // the way there stays out of the burn zone
+        if (ctx.solids.segmentHit(pos, cand, null) >= 0) continue;
+        if (rings.some((r) => r.pos.distanceTo(cand) < s.minGap)) continue;
+        // tight gaps: spots with rock, hull or station close by score best
+        const near = ctx.solids.blocked(cand, radius + 110) ? 1 : 0, nearer = ctx.solids.blocked(cand, radius + 50) ? 1 : 0;
+        const score = (near * 0.6 + nearer * 1) * (s.nearBias || 1) + Math.random() * 0.8;   // tight gaps: spots with rock, hull or station close by win
+        if (score > bestScore) { bestScore = score; best = { cand, d }; }
+      }
+      if (!best) { const d = dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
+      const ring = makeRing(radius, 0x35e0ff);
+      ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip;
+      ring.normal = best.cand.clone().sub(pos).normalize();
+      ring.group.position.copy(ring.pos); ring.group.lookAt(ring.pos.clone().add(ring.normal));
+      pathLen += pos.distanceTo(best.cand);
+      group.add(ring.group);
+      rings.push(ring);
+      dir = best.d.clone(); pos = best.cand;
+    }
+    cur.rings = rings; cur.next = 0; cur.passed = 0; cur.prev = P.clone();
+    for (const r of rings) r.group.updateMatrixWorld(true);
+    cur.ringSet = makeRingSet(rings); group.add(cur.ringSet.group);
+    cur.par = pathLen / s.parSpeed + s.startAllow; cur.limit = cur.par * s.limitMul;
+    cur.boostWindow = 0; cur.boostUsed = true; cur.boosts = 0;
+    cur.marker = makeMarker('#ff5cf0'); group.add(cur.marker);
+    say('FLY THE RINGS', '#35e0ff', 4);
+  }
+  ctx.entities.on('fire', (e) => {
+    if (!cur || cur.script.type !== 'rings' || !e.heavy || cur.boostWindow <= 0 || cur.boostUsed) return;
+    cur.boostUsed = true; cur.boosts++;
+    const fl = ctx.flight.state, S = cur.script;
+    tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion);
+    fl.impulse.addScaledVector(tmp, e.perfect ? S.boostPerfect : S.boost);
+    say(e.perfect ? 'PERFECT BOOST!' : 'BOOST!', '#ff5cf0', 1.6);
+  });
+  function updateRings(dt, s) {
+    const R = cur.rings, pos = ctx.ship.position;
+    cur.boostWindow -= dt;
+    const pulse = pulseOf();
+    for (const r of R) {
+      if (r.state === 'done') { r.fade -= dt; r.mat.opacity = Math.max(0, r.fade / 2); r.discMat.opacity = 0; r.group.visible = r.fade > 0; continue; }
+      const isNext = r.index === cur.next;
+      r.group.visible = isNext;   // the rings after it are drawn together by the ring set
+      if (!isNext) continue;
+      r.setColor(0xff5cf0);
+      r.pulse(pulse, 1);
+      r.mat.opacity = 1;
+    }
+    cur.ringSet.update(cur.next, pulse, (r) => (r.dip ? 0xff9a3a : 0x35e0ff));
+    const nx = R[cur.next];
+    if (nx) {
+      cur.marker.position.copy(nx.pos); markerScale(cur.marker);
+      // did we cross its plane inside the ring this frame?
+      const sp = tmp.copy(cur.prev).sub(nx.pos).dot(nx.normal), sc = tmp2.copy(pos).sub(nx.pos).dot(nx.normal);
+      if ((sp < 0) !== (sc < 0)) {
+        const u = sp / (sp - sc);
+        tmp3.copy(cur.prev).lerp(pos, u).sub(nx.pos);
+        if (tmp3.length() <= nx.radius + 6) {
+          nx.state = 'done'; nx.fade = 2; cur.next++; cur.passed++;
+          cur.boostWindow = s.boostWindow; cur.boostUsed = false;
+          award(s.perRing, 'ring');
+          say(nx.dip && !R[cur.next - 2 >= 0 ? cur.next - 2 : 0].dip ? 'ATMOSPHERE DIP' : `RING ${cur.passed}/${R.length}`, nx.dip ? '#ff9a3a' : '#35e0ff', 1.2);
+        } else if (tmp3.length() <= nx.radius * 3) say('MISSED: come round', '#ff9a3a', 1.5);
+      }
+    }
+    cur.prev.copy(pos);
+    const left = cur.limit - cur.t;
+    if (cur.next >= R.length) {
+      const medal = cur.t <= cur.par ? ['GOLD', s.gold] : cur.t <= cur.par * s.silverMul ? ['SILVER', s.silver] : ['BRONZE', s.bronze];
+      award(medal[1], medal[0]);
+      say(`${medal[0]}  ${clock(cur.t)}`, '#ffd34a', 4);
+      return finish('win');
+    }
+    if (left <= 0) { say('TIME UP', '#ff9a3a', 3); return finish('win'); }
+    drawPanel('RING TRIAL', [`${cur.passed}/${R.length}  ${clock(left)}`, ''], `${Math.round(nx.pos.distanceTo(pos))} m: ${aimHint(nx.pos)}` + (cur.boostWindow > 0 && !cur.boostUsed ? '  FIRE ON THE BEAT!' : `   par ${clock(cur.par)}`));
+  }
+
+  // ---------------- TIMED MINING ----------------
+  function startMine(s) {
+    const c0 = ctx.ship.position.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion), s.centreAhead);
+    const ice = CONFIG.asteroids.style === 'ice';
+    const geo = rockGeometry(ice);
+    const ore = [];
+    for (let tries = 0; tries < s.count * 40 && ore.length < s.count; tries++) {
+      const p = c0.clone().add(tmp2.set(rand(-1, 1), rand(-0.7, 0.7), rand(-1, 1)).normalize().multiplyScalar(rand(s.minDist, s.maxDist)));
+      const r = rand(s.rockMin, s.rockMax);
+      if (!clearSpot(p, r + 30) || ore.some((o) => o.position.distanceTo(p) < o.radius + r + 60)) continue;
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffc860, emissive: 0x5a3a08 });
+      const mesh = new THREE.Mesh(geo, mat); mesh.position.copy(p); mesh.scale.setScalar(r / CONFIG.asteroids.solidRadius);
+      mesh.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color: 0xffd34a, depthTest: true, depthWrite: false, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+      glow.position.copy(p); glow.scale.setScalar(r * 3.2);
+      group.add(mesh, glow);
+      const rock = {
+        ore: true, name: 'ORE', position: mesh.position, radius: r * 1.05, dead: false, maxHealth: Math.round(r * s.hpPerMetre), health: Math.round(r * s.hpPerMetre),
+        velocity: new THREE.Vector3(), mesh, glow, value: Math.round(r * s.valuePerMetre), lastPerfect: false, spin: new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3)),
+        setSelected() {},
+        hit(dmg) { if (rock.dead) return; rock.health -= dmg; mat.emissive.setScalar(0.7); setTimeout(() => mat.emissive.set(0x5a3a08), 90); if (rock.health <= 0) crack(rock); },
+      };
+      ore.push(rock); ctx.targets.push(rock);
+    }
+    cur.ore = ore; cur.mined = 0; cur.gain = 0; cur.timeLeft = s.time; cur.total = ore.length;
+    say('MINE THE ORE', '#ffd34a', 4);
+  }
+  ctx.entities.on('hit', (e) => { if (e.target && e.target.ore) e.target.lastPerfect = !!e.perfect; });
+  function crack(rock) {
+    rock.dead = true; rock.mesh.visible = false; rock.glow.visible = false;
+    ctx.explosions.spawn(rock.position, 0.9 + rock.radius / 40);
+    const v = Math.round(rock.value * (rock.lastPerfect ? cur.script.perfectMult : 1));
+    cur.mined++; cur.gain += v; award(v, 'ore');
+    say(`+${v}${rock.lastPerfect ? ' PERFECT' : ''}`, '#ffd34a', 1.2);
+    const i = ctx.targets.indexOf(rock); if (i >= 0) ctx.targets.splice(i, 1);
+  }
+  function updateMine(dt, s) {
+    cur.timeLeft -= dt;
+    const p = pulseOf();
+    for (const o of cur.ore) {
+      if (o.dead) continue;
+      o.mesh.rotation.x += o.spin.x * dt; o.mesh.rotation.y += o.spin.y * dt;
+      o.glow.material.opacity = 0.35 + 0.5 * p;
+    }
+    const left = cur.ore.filter((o) => !o.dead);
+    if (!left.length) { award(s.clearBonus, 'clear'); say('FIELD CLEARED', '#5dff8a', 3); return finish('win'); }
+    if (cur.timeLeft <= 0) { say('TIME UP', '#ff9a3a', 3); return finish('win'); }
+    let near = null, nd = 1e9;
+    for (const o of left) { const d = o.position.distanceTo(ctx.ship.position); if (d < nd) { nd = d; near = o; } }
+    drawPanel('MINING', [clock(cur.timeLeft), `${cur.mined}/${cur.total}   \u00a2${cur.gain}`], near ? `nearest ${Math.round(nd)} m: ${aimHint(near.position)}` : '');
+  }
+
+  // =====================================================================================================================
+  // ---------------- PHASE 4: CARGO MISSIONS ----------------
+  // =====================================================================================================================
+  const UPV = new THREE.Vector3(0, 1, 0);
+  const alive = (f) => f && !f.dead && !f.out;
+  const paintName = (f) => ((CONFIG.paints || {})[f.paint] || {}).name || 'FREIGHTER';
+  const hpOf = (f) => Math.round(100 * (f.defenses.hull + f.defenses.shield) / Math.max(1, f.defenses.maxHull + f.defenses.maxShield));
+  const wrecks = () => ((ctx.hulks && ctx.hulks.hulks) || []).filter((h) => h !== ctx.station);
+  // A route from `start` to `end`: `legs` legs, each inner waypoint wiggled sideways / up and, when a wreck is near, moved to pass
+  // `hulkGap` metres off it (a run past the wrecks, not through them). The freighter's own obstacle sense (fighter.js keepClear)
+  // keeps it off the rest. Waypoints keep out of the planet's air.
+  function buildRoute(start, end, S) {
+    const pts = [start.clone()], dir = end.clone().sub(start), len = dir.length(); dir.normalize();
+    const side = new THREE.Vector3().crossVectors(dir, UPV); if (side.lengthSq() < 0.01) side.set(1, 0, 0); side.normalize();
+    const upv = new THREE.Vector3().crossVectors(side, dir).normalize();
+    const W = wrecks();
+    for (let i = 1; i < S.legs; i++) {
+      const base = start.clone().addScaledVector(dir, len * i / S.legs);
+      let best = null, bestScore = -Infinity;
+      for (let k = 0; k < 30; k++) {
+        const c = base.clone().addScaledVector(side, rand(-1, 1) * S.wiggle).addScaledVector(upv, rand(-1, 1) * S.lift);
+        let nearW = null, nd = 900;
+        for (const h of W) { const d = h.center.distanceTo(c) - h.boundR; if (d < nd) { nd = d; nearW = h; } }
+        if (nearW) c.copy(nearW.center).add(tmp.copy(c).sub(nearW.center).setLength(nearW.boundR + S.hulkGap));
+        if (!clearSpot(c, 280)) continue;   // (outside the freighter's keep-clear margin, CONFIG.destroyer.keepClear)
+        const prev = pts[pts.length - 1];
+        const score = (nearW ? 1 : 0) + (ctx.solids.segmentHit(prev, c, null) < 0 ? 2 : 0) - Math.abs(tmp.copy(c).sub(base).dot(side)) / (S.wiggle * 4) + Math.random() * 0.3;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      pts.push(best || base);
+    }
+    pts.push(end.clone());
+    return pts;
+  }
+  // a direction from `from`, turned `deg` about the vertical, whose end point `len` away (and its midpoint) is clear and out of the air
+  function clearHeading(from, dir0, len, deg) {
+    for (let k = 0; k < 40; k++) {
+      const turn = (k === 0 ? 1 : rand(0.4, 1.6)) * deg * DEG * (k % 2 ? -1 : 1);
+      const d = dir0.clone().applyAxisAngle(UPV, turn).add(tmp.set(0, rand(-0.12, 0.12), 0)).normalize();
+      const e = from.clone().addScaledVector(d, len);
+      if (clearSpot(e, 250) && altOk(from.clone().addScaledVector(d, len / 2))) return d;
+    }
+    return dir0.clone().applyAxisAngle(UPV, deg * DEG);
+  }
+  // the jump gate at the end of a route: a big ring that pulses on the beat
+  function makeGate(pos, from, radius) {
+    const gt = makeRing(radius, 0xb98cff, 3.5);
+    gt.group.position.copy(pos); gt.group.lookAt(from); gt.pos = pos;
+    group.add(gt.group);
+    return gt;
+  }
+  function jumpOut(f) { if (f.jumping > 0 || f.jumped) return; f.jumping = CONFIG.freighter.jumpTime; ctx.explosions.spawn(f.position.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(f.quaternion), 40), 2.2); }
+  function launchOnRoute(f, route) { f.deployAt(route[0], route[1]); f.route = route; f.routeIdx = 1; f.noRecall = true; f.arrived = false; f.jumped = false; f.guard = null; f.focus = null; }
+
+  // ---------------- CARGO ESCORT ----------------
+  function startEscort(s) {
+    const w = cur.ward = (roles && roles.wards.ally) || ctx.fighters.all.find((f) => f.active && f.kind === 'ally' && f.cls === 'freighter');
+    cur.waves = s.waves.map((x) => ({ ...x, fired: false }));
+    if (!w) return;
+    const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
+    const side = new THREE.Vector3().crossVectors(fwd, UPV).normalize();
+    const start = P.clone().addScaledVector(fwd, s.startAhead).addScaledVector(side, 90);
+    const foes = enemies(), foeC = foes.length ? foes.reduce((a, f) => a.add(f.position), new THREE.Vector3()).multiplyScalar(1 / foes.length) : P.clone().addScaledVector(fwd, 2000);
+    const dir0 = foeC.sub(start).normalize();
+    w.deployAt(start, start.clone().add(dir0));
+    const len = w.speed * s.routeTime;                 // (the freighter's own cruise speed: the route takes about routeTime seconds)
+    const dir = clearHeading(start, dir0, len, (Math.random() < 0.5 ? -1 : 1) * s.turnDeg);
+    const route = buildRoute(start, start.clone().addScaledVector(dir, len), s);
+    launchOnRoute(w, route);
+    cur.gate = makeGate(route[route.length - 1], route[route.length - 2], s.gateRadius);
+    cur.marker = makeMarker('#b98cff'); group.add(cur.marker);
+    cur.routeLen = len;
+    say(`ESCORT THE ${paintName(w)}`, '#7dd8ff', 4);
+  }
+  // your part in the defence: your share of ALL the damage done to raiders (shot down or not), so no need for last hits
+  function raiderShare() {
+    let you = 0, all = 0;
+    for (const f of ctx.fighters.all) if (f.active && f.team !== playerTeam() && f.dmgBy) for (const [src, v] of f.dmgBy) { if (!src) continue; all += v; if (src === ctx.player) you += v; }
+    return all > 0 ? you / all : 0;
+  }
+  function updateEscort(dt, s) {
+    const w = cur.ward;
+    if (!w) return finish('fail', 'No freighter');
+    timedWaves();
+    cur.gate.pulse(pulseOf(), 1);
+    cur.marker.position.copy(cur.gate.pos); markerScale(cur.marker);
+    if (w.jumped) return finish('win', '', cur.report || '');
+    if (!alive(w) && !w.jumping) { say('FREIGHTER LOST', '#ff5a4a', 4); return finish('fail', 'Freighter lost'); }
+    if (w.arrived && !w.jumping) {
+      jumpOut(w);
+      // the cargo pay: by the freighter's hull, and by how much of the defending was yours (your share of the damage on raiders shot down)
+      // performance pay: cargoPay x the freighter's hull x your part (basePay even if you did nothing, all of it if you did all the shooting)
+      const part = raiderShare(), hull = w.defenses.hullFraction;
+      const pay = Math.round(s.cargoPay * hull * (s.basePay + (1 - s.basePay) * part));
+      award(pay, 'cargo');
+      cur.report = `Cargo pay ${pay}: freighter hull ${Math.round(hull * 100)}%, you did ${Math.round(part * 100)}% of the damage on raiders`;
+      say(`JUMPED OUT  +${pay}`, '#5dff8a', 4);
+    }
+    const n = enemies().filter((e) => !e.dead).length, d = w.position.distanceTo(cur.gate.pos);
+    drawPanel('CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
+  }
+
+  // ---------------- CONVOY RAID ----------------
+  function startRaid(s) {
+    const frs = cur.frs = ctx.fighters.all.filter((f) => f.active && f.team !== playerTeam() && f.cls === 'freighter');
+    const esc = ctx.fighters.all.filter((f) => f.active && !f.held && f.team !== playerTeam() && f.cls !== 'freighter');
+    cur.waves = s.waves.map((x) => ({ ...x, fired: false }));
+    cur.destroyed = 0; cur.escaped = 0; cur.gain = 0; cur.focusClock = 0;
+    if (!frs.length) return;
+    const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
+    const side = new THREE.Vector3().crossVectors(fwd, UPV).normalize(), sign = Math.random() < 0.5 ? -1 : 1;
+    // the convoy crosses your front: it starts ahead and off to one side, and runs across (and a little away from you) to its gate
+    let c0 = null;
+    for (let k = 0; k < 30 && !c0; k++) { const c = P.clone().addScaledVector(fwd, s.ahead * rand(0.9, 1.15)).addScaledVector(side, sign * s.side * rand(0.85, 1.1)).add(tmp.set(0, rand(-80, 80), 0)); if (clearSpot(c, 200)) c0 = c; }
+    c0 = c0 || P.clone().addScaledVector(fwd, s.ahead).addScaledVector(side, sign * s.side);
+    const dir0 = side.clone().multiplyScalar(-sign).addScaledVector(fwd, 0.35).normalize();
+    frs[0].deployAt(c0, c0.clone().add(dir0));
+    const len = frs[0].speed * s.routeTime, dir = clearHeading(c0, dir0, len, 12);
+    const base = buildRoute(c0, c0.clone().addScaledVector(dir, len), s);
+    const lat = new THREE.Vector3().crossVectors(dir, UPV).normalize();
+    // value order: the richest freighter rides in the middle of the line, guarded best
+    const byValue = [...frs].sort((a, b) => cargoValue(b) - cargoValue(a));
+    const order = [byValue[1], byValue[0], byValue[2]].filter(Boolean).concat(byValue.slice(3));
+    order.forEach((f, i) => {
+      const off = dir.clone().multiplyScalar(-i * s.spacing).addScaledVector(lat, (i % 2 ? 1 : -1) * 60 * (i > 0 ? 1 : 0)).add(tmp.set(0, (i - 1) * 25, 0));
+      // line astern on the way, but every one flies all the way to the gate (only the side offset stays), so they arrive one after another
+      const route = base.map((p, j) => j === base.length - 1 ? p.clone().addScaledVector(lat, (i % 2 ? 1 : -1) * 70 * (i > 0 ? 1 : 0)) : p.clone().add(off));
+      launchOnRoute(f, route);
+    });
+    esc.forEach((e, i) => {   // escorts: the first two with the richest freighter, the rest share the line
+      const g = byValue[i < 2 ? 0 : i % byValue.length];
+      e.guard = g; e.noRecall = true;
+      e.deployAt(g.position.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(160)), g.position.clone().addScaledVector(dir, 300));
+    });
+    cur.ward = byValue[0];
+    cur.gate = makeGate(base[base.length - 1], base[base.length - 2], s.gateRadius);
+    cur.markers = frs.map(() => { const m = makeMarker('#ffcf4a'); group.add(m); return m; });
+    say('HIT THE CONVOY', '#ffcf4a', 4);
+  }
+  const cargoValue = (f) => (CONFIG.run.cargo || {})[f.cargo] || 100;
+  ctx.entities.on('enemyDestroyed', (e) => {
+    if (!cur || cur.over || !cur.frs || !cur.frs.includes(e.enemy)) return;
+    // performance pay: the cargo's value x your part (basePay even if your wingman did it all, the full value if it was all you)
+    const part = e.enemy.damageShare(ctx.player), full = cargoValue(e.enemy);
+    const v = Math.round(full * (cur.script.basePay + (1 - cur.script.basePay) * part));
+    cur.destroyed++; cur.gain += v; cur.full = (cur.full || 0) + full; award(v, 'cargo');
+    say(`${e.enemy.cargo || 'CARGO'} DOWN  +${v} (${Math.round(part * 100)}% yours)`, '#ffcf4a', 3);
+  });
+  function updateRaid(dt, s) {
+    const frs = cur.frs || [];
+    if (!frs.length) return finish('fail', 'No convoy');
+    cur.gate.pulse(pulseOf(), 1);
+    // newly arrived escorts: guard the richest freighter still flying
+    const live = frs.filter((f) => alive(f) && !f.jumping);
+    if (cur.waves.some((w) => w.fired)) for (const f of ctx.fighters.all) if (f.active && !f.held && alive(f) && f.team !== playerTeam() && f.cls !== 'freighter' && !alive(f.guard) && live.length) { f.guard = [...live].sort((a, b) => cargoValue(b) - cargoValue(a))[0]; f.noRecall = true; }
+    timedWaves();
+    // your wingman covers you: it goes for the escort on your tail, else the escort nearest you (the freighters are your job)
+    cur.focusClock -= dt;
+    if (cur.focusClock <= 0) {
+      cur.focusClock = 1.5;
+      const esc = enemies().filter((f) => !f.dead && f.cls !== 'freighter');
+      let best = esc.find((f) => f.target === ctx.player) || null, bd = Infinity;
+      if (!best) for (const f of esc) { const d = f.position.distanceTo(ctx.ship.position); if (d < bd) { bd = d; best = f; } }
+      for (const a of ctx.fighters.all) if (a.active && a.team === playerTeam()) a.focus = best;
+    }
+    for (const f of frs) {
+      if (f.arrived && alive(f) && !f.jumping) { jumpOut(f); cur.escaped++; say(`${f.cargo || 'A'} FREIGHTER JUMPED`, '#ff9a3a', 3); }
+    }
+    frs.forEach((f, i) => { const m = cur.markers[i]; if (alive(f) && !f.jumping) { m.position.copy(f.position); markerScale(m); } else m.visible = false; });
+    const flying = frs.filter((f) => alive(f) || (f.jumping > 0 && !f.jumped));
+    if (!flying.length) {
+      if (cur.destroyed > 0) { say(`CONVOY HIT: ${cur.destroyed}/${frs.length}`, '#5dff8a', 4); return finish('win', '', `Cargo pay ${cur.gain} of ${cur.full} possible: ${cur.destroyed}/${frs.length} freighters down, paid by your share of the damage`); }
+      say('THE CONVOY GOT AWAY', '#ff9a3a', 4); return finish('fail', 'The convoy got away');
+    }
+    // the panel: what is still flying (and how hurt), and how long until the lead one reaches the gate
+    const lead = live.reduce((a, f) => (!a || f.position.distanceTo(cur.gate.pos) < a.position.distanceTo(cur.gate.pos) ? f : a), null);
+    const eta = lead ? lead.position.distanceTo(cur.gate.pos) / Math.max(10, lead.speed) : 0;
+    const sel = ctx.targeting && ctx.targeting.selected;
+    drawPanel('CONVOY RAID', [`DOWN ${cur.destroyed}  GONE ${cur.escaped}  \u00a2${cur.gain}`, live.map((f) => `${f.cargo || '?'} ${hpOf(f)}%`).join('  ')], lead ? `gate in ${clock(eta)}  |  ${frs.includes(sel) ? sel.cargo + ' ' + cargoValue(sel) : aimHint(lead.position)}` : '');
+  }
+
+  // ---------------- SALVAGE RACE ----------------
+  const podGeo = new THREE.BoxGeometry(3.2, 3.2, 4.6); podGeo.userData.shared = true;
+  function startSalvage(s) {
+    const P = ctx.ship.position, pods = [];
+    const ok = (p) => p.distanceTo(P) > s.minDist && p.distanceTo(P) < s.spread && clearSpot(p, 22) && !pods.some((q) => q.pos.distanceTo(p) < s.podGap);
+    const W = wrecks().filter((h) => h.center.distanceTo(P) < s.spread + h.boundR).sort(() => Math.random() - 0.5);
+    for (const h of W) {   // in among the wrecks first: 1 or 2 pods just off each hull
+      for (let j = 0, n = 1 + (Math.random() < 0.5 ? 1 : 0); j < n && pods.length < s.pods; j++)
+        for (let k = 0; k < 20; k++) { const p = h.center.clone().add(tmp.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize().multiplyScalar(h.boundR + rand(25, 120))); if (ok(p)) { pods.push(makePod(p)); break; } }
+      if (pods.length >= s.pods) break;
+    }
+    for (let k = 0; k < 400 && pods.length < s.pods; k++) { const p = P.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(s.minDist, s.spread))); if (ok(p)) pods.push(makePod(p)); }
+    cur.pods = pods; cur.mine = 0; cur.gain = 0; cur.timeLeft = s.time; cur.podClock = 0;
+    cur.scav = ctx.fighters.all.filter((f) => f.active && f.role === 'scavenger');
+    for (const f of cur.scav) { f.haul = 0; f.noRecall = true; }
+    cur.marker = makeMarker('#ffd34a'); group.add(cur.marker);
+    say('GRAB THE CARGO PODS', '#ffd34a', 4);
+  }
+  function makePod(pos) {
+    const mat = new THREE.MeshLambertMaterial({ map: null, color: 0xd8b36a, emissive: 0x5a3a08 });
+    const mesh = new THREE.Mesh(podGeo, mat); mesh.position.copy(pos); mesh.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color: 0xffd34a, depthTest: true, depthWrite: false, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+    glow.position.copy(pos); glow.scale.setScalar(14);
+    group.add(mesh, glow);
+    return { pos: mesh.position, mesh, glow, taken: false, spin: new THREE.Vector3(rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6)) };
+  }
+  function takePod(pod) { pod.taken = true; pod.mesh.visible = false; pod.glow.visible = false; }
+  ctx.entities.on('enemyDestroyed', (e) => {   // a scavenger shot down drops its haul where it died
+    if (!cur || cur.over || cur.script.type !== 'salvage' || e.enemy.role !== 'scavenger' || !e.enemy.haul) return;
+    for (let i = 0; i < e.enemy.haul; i++) cur.pods.push(makePod(e.enemy.position.clone().add(tmp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(15, 45)))));
+    say(`HAUL DROPPED: ${e.enemy.haul} POD${e.enemy.haul === 1 ? '' : 'S'}`, '#ffd34a', 3);
+    e.enemy.haul = 0;
+  });
+  function updateSalvage(dt, s) {
+    cur.timeLeft -= dt;
+    const pulse = pulseOf(), ph = beatPhase(), onBeat = ctx.rhythm && ctx.rhythm.started && (ph < 0.14 || ph > 0.9);
+    const open = cur.pods.filter((p) => !p.taken);
+    for (const p of open) { p.mesh.rotation.x += p.spin.x * dt; p.mesh.rotation.y += p.spin.y * dt; p.glow.material.opacity = 0.3 + 0.6 * pulse; p.glow.scale.setScalar(12 + 6 * pulse); }
+    // you: fly through a pod to grab it (on the beat = a bonus)
+    if (!ctx.player.dead) for (const p of open) if (!p.taken && p.pos.distanceTo(ctx.ship.position) < s.pickRadius) {
+      takePod(p); cur.mine++;
+      const v = Math.round(s.podValue * (onBeat ? s.beatBonus : 1)); cur.gain += v; award(v, 'pod');
+      say(onBeat ? `ON-BEAT GRAB  +${v}` : `POD  +${v}`, onBeat ? '#ff5cf0' : '#ffd34a', 1.4);
+    }
+    // the scavengers: each heads for the open pod nearest to it that the other one is not already after
+    cur.podClock -= dt;
+    for (const f of cur.scav) {
+      if (!alive(f)) { f.goto = null; continue; }
+      for (const p of open) if (!p.taken && p.pos.distanceTo(f.position) < s.aiPickRadius) { takePod(p); f.haul = (f.haul || 0) + 1; }
+    }
+    if (cur.podClock <= 0) {
+      cur.podClock = 0.5;
+      const left = cur.pods.filter((p) => !p.taken), claimed = new Set();
+      for (const f of cur.scav) {
+        if (!alive(f)) continue;
+        let best = null, bd = Infinity;
+        for (const p of left) { const d = p.pos.distanceTo(f.position) * (claimed.has(p) ? 2.5 : 1); if (d < bd) { bd = d; best = p; } }
+        f.goto = best ? best.pos : null; if (best) claimed.add(best);
+      }
+    }
+    const theirs = Math.max(0, ...cur.scav.map((f) => f.haul || 0));
+    const remaining = cur.pods.filter((p) => !p.taken);
+    if (!remaining.length || cur.timeLeft <= 0) {
+      if (cur.mine > theirs) { say(`SALVAGE WON ${cur.mine} v ${theirs}`, '#5dff8a', 4); return finish('win'); }
+      say(`OUT-SCAVENGED ${cur.mine} v ${theirs}`, '#ff9a3a', 4); return finish('fail', `Scavengers got more pods (${theirs} v ${cur.mine})`);
+    }
+    let near = null, nd = 1e9;
+    for (const p of remaining) { const d = p.pos.distanceTo(ctx.ship.position); if (d < nd) { nd = d; near = p; } }
+    if (near) { cur.marker.position.copy(near.pos); markerScale(cur.marker); }
+    drawPanel('SALVAGE RACE', [clock(cur.timeLeft), `YOU ${cur.mine}  RIVALS ${cur.scav.map((f) => f.haul || 0).join('/')}`], near ? `${remaining.length} left  |  nearest ${Math.round(nd)} m: ${aimHint(near.pos)}` : '');
+  }
+
+  // ---------------- RESCUE ----------------
+  const PATCH_NAMES = ['VOLT', 'REVERB', 'TREMOLO', 'FUZZ', 'CHORUS', 'PHASER', 'FLANGER', 'GATE'];
+  function startRescue(s) {
+    const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
+    let pos = null;
+    // a crippled fighter in among the wrecks, ahead of you (else just ahead)
+    const W = wrecks().filter((h) => { const d = h.center.distanceTo(P); return d > s.distMin && d < s.distMax + h.boundR && tmp.copy(h.center).sub(P).normalize().dot(fwd) > 0.2; }).sort(() => Math.random() - 0.5);
+    for (const h of W) { for (let k = 0; k < 20 && !pos; k++) { const p = h.center.clone().add(tmp.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(h.boundR + rand(40, 90))); if (clearSpot(p, 30) && p.distanceTo(P) > s.distMin) pos = p; } if (pos) break; }
+    for (let k = 0; k < 40 && !pos; k++) { const p = P.clone().add(fwd.clone().applyAxisAngle(UPV, rand(-0.6, 0.6)).multiplyScalar(rand(s.distMin, s.distMax))); if (clearSpot(p, 40)) pos = p; }
+    pos = pos || P.clone().addScaledVector(fwd, s.distMin);
+    cur.pod = pos; cur.picked = false; cur.saved = null; cur.lost = false;
+    cur.name = PATCH_NAMES[Math.floor(Math.random() * PATCH_NAMES.length)];
+    cur.wreck = buildSabre(); cur.wreck.root.position.copy(pos); cur.wreck.root.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
+    group.add(cur.wreck.root);
+    cur.beacon = makeRing(s.pickRadius * 0.8, 0x9dff6a, 1.2); cur.beacon.group.position.copy(pos); cur.beacon.group.lookAt(P); group.add(cur.beacon.group);
+    cur.marker = makeMarker('#9dff6a'); group.add(cur.marker);
+    cur.waves = s.waves.map((x) => ({ ...x, fired: false }));
+    // the pickets circle the wreck, waiting
+    for (const f of ctx.fighters.all) if (f.active && !f.held && f.role === 'picket') {
+      f.guard = { position: pos.clone() }; f.noRecall = true;
+      f.deployAt(pos.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(s.picketRange)), pos);
+    }
+    say(`FIND PILOT ${cur.name}`, '#9dff6a', 4);
+  }
+  function updateRescue(dt, s) {
+    const pulse = pulseOf();
+    if (!cur.picked) {
+      cur.wreck.root.rotation.x += 0.08 * dt; cur.wreck.root.rotation.z += 0.05 * dt;
+      cur.beacon.pulse(pulse, 1); cur.beacon.group.lookAt(ctx.ship.position);
+      cur.marker.position.copy(cur.pod); markerScale(cur.marker);
+      const d = ctx.ship.position.distanceTo(cur.pod);
+      if (d < s.pickRadius && !ctx.player.dead) {
+        cur.picked = true; cur.wreck.root.visible = false; cur.beacon.group.visible = false; cur.marker.visible = false;
+        // the rescued pilot's fighter comes back to life and joins you
+        const f = ctx.fighters.all.find((x) => x.held && x.held.group === 'rescued');
+        if (f) {
+          const h = f.held; f.held = null;
+          f.configure(h.slot); f.lives = h.lives || 1; f.startLives = f.lives; f.out = false; f.name = `PATCH ${cur.name}`;
+          if (!ctx.ships.includes(f)) ctx.ships.push(f);
+          f.deployAt(cur.pod.clone(), cur.pod.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion), 100));
+          cur.saved = f;
+        }
+        for (const p of ctx.fighters.all) if (p.role === 'picket') p.guard = null;   // the pickets come for you now
+        for (const w of cur.waves) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
+        say(`${cur.name} IS BACK ONLINE!`, '#9dff6a', 3);
+        return;
+      }
+      const n = enemies().filter((e) => !e.dead).length;
+      drawPanel('RESCUE', [`PILOT ${cur.name}`, `${(d / 1000).toFixed(2)} km`], `fly through the beacon  |  ${n} hostile${n === 1 ? '' : 's'}  |  ${aimHint(cur.pod)}`);
+      return;
+    }
+    const sv = cur.saved;
+    if (sv && !cur.lost && !alive(sv)) { cur.lost = true; say(`${cur.name} WENT DOWN`, '#ff5a4a', 3); }
+    const left = enemies().length + pendingFoes().length;
+    if (left === 0) {
+      if (sv && !cur.lost) { award(s.savedPay, 'rescue'); if (ctx.run && ctx.run.noteRescued) ctx.run.noteRescued(cur.name); say(`${cur.name} IS SAFE  +${s.savedPay}`, '#5dff8a', 4); }
+      return finish('win');
+    }
+    drawPanel('RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
+  }
+
+  // ---------------- per frame ----------------
+  function update(dt) {
+    if (roles && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) plan(dt);
+    if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
+    if (cur.over) { panel.visible = false; return; }
+    cur.t += dt;
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
+    panel.visible = true;
+    const s = cur.script;
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue })[s.type](dt, s);
+  }
+  function updateDuel() {
+    const n = enemies().length;
+    drawPanel('ELITE DUEL', [cur.name ? `ACE ${cur.name}` : 'ACE', ''], n ? '' : '');
+  }
+  return api;
+}

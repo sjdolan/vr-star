@@ -8,8 +8,41 @@ import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createInstruments } from './ship/instruments.js';
+import { createCockpitDetail } from './ship/cockpitDetail.js';
+import { createReticle } from './ship/reticle.js';
+import { createTargeting } from './ship/targeting.js';
+import { createLasers } from './weapons/lasers.js';
+import { createRhythm } from './rhythm/rhythm.js';
+import { createDrones } from './enemies/drones.js';
+import { createFighter } from './enemies/fighter.js';
+import { createPlayer } from './ship/player.js';
+import { createClasses } from './ship/classes.js';
+import { createSeats } from './ship/seats.js';
+import { createPauseMenu } from './ui/pauseMenu.js';
+import { createVRPointer } from './ui/vrPointer.js';
+import { createTurretGuns } from './weapons/turretGuns.js';
+import { createTurretCams } from './ship/turretCams.js';
+import { createModes } from './modes.js';
+import { createMatch } from './match.js';
+import { createSpawns } from './spawns.js';
+import { createCollisions } from './world/collisions.js';
+import { createHud } from './ship/hud.js';
+import { createExplosions } from './effects/explosions.js';
+import { createSparks } from './effects/sparks.js';
+import { createComfort } from './effects/comfort.js';
+import { createInkStyle } from './effects/inkStyle.js';
+import { createAudio } from './audio.js';
+import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
-import { createSpace } from './world/space.js';
+import { createWorld } from './world/world.js';
+import { MAPS } from './maps.js';
+import { createLaunchScreen } from './ui/launchScreen.js';
+import { createRun } from './run/run.js';
+import { createItems } from './run/items.js';
+import { createRunScreen } from './run/runScreen.js';
+import { createRunHud } from './run/runHud.js';
+import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 
@@ -19,8 +52,16 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDeskto
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
-renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale);
-renderer.xr.setFoveation(CONFIG.render.xrFoveation);
+// VR detail (pause menu): resolution + foveation, remembered. The resolution only changes between VR sessions.
+const XD = CONFIG.render.xrDetail;
+let vrDetail = XD.default;
+try { const v = localStorage.getItem('vrstar.vrDetail'); if (v && XD.levels[v]) vrDetail = v; } catch (e) { /* fine */ }
+function applyVrDetail() {
+  const L = XD.levels[vrDetail];
+  if (!renderer.xr.isPresenting) renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale * L.scale);
+  renderer.xr.setFoveation(L.foveation);
+}
+applyVrDetail();
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -35,11 +76,13 @@ const rig = new THREE.Group();
 scene.add(ship);
 ship.add(rig);
 rig.add(camera);
+camera.position.set(...CONFIG.render.desktopEye);
 
 // --- Systems ---
 const entities = createEntities();
-const flight = createFlight(ship);
-const controls = { lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, recenterSeat: false };
+let driftSound = () => {};
+const flight = createFlight(ship, (on) => driftSound(on));
+const controls = { thrustX: 0, thrustY: 0, thrustZ: 0, lookYaw: 0, lookPitch: 0, pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, driftToggle: false, recenterSeat: false, menuNav: 0, menuNavY: 0, seatCycle: false, seatPick: 0, menuPreset: 0, weaponSwap: false };
 const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
@@ -48,21 +91,203 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
-const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0 };
+// ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
+const ctx = { renderer, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
+ctx.vrDetail = {
+  get level() { return vrDetail; },
+  get label() { return XD.levels[vrDetail].label; },
+  get pending() { return renderer.xr.isPresenting && vrDetail !== vrDetailSession; },   // new resolution waits for the next VR start
+  next() { const ks = Object.keys(XD.levels); vrDetail = ks[(ks.indexOf(vrDetail) + 1) % ks.length]; try { localStorage.setItem('vrstar.vrDetail', vrDetail); } catch (e) { /* fine */ } applyVrDetail(); },
+};
+let vrDetailSession = vrDetail;
+ctx.avoid = createAvoidService(ctx);   // the AI's obstacle checks on another core (falls back to the main thread by itself)
 entities.add(createStars(scene));
 entities.add(createDust(scene));
-entities.add(createSpace(scene));
+// The arena (rocks, wrecks, station, debris, arches, the planet / ice giant / neutron disk) for the map picked in
+// the lobby (src/maps.js). It can be swapped in place from the lobby: ctx.setMap(id) (see below).
+const world = createWorld(scene, ctx);
+const loadStore = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+world.load(MAPS[loadStore('vrstar.map')] ? loadStore('vrstar.map') : CONFIG.maps.default);   // sets ctx.asteroids / hulks / arches / station / solids / planet
+entities.add(world.entity);
 entities.add(cockpit);
+const instruments = createInstruments(ship);
+entities.add(instruments);               // dash panels, flight stick and throttle
+const interior = [instruments.object];   // things hidden while you sit in a corvette turret
+let detail = null;
+if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
+// each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
+entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base || key); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
+
+// --- Weapons, targets, effects ---
+const audio = createAudio();
+ctx.audio = audio;
+driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopInput.rumble(0.0, 0.3, 60); };
+const reticle = createReticle(ship);
+const explosions = createExplosions(scene);
+ctx.explosions = explosions;
+ctx.sparks = createSparks(scene, renderer);     // the fireworks: bolt trails, hit sprays, flak star-shells (one draw call)
+explosions.sparks = ctx.sparks;
+entities.add(ctx.sparks);
+ctx.reticle = reticle;
+entities.add(reticle);
+entities.add(explosions);
+// Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
+import { createDifficulty } from './difficulty.js';
+import { createAvoidService } from './enemies/avoidService.js';
+ctx.difficulty = createDifficulty();   // how good the foe pilots are (lobby DIFFICULTY button / campaign row)
+ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
+entities.add(ctx.rhythm);
+ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
+const lasers = createLasers(scene, ship, ctx.warmMeshes);
+entities.add(lasers);
+entities.add(createDrones(scene, ctx));
+entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
+// AI pilots (up to 7), built once; the lobby sets each one's ship, team and colour (see modes.js).
+const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 9): the lobby sets each one's ship, team and colour
+ctx.fighters = { all: pool.map((x) => x.enemy) };
+ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
+ctx.enemy = ctx.fighters.all[0];
+for (const x of pool) entities.add(x);
+const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
+const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
+const turretCams = createTurretCams({ renderer, scene, ship, ctx }); ctx.turretCams = turretCams;   // video windows of the turret views (corvette bridge)
+ctx.turretGuns = createTurretGuns(scene, ctx, ctx.warmMeshes);   // the guns you work from a turret: plasma / flak
+entities.add({ update(dt) { ctx.turretGuns.update(dt); } });
+entities.add(seats.proxy);                       // (its bolts in flight)
+entities.add({ update(dt) { if (ctx.turrets && ctx.classes.big() && ctx.game && ctx.game.state === 'playing') ctx.turrets.update(dt); } });   // the AI gunners on your corvette
+const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
+createSpawns(ctx);                              // where ships start (team groups) and come back (far from enemies)
+const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
+entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
+entities.add(createCollisions(ctx));            // solid asteroids
+entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage
+entities.add(createHud(ship, entities));
+const targeting = createTargeting(ship);
+ctx.targeting = targeting;
+entities.add(targeting);
+entities.on('fire', (e) => {
+  if (e && e.heavy) { // rhythm mode's heavy shot
+    audio.heavyLaser(e.grade);
+    xrInput.pulse('right', e.perfect ? 0.9 : e.grade === 'fair' ? 0.4 : 0.6, 70);
+    desktopInput.rumble(e.perfect ? 0.6 : 0.4, 0.4, 90);
+    return;
+  }
+  audio.laser();
+  xrInput.pulse('right', 0.25, 25);
+  desktopInput.rumble(0.0, 0.25, 40);
+});
+entities.on('targetSelected', () => {
+  audio.select();
+  xrInput.pulse('right', 0.3, 30);
+  desktopInput.rumble(0.0, 0.3, 50);
+});
+entities.on('hit', () => {
+  reticle.hitFlash();
+  audio.hit();
+  xrInput.pulse('right', 0.5, 40);
+});
+entities.on('droneDestroyed', () => {
+  audio.explosion();
+  xrInput.pulse('right', 1.0, 150);
+  desktopInput.rumble(0.8, 0.6, 250);
+});
+
+entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
+entities.on('enemyFire', ({ distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); });   // (a Choir pilot sings its shot: factions)
+// A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
+entities.on('enemyDestroyed', ({ byPlayer, distance }) => {
+  audio.explosion();
+  if (byPlayer || distance < 400) { xrInput.pulse('right', 1.0, 150); desktopInput.rumble(0.8, 0.6, 250); }
+});
+entities.on('allyDestroyed', () => audio.explosion());
+// You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
+entities.on('playerHit', (e) => {
+  if (e.planet) { if (e.hullHit) audio.hullHit(); else audio.shieldHit(); desktopInput.rumble(0.25, 0.5, 120); return; } // burning in the atmosphere
+  if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
+  if (e.hullHit) {
+    audio.hullHit();
+    xrInput.pulse('right', 1.0, 200); xrInput.pulse('left', 1.0, 200);
+    desktopInput.rumble(1.0, 0.8, 300);
+  } else {
+    audio.shieldHit();
+    xrInput.pulse('right', 0.45, 80); xrInput.pulse('left', 0.45, 80);
+    desktopInput.rumble(0.3, 0.7, 120);
+  }
+  if (e.shieldBroke) audio.shieldDown();
+});
+// Crashing into an asteroid: crunch and rumble scaled by how hard you hit.
+entities.on('asteroidBump', ({ impact }) => {
+  const k = Math.max(0.25, Math.min(1, impact / 200));
+  audio.crash(k);
+  xrInput.pulse('right', k, 60 + 200 * k); xrInput.pulse('left', k, 60 + 200 * k);
+  desktopInput.rumble(k, k * 0.8, 100 + 300 * k);
+});
+entities.on('playerDestroyed', () => {
+  audio.explosion();
+  xrInput.pulse('right', 1.0, 500); xrInput.pulse('left', 1.0, 500);
+  desktopInput.rumble(1.0, 1.0, 600);
+});
+
+const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
+const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
+
+createItems(ctx);               // campaign upgrades: ctx.items.apply / restore
+const run = createRun(ctx);   // the campaign run: state, money, saving (src/run/)
+
+// --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
+const launchScreen = createLaunchScreen({
+  ship, camera, element: renderer.domElement, ctx, audio, modes, match,
+  onLaunch() { // a fresh sortie: ship back at the start, moving slowly
+    ship.position.set(0, 0, 0);
+    ship.quaternion.identity();
+    flight.reset();
+    controls.throttle = CONFIG.flight.launchThrottle;
+    updateHelp();
+  },
+});
+// Quest: a laser from the right controller to point and click on the lobby / pause panels.
+const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
+entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
+entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
+const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+
+// --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
+// first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
+// A first-time shader build can freeze a PC for a noticeable moment.
+function warmUp() {
+  if (ctx.ink) ctx.ink.scan();   // patch new models for the ink look FIRST, or their shaders are built twice (now, and again mid-fight)
+  const saved = [];
+  scene.traverse((o) => { saved.push([o, o.visible]); o.visible = true; });
+  const extras = [];
+  for (const [geo, mat] of ctx.warmMeshes) { const m = new THREE.Mesh(geo, mat); scene.add(m); extras.push(m); }
+  renderer.compile(scene, camera);
+  for (const m of extras) scene.remove(m);
+  for (const [o, v] of saved) o.visible = v;
+}
 
 // --- Help overlay (PC only) ---
 const overlay = document.getElementById('help');
 const speedEl = document.getElementById('speed');
-renderer.xr.addEventListener('sessionstart', () => { overlay.style.display = 'none'; seat.restart(); });
+let helpOpen = false, helpWas = false; // the info panel starts closed: H or the pad's Back/View button toggles it (PC only)
+function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 'playing' && !renderer.xr.isPresenting) ? '' : 'none'; }
+entities.on('menuOpen', updateHelp);
+updateHelp();
+renderer.xr.addEventListener('sessionstart', () => {
+  vrDetailSession = vrDetail;
+  audio.start(); seat.restart(); updateHelp();
+  // The Quest's Menu (and Meta) button never reaches the page: the browser opens its own overlay and the session
+  // loses focus ('visible-blurred' or 'hidden'). Pause the game when that happens, so Menu works as pause.
+  const session = renderer.xr.getSession();
+  // a steady refresh rate (CONFIG.render.xrFrameRate) rather than the headset's default, which may be 90 Hz
+  const hz = CONFIG.render.xrFrameRate;
+  if (session && hz && session.updateTargetFrameRate && session.supportedFrameRates && Array.from(session.supportedFrameRates).includes(hz)) session.updateTargetFrameRate(hz).catch(() => {});
+  if (session) session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') pauseMenu.pause(true); });
+});
 renderer.xr.addEventListener('sessionend', () => {
-  overlay.style.display = '';
+  updateHelp();
   camera.rotation.set(0, 0, 0);
-  camera.position.set(0, 0, 0); // back to the desktop view
-  rig.position.set(0, 0, 0);
+  camera.position.set(...CONFIG.render.desktopEye); // back to the desktop view
+  rig.position.set(0, 0, 0); rig.quaternion.identity();
 });
 
 window.addEventListener('resize', () => {
@@ -73,15 +298,19 @@ window.addEventListener('resize', () => {
 
 // --- Game loop ---
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
-let last = performance.now();
+let last = performance.now(), inkWas = false, stateWas = null;
 renderer.setAnimationLoop(() => {
-  const now = performance.now();
+  const now = performance.now();   // (also the start of this frame's CPU work: the perf readout's 'game' time)
+  perf.frame();
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
-  ctx.elapsed += dt;
-
   const inVR = renderer.xr.isPresenting;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
+  if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
+  vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
+  if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
+  ctx.elapsed += dt;
+  if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
 
   // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
@@ -89,18 +318,53 @@ renderer.setAnimationLoop(() => {
     const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
     look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
     look.pitch += (controls.lookPitch * CONFIG.desktop.lookMaxPitch - look.pitch) * k;
-    camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+    // Hits rattle the view (desktop only: shaking the view in VR is nauseating).
+    const sh = ctx.player ? ctx.player.shake : 0;
+    camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
+    if (seats.gunner) seats.poseCamera(camera);   // in a turret the view follows the barrels
   }
 
-  flight.update(dt, controls);
+  if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
+  if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
+  match.update(dt);
+  let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
+  if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
+  if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
+  if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
+  else {
+    if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
+    audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
+  }
   entities.update(dt, ctx);
+  ctx.avoid.flush();   // this frame's AI obstacle checks, to the worker in one batch
 
-  if (!inVR) {
+  if (!inVR && !inMenu) {
     const s = flight.state;
-    speedEl.textContent = `${Math.round(s.speed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}`;
+    speedEl.textContent = seats.gunner ? `${Math.round(s.velSpeed)} m/s  |  ${seats.label()}` : s.drift
+      ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
+      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
+  turretCams.render(dt);
+  ink.update(dt, camera);
+  // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
+  // at once, behind the launch fade, rather than one by one the first time each thing shows up mid-fight.
+  const st = ctx.game && ctx.game.state;
+  if (st === 'playing' && stateWas !== 'playing') warmUp();
+  stateWas = st;
+  const tr = performance.now();
+  perf.gpuBegin();
   renderer.render(scene, camera);
+  perf.gpuEnd();
+  if (perf.on) perf.cpu(tr - now, performance.now() - tr);
 });
+
+// Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
+const ink = createInkStyle(scene, renderer);
+ctx.ink = ink;
+warmUp();
+// Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
+ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(); };
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;
+ctx.CONFIG = CONFIG;   // (tests and the AI training scripts tweak numbers through this)

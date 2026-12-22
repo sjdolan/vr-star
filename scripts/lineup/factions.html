@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d"><canvas id="c"></canvas>
+<script type="module">
+// Every faction's ships side by side (phase 5a): node scripts/shot-factions.mjs outdir
+//   window.shot(group, view): group = 'syndicate' | 'authority' | 'choir' | 'capitals-<faction>' ; view = 'front34' | 'side' | 'rear34' | 'top'
+import * as THREE from 'three';
+import { buildFactionShip } from '/src/enemies/factionModels.js';
+import { buildCorvette } from '/src/enemies/corvetteModel.js';
+import { buildDestroyer } from '/src/enemies/destroyerModels.js';
+import { buildFreighter } from '/src/enemies/freighterModel.js';
+import { buildTalon, buildKestrel, buildBassDrop } from '/src/enemies/shipModels.js';
+import { CONFIG } from '/src/config.js';
+const W = 1600, H = 800, cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H, false);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x070a14);
+sc.add(new THREE.HemisphereLight(0x9fb4ff, 0x201830, 1.4)); const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(-0.5, 0.8, 0.6); sc.add(sun);
+const cam = new THREE.PerspectiveCamera(24, W / H, 0.5, 4000);
+const team = 0xff4a3a;
+let shown = [];
+function group(g) {
+  for (const s of shown) sc.remove(s.root);
+  if (g === 'collective') shown = [buildKestrel(team), buildTalon(team), buildBassDrop(team)];
+  else if (g.startsWith('capitals-')) { const f = g.slice(9); shown = [buildCorvette('foe', team, f), buildDestroyer('lance', 'foe', team, f), buildDestroyer('bastion', 'foe', team, f), buildFreighter(f, team)]; }
+  else if (g.startsWith('gunboat-')) shown = [buildFactionShip(CONFIG.factions[g.slice(8)].ships.find((k) => CONFIG.classes.list[k].gunboat), team)];
+  else shown = CONFIG.factions[g].ships.filter((k) => CONFIG.classes.list[k].faction && !CONFIG.classes.list[k].gunboat).map((k) => buildFactionShip(k, team));
+  const big = g.startsWith('capitals-') ? 5.2 : g.startsWith('gunboat-') ? 0.9 : 0.42, gap = g.startsWith('capitals-') ? 130 : 20;
+  shown.forEach((s, i) => { s.root.position.set((i - (shown.length - 1) / 2) * gap, 0, 0); sc.add(s.root); });
+  return big;
+}
+window.shot = (g, view) => {
+  const k = group(g);
+  for (const s of shown) s.root.rotation.set(0, view === 'side' ? Math.PI / 2 : 0, 0);
+  if (view === 'side') shown.forEach((s, i) => s.root.position.set(0, (i - (shown.length - 1) / 2) * -(k > 2 ? 40 : 14), 0));
+  const P = { front34: [-55, 30, -95], side: [0, 6, 130], rear34: [55, 28, 95], top: [0, 140, 30] }[view];
+  cam.position.set(P[0] * k, P[1] * k, P[2] * k); cam.lookAt(0, 0, 0); r.render(sc, cam);
+};
+window.ready = true;
+</script>

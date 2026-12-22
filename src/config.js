@@ -9,47 +9,109 @@ export const CONFIG = {
     maxDesktopPixelRatio: 1,   // sharpness on a PC monitor (1 = normal, lower = faster)
     xrFramebufferScale: 1.0,   // VR sharpness. 1.0 = Quest default. Try 0.8 if choppy, 1.2 for sharper.
     xrFoveation: 0.8,          // 0..1. Higher = blurrier edges of the view but faster.
-    desktopFov: 75,            // field of view on a PC monitor
+    // Pause menu VR DETAIL: picks the headset render resolution (framebuffer scale) and foveation. Fewer pixels = less work for the
+    // graphics chip, which is what limits big fights on the Quest. The resolution takes effect the next time you enter VR.
+    xrDetail: {
+      default: 'high',
+      levels: { high: { label: 'HIGH', scale: 1.0, foveation: 0.8 }, medium: { label: 'MEDIUM', scale: 0.85, foveation: 1.0 }, low: { label: 'LOW', scale: 0.7, foveation: 1.0 } },
+    },
+    xrFrameRate: 90,           // ask the headset for this refresh rate (Hz) in VR (Stephen's target: 90 against motion sickness). null = headset default
+    desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
+    desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
     near: 0.05,
     far: 12000,
   },
 
+  // --- Look: comic-book ink style (effects/inkStyle.js). Toggle in game: pause menu, or B on a PC keyboard. ---
+  ink: {
+    enabled: true,            // start in the ink look (the last choice is remembered in the browser)
+    outlines: true,           // black outlines round solid objects (inverted hull: costs extra triangles)
+    outlineColor: 0x08070c,
+    outlineWidth: 0.007,      // outline thickness, as a fraction of the screen height (~4 px on a 1080p screen)
+    outlineFullUntil: 120,    // full thickness up to this distance (m), then thinner...
+    outlineMinScale: 0.45,    // ...down to this fraction far away
+    outlineDepthPush: 0.004,  // tucks the outline just behind the surface (fraction of distance)
+    outlineMinPixels: 6,      // skip outlines on things smaller than this on screen (saves triangles)
+    bands: [0.12, 0.5],       // cel shading: light levels step at these angles (0 = edge-on to the sun, 1 = facing it)
+  },
+
   // --- Where the pilot's eyes sit inside the ship (ship-local metres) ---
   // In VR the game moves the play-space so your real head ends up here.
-  seat: { x: 0, y: 0, z: 0 },
+  seat: { x: 0, y: 0, z: 0, q: null },   // where your head goes in VR (ship space) and which way you face (a quaternion; null = forward)
 
   // --- Flight model ---
   flight: {
-    minSpeed: 40,           // speed at zero throttle (ship never stops)
+    idleSpeed: 0,           // speed at zero throttle (0 = the ship coasts to a stop)
+    minSpeed: 40,           // "crawling": at or below this the ship turns worst (cornering), it is the launch speed, and boost from a standstill builds on it
+    launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
+    boostSeconds: 4,        // a full charge lasts this long (yours and every AI ship's)
+    boostRefillSeconds: 10, // ...and takes this long to refill from empty while you are not boosting
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
     throttleEase: 2.0,      // how quickly the throttle catches up with the target
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
-    maxPitchRate: 90,       // degrees per second at full stick
-    maxRollRate: 90,
-    maxYawRate: 45,
+    maxPitchRate: 110,      // degrees per second at full stick (was 90)
+    maxRollRate: 110,       // (was 90)
+    maxYawRate: 95,         // yaw is within 15% of pitch (was 55)
+  },
+
+  // --- Difficulty (src/difficulty.js): a level 1-5 on every AI pilot card (any personality, friend or foe). Level 3 = the AI as tuned (all 1s). ---
+  difficulty: {
+    default: 3,             // a new card starts at this level
+    levels: [               // index 0 = level 1
+      { beat: 0.35, aim: 3.0,  lead: 0.5,  dmg: 0.5,  turn: 0.75, speed: 0.88 },
+      { beat: 0.65, aim: 1.8,  lead: 0.8,  dmg: 0.75, turn: 0.9,  speed: 0.95 },
+      { beat: 1,    aim: 1,    lead: 1,    dmg: 1,    turn: 1,    speed: 1 },
+      { beat: 1.1,  aim: 0.65, lead: 1.05, dmg: 1.15, turn: 1.08, speed: 1.04 },
+      { beat: 1.3,  aim: 0.35, lead: 1.05, dmg: 1.4,  turn: 1.18, speed: 1.1 },
+    ],
+    // The campaign sets the foes' level per mission: by the row on the sector map, plus a bonus for elite hunts and bosses (wingmen stay at the default).
+    runRows: [1, 1, 2, 2, 3, 3],  // slower ramp over 5 mission rows + the boss row (the last entry repeats); elites and the boss are one higher
+    runBonus: { elite: 1, boss: 1, aceduel: 1 },
+  },
+
+  // --- Cornering (src/ship/cornering.js): a slow ship turns badly, so crawling is not the best tactic in a close fight ---
+  cornering: {
+    enabled: true,
+    slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
+    cornerFrac: 0.4,        // full turn rate is back at this share of the way from min to max speed (the "corner speed")
+  },
+
+  // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
+  // In normal flight the nudge fades after you let go (a sideways slide); in drift mode it sticks, like real RCS.
+  thrusters: {
+    accel: 90,              // m/s per second while a thruster is held
+    maxNudge: 90,           // top sideways/vertical speed a nudge can build up (m/s)
+    decay: 1.2,             // how fast a nudge fades in normal flight (per second); 0 in drift mode unless drift.drag
+  },
+
+  // --- Drift mode (toggle it: V on keyboard, B on Xbox pad, left X/Y button on Quest) ---
+  // Engine cuts and the ship keeps its momentum while you turn freely (Newtonian, like real space).
+  // Switching back turns the engine on and the ship's travel direction swings round to the nose.
+  drift: {
+    realignRate: 1.4,       // how fast travel direction catches up with the nose after leaving drift (bigger = snappier)
+    drag: 0.0,              // slow-down per second while drifting (0 = true space, never slows; try 0.05 for a little friction)
+    showMarkerOffNoseDeg: 1.5, // in normal flight the travel marker only appears when you are sliding this far off the nose
+    markerSizeDeg: 2.6,     // size of the travel-direction marker
+    markerEdgeDeg: 38,      // when your travel direction is further than this from the nose, the marker pins to the edge of view
   },
 
   // --- VR controllers ---
   xr: {
-    // HOW THE RIGHT CONTROLLER STEERS. Change this one word to switch:
-    //   'motion'     = tilt/point the controller like a joystick (default)
-    //   'thumbstick' = use the right thumbstick for pitch + yaw, left thumbstick
-    //                  left/right for roll (comfortable fallback)
-    rightStickMode: 'motion',
-
-    // Motion mode: how far (degrees) you tilt the controller for FULL deflection.
-    motionRangeDeg: { pitch: 35, yaw: 35, roll: 50 },
-    motionDeadZone: 0.12,       // 0..1 fraction of full range that is ignored near the neutral pose
-    motionCurve: 1.6,           // 1 = linear, higher = gentler near the centre, stronger at the edge
-    neutralWarmupSeconds: 0.75, // neutral pose is captured this long after the controller appears
-
-    thumbDeadZone: 0.15,        // for thumbsticks (both modes)
-    thumbCurve: 1.5,
-    invertThumbPitch: false,    // false: push stick forward = nose DOWN (like a plane). true: forward = nose up.
-
-    throttleRate: 0.6,          // left thumbstick: throttle change per second at full push
+    // QUEST LAYOUT (Stephen's, 22 Dec):
+    //   right stick = pitch + yaw  left stick = roll (left / right) + throttle (up / down)
+    //   left trigger = boost       right trigger = fire
+    //   grips = slide left / right (squeeze harder = stronger)   Y / X = slide up / down   A = next target   B = drift
+    //   left stick click = weapon swap (hold = next seat)   right stick click = pause   both stick clicks = recentre view
+    thumbDeadZone: 0.15,        // for thumbsticks
+    thumbCurve: 1.5,            // 1 = linear, higher = gentler near the centre
+    invertThumbPitch: false,    // false: push the right stick forward = nose DOWN (like a plane). true: forward = nose up.
+    gripDeadZone: 0.08,         // grips (thrusters): a resting finger is ignored
+    gripCurve: 1.3,
+    throttleRate: 0.6,          // left stick full push: throttle change per second
+    holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
+    turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (right stick, like the Xbox pad)
   },
 
   // --- Desktop keyboard/mouse testing ---
@@ -62,17 +124,968 @@ export const CONFIG = {
     lookSmoothing: 8,       // how quickly the view turns and springs back
   },
 
+  // --- Weapons: twin laser cannons ---
+  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js ---
+  fx: {
+    sparkBudget: 6000,      // sparks alive at once (one draw call); the oldest are reused when it runs out
+    bolt: {
+      core: 0.18,           // laser core thickness (m) (was 0.1)
+      glow: 0.9,            // coloured glow thickness (was 0.4)
+      glowTail: 2.4,        // glow length as a multiple of the bolt length: a long streak trailing behind the bolt
+      halo: 2.2,            // faint wide outer halo thickness
+      haloTail: 3.4,
+      pulseHz: 11, pulseAmp: 0.35,   // the glow throbs as it flies
+      trailRate: 40,        // sparks per second shed by each bolt
+      trailLife: 0.45, trailSize: 2.0,   // trail spark size (m)
+      farDist: 110,         // beyond this distance bolts are drawn proportionally thicker, so they stay visible
+      hitSize: 3.2,
+      fizzle: 7,            // sparks when a bolt burns out at the end of its range
+      hitSparks: 22,        // sparks sprayed where a bolt hits a ship
+    },
+    plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
+    flak: {
+      flashTime: 0.7,       // the burst's fireball (was 0.25 s)
+      ringTime: 0.9,        // the shock ring that shows the blast radius
+      stars: 90, starLife: 1.6, starSize: 14,      // the firework shell: sparks thrown out to about the blast radius
+      crackle: 40, crackleSize: 8,                 // late white crackles
+    },
+    boom: { stars: 110, life: 1.8, size: 7 },   // ships blowing up throw out a multicolour shell too
+  },
+  weapons: {
+    fireRate: 6,            // shots per second (cannons alternate left / right)
+    pattern: 'alternate',   // 'alternate' = one cannon per shot, 'linked' = both cannons every shot
+    gunOffset: { x: 0.85, y: -0.5, z: -0.9 }, // where the cannons sit on the ship (+/- x for left / right)
+    convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
+    boltSpeed: 850,         // bolt speed on top of the ship's own speed
+    boltLife: 1.18,         // seconds before a bolt fizzles out
+    boltLength: 7,
+    boltColor: 0xff3a2a,
+    damage: 1,
+    // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
+    // Outside the cone (or with no lock) they fire straight ahead and you lead by hand.
+    gimbal: { enabled: true, coneDeg: 6 },
+    reticleAngleDeg: 1.0,   // apparent size of the crosshair ring (was 1.8)
+  },
+
+  // --- Target drones (practice targets: they fly around but do not shoot) ---
+  // Off by default now that there is a real enemy. Set count to 3 for target practice.
+  drones: {
+    count: 0,               // how many are alive at once
+    health: 3,              // laser hits to destroy one
+    hitRadius: 7,           // forgiving hit sphere (metres)
+    minSpeed: 55,
+    maxSpeed: 95,
+    spawnMin: 350,          // new drones appear this far ahead of you...
+    spawnMax: 750,          // ...to this far
+    spawnConeDeg: 40,       // ...inside this cone around your nose
+    leaveDistance: 1500,    // a drone this far away is brought back near you
+    respawnDelay: 1.5,      // seconds after one is destroyed before a replacement appears
+    markerSizeDeg: 2.2,     // size of the red target bracket
+  },
+
+  // --- Derelict starship hulks: big wrecks to skim past and hide behind ---
+  hulks: {
+    sizeFactor: 1.0,        // multiplies every wreck's size (smaller wrecks = more room to fly between them)
+    count: 18,               // loose wrecks scattered through the (wrapping) field (the first three sit near the start)
+    clusters: 8,            // groups of wrecks packed together: tight lanes to thread, lots of cover
+    perClusterMin: 3,       // wrecks per cluster (a random number between these)
+    perClusterMax: 5,
+    clusterRadius: 640,     // clusters spread this far from their middle (smaller = tighter)
+    clusterMinFromStart: 700, // clusters keep at least this far from where you start
+    laneClearance: 40,      // wrecks are never placed closer than this to each other (your ship is 12 m wide)
+    fieldSize: 3000,        // the field repeats every this many metres
+    scaleMin: 1.0,          // each wreck is built at a random size between these
+    scaleMax: 1.5,
+    damageScale: 1.2,       // crash damage multiplier (hard metal)
+    station: { lightIntensity: 3.2 }, // the warm light that follows you around inside the station
+    greebles: 150,          // visual-only detail pieces per wreck (lower = fewer triangles; maps with many wrecks use less)
+  },
+
+  // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
+  station: {
+    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'none' = no station (see src/maps.js)
+    position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
+    radius: 700,            // size of the station's keep-out ball
+    keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
+  },
+
+  // --- Arches: rocks with a hole right through them (collision follows the hole) ---
+  arches: {
+    count: 6,
+    scaleMin: 26,           // ring radius in metres; the hole is about 1.2 x this wide (26..50 gives holes of ~31..60 m)
+    scaleMax: 50,
+    tube: 0.38,             // thickness of the stone ring relative to the ring radius
+    spheres: 22,            // collision spheres around the ring
+    solidFactor: 1.08,      // collision sphere size relative to the visible tube
+  },
+
+  // --- Debris: plates, beams and lumps of wreckage that drift and tumble ---
+  debris: {
+    plates: 14,             // fewer, bigger pieces: mid-size cover rather than tiny dodge-only bits
+    beams: 12,
+    chunks: 20,
+    sizeScale: 1.7,         // multiplies every piece's size
+    fieldSize: 3000,        // wraps around you (same period as the rocks and wrecks, so the station keep-out works); smaller = denser
+    driftMax: 5,            // slow drift speed (m/s)
+    spinMax: 0.5,           // tumble speed (radians per second)
+    damageScale: 0.5,       // crash damage multiplier (small pieces hurt less)
+  },
+
+  // --- Solid asteroids (the player and the Talon both crash and bounce) ---
+  asteroids: {
+    damageScale: 1,         // crash damage multiplier for rocks
+    style: 'rock',          // 'rock' = grey-brown stone, 'ice' = pale faceted ice (maps change this)
+    color: [0.07, 0.15, 0.25, 0.25], // hue, saturation, lightness, random extra lightness (also the arches)
+    scaleMin: 16,           // smallest / biggest rock (a 'scale' is its radius in metres): mostly mid-size, few giants, no pebbles
+    scaleMax: 62,
+    scalePow: 1.7,          // bigger = more small rocks, smaller = more big ones
+    solidRadius: 0.9,       // collision sphere = rock size x this (the rocks are lumpy, so ~90% of the visible size)
+    shipRadius: 6,          // how big your ship counts as
+    minImpactSpeed: 15,     // m/s into the rock below which it is only a harmless scrape
+    damagePer100: 4,        // damage per 100 m/s of impact speed (full throttle head-on is about 9; afterburner kills)
+    bounceSpeed: 1.0,       // rebound push, as a fraction of the impact speed (it fades out over about a second)
+    speedLoss: 0.7,         // you lose this fraction of your speed on impact
+    bounceTurnDeg: 60,      // the nose is knocked up to this far away from the rock (kept gentle for VR comfort)
+    bounceTurnRate: 3.5,    // how quickly that knock plays out (per second; lower = slower, gentler swing; was 8)
+    grace: 0.8,             // seconds after one impact before another can hurt
+    avoidSeconds: 2.0,      // the Talon looks this many seconds ahead for rocks and steers around them
+    avoidMargin: 25,        // ...and tries to miss them by this many metres
+  },
+
+  // --- Ship-to-ship collisions (src/world/shipCollisions.js + collisions.js): ships are solid to each other ---
+  // Same feel as hitting a rock (bounce, crash damage, comfort vignette, slow nose knock), but shared by MASS:
+  // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
+  shipCollisions: {
+    enabled: true,
+    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
+    damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
+    minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
+    bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
+    // AI pilots look ahead for other ships (any team, their target too) and swerve so they do not ram
+    avoid: { enabled: true, seconds: 1.6, margin: 14, gain: 1.6 },
+  },
+
+  // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
+  comfort: {
+    enabled: true,
+    openDeg: 100,            // clear half-angle with no effect (beyond the edge of any headset view)
+    closedDeg: 22,           // clear half-angle at the hardest hit
+    softDeg: 20,             // width of the soft edge
+    maxDarkness: 0.95,       // how dark the edge gets (1 = black)
+    minStrength: 0.5,        // even a light bump narrows the view this much
+    fullImpactSpeed: 160,    // impact speed (m/s into the rock) that gives the full effect
+    holdSeconds: 0.3,        // stays narrow this long after the hit (re-armed by each bump)
+    fadeOutSeconds: 1.1,     // then eases back out over this long
+    riseRate: 14, fallRate: 5,
+  },
+
+  // --- Shields and hull (the player and the enemy use the same numbers: an even duel) ---
+  // Damage hits the shields first. Shields recharge slowly once you have not been hit for a while.
+  // Hull damage is permanent until you are destroyed (or repaired by a kill, see 'duel').
+  defenses: {
+    maxShield: 12,          // laser hits the shields soak up (every ship class multiplies this and maxHull)
+    maxHull: 48,            // laser hits the hull takes once the shields are gone (was 10, 20, then 40)
+    rechargeDelay: 3.75,    // seconds without being hit before shields start recharging (everyone has what Flux Coils Mk I used to give: -25%)
+    rechargeRate: 0.98,     // shield points per second while recharging (about 12 s from empty; +40%)
+  },
+
+  // --- The enemy fighter: the "Talon" ---
+  enemy: {
+    name: 'SAWTOOTH',
+    hitRadius: 6,           // size of its hit sphere (metres)
+    turnRate: 119,          // degrees per second of PITCH (a bit above the player's 110); yaw is ai.axisRatio.yaw of it
+    cruiseSpeed: 150,       // normal speed
+    minSpeed: 90,           // slowest it will fly while chasing
+    maxSpeed: 260,          // same as the player's top speed without afterburner
+    boostMultiplier: 1.6,   // it uses its afterburner when it is far behind you
+    boostRange: 900,        // ...farther than this many metres away
+    // Weapons: same bolts as yours (1 damage), a little slower so you can dodge them.
+    fireRate: 5,            // shots per second while firing
+    boltSpeed: 850,
+    boltLife: 1.18,
+    boltColor: 0xc24bff,    // violet, so you can tell its shots from your red ones
+    damage: 1,
+    fireRange: 600,         // only fires when closer than this
+    gimbalDeg: 6,           // its cannons swing up to this far off the nose to lead you (same as yours)
+    fireConeDeg: 5,         // ...it only fires when its nose is this close to where it is aiming (keep <= gimbalDeg)
+    burstTime: 1.3,         // fires in bursts: this many seconds on...
+    burstPause: 0.7,        // ...then this many seconds off
+    // Aiming: it leads your ship but is never perfect.
+    leadAccuracy: 0.95,     // 1 = perfect lead, 0 = shoots where you are right now
+    aimErrorDeg: 1.0,       // random aiming error (bigger = worse shot)
+    // Defence: when YOU are on ITS tail it throws the ship around.
+    tailConeDeg: 12,        // you are "on its tail" when your nose is within this angle of it...
+    tailRange: 800,         // ...and closer than this
+    tailTime: 0.55,         // ...for this many seconds in a row
+    evadeTime: 3.0,         // how long one evasive break lasts
+    evadeCooldown: 2.5,     // minimum calm time between breaks
+    extendDistance: 20,     // after flying this close it breaks away for a moment, then turns back (evolved: breaking away early just gives you its tail)
+    extendTime: 0.4,
+    spawnMin: 700,          // appears this far away
+    spawnMax: 1000,
+    spawnConeDeg: 35,       // inside this cone around your nose
+    leaveDistance: 4500,    // if you fly this far away it is brought back to a safe spot (src/spawns.js)
+    markerSizeDeg: 2.2,
+  },
+
+  // --- Ship classes (src/ship/classes.js): what you fly is picked on the launch screen ---
+  // Numbers are multipliers on the normal values (so Rhythm mode's slower pacing still applies to every class).
+  // hitRadius = how big the ship counts for bolts; crashRadius = how big it counts for rocks and wrecks.
+  // Faction paints: the freighter's colours per faction (freighterModel.js). name = what that faction calls the freighter class
+  // (design doc section 13). Phase 5a: the final faction colours (CONFIG.factions below has the rest of each faction's look).
+  paints: {
+    collective: { name: 'SUSTAIN',   hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x1e2a3a, cargo: [0x2fb8d8, 0xd85ccc, 0x6b5cff, 0xd8dde6], stripe: 0x35e0ff },
+    syndicate:  { name: 'BOOTLEG',   hull: 0x9a6a48, dark: 0x4a4440, emi: 0x24180e, cargo: [0xc8641e, 0xe0b81a, 0x6a8a3a, 0x7d6c5c, 0x5a6470], stripe: 0x9dff3a },
+    authority:  { name: 'CONTINUO',  hull: 0xeef0f4, dark: 0x1f2d55, emi: 0x161c2c, cargo: [0x1f2d55, 0xe4e8ee, 0x3a4a78], stripe: 0xffb02a },
+    choir:      { name: 'OFFERTORY', hull: 0xe9e2d0, dark: 0x4a3a62, emi: 0x2a2234, cargo: [0xd4a838, 0xf0ece0, 0x7a4ab0], stripe: 0xb070ff },
+  },
+  // --- Factions (design doc phase 5a, "Factions in the run"). Each has its own look and ships, and its pilots fly with a flavour:
+  //   colours: hull / dark (second plate) / trim / emi (hull emissive) / glow (canopies, lit strips) / fire (engine glow) / cockpit (frame tint
+  //            when YOU fly one of its fighters). Team colour still shows on the wingtip beads and the bolts, so you can tell sides apart.
+  //   ships:   what the lobby offers for that faction, light -> heavy, then the big ships (corvette and destroyers are reskinned per faction)
+  //   names:   that faction's name for the shared big ship classes (the fighters carry their own labels)
+  //   ai:      flavour (enemies/fighter.js). mult / abs go onto the class's AI numbers like a class's own;
+  //            formation (Authority): wingmen hold slots off their flight leader until the fight is close, and share the leader's target
+  //            swarm (Syndicate): a target already being attacked by friends looks this much closer for each one (they ganging up)
+  //            canon (Choir): voices fire in a round: each pilot rests on its own beat of the bar and sings a note as it fires (a melody);
+  //            dmgMul: their shots hit this much harder
+  //            fleeHullFrac: run below this much hull once the shields are gone (Syndicate early, Choir never)
+  factions: {
+    collective: {
+      label: 'SYNTHWAVE COLLECTIVE', short: 'COLLECTIVE', badge: 0x35e0ff,
+      ships: ['kestrel', 'talon', 'bassdrop', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'SEQUENCER', lance: 'LANCE', bastion: 'BASTION', freighter: 'SUSTAIN' },   // (the Collective's classes: Arp light, Sawtooth medium, Bass Drop heavy, Sequencer corvette, Bitcrusher destroyer)
+      ai: {},
+    },
+    syndicate: {
+      label: 'OFF-BEAT SYNDICATE', short: 'SYNDICATE', badge: 0x9dff3a,
+      hull: 0xa8643a, dark: 0x5e5a54, trim: 0xe0b81a, emi: 0x24160c, glow: 0x9dff3a, fire: 0xc8ff4a, cockpit: 0xf0a060,
+      ships: ['scat', 'shuffle', 'lowdown', 'hihat', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'BACKBEAT', lance: 'RATTLETRAP', bastion: 'RATTLETRAP', freighter: 'BOOTLEG' },
+      ai: { swarm: 0.55, fleeHullFrac: 0.32, mult: { aimErrorDeg: 1.5 }, abs: { extendDistance: 12 } },
+    },
+    authority: {
+      label: 'METRONOME AUTHORITY', short: 'AUTHORITY', badge: 0xffb02a,
+      hull: 0xeef0f4, dark: 0x1f2d55, trim: 0x2a3e7a, emi: 0x161c2c, glow: 0xffb02a, fire: 0xffd27a, cockpit: 0xb4c6f4,
+      ships: ['staccato', 'allegro', 'sforzando', 'tamburo', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'MARCATO', lance: 'FORTISSIMO', bastion: 'FORTISSIMO', freighter: 'CONTINUO' },
+      ai: { formation: { breakRange: 700, gap: 34, back: 26, catchUp: 1.25 }, focus: true, mult: { aimErrorDeg: 0.7 } },
+    },
+    choir: {
+      label: 'PULSAR CHOIR', short: 'CHOIR', badge: 0xb070ff,
+      hull: 0xe9e2d0, dark: 0x4a3a62, trim: 0xd4a838, emi: 0x2a2234, glow: 0xb070ff, fire: 0xd0a0ff, cockpit: 0xdcc0ff,
+      ships: ['cantor', 'chorister', 'requiem', 'canticle', 'corvette', 'lance', 'bastion'],
+      names: { corvette: 'VESPER', lance: 'DIES IRAE', bastion: 'DIES IRAE', freighter: 'OFFERTORY' },
+      ai: { canon: true, dmgMul: 1.35, fleeHullFrac: 0, mult: { aimErrorDeg: 0.85 }, abs: { extendDistance: 40, extendTime: 0.5 } },   // dmgMul: each shot hits harder, as each voice rests one beat in four
+    },
+  },
+  // The freighter's flying (enemies/fighter.js route mode): it heads for each waypoint of f.route in turn and jumps out at the last.
+  freighter: {
+    defaultPaint: 'collective',
+    waypointRadius: 160,    // a waypoint counts as reached this close (or once passed)
+    jumpTime: 1.1,          // seconds of the jump-out stretch before it is gone
+    stallTime: 9, stallArrive: 600,   // no headway on a waypoint for this long: skip it (the gate: jump if within stallArrive m)
+  },
+  classes: {
+    default: 'talon',
+    list: {
+      talon: {
+        label: 'SAWTOOTH', blurb: 'Fast, nimble fighter. Twin cannons.',
+        hitRadius: 5, crashRadius: 6,
+      },
+      kestrel: {
+        label: 'ARP', blurb: 'Light interceptor. Quicker and more agile than the Sawtooth, but thin shields and hull.',
+        hitRadius: 3.8, crashRadius: 4.5,
+        flight: { minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0, maxPitchRate: 1.3, maxYawRate: 1.3, maxRollRate: 1.35, speedEase: 1.25 },
+        thrusters: { accel: 1.25, maxNudge: 1.1 },
+        defenses: { maxShield: 0.6, maxHull: 0.55 },
+        ai: {
+          mult: { turnRate: 1.3, cruiseSpeed: 1.1, minSpeed: 1.0, maxSpeed: 1.12, boostMultiplier: 1.0 },
+          abs: { hitRadius: 3.8 },
+        },
+      },
+      // The heavy fighter / bomber ("Bass Drop", the Collective's name for the class): tougher and slower than the Talon, with a
+      // BOMB on the bar line (CONFIG.bomb). Same cannons as everyone.
+      bassdrop: {
+        label: 'BASS DROP', blurb: 'Heavy bomber. Slow and tough; every bar line drops a bomb (big blast, great against big ships).',
+        hitRadius: 7, crashRadius: 8, bomb: true,
+        flight: { minSpeed: 0.85, maxSpeed: 0.8, boostMultiplier: 0.85, maxPitchRate: 0.68, maxYawRate: 0.68, maxRollRate: 0.7, speedEase: 0.85 },
+        turnRamp: 0.35,
+        thrusters: { accel: 0.8, maxNudge: 0.8 },
+        defenses: { maxShield: 2.2, maxHull: 2.5 },
+        asteroidDamage: 0.8,
+        ai: {
+          mult: { turnRate: 0.82, cruiseSpeed: 0.85, minSpeed: 0.85, maxSpeed: 0.8, boostMultiplier: 0.85 },
+          abs: { hitRadius: 7, muzzle: { x: 2.0, y: -0.5, z: -4.2 }, turnAccelDeg: 260 },
+        },
+      },
+      corvette: {
+        label: 'SEQUENCER', blurb: 'Corvette. ' + '' +  'Big, slow and tough. Pilot seat with forward guns, plus two turrets you can swap into.',
+        hitRadius: 16, crashRadius: 12,
+        flight: { minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.8, maxPitchRate: 0.21, maxYawRate: 0.21, maxRollRate: 0.21, speedEase: 0.7 },
+        turnRamp: 1.0,                            // seconds for the turn / roll rate to build to full (heavy ship feel)
+        thrusters: { accel: 0.6, maxNudge: 0.6 },
+        defenses: { maxShield: 2.6, maxHull: 3 },
+        weapons: { fireRate: 0.85, damage: 1.5 },
+        gunOffset: { x: 3.2, y: -2.6, z: -16 },   // forward guns: out on the bow sponsons (ship metres)
+        asteroidDamage: 0.6,                      // a heavy hull shrugs off scrapes a little
+        // The AI flying a corvette (also the autopilot for your ship while you are in a turret): multipliers on CONFIG.enemy, plus fixed extras.
+        ai: {
+          mult: { turnRate: 0.19, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.68, boostMultiplier: 0.85, fireRate: 0.85 },
+          abs: { hitRadius: 16, muzzle: { x: 3.2, y: -2.6, z: -16 }, boomScale: 3, turnAccelDeg: 24, orbitK: 0.3 },   // turnAccelDeg: deg/s2, about 1 s to full turn rate
+        },
+      },
+      // --- Destroyers (src/enemies/destroyerModels.js): NO forward guns, turrets only. From the bridge you fly it and lock
+      // a target (every turret that can reach it switches to it: focus fire); swap into any turret with the seat button.
+      // capital: a big ship (spawn spacing, the AI's blind-spot attack runs, bolt hits against its box shape)
+      // hitRadius: its size for AI avoidance; bolts test its real box shape (src/world/shipShapes.js)
+      // blindSpots: where fighters attacking it head for ([x, y, z] ship-space direction, how far out, cone in degrees)
+      lance: {
+        label: 'LANCE', blurb: 'Destroyer, 113 m. No forward guns: a heavy triple turret and three twins on the centre line. Fly it from the bridge (lock a target = focus fire) or take any turret.',
+        capital: true, noGuns: true,
+        hitRadius: 24, crashRadius: 20,
+        flight: { minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75, maxPitchRate: 0.105, maxYawRate: 0.105, maxRollRate: 0.105, speedEase: 0.55 },
+        turnRamp: 1.8,
+        thrusters: { accel: 0.45, maxNudge: 0.5 },
+        defenses: { maxShield: 7.8, maxHull: 9 },   // 3 x the corvette
+        asteroidDamage: 0.4,
+        blindSpots: [{ dir: [0, 0, 1], dist: 260, deg: 22 }],
+        ai: {
+          mult: { turnRate: 0.095, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.55, boostMultiplier: 0.75 },
+          abs: { hitRadius: 24, boomScale: 6, turnAccelDeg: 7, orbitK: 0.35, orbitRange: 650, standoff: 380, noGuns: true },
+        },
+      },
+      bastion: {
+        label: 'BASTION', blurb: 'Destroyer, 90 m broadside. No forward guns: three turrets down each flank (the middle ones heavy), blind off the nose and tail. It fights side-on.',
+        capital: true, noGuns: true,
+        hitRadius: 22, crashRadius: 20,
+        flight: { minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75, maxPitchRate: 0.105, maxYawRate: 0.105, maxRollRate: 0.105, speedEase: 0.55 },
+        turnRamp: 1.8,
+        thrusters: { accel: 0.45, maxNudge: 0.5 },
+        defenses: { maxShield: 7.8, maxHull: 9 },
+        asteroidDamage: 0.4,
+        blindSpots: [{ dir: [0, 0, 1], dist: 240, deg: 25 }, { dir: [0, 0, -1], dist: 240, deg: 25 }],
+        ai: {
+          mult: { turnRate: 0.095, cruiseSpeed: 0.6, minSpeed: 0.6, maxSpeed: 0.52, boostMultiplier: 0.75 },
+          abs: { hitRadius: 22, boomScale: 6, turnAccelDeg: 7, orbitK: 0.9, orbitRange: 650, standoff: 380, noGuns: true },   // orbitK 0.9: turns side-on to bring a flank to bear
+        },
+      },
+      // --- Faction fighters (src/enemies/factionModels.js, design doc phase 5a). base = the class whose numbers they start from (flight,
+      // defences, AI, hit / crash sizes, collision shape); anything here goes on top (multipliers multiply). faction = whose ship it is.
+      // turrets: Syndicate fighters carry small bolted-on turrets (AI-crewed, they fire at whoever is in reach).
+      scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than an Arp but tougher.', card: 'light, scrappy',
+        flight: { maxSpeed: 0.96 }, defenses: { maxHull: 1.25 }, ai: { mult: { cruiseSpeed: 0.96, maxSpeed: 0.96 } } },
+      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Boxy and patched up, with a bolted-on tail turret.', card: 'fighter + tail turret',
+        defenses: { maxShield: 0.85, maxHull: 1.2 }, flight: { maxPitchRate: 0.94, maxYawRate: 0.94 }, ai: { mult: { turnRate: 0.94 } } },
+      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. A fuel tank with guns: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
+        defenses: { maxShield: 0.8, maxHull: 1.15 } },
+      staccato: { base: 'kestrel', faction: 'authority', label: 'STACCATO', blurb: 'Authority light fighter. A crisp arrowhead: very fast, flies in tight formation.', card: 'light, formation',
+        flight: { maxSpeed: 1.04 }, defenses: { maxShield: 1.15 }, ai: { mult: { cruiseSpeed: 1.04, maxSpeed: 1.04 } } },
+      allegro: { base: 'talon', faction: 'authority', label: 'ALLEGRO', blurb: 'Authority fighter. Clean and balanced, good shields; flights of them focus one target.', card: 'fighter, formation',
+        defenses: { maxShield: 1.2, maxHull: 0.9 } },
+      sforzando: { base: 'bassdrop', faction: 'authority', label: 'SFORZANDO', blurb: 'Authority bomber. A wide armoured wedge: bombs on the bar line, heavy shields.', card: 'bomber, heavy shields',
+        defenses: { maxShield: 1.2, maxHull: 0.9 } },
+      cantor: { base: 'kestrel', faction: 'choir', label: 'CANTOR', blurb: 'Choir light fighter. A slim spire with organ-pipe engines: the fastest ship in the sky, thin armour.', card: 'light, fastest',
+        flight: { maxSpeed: 1.08, minSpeed: 1.05 }, defenses: { maxHull: 0.9 }, ai: { mult: { cruiseSpeed: 1.08, maxSpeed: 1.08 } } },
+      chorister: { base: 'talon', faction: 'choir', label: 'CHORISTER', blurb: 'Choir fighter. Gothic arch wings, stained-glass canopy; fast slashing passes.', card: 'fighter, fast passes',
+        flight: { maxSpeed: 1.05 }, defenses: { maxShield: 1.1, maxHull: 0.95 }, ai: { mult: { cruiseSpeed: 1.06, maxSpeed: 1.05 } } },
+      requiem: { base: 'bassdrop', faction: 'choir', label: 'REQUIEM', blurb: 'Choir bomber. A flying chapel with a rose window and a bank of organ pipes; bombs on the bar line.', card: 'bomber, chapel',
+        defenses: { maxShield: 1.15, maxHull: 0.9 } },
+      // --- Gunboats (design doc: a small capital ship, NO forward guns, turrets only). AI pilots only for now (no bridge to fly from yet).
+      hihat: {
+        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 42 m. Cobbled from cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 15, crashRadius: 13,
+        defenses: { maxShield: 1.2, maxHull: 2.8 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 24 }],
+        ai: {
+          mult: { turnRate: 0.21, cruiseSpeed: 0.7, minSpeed: 0.7, maxSpeed: 0.62, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 21, orbitK: 0.6, orbitRange: 520, standoff: 300, noGuns: true },
+        },
+      },
+      tamburo: {
+        faction: 'authority', label: 'TAMBURO', blurb: 'Authority gunboat, 40 m. A drum-shaped hull with four turrets round it, strong shields. No forward guns.', card: 'gunboat, 4 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 14, crashRadius: 12,
+        defenses: { maxShield: 2.4, maxHull: 1.9 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, 0, 1], dist: 170, deg: 22 }, { dir: [0, 0, -1], dist: 170, deg: 18 }],
+        ai: {
+          mult: { turnRate: 0.225, cruiseSpeed: 0.72, minSpeed: 0.7, maxSpeed: 0.64, boostMultiplier: 0.8 },
+          abs: { hitRadius: 14, boomScale: 3.5, turnAccelDeg: 21, orbitK: 0.8, orbitRange: 560, standoff: 340, noGuns: true },
+        },
+      },
+      canticle: {
+        faction: 'choir', label: 'CANTICLE', blurb: 'Choir gunboat, 44 m. A flying nave with two bell towers and a rose window; a heavy triple in each tower. No forward guns.', card: 'gunboat, 3 turrets',
+        capital: true, noGuns: true, aiOnly: true, gunboat: true,
+        hitRadius: 15, crashRadius: 13,
+        defenses: { maxShield: 2.0, maxHull: 1.8 },
+        asteroidDamage: 0.6,
+        blindSpots: [{ dir: [0, -1, 0.2], dist: 160, deg: 30 }],
+        ai: {
+          mult: { turnRate: 0.24, cruiseSpeed: 0.76, minSpeed: 0.72, maxSpeed: 0.68, boostMultiplier: 0.8 },
+          abs: { hitRadius: 15, boomScale: 3.5, turnAccelDeg: 22, orbitK: 0.5, orbitRange: 600, standoff: 380, noGuns: true },
+        },
+      },
+      // --- The cargo freighter (src/enemies/freighterModel.js, design doc phase 4): an NPC ship for the cargo missions, never flown by you
+      // and not in the skirmish lobby (npcOnly). No forward guns, one light turret. It flies a ROUTE (f.route, set by run/objectives.js)
+      // to a jump point and jumps out. Its look comes from a faction paint (CONFIG.paints), the slot phase 5 reskins.
+      freighter: {
+        label: 'FREIGHTER', blurb: 'Cargo hauler, 74 m. Slow, tough, one light turret. Flies its route to a jump point.',
+        capital: true, noGuns: true, npcOnly: true,
+        hitRadius: 26, crashRadius: 22,
+        defenses: { maxShield: 1.6, maxHull: 3.6 },
+        blindSpots: [{ dir: [0, -1, 0.3], dist: 160, deg: 30 }, { dir: [0, 0, 1], dist: 200, deg: 22 }],   // under the belly and astern: the turret cannot reach
+        ai: {
+          mult: { turnRate: 0.09, cruiseSpeed: 0.42, minSpeed: 0.4, maxSpeed: 0.45, boostMultiplier: 0.7 },
+          abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 6.5, orbitK: 0, noGuns: true },
+        },
+      },
+    },
+  },
+
+  // --- Corvette turrets (src/weapons/turrets.js): two ball turrets, dorsal (on the back) and ventral (under the belly) ---
+  // Aim is azimuth (0 = dead ahead, + = right) and elevation (0 = flat along the hull, + = away from the hull).
+  // Blind spots: nothing can fire dead astern (the engines), the ventral turret cannot fire at the bow
+  // (so a fighter tucked in under the nose is safe from it), the dorsal cannot fire low over the bridge tower, and neither can fire into its own hull.
+  turrets: {
+    elMin: -6, elMax: 90,   // degrees of elevation either turret can reach on one side. Your stick can carry the barrels OVER THE TOP: pitching past straight up carries on down the far side, so the swing is 180 degrees (horizon, over the zenith, to the opposite horizon)
+    aftDeg: 40,             // nobody fires inside this cone round dead astern
+    bowDeg: 55,             // the ventral turret cannot fire inside this cone round dead ahead
+    towerAzDeg: 30, towerElDeg: 20, // the dorsal turret cannot fire within this azimuth of dead ahead below this elevation (the bridge tower is in the way)
+    turnRate: 120,          // degrees per second an AI gunner swings the turret
+    playerRate: 90,         // ...and the most the stick swings it for you (degrees per second at full deflection)
+    fireRate: 3,            // shots per second per turret (AI gunner; yours fires at the cannon rate)
+    rhythmDamage: 0.6,      // in Rhythm mode an AI gunner's heavy bolt does this fraction of a fighter's (a turret supports the guns, it is not the main weapon)
+    range: 750,             // AI gunners only open fire inside this
+    aimConeDeg: 2.5,        // ...and once the barrels are this close to the lead point
+    pivotHeight: 1.15,      // barrel pivot above the turret base (metres)
+    muzzleLength: 5.0,      // barrels reach this far from the pivot
+    eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
+    gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
+    autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
+    // the two video windows on the bridge showing what each turret sees
+    cam: { width: 256, height: 192, fov: 70, fps: 10, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both: each window 5 a second). Each one is a whole extra scene render.
+    viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
+  },
+
+  // --- The Bass Drop's bomb (src/weapons/turretGuns.js, kind 'bomb'): a slow shell with a big airburst, dropped on the bar line ---
+  // Rhythm mode: your cannon shot on beat 1 of the bar (the pink pulse, pip 1) also drops a bomb (a perfect shot makes it bigger).
+  // Normal mode: a bomb leaves with the cannons every `cooldown` seconds. AI Bass Drops do the same on the bar line / the cooldown.
+  bomb: {
+    speed: 260, life: 2.6,      // slow and short: about 700 m of reach
+    fuse: 22,                   // it bursts when it passes within this of a ship (plus the ship's own size)
+    blast: 110,                 // blast radius (metres): full damage at the centre, 40% at the edge
+    damage: 4,                  // normal mode
+    rhythmDamage: 8,            // rhythm mode (x1.5 for a PERFECT bar-line shot)
+    cooldown: 4,                // normal mode / AI without rhythm: seconds between bombs
+    bigMult: 1.8,               // damage to corvettes and destroyers (it is the big-ship killer)
+    aiDamage: 8,                // an AI Bass Drop's rhythm bomb
+    aiChance: 0.8,              // chance an AI that is lined up drops its bomb on a bar line
+    aiRange: 520,               // AI only bombs inside this
+    size: 2.4, color: 0xff4fd8,
+  },
+
+  // --- Destroyers (Lance, Bastion): see CONFIG.classes.list for their numbers ---
+  destroyer: {
+    // AI destroyers keep a wide berth from the station, rocks and wrecks (src/enemies/fighter.js keepClear):
+    // margin = metres of clearance beyond the hull, ahead = seconds along the flight path that are probed, gain = how hard it turns away
+    keepClear: { margin: 220, ahead: [0, 1.5, 4, 9], gain: 2.5 },
+    // the heavy triple turret: a flak shell (airburst, area damage, CONFIG.turretGuns.flak's blast) instead of bolts.
+    // Rhythm mode: it fires only on the bar line, and the other turrets take turns over the bar (a rolling broadside).
+    heavy: { damage: 2.5, rhythmDamage: 6, cooldown: 1.6 },
+    turretDamage: 0.6,      // the twin turrets' bolts hit this hard compared with a corvette turret's (there are more of them)
+    seatLabel: 'BRIDGE',
+  },
+
+  // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
+  turretGuns: {
+    plasma: {
+      speed: 260, life: 1.5,        // slow: about 400 m of reach, so it only works close in
+      size: 1.3,                    // bolt radius (metres): it must touch the target
+      damage: 1,                    // normal mode: shots at `rate` per second (about the cannons' damage per second)
+      rate: 5,
+      rhythmDamage: 1.5,            // rhythm mode: one shot on EVERY beat and half beat while the trigger is held (2.8 per second at 84 bpm = the cannons' damage per second)
+      color: 0x40ffb0,
+    },
+    flak: {
+      speed: 480, life: 0.95,       // about 450 m of reach, then it bursts
+      fuse: 28,                     // bursts when it passes within this of an enemy (plus the enemy's own radius)
+      blast: 55,                    // blast radius (metres): full damage at the centre, 40% at the edge
+      damage: 2.5, rate: 1.2,       // normal mode
+      rhythmDamage: 6,              // rhythm mode: fired on the beat (x1.5 for a PERFECT press)
+      size: 1.6, color: 0xffa83a,
+    },
+  },
+
+  // --- The lobby (launch screen): up to 10 pilots (you + 9 AI), each with a ship and a team (two rows of five cards) ---
+  // Presets fill the lobby: [ship, team] per pilot, in order (the first is YOU); anyone not listed is off.
+  // With free-for-all on, teams are ignored and every pilot fights alone.
+  lobby: {
+    maxPilots: 10, teams: 4,
+    defaultPreset: 'duel',
+    presets: {
+      duel: { label: '1v1 DUEL', ffa: false, pilots: [['talon', 1], ['talon', 2]] },
+      team: { label: '2v2 TEAM', ffa: false, pilots: [['talon', 1], ['talon', 1], ['talon', 2], ['talon', 2]] },
+      ffa: { label: 'FREE-FOR-ALL', ffa: true, pilots: [['talon', 1], ['talon', 2], ['talon', 3], ['talon', 4]] },
+      fleet: { label: 'FLEET 4v4', ffa: false, pilots: [['corvette', 1], ['talon', 1], ['talon', 1], ['talon', 1], ['corvette', 2], ['talon', 2], ['talon', 2], ['talon', 2]] },
+      // faction presets (phase 5a): a third entry on a pilot is that card's faction (for the shared big ships; fighters carry their own)
+      vsSyndicate: { label: 'VS SYNDICATE', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['scat', 2], ['scat', 2], ['shuffle', 2], ['lowdown', 2], ['hihat', 2]] },
+      vsAuthority: { label: 'VS AUTHORITY', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['allegro', 2], ['allegro', 2], ['allegro', 2], ['staccato', 2], ['tamburo', 2]] },
+      vsChoir: { label: 'VS CHOIR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['talon', 1], ['cantor', 2], ['chorister', 2], ['chorister', 2], ['requiem', 2], ['canticle', 2]] },
+      factionWar: { label: 'FACTION WAR', ffa: false, pilots: [['talon', 1], ['kestrel', 1], ['shuffle', 2], ['scat', 2], ['hihat', 2], ['allegro', 3], ['staccato', 3], ['chorister', 4], ['cantor', 4], ['canticle', 4]] },
+      fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
+      // just you, no AI: for flying around and checking the frame rate (key 0). The sortie never ends: pause > quit to leave.
+      solo: { label: 'SOLO FLIGHT', ffa: false, pilots: [['talon', 1]] },
+    },
+    // team colours (the AI's lights and bolts; your own team always shows in friendly green)
+    teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
+    teamNames: ['BLUE', 'RED', 'VIOLET', 'AMBER'],
+  },
+  // light and bolt colours for AI pilots in free-for-all (one each)
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // 9 = one per AI pilot (the pool size)
+
+  // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
+  ally: {
+    hudColor: '#3affb0',    // bracket and squad-panel colour for friends
+    boltColor: 0x3affb0,    // its shots are green so you can tell them from yours (red) and the Talons'
+    spawnMin: 120,          // it appears this far from you...
+    spawnMax: 220,
+    spawnConeDeg: 70,       // ...inside this cone around your nose
+    formationX: 45, formationY: 8, formationZ: 30, // when nothing is left to fight it flies here (right, up, ahead of you)
+  },
+
+  // --- How AI ships choose a target (all AI ships, friend and foe) ---
+  ai: {
+    boostRelight: 0.5,      // an AI that ran its boost dry waits until it is this full (0..1) before boosting again (CONFIG.flight.boostSeconds)
+    retargetTime: 2,        // seconds between re-thinking who to attack
+    stickiness: 0.7,        // <1: it must find a target clearly closer than this fraction before it switches
+    retaliate: 0.85,        // <1: a ship that is shooting at it looks a bit closer than it really is
+    // Mission roles (run/objectives.js: CONFIG.run.missions[kind].roles). An ESCORT stays with the ship it guards; a capital ship
+    // holding its post fights near that spot; attackers go for the mission's target first.
+    // a scavenger's dash for a cargo pod (salvage race, fighter.js gotoFly): it fights back only when someone is on its tail
+    goto: { fightRange: 450, hitMemory: 2.5, speed: 0.85 },
+    escort: {
+      leash: 900,           // an escort only takes on enemies this close to the ship it guards...
+      dropMul: 1.35,        // ...and gives up a chase that gets this many leashes away (unless that ship is right on its tail)
+      selfDefence: 400,     // an enemy on my tail this close counts even outside the leash
+      guardWeight: 0.7,     // target score: this share of the distance from the guarded ship, the rest from me
+      threatMul: 0.55,      // an enemy going for the guarded ship looks this much closer
+      retargetTime: 1.2,    // escorts re-think more often (an attacker can switch to the ship they guard)
+      orbit: 280,           // with nothing to fight: circle the guarded ship at this radius
+      anchorLeash: 1100, anchorOrbit: 450, anchorRadius: 350,   // a capital ship holding its post (Hold the Line): fights enemies this near its post; past anchorRadius it is pulled back (fully by 2x)
+      focusMul: 0.55,       // an attacker: the mission's target looks this much closer than it is (you can still pull them off it)
+      // the attackers' plan (objectives.js plan): objective or escort? Scores; the highest wins (distance costs perKm per km)
+      plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
+              screen: 0.25, screenRange: 700, hurtBelow: 0.35, hurtAvoidWard: 0.6, keep: 0.2, perEscort: 2 },
+    },
+    separation: 70,         // metres: it steers away from other ships (not its target) closer than this
+    smart: true,            // false = the old simple pilot (kept for comparison tests)
+    brain: null,            // name of a trained neural-net pilot in src/enemies/brains/ (null = the scripted pilot only)
+    // Smooth turning: the turn rate ramps up and down instead of snapping.
+    turnAccel: 1800,         // degrees per second per second (the turn rate takes about 0.2 s to build)
+    axisRatio: { yaw: 0.87, roll: 1 },   // its yaw / roll rate as a share of its pitch rate (the player's yaw is within 15% of pitch too); it turns on three axes, no cheating sideways
+    turnGain: 12.7,        // how hard it brakes the turn when the nose is nearly on target (bigger = sharper)
+    // Using cover: when it is being shot, it dives behind a wreck / rock / arch, then ambushes from there.
+    cover: {
+      hitWindow: 1.2,       // seconds after a hit during which it counts as "under fire"
+      shieldFrac: 0,        // ...and it only runs for cover when its shields are below this fraction (0 = never: evolution found cover runs only hand you its tail)
+      maxDist: 260,         // looks for cover this far away
+      cooldown: 10,         // minimum seconds between cover runs
+      maxTime: 3.5,         // gives up the run after this long
+      arriveDist: 50,
+      minAhead: 0.1,        // a hiding place must be at least this far ahead of the nose (cosine: 0.1 = within about 85 deg), or it can never get there in time
+      ambushMin: 1.8, ambushMax: 3.8, // how long it waits (engine cut, drifting) before it pops out
+    },
+    // Drift flip: cut the engine, spin round and shoot at the chaser, then relight.
+    flip: {
+      minDist: 130, maxDist: 380, minSpeed: 45,
+      time: 3.2, cooldown: 5, chance: 0.1,
+      behindChance: 0.4, behindDeg: 110, behindMin: 70,   // target more than behindDeg off the nose, 70-380 m away: this chance per decision (0.35 s) to flip round on the drift
+    },
+    // Thread: dive through the hole of an arch to shake a pursuer.
+    thread: {
+      range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.1, maxTime: 7, speed: 150, minAlign: 0.85,
+    },
+    fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
+    fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
+    fleeChaseRange: 600,    // ...but not while someone is on its tail closer than this (it turns and fights instead); corvettes never run
+    breakTurn: false,       // evading: true = a hard break turn across the chaser's line of fire, false = the weaving break (evolution preferred the weave)
+    realignMax: 1.3,        // seconds: the travel-direction swing after a relight is cut short after this long
+    avoidLook: 1.7,         // smart pilot looks this much further ahead for obstacles (1 = like the old pilot)
+    avoidNeed: 2.2,         // ...a heading counts as clear if nothing is within this many seconds of flight along it
+    avoidGain: 3.2,         // ...and swerves harder (old pilot: 2.2)
+    marginFans: [1, 0.4],       // feeler widths (x normal margin) avoidance tries in turn: normal, then narrow for tight spaces (a wider first try was no better)
+    wallThrustRange: 50,    // within this many metres of a surface (beyond its own size) it fires its side / vertical thrusters away from it (0 = never)
+    avoidWorker: true,      // run the avoidance fan searches on another CPU core (src/enemies/avoidService.js); false = on the main thread as before
+    pathTurn: 0.85,         // avoidance checks the arc the ship really flies (nose swinging round at this share of its turn rate), not just a straight line (0 = old straight feelers)
+    avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
+    // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
+    strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },
+    gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much (x the difficulty level's `aim`)
+    aimLooseDeg: 2.5,      // ...plus this much for every AI at every level (22 Dec: Stephen wanted to die a little more slowly). Bigger = more misses
+    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
+    pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
+    jinkInterval: 0.45,
+    // HUNTER personality (lobby: P / pad X / click the pilot name): the test bot as an AI pilot. Works a stick like yours (your Rhythm-mode rates),
+    // aims at where you were `lag` seconds ago, never breaks off, fires on every beat it has a shot.
+    hunter: { lag: 0.25, pitchRate: 85, yawRate: 74, rollRate: 90, smoothing: 8, bankDeg: 20, farDist: 500, boostAt: 900, closeDist: 180, fightThrottle: 0.7, closeThrottle: 0.35 },     // thruster jinks: how often it changes direction (seconds)
+  },
+
+  // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
+  match: {
+    livesDefault: 3, livesMin: 1, livesMax: 9,
+    // Big ships get fewer lives: a share of the LIVES setting (rounded, at least 1). Any card's lives can also be
+    // set by hand on the launch screen (click the heart in the card's top bar, L key, or pad d-pad up / down on the card).
+    livesByClass: { corvette: 0.67, lance: 0.34, bastion: 0.34, hihat: 0.67, tamburo: 0.67, canticle: 0.67 },
+    // Your ship is destroyed: a warm glow fills the cockpit, then it fades gently to black. No shake, no spin.
+    deathGlowSeconds: 0.8,      // fade up to the glow
+    deathGlowAlpha: 0.7,        // how strong the glow gets (0..1)
+    deathGlowColor: 0xff7a2a,
+    deathBlackSeconds: 2.0,     // glow to full black
+    blackHoldSeconds: 0.7,      // fully black before the next life / spectator view appears
+    respawnFadeSeconds: 2.2,    // slow fade back in
+    respawnProtect: 3,          // seconds you cannot be hurt after coming back
+    endDelay: 2.5,              // seconds between the last kill and the fade to the results screen
+    endFadeSeconds: 1.2,
+  },
+
+  // --- Where ships appear (src/spawns.js): team groups at the start, safe spots on a new life ---
+  spawns: {
+    teamRadius: 1150,       // each team's group starts this far from the arena centre (2 teams = ~2.3 km apart)
+    minTeamGap: 1100,       // with many groups (free-for-all) the circle grows so neighbours are at least this far apart
+    ffaHeight: 140,         // with more than 4 groups, alternate ones sit this far above / below
+    formationGap: 90,       // side-by-side spacing inside a team's group (corvettes get 1.6x)
+    formationStagger: 25,   // outer ships sit this much further back per place
+    altMargin: 120,         // spawns stay this far above where the AI starts steering away from the planet
+    respawnTries: 80,       // candidate spots tried for each respawn
+    respawnMin: 900, respawnMax: 2200, // candidates are this far from the middle of the fight / the arena centre
+    respawnHeight: 350,     // and up to this far above or below it
+    scoreCap: 2000,         // further than this from every enemy counts as "safe enough"
+    lineOfFirePenalty: 900, // a candidate an enemy is pointing straight at scores this much worse
+  },
+
+  // --- Duel rules (simple; the full arcade loop with score comes in milestone 4) ---
+  duel: {
+    enemyRespawnDelay: 3,   // seconds after the enemy dies before a fresh one appears
+    killRepair: { shield: 12, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
+  },
+
+  // --- Launch screen (the title screen you start on and return to after being destroyed) ---
+  launch: {
+    title: 'NOVA STRIKER',        // working title: change it here
+    subtitle: 'ARCADE DOGFIGHT',
+    armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
+    panelDistance: 2.2,     // metres in front of your eyes
+    panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+  },
+
+  // --- Targeting HUD ---
+  targeting: {
+    leadIndicator: true,    // show the lead pip on the locked target
+    leadColor: 0xffd21a,    // pip colour normally
+    leadOnColor: 0x7dff6b,  // pip colour when your crosshair is on it (shoot now!)
+    leadHideDeg: 40,        // pip hides when it is farther than this from your nose (off screen)
+    autoLock: true,         // lock the first target automatically (handy with one enemy)
+    arrowRingDeg: 8,        // the off-screen arrow sits on a ring this far from the crosshair
+    arrowHideDeg: 12,       // arrow hides when the target is within this angle of your nose
+    color: 0xffd21a,
+  },
+
+  // --- Sound ---
+  // --- Far-away ships as one merged piece (src/effects/shipLod.js): far fewer draw calls in big fights ---
+  lod: {
+    enabled: true,
+    switchFactor: 26,   // the copy is shown beyond this many ship radii (~35 px wide on a Quest 3): Talon ~230 m, corvette ~800 m, destroyer ~1.5 km
+    margin: 0.12,       // a little further out before switching to the copy than back (no flicker at the edge)
+    mapShade: 0.85,     // textured hull parts: their colour times this in the copy (the metal texture darkens them on average)
+  },
+
+  audio: {
+    enabled: true, volume: 0.35,
+    // How big a buffer the browser's sound thread works ahead with. 'interactive' = the smallest (least delay, but on a busy
+    // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
+    // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
+    latencyHint: 'playback', prerender: true,
+  },
+
+  // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
+  run: {
+    startShip: 'talon',
+    maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II)
+    sectorPriceRise: 0.25,   // prices rise this much per sector
+    skipCredits: 30,         // credits for skipping a reward pick
+    rewardChoices: 3,        // pick 1 of this many after a won mission
+    shopItems: 4,            // items on a trader's shelf
+    repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
+    dockRepairShare: 0.6,    // repair dock: free hull repair
+    services: ['trader', 'repair', 'contact'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
+    nodes: {
+      trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
+      repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
+      contact: { label: 'FACTION CONTACT', blurb: 'do a job for the Authority or the Syndicate: standing, and fighters on loan' },
+    },
+    // --- Phase 6: fleet and allies (run/fleet.js) ---
+    //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
+    //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
+    //   TELEPORTER (a trader relic): when your ship dies you jump into the next ship you own (an escort on the field, or one that
+    //   jumps in from the hangar). Without it your death ends the run; with it the run ends only when every ship you own is gone.
+    fleet: {
+      max: 4,                    // ships you can own at once (flagship included)
+      escortLives: 1,            // an owned ship flown by the AI: one life (shot down = gone for the run)
+      maxExtras: 3,              // your own ships + wingmen + loaners that can join one mission (the pilot pool is 10)
+      shipOffers: 1,             // ship cards on a trader's shelf
+      // price per class (and the first sector it is sold in); a boss win offers one of these free (reward card)
+      ships: { kestrel: { price: 200 }, talon: { price: 240 }, bassdrop: { price: 320 }, corvette: { price: 600, from: 1 }, lance: { price: 1100, from: 2 }, bastion: { price: 1100, from: 2 } },
+      bossShip: true,            // a boss win puts a free ship among the reward cards
+      teleporter: { price: 220, name: 'TELEPORTER', blurb: 'when your ship dies, jump into another ship you own. The run ends only when all of them are gone' },
+    },
+    //   The Patch: permanent wingmen. Rescue a pilot (rescue mission) or hire one at a trader. One life: shot down = gone for the run.
+    patch: {
+      max: 3, lives: 1, level: 3,
+      hirePrice: 170,
+      ships: ['talon', 'kestrel', 'bassdrop'], pilots: ['ace', 'hunter'],
+      names: ['FUZZ', 'ECHO', 'GLIDE', 'SIDECHAIN', 'VOCODER', 'TREMOLO', 'LFO', 'RESO', 'CHORUS', 'FLANGER', 'PORTAMENTO', 'BITRATE'],
+    },
+    //   Fighters on loan from a faction (faction contact node): how many depends on your standing with it after the job.
+    loans: {
+      missions: 2,               // combat missions a loan lasts
+      job: 2, rival: -1,         // standing for the faction you help / the other one
+      byStanding: [[1, 1], [3, 2]],   // [standing at least, fighters lent]
+      level: 3, lives: 1,
+      priceStanding: 0.04,       // their sector's trader prices: -4% per point of standing with its owner (+4% per point below 0)
+    },
+    playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
+    allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
+    repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
+    // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
+    money: { hit: 1, fair: 2, onBeat: 4, perfect: 8, kill: 40 },
+    // The sectors of a run, in a FIXED order (phase 5b; design doc "Factions in the run"). Each is owned by a faction: its ships
+    // fill the sector's missions (run/missions.js swaps the Collective foes for that faction's ships of the same class).
+    //   rows    columns of mission choices before the boss      kinds  which row of rowKinds each row draws from (harder further on)
+    //   levels  the foes' AI level per row (elites, aces and the boss get +1: difficulty.runBonus)
+    //   (22 Dec: two more rows in every sector, no harder than the ones before them, so you reach each boss with more upgrades and ships)
+    //   map     where the sector's missions are flown            bossMap  the boss is always at a pulsar (the Core: the black hole)
+    //   boss    the mission key of the sector boss               track    the sector's music (index into rhythm/tracks.js)
+    sectors: [
+      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], track: 1 },
+      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 5, width: 3, kinds: [1, 2, 2, 3, 3], levels: [2, 2, 2, 3, 3], track: 2 },
+      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], track: 3 },
+      { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], track: 0 },
+    ],
+    // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
+    //   Winning a mission in a faction's sector changes it (onWin); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
+    //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
+    standing: {
+      min: -5, max: 5,
+      onWin: { syndicate: { authority: 1, syndicate: -0.5 }, authority: { authority: -0.5 }, choir: {} },
+      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 } },
+      defectPerPoint: 0.15, defectMax: 0.6,   // each escort's chance to defect, per point of standing above 0
+      dropPerPoints: 2,                       // one escort fewer per this many points (always at least one left)
+      finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
+    },
+    // Mission types. A pilot entry is [ship, personality].
+    missions: {
+      patrol:   { solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
+      skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
+      elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
+      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
+      // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
+      // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
+      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
+      aceduel:  { solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
+                  foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
+      holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
+      strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
+                  foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
+      asteroidrun: { solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+                  foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
+                  script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
+      timetrial: { solo: true, label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+                  script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+      mining:   { solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
+                  script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
+      // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
+      // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
+      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 100,
+                  allies: [['freighter', 'ace', 1, { paint: 'collective', scale: 0.7 }], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
+                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 420, basePay: 0.2, hulkGap: 330, gateRadius: 70,
+                            waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
+      raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 60,
+                  allies: [['talon', 'ace']],
+                  foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
+                         ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
+                            waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
+      salvage:  { solo: true, label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
+                  foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
+                  script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
+      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
+                  allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
+                  foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+      // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
+      // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
+      // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
+      bossSyndicate: { label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                         ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 18, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 50, from: 'boss', msg: 'MORE SCATS!' }] } },
+      bossChoir: { label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
+                         ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
+      bossAuthority: { label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
+                         ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 45, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+      finale:   { label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
+                  roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
+                         ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }],
+                         ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
+                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
+    },
+    // Which mission types can appear in each row of a sector (rows count from 0).
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
+    // What a convoy freighter's cargo pays when you destroy it (convoy raid)
+    cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
+    // Mission scripts (run/objectives.js)
+    objectives: { altMargin: 150, ambushDistance: 650, waveDistance: 1700 },
+  },
+
+  // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
+  maps: { default: 'orbit' },
+
   // --- The world ---
   world: {
     starCount: 4000,
     starRadius: 5000,
     dustCount: 700,         // speed-streak specks around the ship
     dustBox: 160,           // size of the cube of dust around the ship
-    asteroidCount: 90,
+    asteroidCount: 35,       // a few rocks around the station (none near it)
     asteroidFieldSize: 3000, // asteroids wrap around so the field feels endless
-    gateCount: 8,           // glowing rings to fly through (landmarks)
-    planetDistance: 3300,
-    planetRadius: 650,
     sunDistance: 4300,
+    sunDir: [-0.5, 0.35, -0.75],   // where the sun (or the neutron star) is
+    light: { sun: 0xfff2dd, sunIntensity: 2.6, sky: 0x6677aa, ground: 0x151018, hemi: 0.7, glow: 0xffffff, glowSize: 1100 },
+    arenaCentre: [-450, 330, -850], // with no station: where the opposing teams gather round at the start
+  },
+
+  // --- The planet (src/world/planet.js): a real, huge world you can fly toward ---
+  // Positions are metres from where you start. Altitude = distance above the surface.
+  planet: {
+    enabled: true,
+    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js)
+    palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands
+    rings: null,             // ice giant: { inner, outer, lat (deg: how high the ring arc stands), azimuth (deg), color }
+    warnText: 'ATMOSPHERIC ENTRY', // the cockpit warning sign inside the danger zone
+    direction: [0.2, -0.97, -0.1], // which way the planet's centre lies from the start (mostly below you, like low orbit)
+    radius: 120000,          // 120 km: you see a gently curved horizon, never the whole disc
+    startAlt: 1200,          // altitude of the fight arena at the start (the surface is this far below)
+    tilt: -0.6, spin: 0.8,    // turns the planet (radians) to choose which part of the world lies below the arena
+    visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
+    entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
+    glow: true,              // blue atmosphere glow around the limb and a blue edge on the surface. It is masked to the horizon and below, so the sky overhead stays black
+    haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
+    damageAlt: 650,          // below this the hull starts burning
+    damageMin: 1.2,          // damage per second just inside the burn zone...
+    damageMax: 10,           // ...rising toward this the deeper (and longer) you stay (shields 10 + hull 10 = 20 points)
+    rampSeconds: 8,          // how long in the burn zone for the exposure part of the ramp to reach full
+    tickSeconds: 0.4,        // damage lands in ticks this far apart (keeps sound and rumble sane)
+    aiMargin: 250,           // AI ships start steering away this far above the atmosphere top
+    aiLookSeconds: 3,        // ...looking this many seconds ahead
+    textureSize: [1024, 512],// painted once at start-up
+    heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)
+    atmosphereColor: 0x4f9bff,
+    cloudColor: [0.72, 0.72, 0.72], // cloud tops (the ice giant's are pale cyan)
+    disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
+  },
+
+  // --- Cockpit instruments (src/ship/instruments.js) ---
+  // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
+  cockpit: {
+    detail: true,            // the lived-in detail layer (src/ship/cockpitDetail.js): switches, dials, screens, fan...
+    radarRange: 1500,        // metres from the centre of the radar disc to its rim
+    radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
+    stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
+    throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)
+    throttleFull: -0.6,      // ...and at full throttle (leaning away from you)
+    stickPos: [0.28, -0.5, -0.5],     // base of the flight stick (right hand)
+    throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
+    wireRadius: 0.05,        // size (metres) of the target hologram
+    colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
+    // see-through glass above and below the seat in every cockpit (src/ship/glass.js), for spatial awareness in VR
+    glass: { tint: 0x9fd8ff, opacity: 0.06, edge: 0.45 },
+  },
+
+  // --- Rhythm mode (src/rhythm/*): an optional on-beat firing game, switched on from the launch screen ---
+  // Everything about it lives here. With the launch-screen switch off, none of this runs.
+  rhythm: {
+    enabled: true,          // the launch-screen switch starts here (your choice is then remembered; Rhythm is the default since 14 Dec)
+    bpm: 84,                // fallback only: each track in src/rhythm/tracks.js sets its own BPM (kept at 80-90)
+    // Timing: how many seconds either side of a beat a press may land for each grade. Outside `window` it is a miss.
+    perfect: 0.07,          // PERFECT (was 0.05)
+    good: 0.17,             // GOOD (was 0.14)
+    window: 0.23,           // FAIR: the outer edge (keep it, plus the metronome upgrade's 0.04, under half a beat = 0.33 s at 90 BPM)
+    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
+    lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
+    damageMult: 3,          // a GOOD shot hits this hard (normal bolts do 1)
+    perfectMult: 1.5,       // ...times this for a PERFECT shot (4.5)
+    fairMult: 0.5,          // ...times this for a FAIR shot (1.5)
+    boltScale: 2.0,         // heavy bolts are this much fatter
+    aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
+    aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
+    startDelay: 0.8,        // seconds from launch to the first beat
+    musicVolume: 0.9,       // synthwave level (effects use audio.volume)
+    haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)
+    padRumble: true,        // soft tick in the Xbox pad too
+    hapticStrength: 0.22,
+    // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and
+    // put back afterwards, so the normal game is untouched. Slower ships and a wider gimbal give you time to
+    // line up and fire on the pulse instead of chasing.
+    overrides: {
+      'flight.minSpeed': 20, 'flight.maxSpeed': 110, 'flight.boostMultiplier': 1.5,
+      'flight.maxPitchRate': 85, 'flight.maxYawRate': 74, 'flight.maxRollRate': 90,
+      'enemy.cruiseSpeed': 60, 'enemy.minSpeed': 40, 'enemy.maxSpeed': 110, 'enemy.boostMultiplier': 1.3, 'enemy.boostRange': 600,
+      'enemy.turnRate': 92, 'enemy.spawnMin': 450, 'enemy.spawnMax': 650,
+      'weapons.gimbal.coneDeg': 10, 'enemy.gimbalDeg': 10, 'enemy.fireConeDeg': 9, 'enemy.fireRange': 850,
+    },
   },
 };
+
+// Faction classes start from their base class (CONFIG.classes.list[k].base): its numbers are copied in, the class's own go on top
+// (flight / thrusters / defences / weapons multipliers multiply; ai.mult multiplies, ai.abs replaces). Then each faction's AI flavour
+// (CONFIG.factions[f].ai.mult / abs) goes onto every class of that faction.
+export const baseClass = (k) => (CONFIG.classes.list[k] && CONFIG.classes.list[k].base) || k;
+export const factionOf = (k, fallback = null) => (CONFIG.classes.list[k] && CONFIG.classes.list[k].faction) || fallback;
+(function deriveFactionClasses() {
+  const L = CONFIG.classes.list;
+  const mulMerge = (a = {}, b = {}) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = (o[k] ?? 1) * v; return o; };
+  for (const [k, C] of Object.entries(L)) {
+    if (!C.base || !L[C.base]) continue;
+    const B = L[C.base];
+    const out = { ...B, ...C };
+    for (const g of ['flight', 'thrusters', 'defenses', 'weapons']) if (B[g] || C[g]) out[g] = mulMerge(B[g], C[g]);
+    out.ai = { mult: mulMerge((B.ai || {}).mult, ((C.ai || {}).mult)), abs: { ...((B.ai || {}).abs || {}), ...(((C.ai || {}).abs) || {}) } };
+    L[k] = out;
+  }
+  for (const [k, C] of Object.entries(L)) {
+    const F = C.faction && CONFIG.factions[C.faction];
+    if (!F || !F.ai) continue;
+    const ai = C.ai || { mult: {}, abs: {} };
+    C.ai = { mult: mulMerge(ai.mult, F.ai.mult), abs: { ...(F.ai.abs || {}), ...(ai.abs || {}) } };
+    if (F.ai.fleeHullFrac !== undefined && C.ai.abs.fleeHullFrac === undefined) C.ai.abs.fleeHullFrac = F.ai.fleeHullFrac;
+  }
+})();

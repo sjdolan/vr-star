@@ -1,0 +1,43 @@
+// Node check of phase 5b data: every sector's missions build, foes are the owner's ships, bosses thin out with standing.
+import { CONFIG } from '../src/config.js';
+import { missionSpec, missionDef, factionText } from '../src/run/missions.js';
+import { makeSector, makeRng } from '../src/run/map.js';
+import { MAPS, MAP_KEYS } from '../src/maps.js';
+import { STORY, storyLines } from '../src/run/story.js';
+let bad = 0; const fail = (m) => { console.log('FAIL', m); bad++; };
+const R = CONFIG.run;
+console.log('lobby maps:', MAP_KEYS.join(','));
+R.sectors.forEach((sec, si) => {
+  if (!MAPS[sec.map] || !MAPS[sec.bossMap]) fail(`map missing ${sec.id}`);
+  if (!R.missions[sec.boss]) fail(`boss missing ${sec.id}`);
+  for (const id of ['arrive_' + sec.id, 'boss_' + sec.id, 'beaten_' + sec.id]) if (!STORY[id]) fail('story ' + id);
+  const m = makeSector(sec, makeRng(42 + si), si);
+  if (m.rows.length !== sec.rows + 1 || sec.levels.length > sec.rows) fail(`${sec.id}: ${m.rows.length - 1} rows before the boss`);
+  const kinds = new Set();
+  for (const row of m.rows) for (const n of row) {
+    kinds.add(n.kind);
+    if (!R.missions[n.kind] && !R.nodes[n.kind] && n.kind !== 'boss') fail('kind ' + n.kind);
+    if (!R.missions[n.kind] && n.kind !== 'boss') continue;
+    const sp = missionSpec(n.kind, 'talon', sec, n.row, si, { authority: 0, syndicate: 0 });
+    if (sp.lobby.slots.length !== CONFIG.lobby.maxPilots) fail('slots ' + n.kind);
+    for (const sl of sp.lobby.slots.filter((x) => x.on && x.team === 2)) {
+      const C = CONFIG.classes.list[sl.ship];
+      if (!C) { fail('no class ' + sl.ship); continue; }
+      const fac = C.faction || sl.faction;
+      if (sec.faction && fac !== sec.faction) fail(`${sec.id} ${n.kind} foe ${sl.ship} faction ${fac}`);
+    }
+  }
+  const boss = missionSpec('boss', 'talon', sec, sec.rows, si, { authority: 0, syndicate: 0 });
+  console.log(`${sec.id}: map ${sec.map}, boss ${boss.key} on ${boss.map}, level ${boss.level}, kinds ${[...kinds].join(' ')}`);
+  console.log('   boss foes:', boss.lobby.slots.filter((x) => x.on && x.team === 2).map((x) => `${x.ship}${x.name ? '(' + x.name + ')' : ''}${x.hold ? '[' + x.hold + ']' : ''}`).join(' '));
+  for (const lv of [2, 4, 5]) {
+    const sp = missionSpec('boss', 'talon', sec, sec.rows, si, { authority: lv, syndicate: lv }, () => 0.1);
+    const foes = sp.lobby.slots.filter((x) => x.on && x.team === 2).length, allies = sp.lobby.slots.filter((x) => x.on && x.team === 1).length;
+    console.log(`   standing ${lv}: foes ${foes}, allies ${allies} (dropped ${sp.dropped}, defectors ${sp.defectors}, helpers ${sp.helpers})`);
+  }
+  for (const id of ['arrive_' + sec.id, 'boss_' + sec.id]) storyLines(id, { standing: { authority: 3, syndicate: 3 } });
+});
+console.log(factionText('2 ARP scavengers + a SAWTOOTH claim-jumper', 'syndicate'));
+console.log(factionText('three BOOTLEG freighters', 'authority'));
+console.log(bad ? `${bad} FAILURES` : 'ALL OK');
+process.exit(bad ? 1 : 0);

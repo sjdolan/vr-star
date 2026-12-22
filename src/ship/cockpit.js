@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// cockpit.js - the original "Kestrel" cockpit, built from simple boxes.
+// cockpit.js - the fighter cockpits (Talon and Kestrel canopy shells), built from simple shapes.
 //
 // Everything is a child of the ship, so it never moves relative to the player:
 // a steady frame of reference is the best cure for VR motion sickness.
@@ -10,16 +10,41 @@
 // the seat) and simple hand models that follow the controllers.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { createBeamLog } from './litStrip.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
+import { metalTexture, uvBox } from './textures.js';
+import { glassPane, glassMesh } from './glass.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // A box with its centre at `p` and size `s` (a, b, c).
 function box(p, s) {
-  const g = new THREE.BoxGeometry(s[0], s[1], s[2]);
+  const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]);
   g.translate(p[0], p[1], p[2]);
   return g;
+}
+
+// A chunky octagonal tube from a to b with ribbed collars along it: the armoured cockpit struts.
+const UP = V(0, 1, 0);
+function tube(a, b, t) {
+  const A = V(...a), B = V(...b), len = A.distanceTo(B), r = t * 0.55;
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, B.clone().sub(A).normalize());
+  const mid = A.clone().add(B).multiplyScalar(0.5);
+  const M = new THREE.Matrix4().compose(mid, q, V(1, 1, 1));
+  const parts = [];
+  const mk = (rad, l, y) => {
+    const g = new THREE.CylinderGeometry(rad, rad, l, 8);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rad * 6.28 / 0.3, uv.getY(i) * l / 0.3);
+    g.translate(0, y, 0); g.applyMatrix4(M); return g;
+  };
+  parts.push(mk(r, len, 0));
+  if (t >= 0.045) {
+    const n = Math.max(1, Math.floor(len / 0.2));
+    for (let k = 1; k <= n; k++) parts.push(mk(r * 1.28, 0.028, -len / 2 + (k / (n + 1)) * len));   // ribbed collars
+    parts.push(mk(r * 1.4, 0.07, -len / 2 + 0.035), mk(r * 1.4, 0.07, len / 2 - 0.035));            // end sleeves
+  }
+  return parts;
 }
 
 // A thin beam from point a to point b (a canopy strut).
@@ -32,90 +57,184 @@ function strut(a, b, t = 0.035) {
 }
 const mirrorX = (v) => [-v[0], v[1], v[2]];
 
+// Each fighter has its own canopy shell (the dash, panels, stick and throttle are shared, see instruments.js):
+//   talon   - heavy and armoured: thick ribbed struts, a visor brow, cheek armour, an armoured skylight
+//   bassdrop - the heavy bomber: the thickest struts, a wide armoured brow, a twin glass roof and a big glass bomb-sight window in the floor
+//   kestrel - a light fighter's frameless bubble: no A-pillars, a glass dome, one rear hoop, pale paint, lit bars on the dash
+// Both have glass under and around the seat (a see-through floor) so you can feel where "down" is in VR.
 export function createCockpit(ship) {
   const root = new THREE.Group();
   root.name = 'cockpit';
   ship.add(root);
+  const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xf0f8f6, emissive: 0x1d2625 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x9a4f0e, toneMapped: false });
+  // the Kestrel's frame is pale, light-alloy blue-grey; the Talon keeps the dark green-grey armour
+  const kestrelMat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), color: 0xc9d6e6, emissive: 0x1a2230 });
+  // the Bass Drop's frame is warm bronze-grey like its hull
+  const bassMat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), color: 0xd8bea4, emissive: 0x2a1e14 });
+  const shells = { talon: buildShell('talon', hullMat, glowMat), kestrel: buildShell('kestrel', kestrelMat, glowMat), bassdrop: buildShell('bassdrop', bassMat, glowMat) };
+  for (const k in shells) root.add(shells[k]);
+  let variant = 'talon';
+  const setVariant = (key) => { variant = shells[key] ? key : 'talon'; for (const k in shells) shells[k].visible = k === variant; };
+  setVariant('talon');
+  // glowMat: the light strips (rhythm mode pulses them). setVariant('talon' | 'kestrel') picks the shell.
+  // setTint(colour | null): a faction's fighter (phase 5a) paints the frame in its colour; null = the class's own paint
+  const frameMats = [hullMat, kestrelMat, bassMat], own = frameMats.map((m) => [m.color.getHex(), m.emissive.getHex()]);
+  const setTint = (c) => frameMats.forEach((m, i) => { m.color.setHex(c == null ? own[i][0] : c); if (c == null) m.emissive.setHex(own[i][1]); else m.emissive.setHex(c).multiplyScalar(0.14); });
+  return { object: root, glowMat, setVariant, setTint, get variant() { return variant; }, update() {} };
+}
 
-  const hullMat = new THREE.MeshLambertMaterial({ color: 0x3a4454, emissive: 0x141a24 });
-  const trimMat = new THREE.MeshLambertMaterial({ color: 0x6b7a92, emissive: 0x1c2433 });
-
-  // --- Hull: struts, seat, floor and side consoles, merged into ONE mesh ---
-  const hull = [];
+function buildShell(kind, hullMat, glowMat) {
+  const group = new THREE.Group(); group.name = 'shell-' + kind;
+  const heavy = kind !== 'kestrel', bass = kind === 'bassdrop';
+  // --- Hull: canopy beams, seat, walls, merged into ONE mesh ---
+  // Built so it looks right in every direction in VR, with nothing in the forward view.
+  const hull = [], glow = [], glass = [];
+  const beamLog = createBeamLog();
+  const k = bass ? 1.5 : heavy ? 1.2 : 0.85;   // strut thickness: the Talon is armoured, the Kestrel is light
+  // [from, to, thickness]: the front pillars are chunky like armoured A-pillars.
   const struts = [
-    [[-0.65, -0.32, -0.75], [-0.40, 0.50, -0.30]],   // front pillar (left)
-    [[-0.425, 0.42, -0.48], [0.425, 0.42, -0.48]],   // front header (above the line of sight)
-    [[0, 0.42, -0.48], [0, 0.55, 0.40]],             // roof spine
-    [[-0.40, 0.50, -0.30], [-0.55, 0.30, 0.50]],     // roof side rail (left)
-    [[-0.55, 0.30, 0.50], [-0.60, -0.40, 0.50]],     // rear pillar (left)
-    [[-0.55, 0.30, 0.50], [0.55, 0.30, 0.50]],       // rear bow
-    [[-0.65, -0.32, -0.75], [-0.72, -0.32, 0.50]],   // side sill (left)
+    [[-1.0, -0.4, -0.85], [-0.9, -0.4, 0.62], 0.075 * k],                // side sill (left)
   ];
-  for (const [a, b] of struts) {
-    hull.push(strut(a, b));
-    if (a[0] !== 0 || b[0] !== 0) { // mirror onto the right side (skip centre/cross pieces)
-      if (!(a[0] === -b[0] && a[1] === b[1])) hull.push(strut(mirrorX(a), mirrorX(b)));
+  // the Talon's armoured A-pillars carry the lit bars; the Kestrel has none: its windscreen is the frameless bubble
+  if (heavy && !bass) struts.push([[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.085]);
+  if (heavy && !bass) struts.push([[-0.42, 0.52, -0.30], [0.42, 0.52, -0.30], 0.055 * k]);   // brow (joins the pillar tops, above the view)
+  if (heavy && !bass) struts.push(
+    [[0, 0.58, -0.30], [0, 0.58, 0.62], 0.05 * k],            // roof spine
+    [[-0.42, 0.52, -0.30], [-0.55, 0.30, 0.62], 0.065 * k],   // roof side rail (left)
+    [[-0.55, 0.30, 0.62], [-0.82, -0.4, 0.62], 0.065 * k],    // rear pillar (left)
+    [[-0.55, 0.30, 0.62], [0.55, 0.30, 0.62], 0.055 * k],     // rear bow
+    [[-0.5, 0.40, 0.0], [0.5, 0.40, 0.0], 0.035],             // roof rib (middle)
+    [[-0.5, 0.35, 0.3], [0.5, 0.35, 0.3], 0.035],             // roof rib (rear)
+    [[-0.9, -0.4, 0.0], [-0.47, 0.42, 0.0], 0.07],            // mid side pillar (left)
+    [[-0.748, 0, -0.61], [-0.69, 0, 0], 0.05],                // armoured side-window rails (left), front pane
+    [[-0.69, 0, 0], [-0.666, 0, 0.62], 0.05],                 // ...and rear pane
+  );
+  // The Bass Drop is a bomber's greenhouse: three big octagonal hoops (front, middle, rear) tied by long roof and shoulder rails,
+  // instead of the Talon's sloping A-pillars. Wide and low, with armoured knuckles at the corners.
+  if (bass) {
+    const ring = (z, w, top, t) => {
+      const P = [[-w, -0.4], [-w, 0.12], [-w * 0.62, top], [w * 0.62, top]];   // the left half, then the cross piece over the top (the right half is mirrored below)
+      for (let i = 0; i < P.length - 1; i++) struts.push([[P[i][0], P[i][1], z], [P[i + 1][0], P[i + 1][1], z], t]);
+    };
+    ring(-0.5, 1.12, 0.62, 0.1); ring(0.12, 1.0, 0.6, 0.085); ring(0.66, 0.9, 0.52, 0.085);
+    struts.push([[-0.7, 0.62, -0.5], [-0.62, 0.6, 0.12], 0.07], [[-0.62, 0.6, 0.12], [-0.56, 0.52, 0.66], 0.07]);                          // roof rails (left; the mirror is added below)
+    struts.push([[-1.12, 0.12, -0.5], [-1.0, 0.12, 0.12], 0.075], [[-1.0, 0.12, 0.12], [-0.9, 0.12, 0.66], 0.075]);                        // shoulder rails
+  }
+  for (const [a, b, t] of struts) {
+    hull.push(...tube(a, b, t));
+    const cross = a[0] === -b[0] && a[1] === b[1]; // centre cross-pieces are not mirrored
+    if (!cross && (a[0] !== 0 || b[0] !== 0)) hull.push(...tube(mirrorX(a), mirrorX(b), t));
+    // A thin glowing light strip along the inside of the big beams (toward the pilot).
+    if (heavy) {
+      // the Talon's chunky ribbed tubes: the strip is laid on the pilot-facing side, clear of the collars
+      beamLog.add(a, b, t);
+      if (!cross && (a[0] !== 0 || b[0] !== 0)) beamLog.add(mirrorX(a), mirrorX(b), t);
+    } else if (t >= 0.045) {
+      const o = t * 0.6; // sits on the skin of the thicker tube, facing the pilot
+      const off = (v, sx) => [v[0] + sx * o * 0.75, v[1], v[2] + o * 0.65];
+      glow.push(strut(off(a, 1), off(b, 1), 0.008));
+      if (!cross && (a[0] !== 0 || b[0] !== 0)) glow.push(strut(off(mirrorX(a), -1), off(mirrorX(b), -1), 0.008));
     }
   }
+  if (heavy) glow.push(...beamLog.strips(0.05, null, V(0, 0, 0.15), 0.72));
+  // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
+  const bulkTop = heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
   hull.push(
-    box([0, -1.1, -0.1], [1.5, 0.04, 1.8]),        // floor
     box([0, -0.72, 0.25], [0.55, 0.1, 0.6]),       // seat cushion
     box([0, -0.2, 0.55], [0.5, 1.0, 0.1]),         // seat back
     box([0, 0.2, 0.6], [0.3, 0.22, 0.1]),          // headrest
-    box([0, -0.72, -0.6], [1.2, 0.8, 0.5]),        // console under the dash
-    box([-0.64, -0.36, 0.0], [0.2, 0.08, 0.8]),    // side console (left)
-    box([0.64, -0.36, 0.0], [0.2, 0.08, 0.8]),     // side console (right)
+    box([0, -0.93, 0.25], [0.2, 0.34, 0.24]),      // seat pedestal
+    box([0, -1.08, 0.25], [0.5, 0.04, 0.5]),       // pedestal foot
+    box([0, (bulkTop - 1.15) / 2, 0.92], [1.9, bulkTop + 1.15, 0.06]), // rear bulkhead (behind the seat)
+    box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
+    box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
+    box([-0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),    // armrest ledge (left)
+    box([0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),     // armrest ledge (right)
+    box([-0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),     // rear bulkhead ribs
+    box([0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),
   );
-  root.add(new THREE.Mesh(mergeGeometries(hull), hullMat));
-
-  // --- Dash: tilted slab below the line of sight, with glowing gauges ---
-  const dash = new THREE.Group();
-  dash.position.set(0, -0.34, -0.62);
-  dash.rotation.x = 0.4; // tilt the top face toward the pilot
-  root.add(dash);
-  dash.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.4), trimMat));
-
-  const dark = new THREE.MeshBasicMaterial({ color: 0x0b0e12 });
-  const flat = (w, h, mat, x, z) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    m.rotation.x = -Math.PI / 2; // lie flat on top of the dash
-    m.position.set(x, 0.052, z);
-    dash.add(m);
-    return m;
-  };
-
-  // A horizontal bar gauge. Returns a function setValue(0..1).
-  function barGauge(x, z, width, color) {
-    flat(width + 0.02, 0.055, dark, x, z);
-    const mat = new THREE.MeshBasicMaterial({ color });
-    const fill = flat(1, 0.035, mat, x - width / 2, z);
-    fill.position.y = 0.055;
-    fill.geometry.translate(0.5, 0, 0); // grow from the left edge
-    fill.scale.x = 0.001;
-    // tick marks
-    const tickMat = new THREE.MeshBasicMaterial({ color: 0x8aa0b8 });
-    for (let i = 0; i <= 4; i++) flat(0.004, 0.02, tickMat, x - width / 2 + (width * i) / 4, z + 0.05).position.y = 0.055;
-    return { set: (v) => { fill.scale.x = Math.max(0.001, v * width); }, mat };
+  // --- glass floor: a framed window under your feet and seat, a solid keel under the pedals (the Bass Drop: a glass bomb-sight window instead) ---
+  if (bass) { for (const sx of [-1, 1]) hull.push(box([sx * 0.27, -1.1, -0.62], [0.06, 0.04, 0.96])); glass.push(glassPane([0, -1.12, -0.62], 0.48, 0.96)); }
+  hull.push(
+    ...(bass ? [] : [box([0, -1.1, -0.62], [0.5, 0.04, 0.96])]),      // keel (pedal well)
+    box([0, -1.1, 0.84], [1.9, 0.04, 0.16]),       // rear floor strip
+    box([0, -1.1, -1.05], [1.9, 0.04, 0.1]),       // front floor strip (under the dash)
+  );
+  for (const z of [-0.14, 0.76]) hull.push(...tube([-0.9, -1.1, z], [0.9, -1.1, z], 0.05));
+  for (const x of [-0.6, -0.25, 0.25, 0.6]) hull.push(...tube([x, -1.11, -1.0], [x, -1.11, 0.78], 0.035));
+  glass.push(glassPane([0, -1.12, -0.12], 1.86, 1.86));
+  if (heavy) {
+    // --- Talon armour: a visor brow over the windscreen, armour cladding on the A-pillars, cheek plates ---
+    if (!bass) hull.push(...chamfer([0, 0.6, -0.36], [1.0, 0.09, 0.2], -0.35));             // visor brow
+    if (bass) for (const sx of [-1, 1]) for (const [z, w, top] of [[-0.5, 1.12, 0.62], [0.12, 1.0, 0.6], [0.66, 0.9, 0.52]]) {   // armoured knuckles at the hoop corners
+      hull.push(box([sx * w, 0.12, z], [0.16, 0.2, 0.2]), box([sx * w * 0.62, top, z], [0.2, 0.1, 0.2]), box([sx * w, -0.4, z], [0.18, 0.12, 0.2]));
+    }
+    if (!bass) for (const sx of [-1, 1]) {
+      const A = V(sx * 1.0, -0.4, -0.85), Bp = V(sx * 0.42, 0.52, -0.30);
+      hull.push(cladding(A.toArray(), Bp.toArray(), sx));                            // pillar cladding plates
+      hull.push(...chamfer([sx * 0.97, -0.3, -0.15], [0.06, 0.16, 1.3], 0, sx * 0.25)); // cheek armour along the sill
+      for (let n = 0; n < 5; n++) hull.push(box([sx * 1.0, -0.3, -0.7 + n * 0.3], [0.03, 0.05, 0.05])); // armour bolts
+    }
+    // armoured skylight: a framed glass roof light ahead of the overhead panel, solid roof behind it
+    hull.push(bass ? box([0, 0.60, 0.85], [1.15, 0.04, 0.24]) : box([0, 0.60, 0.61], [1.15, 0.04, 0.72]));   // solid roof (behind the skylight; the Bass Drop's is short: a second glass pane sits ahead of it)
+    for (const x of [-0.45, 0.45]) hull.push(box([x, 0.60, -0.03], [0.06, 0.05, 0.56]));  // skylight side frames
+    hull.push(box([0, 0.60, -0.29], [0.96, 0.05, 0.05]));
+    glass.push(glassPane([0, 0.6, -0.03], 0.86, 0.52));
+    if (bass) {   // twin glass roof: a second skylight pane behind the first, and a heavier brow
+      hull.push(box([0, 0.6, 0.3], [1.0, 0.05, 0.05]));
+      glass.push(glassPane([0, 0.6, 0.52], 0.9, 0.42));
+      hull.push(box([0, 0.66, -0.5], [1.4, 0.06, 0.1]));   // heavy forward header across the top of the windscreen
+    }
+  } else {
+    // --- Kestrel bubble: a glass dome from the sills up, one slim rear hoop, a light strip along each sill ---
+    const C = V(0, -0.4, -0.02), R = V(1.05, 1.02, 1.1);
+    const dome = new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(R.x, R.y, R.z); dome.translate(C.x, C.y, C.z);
+    glass.push(dome);
+    const zh = 0.42, f = Math.sqrt(1 - ((zh - C.z) / R.z) ** 2), pts = [];
+    for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; pts.push(V(Math.cos(a) * R.x * f * 0.985, C.y + Math.sin(a) * R.y * f * 0.985, zh)); }
+    const hoop = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.03, 8, false);
+    hull.push(hoop.index ? hoop.toNonIndexed() : hoop);
+    const gp = pts.map((p) => p.clone().multiplyScalar(0.96).setZ(zh + 0.04).setY(C.y + (p.y - C.y) * 0.96));
+    const gh = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gp), 24, 0.006, 4, false);
+    glow.push(gh.index ? gh.toNonIndexed() : gh);
+    hull.push(box([0, 0.66, 0.92], [1.9, 0.08, 0.12]));                        // turtle-deck cap on the bulkhead
+    // a low coaming round the dash top where the bubble meets the nose, with a light strip
+    const co = [V(-0.95, -0.36, -0.6), V(-0.8, -0.27, -0.98), V(0, -0.22, -1.08), V(0.8, -0.27, -0.98), V(0.95, -0.36, -0.6)];
+    const cg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(co), 28, 0.035, 8, false);
+    hull.push(cg.index ? cg.toNonIndexed() : cg);
+    const cgl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(co.map((p) => p.clone().add(V(0, 0.035, 0.02)))), 28, 0.006, 4, false);
+    glow.push(cgl.index ? cgl.toNonIndexed() : cgl);
   }
+  const flat = (g) => (g.index ? g.toNonIndexed() : g);
+  group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat));
+  // light strips: along the beams, the rear bulkhead (and the roof edge on the Talon); dim orange, always visible
+  glow.push(box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [1.2, 0.01, 0.01]));
+  if (heavy) glow.push(box([-0.3, 0.575, 0.6], [0.03, 0.008, 0.6]), box([0.3, 0.575, 0.6], [0.03, 0.008, 0.6]));
+  glow.push(box([0, -1.07, -0.14], [1.7, 0.008, 0.012]), box([0, -1.07, 0.76], [1.7, 0.008, 0.012]));   // floor frame edge lights
+  group.add(new THREE.Mesh(mergeGeometries(glow.map(flat)), glowMat));
+  group.add(glassMesh(mergeGeometries(glass.map(flat))));
+  return group;
+}
 
-  const speedBar = barGauge(-0.28, 0.0, 0.4, 0x35e0ff);
-  const throttleBar = barGauge(0.28, 0.0, 0.4, 0x7dff6b);
-  // Boost lamp in the middle: dim when idle, bright amber when the afterburner is on.
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0x3a2a10 });
-  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.035, 20), lampMat);
-  lamp.rotation.x = -Math.PI / 2; lamp.position.set(0, 0.055, 0); dash.add(lamp);
-
-  const idle = new THREE.Color(0x3a2a10), hot = new THREE.Color(0xffa31a);
-  return {
-    object: root,
-    // Called every frame by the entity list.
-    update(dt, ctx) {
-      const s = ctx.flight.state;
-      speedBar.set(s.speedFraction);
-      throttleBar.set(s.throttle);
-      lampMat.color.copy(s.boosting ? hot : idle);
-    },
-  };
+// A box with chamfered (cut) top edges, tilted by rx about X and rz about Z: armour plating.
+function chamfer(p, s, rx = 0, rz = 0) {
+  const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]);
+  const cap = uvBox(new THREE.BoxGeometry(s[0] * 0.8, s[1] * 0.4, s[2] * 0.85), s[0], s[1], s[2]); cap.translate(0, s[1] * 0.6, 0);
+  const m = new THREE.Matrix4().compose(V(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), V(1, 1, 1));
+  g.applyMatrix4(m); cap.applyMatrix4(m);
+  return [g, cap];
+}
+// Flat armour plates bolted along the outside of an A-pillar.
+function cladding(a, b, sx) {
+  const A = V(...a), B = V(...b), len = A.distanceTo(B);
+  const g = uvBox(new THREE.BoxGeometry(0.15, 0.05, len * 0.7), 0.15, 0.05, len * 0.7);
+  const dir = B.clone().sub(A).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir);
+  const out = V(sx * 0.06, 0.02, -0.05);
+  g.applyMatrix4(new THREE.Matrix4().compose(A.clone().lerp(B, 0.5).add(out), q, V(1, 1, 1)));
+  return g;
 }
 
 // Little stylised "hands" that follow the controllers (stick / throttle grips).
@@ -145,7 +264,10 @@ export function createSeatCalibration(rig, camera) {
       if (requested) pending = true;
       if (!pending) return;
       if (camera.position.y < 0.3) return; // headset not tracking yet; try next frame
-      rig.position.set(seat.x - camera.position.x, seat.y - camera.position.y, seat.z - camera.position.z);
+      // turn the play-space to face the way the seat faces (a turret pod), then slide it so the head lands on the seat
+      if (seat.q) rig.quaternion.copy(seat.q); else rig.quaternion.identity();
+      const h = camera.position.clone().applyQuaternion(rig.quaternion);
+      rig.position.set(seat.x - h.x, seat.y - h.y, seat.z - h.z);
       pending = false;
     },
   };

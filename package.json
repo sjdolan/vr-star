@@ -8,7 +8,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "test": "node scripts/test-xr-input.mjs"
+    "test": "node scripts/test-xr-input.mjs && node scripts/test-rhythm.mjs && node scripts/test-thrusters.mjs && node scripts/test-arches.mjs && node scripts/test-throttle.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

@@ -1,0 +1,214 @@
+// ---------------------------------------------------------------------------
+// shipShapes.js - collision shapes for ship-to-ship crashes, in each ship's own space (x right, y up, -z forward).
+//   probes: spheres [x, y, z, r] that are tested against the OTHER ship's solid parts
+//   boxes:  boxes   [cx, cy, cz, hx, hy, hz] (centre + half sizes) that make a big ship solid; a ship with no boxes is
+//           solid by its probe spheres
+// The corvette is a compound: hull, wing/sponson slab, bridge tower, engine block (so a fighter can fly
+// under the wings or over the deck, but not through the hull). Fighters are a few spheres.
+// The corvette's origin is the pilot's eye, high in the bridge tower: the hull's centre line sits ~5 m below it.
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+
+const shapes = {
+  talon: {
+    probes: [[0, 0, -6, 2.4], [0, 0, -1, 3.2], [0, 0, 4, 2.8], [-4.6, 0, 2, 2.2], [4.6, 0, 2, 2.2]],
+  },
+  kestrel: {
+    probes: [[0, 0.2, -3.5, 2.0], [0, 0.2, 1.2, 2.4], [-2.4, 0, 2.5, 1.4], [2.4, 0, 2.5, 1.4]],
+  },
+  bassdrop: {
+    probes: [[0, 0, -7, 2.6], [0, 0, -2, 3.6], [0, 0, 3, 3.6], [-3.6, 0, 3, 2.6], [3.6, 0, 3, 2.6], [-6, 0, 1, 2], [6, 0, 1, 2], [0, -1, -5, 2]],
+  },
+  corvette: {
+    boxes: [
+      [0, -5.2, -2.5, 9.5, 4.2, 22.5],   // main hull
+      [0, -2.3, -7.5, 14, 1.2, 14],      // wing / sponson slab
+      [0, 0.1, 0.8, 5.4, 4.5, 11.8],     // bridge tower
+      [0, -5.1, 19.5, 9, 2.2, 2.6],      // engine block
+    ],
+    probes: [],
+  },
+};
+// The destroyers (destroyerModels.js), designed round their hull centre and then moved so the pilot's eye in the
+// bridge is the origin: boxes in design coordinates, shifted by the eye below.
+const DESTROYER_BOXES = {
+  lance: { eye: [0, 10.1, 2.1], boxes: [
+    [0, 0, -5, 9.5, 5.3, 35],      // main hull
+    [0, 0, -46, 5.5, 3.2, 12],     // tapering bow
+    [0, 0, 44, 7.5, 5, 13],        // stern + engines
+    [0, 8.5, 6, 3.5, 3.2, 6],      // bridge tower
+    [0, 1.5, 38, 16.5, 3.5, 8],    // stern wings and fins
+  ] },
+  bastion: { eye: [0, 10.6, 9.1], boxes: [
+    [0, 0, 0, 12, 6.6, 38],        // hex hull
+    [0, 0, -42, 6, 3.5, 6],        // wedge bow
+    [0, 0, 4, 17.5, 3.6, 28],      // flank sponsons and turrets
+    [0, 9, 14, 5, 3, 7],           // command block
+    [0, -6.8, 2, 4, 1, 30],        // keel
+  ] },
+  // the faction gunboats (factionModels.js, origin at the hull centre)
+  hihat: { eye: [0, 0, 0], boxes: [
+    [0, 0.3, -20, 4.2, 3.2, 6],    // the cab and its nose cylinder
+    [0, 0, -1, 6, 6, 13],          // spine and cargo pods
+    [0, 0, 19.5, 5.5, 3.6, 5],     // engine block
+    [0, 10.8, -13, 4.2, 0.6, 4.2], // the hi-hat dishes
+  ] },
+  tamburo: { eye: [0, 0, 0], boxes: [
+    [0, 0, 0, 9.2, 9.2, 11],       // the drum
+    [0, 0, -14, 6.6, 6.6, 3.6],    // domed bridge
+    [0, 0, 13.5, 7, 7, 3.2],       // nozzle ring
+  ] },
+  canticle: { eye: [0, 0, 0], boxes: [
+    [0, 1.5, 0, 5.4, 6.6, 17.8],   // nave + roof
+    [-6.2, 5, -7, 2.6, 3.4, 2.6], [6.2, 5, -7, 2.6, 3.4, 2.6],   // bell towers
+    [-4.2, 11, 13, 2.2, 8, 2.2], [4.2, 11, 13, 2.2, 8, 2.2],     // stern spires
+    [0, 0, 21, 5.6, 4.6, 3.4],     // the organ pipes
+  ] },
+  freighter: { eye: [0, 0, 0], boxes: [   // (freighterModel.js: origin at the middle of the spine)
+    [0, 0.5, -32, 6.2, 4.6, 9],    // bridge block + nose step
+    [0, 0, 0, 8.6, 8.6, 21.5],     // spine and cargo rings
+    [0, -0.5, 30, 8.6, 5.5, 7.5],  // engine block
+  ] },
+};
+for (const [cls, D] of Object.entries(DESTROYER_BOXES)) {
+  const [ex, ey, ez] = D.eye;
+  shapes[cls] = { boxes: D.boxes.map(([x, y, z, hx, hy, hz]) => [x - ex, y - ey, z - ez, hx, hy, hz]), probes: [] };
+  // probes (for big ship against big ship): rows of spheres along each box
+  for (const [x, y, z, hx, hy, hz] of shapes[cls].boxes) {
+    const r = Math.min(hx, hy) * 1.05, n = Math.max(1, Math.round(hz / r));
+    for (let k = 0; k < n; k++) {
+      const zz = z - hz + (2 * k + 1) * hz / n;
+      if (hx > hy * 1.6) for (const sx of [-1, 1]) shapes[cls].probes.push([x + sx * (hx - r), y, zz, r]);
+      else shapes[cls].probes.push([x, y, zz, Math.max(hx, hy)]);
+    }
+  }
+}
+
+// corvette probes: spheres covering its boxes (for corvette-against-corvette)
+for (const z of [-21, -13, -5, 3, 11, 18]) shapes.corvette.probes.push([-4.5, -5.2, z, 5.5], [4.5, -5.2, z, 5.5]);
+for (const z of [-17, -9, -1]) shapes.corvette.probes.push([-10.5, -2.3, z, 3.5], [10.5, -2.3, z, 3.5]);
+shapes.corvette.probes.push([0, 0.5, -6, 5], [0, 0.5, 6, 5]);
+
+// faction fighters (CONFIG.classes.list[k].base) use their base class's shape
+for (const [k, C] of Object.entries(CONFIG.classes.list)) if (C.base && !shapes[k] && shapes[C.base]) shapes[k] = shapes[C.base];
+for (const s of Object.values(shapes)) {
+  s.boxes = s.boxes || null;
+  let r = 0;
+  for (const [x, y, z, rr] of s.probes) r = Math.max(r, Math.hypot(x, y, z) + rr);
+  if (s.boxes) for (const [x, y, z, hx, hy, hz] of s.boxes) r = Math.max(r, Math.hypot(Math.abs(x) + hx, Math.abs(y) + hy, Math.abs(z) + hz));
+  s.bound = r;   // everything fits inside this sphere round the origin
+}
+
+export function shipShape(cls) { return shapes[cls] || shapes.talon; }
+
+// Deepest overlap between two ships. a/b = { pos, quat, shape }. Fills out.depth, out.normal (pointing from b toward a)
+// and out.point (world contact point). Returns false if they do not touch.
+const cw = new THREE.Vector3(), loc = new THREE.Vector3(), cl = new THREE.Vector3(), iq = new THREE.Quaternion(), nn = new THREE.Vector3();
+function probeAgainst(p, q, probes, other, sign, out) {
+  const o = other.shape;
+  let found = false;
+  for (const [x, y, z, r] of probes) {
+    cw.set(x, y, z).applyQuaternion(q).add(p);
+    if (cw.distanceToSquared(other.pos) > (o.bound + r) * (o.bound + r)) continue;
+    if (o.boxes) {
+      iq.copy(other.quat).invert();
+      loc.copy(cw).sub(other.pos).applyQuaternion(iq);
+      for (const [bx, by, bz, hx, hy, hz] of o.boxes) {
+        const dx = loc.x - bx, dy = loc.y - by, dz = loc.z - bz;
+        cl.set(Math.max(-hx, Math.min(hx, dx)), Math.max(-hy, Math.min(hy, dy)), Math.max(-hz, Math.min(hz, dz)));
+        nn.set(dx - cl.x, dy - cl.y, dz - cl.z);
+        let d = nn.length(), depth;
+        if (d > 1e-4) { if (d >= r) continue; depth = r - d; nn.divideScalar(d); }
+        else {   // centre inside the box: push out along the shallowest side
+          const px = hx - Math.abs(dx), py = hy - Math.abs(dy), pz = hz - Math.abs(dz);
+          if (px <= py && px <= pz) { nn.set(Math.sign(dx) || 1, 0, 0); depth = px + r; }
+          else if (py <= pz) { nn.set(0, Math.sign(dy) || 1, 0); depth = py + r; }
+          else { nn.set(0, 0, Math.sign(dz) || 1); depth = pz + r; }
+        }
+        if (!found || depth > out.depth) {
+          found = true; out.depth = depth;
+          out.normal.copy(nn).applyQuaternion(other.quat).multiplyScalar(sign);
+          out.point.copy(cw).addScaledVector(out.normal, -sign * r);
+        }
+      }
+    } else {
+      for (const [x2, y2, z2, r2] of o.probes) {
+        loc.set(x2, y2, z2).applyQuaternion(other.quat).add(other.pos);
+        nn.copy(cw).sub(loc);
+        const d = nn.length();
+        if (d >= r + r2) continue;
+        const depth = r + r2 - d;
+        if (d > 1e-4) nn.divideScalar(d); else nn.set(0, 1, 0);
+        if (!found || depth > out.depth) {
+          found = true; out.depth = depth;
+          out.normal.copy(nn).multiplyScalar(sign);
+          out.point.copy(loc).addScaledVector(nn, r2);
+        }
+      }
+    }
+  }
+  return found;
+}
+const tmp = { depth: 0, normal: new THREE.Vector3(), point: new THREE.Vector3() };
+export function shipContact(a, b, out) {
+  const rr = a.shape.bound + b.shape.bound;
+  if (a.pos.distanceToSquared(b.pos) > rr * rr) return false;
+  let found = probeAgainst(a.pos, a.quat, a.shape.probes, b, 1, out);
+  // and the other way round (b's probes against a's solid parts); the normal still points toward a
+  if (probeAgainst(b.pos, b.quat, b.shape.probes, a, -1, tmp) && (!found || tmp.depth > out.depth)) {
+    found = true; out.depth = tmp.depth; out.normal.copy(tmp.normal); out.point.copy(tmp.point);
+  }
+  return found;
+}
+
+// Bolt hits against a big ship's real shape (its boxes), for the weapons. t = a ship with t.cls, position, quaternion.
+// prev + seg = the bolt's step this frame, pad = extra reach (a flak fuse). Returns where along the step it first
+// touches (0..1), or -1. Ships without boxes are spheres of t.radius (+ pad).
+const sLocA = new THREE.Vector3(), sLocD = new THREE.Vector3(), sIq = new THREE.Quaternion(), sTo = new THREE.Vector3();
+export function segmentHitShip(t, prev, seg, pad = 0, quat = t.quaternion) {
+  const shape = shapes[t.cls];
+  const len2 = seg.lengthSq();
+  if (!shape || !shape.boxes || t.cls === 'corvette' || !quat) {   // (the corvette keeps its hit sphere)
+    const r = (t.radius || 0) + pad;
+    sTo.copy(t.position).sub(prev);
+    const u = len2 > 0 ? Math.max(0, Math.min(1, sTo.dot(seg) / len2)) : 0;
+    sLocA.copy(prev).addScaledVector(seg, u);
+    return sLocA.distanceToSquared(t.position) <= r * r ? u : -1;
+  }
+  // broad check: the step must pass within the shape's bound
+  sTo.copy(t.position).sub(prev);
+  const u0 = len2 > 0 ? Math.max(0, Math.min(1, sTo.dot(seg) / len2)) : 0;
+  sLocA.copy(prev).addScaledVector(seg, u0);
+  if (sLocA.distanceToSquared(t.position) > (shape.bound + pad) ** 2) return -1;
+  // into the ship's own space, then a slab test against each (padded) box
+  sIq.copy(quat).invert();
+  sLocA.copy(prev).sub(t.position).applyQuaternion(sIq);
+  sLocD.copy(seg).applyQuaternion(sIq);
+  let best = -1;
+  for (const [bx, by, bz, hx, hy, hz] of shape.boxes) {
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [o, d, c, h] of [[sLocA.x, sLocD.x, bx, hx + pad], [sLocA.y, sLocD.y, by, hy + pad], [sLocA.z, sLocD.z, bz, hz + pad]]) {
+      if (Math.abs(d) < 1e-9) { if (o < c - h || o > c + h) { ok = false; break; } continue; }
+      let a = (c - h - o) / d, b = (c + h - o) / d;
+      if (a > b) { const x = a; a = b; b = x; }
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && (best < 0 || t0 < best)) best = t0;
+  }
+  return best;
+}
+// Distance from a point to a big ship's hull (its boxes), for flak blasts; ships without boxes: distance - radius.
+export function distanceToShip(t, p, quat = t.quaternion) {
+  const shape = shapes[t.cls];
+  if (!shape || !shape.boxes || t.cls === 'corvette' || !quat) return Math.max(0, p.distanceTo(t.position) - (t.radius || 0));
+  sIq.copy(quat).invert();
+  sLocA.copy(p).sub(t.position).applyQuaternion(sIq);
+  let best = Infinity;
+  for (const [bx, by, bz, hx, hy, hz] of shape.boxes) {
+    const dx = Math.max(0, Math.abs(sLocA.x - bx) - hx), dy = Math.max(0, Math.abs(sLocA.y - by) - hy), dz = Math.max(0, Math.abs(sLocA.z - bz) - hz);
+    best = Math.min(best, Math.hypot(dx, dy, dz));
+  }
+  return best;
+}

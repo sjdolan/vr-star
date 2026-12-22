@@ -1,0 +1,16 @@
+import * as THREE from 'three';
+import { createFlight } from '../src/ship/flight.js';
+const ship = new THREE.Object3D();
+const f = createFlight(ship);
+const c = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false, driftToggle: false, thrustX: 0, thrustY: 0 };
+const run = (n, ctl = {}) => { Object.assign(c, ctl); for (let i = 0; i < n; i++) f.update(1 / 60, c); };
+run(60);
+run(60, { thrustX: 1 });
+let x1 = f.state.velocity.x; console.assert(x1 > 15, 'lateral thrust builds', x1);
+run(240, { thrustX: 0 });
+let x2 = f.state.velocity.x; console.assert(Math.abs(x2) < 2, 'nudge fades in normal flight', x2);
+run(1, { driftToggle: true }); run(1, { driftToggle: false });
+run(60, { thrustY: 1 });
+const y1 = f.state.velocity.y; run(300, { thrustY: 0 });
+console.assert(Math.abs(f.state.velocity.y - y1) < 1 && y1 > 20, 'nudge persists in drift', y1, f.state.velocity.y);
+console.log('thrusters ok', x1.toFixed(1), x2.toFixed(2), y1.toFixed(1));
