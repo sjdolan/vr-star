@@ -453,48 +453,116 @@ function buildRequiem(accent) {
   return finishF(b, M);
 }
 
-// CANTICLE: a 44 m gunboat, a flying nave. Twin bell towers each carry a heavy triple turret, a twin hangs under the belly,
-// a great rose window at the bow, lancet windows down both sides, and two banks of organ pipes for engines. No forward guns.
+// Half of a smooth hull: rows of [x, y, z] points (x >= 0, one row per station), skinned with its normals facing `dir`. Add it
+// twice, the second time with sx = -1, for the whole hull.
+function skin(rows, dir = [1, 0, 0]) {
+  const n = rows[0].length, pos = [], idx = [];
+  for (const row of rows) for (const q of row) pos.push(...q);
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < n - 1; j++) { const k = i * n + j; idx.push(k, k + 1, k + n, k + 1, k + n + 1, k + n); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal; let out = 0; for (let i = 0; i < N.count; i++) out += N.getX(i) * dir[0] + N.getY(i) * dir[1] + N.getZ(i) * dir[2];
+  if (out < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
+// half width at height y of a pointed (gothic) arch w wide each side and h tall
+function archX(w, h, y) { const R = (w * w + h * h) / (2 * w); return Math.max(0, w - R + Math.sqrt(Math.max(0, R * R - y * y))); }
+// a smooth curve through [z, value] points
+function along(pts) {
+  const c = pts.map(([z, v]) => new THREE.Vector2(z, v));
+  return (z) => {
+    let i = 0; while (i < c.length - 2 && z > c[i + 1].x) i++;
+    const t = THREE.MathUtils.clamp((z - c[i].x) / (c[i + 1].x - c[i].x), 0, 1), at = (k) => c[THREE.MathUtils.clamp(k, 0, c.length - 1)].y;
+    return THREE.MathUtils.clamp(THREE.MathUtils.lerp(at(i), at(i + 1), t) + 0.5 * t * (1 - t) * ((at(i + 1) - at(i - 1)) * 0.5 * (1 - t) - (at(i + 2) - at(i)) * 0.5 * t), 0.02, 99);
+  };
+}
+
+// CANTICLE: a 46 m gunboat, a cathedral drawn out into a blade. A long pointed prow, a swept-back nave with a gothic-arch
+// section, a raked rose window for a bridge, two slim bell towers that each carry a heavy triple turret, a twin under the belly,
+// flying buttresses out to swept wings, raked spires and two banks of organ pipes for engines. No forward guns.
 function buildCanticle(accent) {
   const M = factionMats('choir', accent), b = makeBuilder();
-  b.add('hull', rbox(10, 7, 34, 0.6), 0, 0, 0);
-  b.add('dark', roof(10.8, 5, 34.4), 0, 3.5, 0);
-  b.add('trim', rbox(0.4, 0.4, 34.8, 0.05), 0, 8.5, 0);
-  b.add('dark', rbox(6, 2, 30, 0.3), 0, -4.2, 1);   // keel
-  // the rose window at the bow
-  b.add('hull', rbox(10.4, 9, 1.6, 0.3), 0, 1.2, -17.4);
-  b.add('trim', torusZ(3.6, 0.35, 8, 32), 0, 1.6, -18.3);
-  for (let k = 0; k < 12; k++) b.add('g' + (k % GLASS.length), new THREE.CircleGeometry(3.4, 3, k * PI / 6, PI / 6), 0, 1.6, -18.25, 0, PI, 0);
-  for (let k = 0; k < 6; k++) b.add('trim', rbox(6.8, 0.16, 0.16, 0.02), 0, 1.6, -18.35, 0, 0, k * PI / 6);
-  b.add('trim', torusZ(1.2, 0.2, 6, 20), 0, 1.6, -18.36);
-  b.add('g4', new THREE.CircleGeometry(1.0, 14), 0, 1.6, -18.38, 0, PI, 0);
-  // lancet windows down both sides of the nave
-  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) window(b, s * 5.05, -1.8, -12 + k * 4.4, 1.5, 3.8, s * PI / 2, k + (s > 0 ? 2 : 0), 1);
-  // twin bell towers amidships (each carries a heavy triple), tall spires at the stern corners
+  // the hull: W = half width, K = keel depth, along the ship (z, bow at -23)
+  const W = along([[-23, 0.05], [-18, 1.5], [-11, 3.3], [-3, 4.6], [6, 4.8], [13, 4.1], [18, 3.1]]);
+  const K = along([[-23, 0.1], [-18, 1.3], [-11, 2.7], [-3, 4.0], [6, 4.4], [13, 3.4], [18, 1.9]]);
+  const zs = Array.from({ length: 22 }, (_, i) => -23 + i * 41 / 21);
+  const DECK = 0.9;   // the hull's top edge curves in to a low deck
+  const low = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
+  const keel = skin(zs.map((z) => low.map((t) => [archX(W(z), K(z), t * K(z)), -t * K(z), z])));
+  const deck = skin(zs.map((z) => [0, 0.35, 0.7, 1].map((t) => [W(z) * Math.cos(t * PI / 2), DECK * Math.min(1, W(z) / 2) * Math.sin(t * PI / 2), z])));
+  // the nave: a pointed-arch roof whose front leans back (RAKE metres aft per metre up)
+  const Z0 = -11, Z1 = 18, RAKE = 1.05, tilt = Math.atan(RAKE);
+  const RW = (z) => W(z) * 0.86, RT = along([[-11, 5.0], [-3, 6.3], [5, 6.4], [12, 5.2], [18, 3.2]]);
+  const rake = (z, y) => z + y * RAKE * (1 - THREE.MathUtils.smoothstep(z, Z0, Z0 + 14));
+  const up = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1], rz = Array.from({ length: 24 }, (_, i) => Z0 + i * (Z1 - Z0) / 23);
+  const roofRow = (z, off = 0) => up.map((t) => [archX(RW(z), RT(z), t * RT(z)) + off, t * RT(z) + 0.3, rake(z, t * RT(z))]);
+  const nave = skin(rz.map((z) => roofRow(z)));
+  const face = skin([roofRow(Z0), roofRow(Z0).map(([, y, z]) => [0, y, z])], [0, 1, -1]);   // closes the leaning front
+  // a lancet window that follows the curve of the nave: gold frame, coloured glass, mullion
+  const pane = (z, y0, w, h, off, dz = 0) => skin(Array.from({ length: 9 }, (_, i) => {
+    const v = i / 8, hw = (w / 2) * (v < 0.55 ? 1 : archX(1, 1.25, (v - 0.55) / 0.45 * 1.25)), y = y0 + v * h;
+    return [-hw, 0, hw].map((d) => { const zz = z + dz + d + y * 0.12; return [archX(RW(zz), RT(zz), y) + off, y + 0.3, zz]; });
+  }));
+  // a slim bell tower: a leaf-shaped column, long at the foot and swept back
+  const TX = 5.7, TY = 5.9, TZ = -3;
+  const sail = skin(Array.from({ length: 7 }, (_, i) => {
+    const t = i / 6, y = 0.2 + t * (TY - 0.2), half = 5.4 - 3.3 * Math.sqrt(t), wide = 0.75 + 0.75 * t * t, zc = TZ - (1 - t) * 1.6;
+    return Array.from({ length: 11 }, (_, j) => { const a = j / 10 * PI; return [wide * Math.pow(Math.sin(a), 1.3), y, zc - Math.cos(a) * half]; });
+  }));
   for (const s of [-1, 1]) {
-    b.add('hull', rbox(5, 6, 5, 0.3), s * 6.2, 5.0, -7);
-    window(b, s * 6.2, 4.2, -9.55, 1.2, 2.8, PI, s > 0 ? 1 : 3, 1);
-    b.add('trim', rbox(5.3, 0.4, 5.3, 0.05), s * 6.2, 8.1, -7);
-    b.add('hull', rbox(3, 4, 3, 0.2), s * 4.2, 6.5, 13);
-    b.add('dark', coneUp(2.2, 9, 4), s * 4.2, 8.5, 13, 0, PI / 4, 0);
-    b.add('trim', coneUp(0.35, 1.6, 6), s * 4.2, 17.2, 13);
-    b.add('glow', new THREE.SphereGeometry(0.4, 8, 6), s * 4.2, 19.0, 13);
-    b.add('hull', rbox(0.6, 0.6, 12, 0.05), s * 8.4, 1.0, 2, 0, 0, s * 0.6);   // flying buttresses down the flanks
-    b.add('glow', rbox(0.2, 0.3, 32, 0.03), s * 5.1, 2.4, 0);
-    b.add('accent', new THREE.SphereGeometry(0.5, 8, 6), s * 5.4, -3.2, -16);
+    b.add('hull', keel, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', deck, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', nave, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    // gold edge round the leaning front, and a violet line of light where nave meets hull
+    b.add('trim', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(roofRow(Z0).map((q) => new THREE.Vector3(...q))), 12, 0.2, 6), 0, 0, 0, 0, 0, 0, s, 1, 1);
+    b.add('glow', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rz.map((z) => new THREE.Vector3(W(z) * 0.98, 0.32, z))), 24, 0.13, 5), 0, 0, 0, 0, 0, 0, s, 1, 1);
+    // tall windows down the nave, shorter towards the stern
+    for (let k = 0; k < 4; k++) {
+      const z = 3.2 + k * 3.2, h = 4.3 - k * 0.55;
+      b.add('trim', pane(z, 0.45, 1.75, h + 0.35, 0.06), 0, 0, 0, 0, 0, 0, s, 1, 1);
+      b.add('g' + ((k + (s > 0 ? 2 : 0)) % GLASS.length), pane(z, 0.65, 1.3, h - 0.1, 0.14), 0, 0, 0, 0, 0, 0, s, 1, 1);
+      b.add('trim', pane(z, 0.65, 0.14, h - 0.3, 0.2), 0, 0, 0, 0, 0, 0, s, 1, 1);
+    }
+    // the bell towers, joined to the hull by a swept root
+    b.add('hull', sail, s * TX, 0, 0); b.add('hull', sail, s * TX, 0, 0, 0, 0, 0, -1, 1, 1);
+    b.add('trim', new THREE.CylinderGeometry(1.95, 1.4, 0.5, 18), s * TX, TY, TZ, 0, 0, 0, 1, 1, 1.25);
+    b.add('hull', plate([[2.5, -13], [6.3, -9.5], [6.5, 3.5], [3, 8]], 0.9, 0.2), 0, 0.2, 0, 0, 0, 0, s, 1, 1);
+    // swept wings with raked tip spires, and flying buttresses from the nave out to them
+    b.add('hull', plate([[3.5, 1], [11.2, 11], [11.6, 15.5], [3.2, 13]], 0.35, 0.1), 0, -0.3, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', plate([[4.8, 4.2], [10.2, 11.2], [10.5, 13.8], [4.8, 12.2]], 0.08, 0.02), 0, 0, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', coneUp(0.36, 4.4, 6), s * 11.3, -0.3, 13.2, 0.5, 0, 0);
+    b.add('trim', coneUp(0.15, 0.9, 6), s * 11.3, 3.35, 15.2, 0.5, 0, 0);
+    b.add('accent', new THREE.SphereGeometry(0.45, 8, 6), s * 11.5, -0.35, 11.4);
+    for (const [z, y] of [[7, 4.4], [11, 3.6]]) b.add('trim', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(archX(RW(z), RT(z), y), y + 0.3, z), new THREE.Vector3(7.6, y + 0.2, z + 1), new THREE.Vector3(9.4, -0.1, z + 2)), 12, 0.2, 6), 0, 0, 0, 0, 0, 0, s, 1, 1);
+    // tall stern spires, raked back
+    b.add('dark', coneUp(1.0, 11.5, 6), s * 2.1, 3.0, 11, 0.42, 0, 0);
+    b.add('trim', coneUp(0.22, 1.5, 6), s * 2.1, 12.6, 15.3, 0.42, 0, 0);
+    b.add('glow', new THREE.SphereGeometry(0.32, 8, 6), s * 2.1, 14.1, 15.95);
   }
-  // the organ: two banks of pipes across the stern
-  b.add('hull', rbox(11, 8, 2, 0.3), 0, 0, 17.6);
-  organPipes(b, 0, 1.8, 18.6, 9, 0.75, 8.4, 6.0, 2.4);
-  organPipes(b, 0, -2.0, 18.6, 7, 0.65, 6.6, 4.4, 1.8);
+  for (const s of [-1, 1]) { b.add('hull', face, 0, 0, 0, 0, 0, 0, s, 1, 1); }
+  // the ridge: a gold line from the top of the rose window to the stern
+  b.add('trim', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rz.map((z) => new THREE.Vector3(0, RT(z) + 0.35, rake(z, RT(z))))), 24, 0.18, 6));
+  // the rose window, leaning back with the front of the nave. on(v, off): a point v metres up the leaning face, off metres out of it
+  const on = (v, off) => [0, 0.3 + v * Math.cos(tilt) + off * Math.sin(tilt), Z0 + v * Math.sin(tilt) - off * Math.cos(tilt)], RC = 2.55, RR = 1.95;
+  b.add('trim', torusZ(RR + 0.1, 0.22, 6, 28), ...on(RC, 0.1), tilt, 0, 0);
+  for (let k = 0; k < 12; k++) b.add('g' + (k % GLASS.length), new THREE.CircleGeometry(RR, 3, k * PI / 6, PI / 6), ...on(RC, 0.12), tilt, PI, 0);
+  for (let k = 0; k < 6; k++) b.add('trim', rbox(RR * 2, 0.1, 0.1, 0.02), ...on(RC, 0.17), tilt, 0, k * PI / 6);
+  b.add('trim', torusZ(0.7, 0.12, 6, 18), ...on(RC, 0.2), tilt, 0, 0);
+  b.add('g4', new THREE.CircleGeometry(0.62, 14), ...on(RC, 0.25), tilt, PI, 0);
+  // the organ: two banks of pipes out of the tapering stern
+  b.add('hull', cylZ(3.3, 3.75, 2.6, 20), 0, 0.4, 17.6, 0, 0, 0, 1, 0.68, 1); b.add('trim', torusZ(3.3, 0.16, 6, 28), 0, 0.4, 18.9, 0, 0, 0, 1, 0.68, 1);
+  organPipes(b, 0, 1.2, 17.8, 7, 0.44, 5.2, 5.0, 2.2);
+  organPipes(b, 0, -0.4, 17.8, 5, 0.5, 4.2, 4.0, 2.0);
   const out = finishF(b, M);
   const aft = [0, 0, 1, 22];
   out.turrets = mountTurrets(out.body, M, ZERO, [
-    { id: 'towerL', label: 'TOWER L', mount: 'top', pos: [-6.2, 8.3, -7], scale: 1.25, barrels: 3, heavy: true, rules: { elMin: -10, elMax: 90, cones: [aft] } },
-    { id: 'towerR', label: 'TOWER R', mount: 'top', pos: [6.2, 8.3, -7], scale: 1.25, barrels: 3, heavy: true, rules: { elMin: -10, elMax: 90, cones: [aft] } },
-    { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -5.2, 2], scale: 1.1, rules: { elMin: -6, elMax: 90, cones: [aft] } },
+    { id: 'towerL', label: 'TOWER L', mount: 'top', pos: [-TX, TY + 0.2, TZ], scale: 0.95, barrels: 3, heavy: true, rules: { elMin: -10, elMax: 90, cones: [aft] } },
+    { id: 'towerR', label: 'TOWER R', mount: 'top', pos: [TX, TY + 0.2, TZ], scale: 0.95, barrels: 3, heavy: true, rules: { elMin: -10, elMax: 90, cones: [aft] } },
+    { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -4.2, 2], scale: 1.1, rules: { elMin: -6, elMax: 90, cones: [aft] } },
   ]);
-  out.length = 44;
+  out.length = 46;
   return out;
 }
 
