@@ -70,12 +70,22 @@ export function applyBackup(data) {
   return true;
 }
 
-export function downloadBackup() {
-  const url = URL.createObjectURL(new Blob([makeBackup()], { type: 'application/json' }));
+// -> promise of true / false (false: this page is not allowed to hand out files, or the player said no)
+export async function downloadBackup() {
+  const filename = `vr-star-backup-${new Date().toISOString().slice(0, 10)}.json`, text = makeBackup();
+  if (window.top !== window) {   // shown inside another page (the PC test page): a plain download does nothing there, the host has to allow it
+    try {
+      const host = window.claude && window.claude.use && await Promise.race([window.claude.use('downloads'), new Promise((r) => setTimeout(r, 3000, null))]);
+      if (!host) return false;
+      await host.save({ filename, data: text }); return true;
+    } catch (e) { return false; }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
-  a.href = url; a.download = `vr-star-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return true;
 }
 export function chooseBackup(done) {
   const input = document.createElement('input');

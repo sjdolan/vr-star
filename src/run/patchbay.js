@@ -67,7 +67,10 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
   function saveFile() {
     if (!filesWork()) return;
-    downloadBackup(); note = { text: 'Backup sent to your downloads. It also works on another device.', col: GREEN };
+    downloadBackup().then((done) => {
+      note = done ? { text: 'Backup sent to your downloads. It also works on another device.', col: GREEN }
+        : { text: 'No file was saved. This page may not hand out files: use the game\'s own web address.', col: GOLD };
+    });
   }
   function loadFile() {
     if (backup) {

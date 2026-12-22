@@ -76,6 +76,11 @@ await ev(() => { const c = window.__vrstar; ['corvette', 'lance', 'talon', 'talo
 s = await open(); await p.screenshot({ path: out + '/full.png' });
 let [dl] = await Promise.all([p.waitForEvent('download'), click('save')]); const file = out + '/backup.json'; await dl.saveAs(file);
 ok(/vr-star-backup-.*json/.test(dl.suggestedFilename()) && JSON.parse(fs.readFileSync(file)).keys['vrstar.vault'], 'SAVE BACKUP downloads a file: ' + dl.suggestedFilename());
+ok(/sent to your downloads/.test((await st()).note), '...and says so');
+await p.evaluate(() => { const f = document.createElement('iframe'); f.id = 'framed'; f.style.cssText = 'position:fixed;inset:0;width:300px;height:200px'; f.src = '/'; document.body.appendChild(f); });
+const inner = await (await p.$('#framed')).contentFrame(); await inner.waitForFunction(() => window.__vrstar && window.__vrstar.patchbay, null, { timeout: 40000 });
+ok(await inner.evaluate(async () => (await import('/src/run/saves.js')).downloadBackup()) === false, 'inside another page that does not allow files, it knows that nothing was saved');
+await ev(() => document.getElementById('framed').remove());
 await ev(() => { localStorage.clear(); window.__vrstar.run.reload(); }); s = await open(); ok(s.buttons[0] === 'NEW RUN', '(everything cleared)');
 const choose = async (f) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), click('load')]); await fc.setFiles(f); await wait(500); return st(); };
 fs.writeFileSync(out + '/bad.json', '{"game":"vr-star","format":1,"keys":{"vrstar.vault":"{\\"ships\\":3}"}}'); fs.writeFileSync(out + '/other.json', '[1]');
