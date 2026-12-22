@@ -25,6 +25,7 @@ import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from '
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
+import { unlockName } from './patchbay.js';
 import { createHangar } from './hangar.js';
 import { createStoryPage } from './storyPage.js';
 import { fontsReady } from '../ui/comic.js';
@@ -204,19 +205,29 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
-    button(lobbyBtn, 'TITLE MENU', '#7fb6d6', false, 30);
+    button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
     text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc title menu (run is saved)  |  Xbox / Quest: stick, A fly, B title menu  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
   const goesOn = (o) => (o.outcome === 'win' && !o.victory) || o.outcome === 'retreat' || o.outcome === 'fail';
+  // what the mission did for your career: XP, the way to the next rank, and what a new rank brings
+  function drawXp(xp) {
+    const C = run.career, up = xp.ranks.length > 0, x = 300, w = 680, y = 216;
+    text(`+${xp.total} XP`, x, y, 26, '#ff8af0', 'left');
+    text(up ? `NEW RANK: ${C.title}` : C.next ? `${C.title}   ${C.xp} / ${C.next.xp}` : C.title, x + w, y, 22, up ? '#ffe27a' : '#e8c8f4', 'right');
+    g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x, y + 17, w, 8, 4); g.fill();
+    g.fillStyle = up ? '#ffe27a' : '#ff8af0'; rrect(x, y + 17, Math.max(8, w * C.progress), 8, 4); g.fill();
+    if (up) text(`UNLOCKED: ${xp.ranks.flatMap((r) => r.unlocks).map(unlockName).join(',  ')}`, W / 2, 772, 24, '#ffe27a');
+  }
   function drawResult() {
     const o = run.last, d = run.data;
     const head = o.outcome === 'win' ? (o.victory ? 'RUN COMPLETE' : 'MISSION CLEARED') : o.outcome === 'lose' ? 'RUN OVER' : o.outcome === 'fail' ? 'MISSION FAILED' : o.outcome === 'retired' ? 'RETIRED' : 'RETREATED';
     const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : o.outcome === 'fail' ? '#ff9a3a' : o.outcome === 'retired' ? '#b59bff' : '#ffd34a';
     g.save(); g.shadowColor = col; g.shadowBlur = 24; text(head, W / 2, 110, 84, col); g.restore();
-    text(`${o.label}`, W / 2, 180, 30, '#9fd8ee');
+    text(`${o.label}`, W / 2, 176, 30, '#9fd8ee');
+    if (o.xp && o.xp.total) drawXp(o.xp);
     if (o.outcome === 'retired') {
       text(`Your ${shipLabel(o.stored)} is in storage, repaired, with its upgrades.`, W / 2, 330, 32, '#ffffff');
       text('It is waiting for you at the start of your next run, with any ships you had brought from storage.', W / 2, 385, 26, '#d6ecfa', 'center', 'normal');
@@ -252,7 +263,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
     else if (o.outcome === 'retreat') button(contBtn, 'TO THE MAP', '#35e0ff', false, 40);
-    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'TITLE MENU', '#7fb6d6', sel === 1, 38); }
+    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'PATCHBAY', '#7fb6d6', sel === 1, 38); }
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
@@ -458,12 +469,17 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     // upgrades
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(660, 150, 580, 680, 16); g.fill();
     text('UPGRADES', 690, 182, 26, '#35e0ff', 'left');
-    ITEM_IDS.forEach((id, i) => {
-      const y = 222 + i * 41, l = items[id] || 0, it = ITEMS[id];
+    // (fitted ones get two lines; the rest one, so the whole list fits. What your rank has not unlocked yet is left out)
+    const known = ITEM_IDS.filter((id) => items[id] || run.career.has('item:' + id)), fitted = known.filter((id) => items[id]).length;
+    const thin = 24, tall = Math.min(41, (612 - thin * (known.length - fitted)) / Math.max(1, fitted));
+    let top = 208;
+    known.forEach((id) => {
+      const l = items[id] || 0, it = ITEMS[id], y = top + (l ? 14 : 18);
+      top += l ? tall : thin;
       g.globalAlpha = l ? 1 : 0.45;
       text(it.name, 690, y - 6, 18, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
       for (let k = 0; k < maxLevel(id); k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 15, 46, 16, 7); g.fill(); }
-      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 13, 15, '#cfe8ff', 'left', 'normal');
+      if (l) text(`${levelName(l)}: ${it.blurb(l)}`, 690, y + 13, 15, '#cfe8ff', 'left', 'normal');
       g.globalAlpha = 1;
     });
     button(backBtn, 'BACK TO HANGAR', '#35e0ff', false, 30);
@@ -533,7 +549,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const showNext = () => {
     if (run.data.muster) { taking = []; ask = null; show('muster'); return; }   // (ships in storage: who comes along?)
     const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } if (!run.data.pending && run.data.crossroads) { openCamp(); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
-  function toLobby() { panel.visible = false; ctx.openMenu(null); }
+  function toLobby() { panel.visible = false; ctx.openPatchbay(); }   // (the home screen between runs)
   function startNew() { run.abandon(); run.newRun(); showNext(); }   // (story cards and the free starting upgrade first, as from the lobby)
   function fly() {
     const n = run.available()[sel];

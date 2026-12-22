@@ -63,12 +63,21 @@ export function addMiss(J, m, t0, spb, cfg) {
 }
 export function addHit(J) { J.row = 0; J.bar = false; }
 
-// The extra shots an upgrade adds to a judged shot on beat k: [{ at: model time, share: of that shot's damage }], soonest first.
+// Syncopation: a press near the half beat straight after a PERFECT on beat `perfectK` (null = the last shot was no PERFECT).
+// Returns { grade, k: perfectK + 0.5, err }, or null: then it is an ordinary press. It never reaches further than half way to the beats either side.
+export function judgeHalf(m, t0, spb, perfectK, cfg) {
+  if (perfectK === null) return null;
+  const err = m - (t0 + (perfectK + 0.5) * spb), off = Math.abs(err);
+  return off <= Math.min(cfg.window, spb / 4) ? { grade: gradeOf(off, cfg), k: perfectK + 0.5, err } : null;
+}
+
+// The extra shots an upgrade adds to a judged shot on beat k (k + 0.5: a Syncopation shot, which only Reverb repeats): [{ at: model time, share: of that shot's damage }], soonest first.
 // perfectRow = PERFECT shots in a row, this one included. T = CONFIG.rhythm.tricks.
 export function extraShots(k, perfectRow, t0, spb, T) {
   const out = [], beat = t0 + k * spb;
   if (T.burst && perfectRow > 0 && perfectRow % T.burstEvery === 0) for (const b of T.burstAt) out.push({ at: beat + b * spb, share: T.burstShare[T.burst - 1] });
   if (T.repeat && ((k % 4) + 4) % 4 === 3) out.push({ at: beat + T.repeatAt * spb, share: T.repeatShare[T.repeat - 1] });
+  if (T.reverb) out.push({ at: beat + spb, share: T.reverbShare[T.reverb - 1] });
   return out.sort((a, b) => a.at - b.at);
 }
 
