@@ -416,7 +416,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       ['Recharge starts after', CONFIG.defenses.rechargeDelay * d.delayMul, ' s', 1],
       ['Turn rate (pitch)', CONFIG.flight.maxPitchRate * m(C.flight, 'maxPitchRate'), ' deg/s', 0],
       ['Afterburner boost', CONFIG.flight.boostMultiplier * m(C.flight, 'boostMultiplier'), 'x', 2],
-      ['Thruster power', CONFIG.thrusters.accel * ctx.player.thrusterMul.accel * m(C.thrusters, 'accel'), '', 1],
+      ['Thruster power', CONFIG.thrusters.accel * ctx.flight.state.thrusterMul.accel * m(C.thrusters, 'accel'), '', 1],
       ['On-beat shot damage', CONFIG.weapons.damage * CONFIG.rhythm.damageMult * m(C.weapons, 'damage'), '', 1],
       ['Cannon auto-aim cone', CONFIG.weapons.gimbal.coneDeg, ' deg', 0],
       ['Beat window (+/-)', CONFIG.rhythm.window * 1000, ' ms', 0],
