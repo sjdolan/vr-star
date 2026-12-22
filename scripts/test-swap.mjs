@@ -114,6 +114,10 @@ await until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state =
 r = await ev(() => { const run = window.__vrstar.run; window.__vrstar.runScreen.show('map'); run.data.pending = null; run.save(); const o = JSON.parse(localStorage.getItem('vrstar.run')); const had = 'items' in o; o.fleet.forEach((f) => delete f.items); o.items = { rcs: 2, armour: 1 }; localStorage.setItem('vrstar.run', JSON.stringify(o)); run.resume(); run.save(); const o2 = JSON.parse(localStorage.getItem('vrstar.run')); return { had, now: run.data.fleet.map((f) => f.items), mine: run.data.items, again: 'items' in o2 }; });
 ok(!r.had && !r.again && r.mine.rcs === 2 && r.now[0].armour === 1 && !Object.keys(r.now[1]).length, 'an old save\'s upgrades go to the ship you fly: ' + JSON.stringify(r));
 
+// the upgrades overview (HANGAR > UPGRADES) draws
+await ev(() => { const c = window.__vrstar; c.runScreen.show('hangar'); c.runScreen.show('ship'); }); await wait(1500); await p.screenshot({ path: out + '/overview.png' });
+ok(!errs.length, 'the upgrades overview draws without errors ' + errs.slice(0, 1).join());
+
 // --- the end of a sector: carry on, or retire and store a ship ---
 const boss = async () => { await ev(() => { const c = window.__vrstar; c.run.data.pending = null; c.run.data.story = []; c.runScreen.show('map'); c.run.startMission({ id: 'b', kind: 'boss', row: 3, next: [] }); }); await wait(2500); await ev(() => window.__vrstar.match.conclude('win')); await until(() => !window.__vrstar.run.inMission && window.__vrstar.runScreen.mode === 'story'); };
 const past = async (mode) => { for (let i = 0; i < 14 && (await st()).mode !== mode; i++) { const m = await st(); if (m.mode === 'reward' || m.mode === 'fit') await key(...(m.mode === 'reward' ? ['ArrowLeft', 'Enter'] : ['Enter'])); else await key('Enter'); } return (await st()).mode === mode; };
