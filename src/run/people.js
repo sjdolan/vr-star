@@ -96,7 +96,7 @@ export function createPeople(ctx, run) {
       const places = M ? M.foes.filter((f) => f[3] && f[3].ace).length : 0;
       if (!places) return [];
       const rnd = makeRng(seedOf(`${d.seed}|${d.sectorIdx}|${node.id}`));
-      if (M.elite && !M.solo && rnd() >= C.eliteChance) return [];
+      if (M.elite && !M.solo && rnd() >= C.eliteChance && !run.rules.aceAlways) return [];
       const free = C.aces.filter((a) => !(d.acesOut || []).includes(a.id)).map((a) => ({ id: a.id, key: rnd() + (data.aces[a.id].mood === 'grudge' ? -1 : 0) }));   // (one who shot you down last time comes looking for you)
       return free.sort((a, b) => a.key - b.key).slice(0, places).map((a) => aceNow(a.id));
     },

@@ -28,6 +28,8 @@ import { createFleet } from './fleet.js';
 import { createVault } from './vault.js';
 import { createCareer } from './career.js';
 import { createPeople } from './people.js';
+import { createCodex } from './codex.js';
+import { volumeRules, loudSector } from './volume.js';
 import { readSave } from './saves.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
@@ -39,27 +41,37 @@ export function createRun(ctx) {
   const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* storage blocked: the run just will not be saved */ } };
   const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 
-  let data = null, mission = null;
+  let data = null, mission = null, loud = {};
   const run = {
     get data() { return data; },
     inMission: false,
     last: null,
     best: null,
     get mission() { return mission; },
-    get sectorDef() { return R.sectors[data.sectorIdx]; },
+    get volume() { return (data && data.volume) || R.volume.base; },   // how hard this run is (run/volume.js; a run from before volumes: normal)
+    get rules() { return volumeRules(run.volume); },
+    get sectorDef() {
+      const i = data.sectorIdx, v = run.volume;
+      if (loud.i !== i || loud.v !== v) loud = { i, v, def: loudSector(R.sectors[i], i, v) };
+      return loud.def;
+    },
   };
   ctx.run = run;
   createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
   run.vault = createVault(run);   // ships kept between runs
   run.career = createCareer();    // XP, ranks and the free starting ship
   run.people = createPeople(ctx, run);   // wingmen, rival aces and factions who remember you
-  const readBest = () => { run.best = { money: 0, missions: 0, victories: 0, runs: 0, ...readSave(BEST) }; };
+  run.codex = createCodex(ctx, run);   // the ships, bosses and aces you have beaten
+  const readBest = () => {
+    run.best = { money: 0, missions: 0, victories: 0, runs: 0, ...readSave(BEST) };
+    if (run.best.victories > 0) run.career.openVolume(R.volume.base + 1);   // (you won before there were volumes)
+  };
   readBest();
-  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); run.people.reload(); readBest(); };   // a backup was loaded: read everything again
+  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); run.people.reload(); run.codex.reload(); readBest(); };   // a backup was loaded: read everything again
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
-    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null,
+    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null, volume: run.career.volume,
       standing: run.people.standing(), acesOut: [], story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
@@ -170,8 +182,8 @@ export function createRun(ctx) {
     // with the TELEPORTER every other ship of yours that flies with you is one more "life" (match.js asks ctx.teleport where to put you)
     const me = mission.spec.lobby.slots[0];
     me.lives = R.playerLives + (run.hasTeleporter() ? mission.spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
-    ctx.launchMission({ ...mission.spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
-    run.fleetBegin(mission); run.people.missionStart(mission.spec.aces);
+    ctx.launchMission({ ...mission.spec, tempo: run.rules.tempo, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    run.fleetBegin(mission); run.people.missionStart(mission.spec.aces); run.codex.missionStart();
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
@@ -197,7 +209,7 @@ export function createRun(ctx) {
       out.outcome = 'win'; out.bonus = bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + bonus;
       const before = endHull;
-      data.hullFrac = before; run.repairFleet(R.repairAfterWin);   // (every ship you own gets the repair)
+      data.hullFrac = before; run.repairFleet(run.rules.noRepair ? 0 : R.repairAfterWin);   // (every ship you own gets the repair)
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
@@ -230,8 +242,10 @@ export function createRun(ctx) {
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       out.fleet.push(...finishRun(false));
     }
+    out.fleet.push(...run.codex.missionEnd());
     out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m);
-    out.total = data.money;
+    out.total = data.money; out.volume = run.volume;
+    if (out.victory && run.career.openVolume(run.volume + 1)) out.louder = run.volume + 1;
     run.last = out; mission = null;
     ctx.entities.emit('runMissionEnd', out);
   };
@@ -239,7 +253,7 @@ export function createRun(ctx) {
     const news = sendHome();
     store(KEY, null);
     const b = run.best;
-    b.runs++; b.money = Math.max(b.money, data.money); b.missions = Math.max(b.missions, data.stats.missions); if (won) b.victories++;
+    b.runs++; b.money = Math.max(b.money, data.money); b.missions = Math.max(b.missions, data.stats.missions); if (won) { b.victories++; b.volumes = { ...b.volumes, [run.volume]: ((b.volumes || {})[run.volume] || 0) + 1 }; }   // (wins per volume)
     store(BEST, JSON.stringify(b));
     ctx.entities.emit('runOver', { won });
     return news;
@@ -300,7 +314,7 @@ export function createRun(ctx) {
   run.visit = (node) => {
     data.current = node.id; node.done = true;
     if (node.kind === 'trader') {
-      const stock = pickOffers(R.shopItems).map((id) => ({ id, sold: false }));
+      const stock = pickOffers(R.shopItems - run.rules.shopLess).map((id) => ({ id, sold: false }));
       for (const k of shuffled(run.shipsForSale()).slice(0, R.fleet.shipOffers)) stock.push({ id: 'ship:' + k, ship: k, sold: false });   // the shipyard
       if (!run.hasTeleporter()) stock.push({ id: 'relic:teleporter', sold: false });
       if (data.patch.length < R.patch.max) stock.push({ id: 'pilot', pilot: run.makePilot(rng()), sold: false });   // a pilot for hire

@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
+import { volumeText } from './volume.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
@@ -77,7 +78,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const contBtn = { x: 390, y: 800, w: 500, h: 84 };
   const newBtn = { x: 330, y: 800, w: 300, h: 84 };
   const lobbyBtn2 = { x: 650, y: 800, w: 300, h: 84 };
-  const sector = () => R.sectors[run.data.sectorIdx];
+  const sector = () => run.sectorDef;
   const nodePos = (n) => {
     const rows = run.data.sector.rows.length, dx = (W - 2 * 170) / (rows - 1);
     return { x: 170 + n.row * dx, y: 300 + n.col * 130 };
@@ -134,7 +135,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     text(sec.name, 40, 62, 50, '#e8f8ff', 'left');
     button(shipBtn, 'HANGAR', '#b59bff', false, 30);
     const FN = sec.faction && CONFIG.factions[sec.faction];
-    text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}${FN ? `  -  ${FN.short} SPACE` : ''}   -   mission ${d.stats.missions + 1}`, 42, 108, 22, FN ? factionColour(sec.faction) : '#7fb6d6', 'left', 'normal');
+    text(`SECTOR ${d.sectorIdx + 1} of ${R.sectors.length}${FN ? `  -  ${FN.short} SPACE` : ''}   -   mission ${d.stats.missions + 1}${run.volume > R.volume.base ? `   -   VOLUME ${run.volume}` : ''}`, 42, 108, 22, FN ? factionColour(sec.faction) : '#7fb6d6', 'left', 'normal');
     const sd = d.standing || {}, sgn = (v) => (v > 0 ? '+' : '') + (Math.round(v * 2) / 2);
     text(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`, W - 40, 140, 18, '#bcd6ea', 'right', 'normal');
     text(fleetLine(), 42, 140, 18, '#b59bff', 'left', 'normal', W - 82 - g.measureText(`STANDING   AUTHORITY ${sgn(sd.authority || 0)}   SYNDICATE ${sgn(sd.syndicate || 0)}`).width - 24);   // (squeezed to end before the standing)
@@ -257,7 +258,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
       if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 100);
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal');
-      if (o.victory) text('You reached the core and set the beat free.', W / 2, 640, 26, '#9fe8b0', 'center', 'normal');
+      if (o.victory) text(o.louder ? `You set the beat free. VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : 'You reached the core and set the beat free.', W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
@@ -387,10 +388,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const d = run.data, list = entries();
     layout(list);
     const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT', swap: 'SWAP A SHIP', fit: 'WHICH SHIP?', camp: d.over ? 'KEEP A SHIP' : 'END OF THE SECTOR', stored: 'STORAGE IS FULL', muster: 'WHO COMES ALONG?' };
-    const pm = run.priceMult(), own = sector().faction;
+    const pm = run.standingPrice(), own = sector().faction;
     const subs = {
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
-      shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}`,
+      shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}${run.rules.price > 1 ? `   |   VOLUME ${run.volume}: prices +${Math.round((run.rules.price - 1) * 100)}%` : ''}`,
       fit: mode === 'fit' && `${ITEMS[ask.id].name}: pick the ship that gets it. It stays on that ship`,
       camp: d.over ? 'your run is complete: store ONE of the ships you gained, with its upgrades, for later runs' : 'carry on, or retire: the run ends and ONE ship you gained goes into storage for later runs, with its upgrades',
       stored: mode === 'stored' && `storage holds ${R.fleet.slots.map((s) => `${s.max} ${s.label.toLowerCase()}`).join(', ')}: which stored ship makes way for your ${shipLabel(ask.ship)}?`,

@@ -42,6 +42,7 @@ export const ITEMS = {
   encore: { name: 'ENCORE', cat: 'RHYTHM', price: 120, blurb: (l) => `after a kill your next ${TR.encoreShots[l - 1]} shots count as PERFECT`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'encore', l) },
   crowdsurfing: { name: 'CROWD SURFING', cat: 'RHYTHM', price: 90, blurb: (l) => `PERFECT hits refill your boost (up to ${Math.round(TR.surfBoost[l - 1] * 200)}% a shot)`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'surf', l) },
   glasscannon: { name: 'GLASS CANNON', cat: 'RHYTHM', price: 110, max: 1, blurb: () => 'half the shields, but PERFECT shots hit twice as hard', fx: (l, t) => { t.mul(t.def, 'maxShield', 0.5); t.mul(t.cfg.rhythm, 'perfectMult', 2); } },
+  backing: { name: 'BACKING VOCALS', cat: 'RHYTHM', price: 130, max: 3, blurb: (l) => `${l === 1 ? 'a drone flies' : l + ' drones fly'} with you and fire${l === 1 ? 's' : ''} on every offbeat`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'backing', l) },
   salvagerig: { name: 'SALVAGE RIG', cat: 'ECONOMY', price: 120, blurb: (l) => `+${25 * l}% credits from hits and kills`, credits: (l) => 1 + 0.25 * l, fx: () => {} },
 };
 export const ITEM_IDS = Object.keys(ITEMS);

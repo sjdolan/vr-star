@@ -628,6 +628,15 @@ export const CONFIG = {
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
   },
 
+  // --- Backing Vocals (src/weapons/backingDrones.js): the drones of that upgrade. They fire by themselves on every offbeat.
+  backing: {
+    share: 0.15,            // each shot does this share of what a GOOD shot of yours does
+    range: 650, coneDeg: 70,   // they fire at your locked target, else at the nearest enemy, if it is this close (m) and this near your nose
+    orbit: 7.5, ahead: 13,  // metres: how far out they circle, and how far in front of you (more round a big ship)
+    turnTime: 7,            // seconds to go once round
+    size: 0.5, boltScale: 0.6, color: 0xff7af0,
+  },
+
   // --- The Bass Drop's bomb (src/weapons/turretGuns.js, kind 'bomb'): a slow shell with a big airburst, dropped on the bar line ---
   // Rhythm mode: your cannon shot on beat 1 of the bar (the pink pulse, pip 1) also drops a bomb (a perfect shot makes it bigger).
   // Normal mode: a bomb leaves with the cannons every `cooldown` seconds. AI Bass Drops do the same on the bar line / the cooldown.
@@ -925,7 +934,7 @@ export const CONFIG = {
         { xp: 100, name: 'ONE PLANET WONDER', unlocks: ['ship:kestrel', 'item:syncopation'] },
         { xp: 300, name: 'ASTEROID BELTER', unlocks: ['wingman:1', 'item:reverb'] },
         { xp: 600, name: 'STARSYSTEM SENSATION', unlocks: ['ship:bassdrop', 'item:encore'] },
-        { xp: 1000, name: 'SUPERNOVA SOLOIST', unlocks: ['item:crowdsurfing'] },
+        { xp: 1000, name: 'SUPERNOVA SOLOIST', unlocks: ['item:crowdsurfing', 'item:backing'] },
         { xp: 1600, name: 'GALACTIC GROOVEMASTER', unlocks: ['offers', 'item:glasscannon'] },
         { xp: 2500, name: 'PULSAR SUPERSTAR', unlocks: ['paint:gold', 'wingman:2'] },
       ],
@@ -955,7 +964,20 @@ export const CONFIG = {
         { id: 'tenebrae', name: 'TENEBRAE', ship: 'chorister', pilot: 'hunter', hello: 'I am Tenebrae. I put the candles out.', gloat: 'One more candle out.' },
       ],
     },
-    maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II)
+    // --- Phase 7d: harder runs (run/volume.js) ---
+    // A normal run is played at Volume 6. Winning at the Core opens the next one; each keeps the changes of those before it.
+    volume: {
+      base: 6,
+      levels: [
+        { at: 7, text: 'enemy pilots are a level better in the first two sectors', foeLevels: 1, foeSectors: 2 },
+        { at: 8, text: 'traders stock one upgrade fewer and charge 20% more', shopLess: 1, price: 1.2 },
+        { at: 9, text: 'the songs play 8% faster', tempo: 1.08 },
+        { at: 10, text: 'every boss launches one more wave, with a gunboat',
+          bossWave: { after: 30, msg: 'ONE MORE WAVE: GUNBOAT LAUNCHED', foes: ['gunboat', 'talon'], gunboats: { syndicate: 'hihat', authority: 'tamburo', choir: 'canticle' } } },   // seconds after the boss's own last wave
+        { at: 11, text: 'no free hull repair after a win, and an ace in every elite hunt', noRepair: true, aceAlways: true },
+      ],
+    },
+    maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II), unless the item says otherwise
     sectorPriceRise: 0.25,   // prices rise this much per sector
     skipCredits: 30,         // credits for skipping a reward pick
     rewardChoices: 3,        // pick 1 of this many after a won mission
@@ -1265,6 +1287,7 @@ export const CONFIG = {
       sync: 0, syncShare: [0.6, 1],                                             // SYNCOPATION: after a PERFECT you may also fire on the half beat that follows, doing this share of the damage
       reverb: 0, reverbShare: [1 / 3, 1 / 2],                                   // REVERB: every shot fires again one beat later, doing this share of the damage
       encore: 0, encoreShots: [4, 6],                                           // ENCORE: after a kill this many of your shots count as PERFECT
+      backing: 0,                                                               // BACKING VOCALS: how many drones fly round you (CONFIG.backing)
       surf: 0, surfBoost: [0.05, 0.09],                                         // CROWD SURFING: each cannon bolt that lands a PERFECT hit refills this share of the boost (a shot is two bolts)
     },
     startDelay: 0.8,        // seconds from launch to the first beat

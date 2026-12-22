@@ -9,7 +9,7 @@
 // The backup holds the campaign only. The sound delay, detail level and so on belong to the device, so they stay out.
 // ---------------------------------------------------------------------------
 const GAME = 'vr-star', FORMAT = 1;
-export const SAVE_KEYS = ['vrstar.run', 'vrstar.runBest', 'vrstar.vault', 'vrstar.career', 'vrstar.people', 'vrstar.tutorialDone'];
+export const SAVE_KEYS = ['vrstar.run', 'vrstar.runBest', 'vrstar.vault', 'vrstar.career', 'vrstar.people', 'vrstar.codex', 'vrstar.tutorialDone'];
 
 const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const put = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -37,6 +37,7 @@ const CHECK = {
   'vrstar.vault': (v) => isObject(v) && Array.isArray(v.ships) && v.ships.every(isObject),
   'vrstar.career': (v) => isObject(v) && Number.isFinite(v.xp) && v.xp >= 0,
   'vrstar.people': (v) => isObject(v) && Array.isArray(v.roster) && v.roster.every(isObject) && isObject(v.aces),
+  'vrstar.codex': (v) => isObject(v) && isObject(v.beaten),
   'vrstar.tutorialDone': (v) => v === 1,
 };
 

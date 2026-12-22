@@ -5,7 +5,8 @@
 //   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
 //   takeShot()  lasers.js calls this each frame: null, or { damage, mult, grade, perfect, bar, extra } for one heavy shot to fire now (extra = added by an upgrade)
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
-//   begin(on, track) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle')
+//   begin(on, track, tempo) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle'; tempo 1.08 = 8% faster)
+//   listen(i)   the Patchbay's jukebox: play track i with no game behind it (null = stop); `listening` = the one playing, or null
 //   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
 // }
 //
@@ -33,6 +34,8 @@ const GRADES = {
 export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput }) {
   const R = CONFIG.rhythm;
   let spb = 60 / R.bpm;
+  let tempo = 1, jukebox = null, jukeboxOn = false;   // jukebox = the track asked for in the Patchbay
+  const faster = new Map();                          // sped-up copies of the tracks (kept: music.js records each track's notes once)
   let trackChoice = 'shuffle', track = TRACKS[0], lastShuffled = -1;
 
   // --- Settings the player can nudge (remembered) ---
@@ -40,7 +43,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
 
   // --- State ---
-  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, cfg: R, get latencyMs() { return latencyMs; } };
+  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; } };
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, jam = createJam(), combo = 0;
@@ -139,6 +142,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     let i = Number.isInteger(trackChoice) && TRACKS[trackChoice] ? trackChoice : -1;
     if (i < 0) { do i = Math.floor(Math.random() * TRACKS.length); while (TRACKS.length > 1 && i === lastShuffled); lastShuffled = i; }
     track = TRACKS[i];
+    if (tempo !== 1) {
+      const id = `${i}|${tempo}`;
+      if (!faster.has(id)) faster.set(id, { ...track, bpm: Math.round(track.bpm * tempo) });
+      track = faster.get(id);
+    }
     spb = 60 / track.bpm;
     t0 = rawNow() + R.startDelay;
     if (ac) {
@@ -159,14 +167,20 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (e) { /* fine */ }
     },
     // The launch screen calls this when a sortie starts (on = the switch is on).
-    begin(on, choice = 'shuffle') {
+    begin(on, choice = 'shuffle', speed = 1) {
       api.stop();
       if (!on) return;
-      trackChoice = choice;
+      trackChoice = choice; tempo = speed;
       api.enabled = true; pending = true; pendingFor = 0;
       applyPace();
     },
+    listen(i) {
+      if (api.enabled) return;
+      if (jukeboxOn && music) music.stop();
+      jukebox = TRACKS[i] ? i : null; jukeboxOn = false;
+    },
     stop() {
+      jukebox = null; jukeboxOn = false;
       api.enabled = false; api.started = false; pending = false; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
@@ -209,7 +223,13 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     say(main, color, sub) { say(main, color, sub); },
     update(dt, ctx) {
-      if (!api.enabled) return;
+      if (!api.enabled) {
+        const rig = jukebox !== null && audio.rig();
+        if (!rig || rig.ac.state !== 'running') return;   // (the browser may take a moment to let sound start)
+        if (!music) music = createMusic(rig);
+        if (!jukeboxOn) { jukeboxOn = true; music.start(rig.ac.currentTime + 0.3, TRACKS[jukebox]); } else music.pump();
+        return;
+      }
       // keep the music scheduled from the frame loop too: in a VR session the browser may run page timers late
       if (api.started && music && ac) music.pump();
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
