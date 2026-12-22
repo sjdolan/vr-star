@@ -12,6 +12,9 @@
 //   lava     LAVA WORLD     over glowing cracks, twin suns, a shattered moon: spire groves, holed rocks and tunnels, few wrecks
 //   neon     NEON CITY      over a city-covered world at night, a striped retro sun: beat gates, mines and cargo wrecks, hardly any rock
 //   moon     CRYSTAL MOON   over a violet moon, a huge ringed planet and a nebula: THICK with rocks, spires, tunnels and glowing crystals
+//   ring     RING WORLD     over the inside of a ring round its star, the land arching up and over you; a spaceport tower
+//   topo     TOPOPOLIS      INSIDE a tube habitat coiled round its star: land and windows all the way round; a hub ring on the axis
+//   dyson    DYSON SPHERE   over a half-built shell of steel hexagons, starlight pouring out of the gaps; a panel frame under construction
 // ---------------------------------------------------------------------------
 
 export const WORLD_SECTIONS = ['world', 'planet', 'station', 'asteroids', 'hulks', 'arches', 'debris', 'shapes', 'mines', 'gates'];
@@ -196,6 +199,79 @@ export const MAPS = {
       shapes: { tunnels: { count: 5 }, spires: { groves: 5, perGrove: 6 }, crystals: { count: 16, color: 0x3ad8ff } },
       mines: { fields: 2 },
       gates: { count: 2, color: 0x8a7aff },
+    },
+  },
+
+  ring: {
+    label: 'RING WORLD',
+    blurb: 'the land arches overhead',
+    config: {
+      world: {
+        asteroidCount: 20,
+        sunDir: [0.05, 0.96, -0.28], sunDistance: 11000,
+        light: { sun: 0xfff4e0, sunIntensity: 2.8, sky: 0x9ab8e0, ground: 0x3a5a4a, hemi: 0.95, glow: 0xfff0cc, glowSize: 3200 },
+      },
+      planet: {
+        kind: 'mega', radius: 150000, visualScale: 0.035, startAlt: 1500, warnText: 'ENTERING THE AIR', atmosphereColor: 0x7fb8ff,
+        mega: { kind: 'ringworld', width: 36000, wall: 5000, offset: 8500, haze: [0.3, 0.5, 0.78] },   // offset: how far the arena is from the middle of the land, towards the left rim wall
+      },
+      station: { kind: 'port', position: [-380, 260, -1050], radius: 470, keepOut: 100 },
+      asteroids: { color: [0.08, 0.16, 0.34, 0.2], scaleMin: 16, scaleMax: 60 },
+      hulks: { count: 8, clusters: 3, perClusterMin: 2, perClusterMax: 4 },
+      arches: { count: 5 },
+      debris: { plates: 10, beams: 10, chunks: 12 },
+      shapes: { tunnels: { count: 2 }, spires: { groves: 1 }, crystals: { count: 4, color: 0x7affc0 } },
+      mines: { fields: 2 },
+      gates: { count: 4, color: 0x40e0ff },
+    },
+  },
+
+  topo: {
+    label: 'TOPOPOLIS',
+    blurb: 'fight inside a tube world',
+    config: {
+      world: {
+        asteroidCount: 6,
+        sunDir: [0.3, 0.94, -0.12], sunDistance: 11000,
+        light: { sun: 0xfff2d8, sunIntensity: 2.4, sky: 0xa8c4d8, ground: 0x6a8a5a, hemi: 1.25, glow: 0xfff0d0, glowSize: 3400 },
+      },
+      planet: {
+        kind: 'mega', radius: 3600, visualScale: 0.045, startAlt: 2700, entryAlt: 600, damageAlt: 320, warnText: 'TOO CLOSE TO THE WALL', burnText: 'HABITAT DEFENCES', atmosphereColor: 0x9fd0e8,
+        mega: { kind: 'topopolis', bend: 42000, pitch: 21000, turns: 5, towardStar: [0.3, 0.94, -0.12], haze: [0.36, 0.55, 0.68] },
+      },
+      station: { kind: 'hub', position: [-280, 700, -900], radius: 480, keepOut: 100 },
+      asteroids: { color: [0.1, 0.12, 0.3, 0.2], scaleMin: 12, scaleMax: 34 },
+      hulks: { count: 9, clusters: 3, perClusterMin: 2, perClusterMax: 4 },
+      arches: { count: 0 },
+      debris: { plates: 14, beams: 14, chunks: 4 },
+      shapes: { tunnels: { count: 0 }, spires: { groves: 0 }, crystals: { count: 6, color: 0xffd060 } },
+      mines: { fields: 2 },
+      gates: { count: 8, color: 0x50ffa0 },
+    },
+  },
+
+  dyson: {
+    label: 'DYSON SPHERE',
+    blurb: 'a half-built shell, wrecks',
+    config: {
+      world: {
+        asteroidCount: 26,
+        sunDir: [-0.7, 0.35, -0.55],
+        light: { sun: 0xbfd0ff, sunIntensity: 1.7, sky: 0x2a3050, ground: 0xff8a30, hemi: 1.5, glow: 0xcfdcff, glowSize: 420 },
+        sky: [{ kind: 'shattered', dir: [0.55, 0.36, -0.75], size: 24, roll: 12, color: '#8a90a8', dark: '#3a3c50', glow: '#ff9a3a' }],   // a moon being mined for steel
+      },
+      planet: {
+        kind: 'mega', radius: 200000, visualScale: 0.04, startAlt: 1300, direction: [0.04, -0.99, 0.1], warnText: 'STELLAR RADIATION', burnText: 'HULL MELTING', atmosphereColor: 0xff9a3a,
+        mega: { kind: 'dyson', cell: 2300, open: 0.2, openAhead: 0.75, shaft: 1000, shaftRange: 19000, glow: [1.0, 0.42, 0.07], hot: [1.0, 0.8, 0.45] },
+      },
+      station: { kind: 'frame', position: [-420, 300, -1000], radius: 560, keepOut: 100 },
+      asteroids: { color: [0.62, 0.1, 0.26, 0.18], scaleMin: 14, scaleMax: 52 },
+      hulks: { count: 10, clusters: 4, perClusterMin: 3, perClusterMax: 4 },
+      arches: { count: 3 },
+      debris: { plates: 20, beams: 24, chunks: 10 },
+      shapes: { tunnels: { count: 1 }, spires: { groves: 0 }, crystals: { count: 4, color: 0xffa030 } },
+      mines: { fields: 3 },
+      gates: { count: 5, color: 0xffb040 },
     },
   },
 };

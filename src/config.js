@@ -203,7 +203,7 @@ export const CONFIG = {
 
   // --- The station (src/world/stationDesign.js): where it is, and how far everything else keeps away from it ---
   station: {
-    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'none' = no station (see src/maps.js)
+    kind: 'tunnels',        // 'tunnels' = the cube station with six tunnels, 'cylinder' = the big drum (no tunnels), 'hub' / 'port' / 'frame' = the megastructure maps' centre pieces, 'none' = no station (see src/maps.js)
     position: [-450, 330, -850], // centre, metres from your start (it repeats every 3 km like the wrecks)
     radius: 700,            // size of the station's keep-out ball
     keepOut: 140,           // rocks, arches, debris and wrecks stay this far outside that ball (plus their own size)
@@ -1045,7 +1045,7 @@ export const CONFIG = {
   // Positions are metres from where you start. Altitude = distance above the surface.
   planet: {
     enabled: true,
-    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js)
+    kind: 'planet',          // 'planet' = a world below you, 'disk' = the neutron star's accretion disk (a flat burning plane, see neutronDisk.js), 'mega' = a megastructure (see megastructures.js)
     palette: 'earth',        // 'earth' = seas and continents, 'ice' = an ice giant's cyan cloud bands; 'gas', 'lava', 'city', 'moon': see planetSkins.js
     rings: null,             // ice giant: { inner, outer, lat (deg: how high the ring arc stands), azimuth (deg), color }
     burnText: 'HULL BURNING', // the sign deeper in, where it hurts
@@ -1070,6 +1070,7 @@ export const CONFIG = {
     atmosphereColor: 0x4f9bff,
     cloudColor: [0.72, 0.72, 0.72], // cloud tops (the ice giant's are pale cyan)
     disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
+    mega: null,              // megastructure maps: { kind: 'ringworld' | 'topopolis' | 'dyson', ...its sizes in metres } (see megastructures.js)
   },
 
   // --- Cockpit instruments (src/ship/instruments.js) ---

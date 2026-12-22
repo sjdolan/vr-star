@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { buildDisk } from './neutronDisk.js';
+import { buildMega } from './megastructures.js';
 import { SKINS } from './planetSkins.js';
 
 const P = CONFIG.planet;
@@ -285,6 +286,9 @@ export function createPlanet(scene, ctx) {
 
   if (P.kind === 'disk') {   // the neutron star map: a flat, glowing accretion disk below you instead of a planet
     const d = buildDisk(root, P, SUN_DIR, S);
+    planet = d.planet; center = d.center; visUpdate = d.update;
+  } else if (P.kind === 'mega') {   // a ring world, a topopolis or a Dyson sphere
+    const d = buildMega(root, P, SUN_DIR, S);
     planet = d.planet; center = d.center; visUpdate = d.update;
   } else {
   const R = P.radius;
