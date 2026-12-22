@@ -3,8 +3,8 @@
 // them moving. Everything is a child of the ship (so it never moves relative to the pilot), and the
 // static pieces are merged into one mesh so the cost is small even on Quest.
 //
-//   side consoles   toggle switch banks, blinking button pads, 3 dials each, a log screen (left) and
-//                   an oscilloscope (right), and a little artificial-horizon ball that follows the ship
+//   side consoles   toggle switch banks, blinking button pads, 3 dials each, a flight card (left) and
+//                   an oscilloscope (right), both still pictures, and a little artificial-horizon ball that follows the ship
 //   overhead panel  switch rows and blinking lamps, plus a master-caution lamp row over the windscreen
 //   walls           panel plates with rivets, hazard stripes, stencilled labels, pipes and a glowing
 //                   coolant conduit whose stripes flow faster with the throttle
@@ -307,8 +307,19 @@ export function createCockpitDetail(ship, glowMat) {
     m.matrixAutoUpdate = false; m.matrix.copy(spot.m); root.add(m);
   };
   for (const s of screens) mkScreen(s.side === -1 ? logCv : scopeCv, s);
-  const LOG_MSG = ['REACTOR  NOMINAL', 'COOLANT  42 C', 'SHIELD   GRID OK', 'IFF  SCAN  ACTIVE', 'NAV  LOCK  OK', 'GUNS  CAPACITOR OK', 'LIFE SUPPORT  OK', 'BUS A  14.2 V', 'AUX  PUMP  ON', 'GYRO  ALIGNED', 'COMMS  CARRIER', 'THRUSTER  TRIM  0', 'RAD LEVEL  LOW', 'PWR  DIST  BAL', 'HULL  SEAL  OK'];
-  const logLines = []; let logClock = 0, logCount = 0;
+  // Both are still pictures: decoration, drawn once (a live screen costs a texture upload each time it changes).
+  { const g = logCv.g; g.fillStyle = '#0b0805'; g.fillRect(0, 0, 256, 192);
+    g.fillStyle = 'rgba(255,150,40,0.05)'; for (let y = 0; y < 192; y += 4) g.fillRect(0, y, 256, 1);
+    g.font = mono(15); g.textBaseline = 'middle'; g.textAlign = 'left';
+    ['PATCHBAY FLIGHT CARD', '', '1  LISTEN', '2  FIRE ON THE BEAT', '3  LOOK BEHIND YOU', '4  BOOST OUT', '', 'NOBODY OWNS THE BEAT'].forEach((t, i) => { g.fillStyle = i ? COL.main : '#ffd9a0'; g.fillText(t, 12, 20 + i * 22); });
+    g.strokeStyle = COL.dim; g.lineWidth = 3; g.strokeRect(3, 3, 250, 186); logCv.tex.needsUpdate = true; }
+  { const g = scopeCv.g; g.fillStyle = '#0b0805'; g.fillRect(0, 0, 256, 192);
+    g.strokeStyle = 'rgba(255,150,40,0.18)'; g.lineWidth = 1;
+    for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 192); g.stroke(); }
+    for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
+    for (const [f, a, col] of [[0.05, 46, COL.main], [0.1, 24, COL.shield]]) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); for (let x = 6; x < 250; x += 3) g.lineTo(x, 102 - Math.sin(x * f) * a); g.stroke(); }
+    g.font = mono(14); g.fillStyle = COL.main; g.textBaseline = 'middle'; g.fillText('WAVEFORM', 8, 14);
+    g.strokeStyle = COL.dim; g.lineWidth = 3; g.strokeRect(3, 3, 250, 186); scopeCv.tex.needsUpdate = true; }
 
   // ===== LABEL DECALS ===========================================================================
   for (const [sx, lines] of [[-1, [['AUX PWR  B2'], ['COOLANT  LOOP'], ['EJECT', COL.warn], ['O2  RESERVE']]], [1, [['FUEL  CELL 1'], ['PRESS  VALVE'], ['SHIELD  BUS'], ['HYD  3  OK', COL.friend]]]]) {
@@ -349,7 +360,7 @@ export function createCockpitDetail(ship, glowMat) {
     g.rotation.x = 0.5; root.add(g); pedals.push({ g, sx });
   }
 
-  // ===== LIT BARS ON THE BIG A-PILLARS: left = speed, right = shields ===========================
+  // ===== LIT BARS ON THE BIG A-PILLARS: left = boost left, right = shields ===========================
   // (the Kestrel has no A-pillars: there the bars stand on short posts at the ends of the dash)
   const BAR_LINES = { pillar: [[-1.0, -0.4, -0.85], [-0.42, 0.52, -0.30], 0.088, 0.22, 0.56], dash: [[-0.9, -0.26, -0.93], [-0.84, 0.16, -0.86], 0.03, 0.08, 0.84] };
   const barN = 12, bars = [];
@@ -385,16 +396,17 @@ export function createCockpitDetail(ship, glowMat) {
     m.position.set(0, 0.565, -0.17); m.rotation.x = 1.25; roofGroup.add(m);
     const fr = new THREE.Mesh(uvBox(new THREE.BoxGeometry(0.33, 0.015, 0.18), 0.33, 0.015, 0.18), new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0x9aa8a4 }));
     fr.position.set(0, 0.585, -0.165); fr.rotation.x = 0.0; roofGroup.add(fr); }
-  function drawGlobe() {
+
+  { // a still picture too
     const g = globeCv.g; g.fillStyle = '#0d0504'; g.fillRect(0, 0, 256, 128);
     g.fillStyle = 'rgba(255,60,40,0.05)'; for (let y = 0; y < 128; y += 4) g.fillRect(0, y, 256, 1);
-    const cx = 128, cy = 64, R = 50, rot = time * 0.6;
+    const cx = 128, cy = 64, R = 50, rot = 0.4;
     g.strokeStyle = '#ff4a3a'; g.lineWidth = 2;
     g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
     for (let k = 0; k < 6; k++) { const a = rot + k * Math.PI / 6; g.beginPath(); g.ellipse(cx, cy, Math.abs(Math.cos(a)) * R, R, 0, 0, 7); g.stroke(); }
     for (let k = -2; k <= 2; k++) { g.beginPath(); g.ellipse(cx, cy + k * 16, Math.sqrt(Math.max(0, R * R - (k * 16) ** 2)), 4, 0, 0, 7); g.stroke(); }
     g.fillStyle = '#ffd24a'; for (let k = 0; k < 3; k++) { const a = rot * 1.7 + k * 2.1; g.fillRect(cx + Math.cos(a) * R * 0.8 - 2, cy + Math.sin(a * 1.3) * R * 0.6 - 2, 5, 5); }
-    g.font = mono(11); g.fillStyle = '#ff9d2e'; g.textBaseline = 'top'; g.fillText('TAC GRID', 8, 8); g.fillText('SECTOR 7', 8, 22); g.textAlign = 'right'; g.fillText(`${(time * 3 % 1000 | 0).toString().padStart(4, '0')}`, 248, 8); g.textAlign = 'left';
+    g.font = mono(11); g.fillStyle = '#ff9d2e'; g.textBaseline = 'top'; g.fillText('TAC GRID', 8, 8); g.fillText('SECTOR 7', 8, 22);
     g.strokeStyle = '#7a2a18'; g.lineWidth = 3; g.strokeRect(3, 3, 250, 122);
     globeCv.tex.needsUpdate = true;
   }
@@ -410,39 +422,8 @@ export function createCockpitDetail(ship, glowMat) {
   // ============================================================================================
   const baseGlow = glowMat ? glowMat.color.clone() : null;
   const pulseCol = new THREE.Color();
-  let btnClock = 0, scrClock = 0, scrTurn = 0, time = 0, caution = false;
-  const scope = { t: 0, a: [], b: [] };
+  let btnClock = 0, time = 0, caution = false;
   const c = new THREE.Color();
-
-  function drawLog(dt) {
-    logClock -= dt;
-    if (logClock <= 0) { logClock = rnd(0.5, 1.2); logLines.push(`${String(logCount++ % 100).padStart(2, '0')} ${LOG_MSG[(Math.random() * LOG_MSG.length) | 0]}`); if (logLines.length > 9) logLines.shift(); }
-    const g = logCv.g; g.fillStyle = '#0b0805'; g.fillRect(0, 0, 256, 192);
-    g.fillStyle = 'rgba(255,150,40,0.05)'; for (let y = 0; y < 192; y += 4) g.fillRect(0, y, 256, 1);
-    g.font = mono(15); g.textBaseline = 'middle'; g.textAlign = 'left';
-    logLines.forEach((t, i) => { g.fillStyle = i === logLines.length - 1 ? '#ffd9a0' : COL.main; g.globalAlpha = 0.4 + 0.6 * (i + 1) / logLines.length; g.fillText(t, 8, 16 + i * 19); });
-    g.globalAlpha = 1; if ((time * 2) % 2 < 1) { g.fillStyle = COL.main; g.fillRect(8, 16 + logLines.length * 19 - 8, 9, 14); }
-    g.strokeStyle = COL.dim; g.lineWidth = 3; g.strokeRect(3, 3, 250, 186);
-    logCv.tex.needsUpdate = true;
-  }
-  function drawScope(thr, shield) {
-    scope.t += 1;
-    scope.a.push(0.5 + 0.35 * Math.sin(scope.t * (0.18 + thr * 0.2)) * (0.4 + 0.6 * thr) + rnd(-0.06, 0.06));
-    scope.b.push(shield + 0.04 * Math.sin(scope.t * 0.3) + rnd(-0.02, 0.02));
-    if (scope.a.length > 64) { scope.a.shift(); scope.b.shift(); }
-    const g = scopeCv.g; g.fillStyle = '#0b0805'; g.fillRect(0, 0, 256, 192);
-    g.strokeStyle = 'rgba(255,150,40,0.18)'; g.lineWidth = 1;
-    for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 192); g.stroke(); }
-    for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
-    for (const [arr, col] of [[scope.a, COL.main], [scope.b, COL.shield]]) {
-      g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
-      arr.forEach((v, i) => { const x = i * 4, y = 176 - clamp(v, 0, 1) * 160; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-      g.stroke();
-    }
-    g.font = mono(14); g.fillStyle = COL.main; g.textBaseline = 'middle'; g.fillText('ENG', 8, 14); g.fillStyle = COL.shield; g.fillText('SHLD', 54, 14);
-    g.strokeStyle = COL.dim; g.lineWidth = 3; g.strokeRect(3, 3, 250, 186);
-    scopeCv.tex.needsUpdate = true;
-  }
 
   let tintCol = null, baseRGB = hullMat.color.clone(); const baseEmi = hullMat.emissive.getHex();
   const api = {
@@ -516,16 +497,11 @@ export function createCockpitDetail(ship, glowMat) {
       });
       lampMesh.instanceColor.needsUpdate = true;
 
-      // ---- screens (10 Hz) ----
-      scrClock -= dt;
-      // one screen per turn, so the three texture uploads land on different frames (still 10 Hz each)
-      if (scrClock <= 0) { scrClock = 0.1 / 3; scrTurn = (scrTurn + 1) % 3; if (scrTurn === 0) drawLog(0.1); else if (scrTurn === 1) drawScope(thr, shieldF); else drawGlobe(); }
-
       // ---- A-pillar bars ----
-      barVal.l += (fs.speedFraction - barVal.l) * kk; barVal.r += (shieldF - barVal.r) * kk;
+      barVal.l += (fs.boostCharge - barVal.l) * kk; barVal.r += (shieldF - barVal.r) * kk;
       bars.forEach((b, n) => {
         const v = b.sx < 0 ? barVal.l : barVal.r, lit = (b.i + 0.5) / barN <= v + 0.001;
-        const hue = b.i >= barN - 2 ? 0xff4a3a : b.i >= barN - 4 ? 0xffb347 : b.sx < 0 ? 0x3affb0 : 0x58d8ff;
+        const hue = v < 0.25 ? 0xff4a3a : b.sx < 0 ? (boost ? 0xb8ffe4 : 0x3affb0) : 0x58d8ff;   // (red only when low)
         barMesh.setColorAt(n, c.set(hue).multiplyScalar(lit ? 1 : 0.09));
       });
       barMesh.instanceColor.needsUpdate = true;

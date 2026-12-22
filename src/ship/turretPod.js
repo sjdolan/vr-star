@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metalTexture, uvBox } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { CONFIG } from '../config.js';
 
 const flat = (g) => (g.index ? g.toNonIndexed() : g);
 function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[0], s[1], s[2]); g.translate(p[0], p[1], p[2]); return flat(g); }
@@ -15,6 +16,7 @@ function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[
 // flank: 0 = a top / belly turret; +1 / -1 = a flank turret (Bastion): the pod stays upright, faces outboard and
 // sits lower, so its rim ring is under your eye line when you look out sideways.
 // face: +1 = the seat faces the bow, -1 = the stern (a top / belly turret faces away from the middle of the ship, like its gun at rest).
+// root.userData.screen(ctx) = refresh the little display on the gun yoke (seats.js calls it while you sit here).
 // root.userData.head = where a VR player's head goes (ship space); root.quaternion = which way they face.
 export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null, face = 1) {
   const root = new THREE.Group(); root.name = 'turretPod';
@@ -67,23 +69,38 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
   glow.push(box([0, -0.8, -0.5], [0.9, 0.012, 0.012]));
   const gm = new THREE.Mesh(mergeGeometries(glow), glowMat);
   root.add(new THREE.Mesh(mergeGeometries(parts), mat), gm, glassMesh(glassGeo));
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL')), toneMapped: false }));
+  const scope = scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL'));
+  root.userData.screen = scope.update;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
   scr.position.set(0, -0.27, -0.453); scr.rotation.x = -0.35; root.add(scr);
   root.visible = false;
   return root;
 }
 
-// The gunner's little scope display: range rings, a crosshair and which turret this is.
+// The display on the gun yoke: which turret this is, the loaded gun, and the ship's shield and hull. Redrawn only when one of them changes.
 function scopeScreen(name) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 160;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0a0703'; g.fillRect(0, 0, 256, 160);
-  g.strokeStyle = 'rgba(255,157,46,0.75)'; g.lineWidth = 2;
-  for (const r of [22, 44, 66]) { g.beginPath(); g.arc(128, 88, r, 0, Math.PI * 2); g.stroke(); }
-  g.beginPath(); g.moveTo(128, 14); g.lineTo(128, 158); g.moveTo(40, 88); g.lineTo(216, 88); g.stroke();
-  g.fillStyle = '#ff4a3a'; g.fillRect(160, 60, 6, 6); g.fillRect(96, 118, 6, 6);
-  g.fillStyle = '#ff9d2e'; g.font = 'bold 18px monospace'; g.fillText(name + ' GUN', 8, 20);
-  g.strokeStyle = '#ff9d2e'; g.strokeRect(2, 2, 252, 156);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c), COL = CONFIG.cockpit.colors, N = 12;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  let key = '';
+  function update(ctx) {
+    const d = ctx.player.defenses, sf = Math.max(0, d.shield / d.maxShield), hf = Math.max(0, d.hull / d.maxHull);
+    const gun = ctx.turretGuns ? ctx.turretGuns.mode.toUpperCase() : '';
+    const k = `${gun}|${Math.ceil(sf * 100)}|${Math.ceil(hf * 100)}`;
+    if (k === key) return;
+    key = k;
+    g.fillStyle = '#0a0703'; g.fillRect(0, 0, 256, 160);
+    g.strokeStyle = COL.main; g.lineWidth = 3; g.strokeRect(2, 2, 252, 156);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = COL.main;
+    g.font = 'bold 20px monospace'; g.fillText(`${name} TURRET`, 12, 24, 232);
+    g.font = 'bold 30px monospace'; g.fillStyle = gun === 'FLAK' ? '#ffb040' : '#40ffb0'; g.fillText(gun, 12, 58, 232);
+    for (const [y, label, f, col] of [[98, 'SHLD', sf, sf < 0.25 ? COL.warn : COL.shield], [134, 'HULL', hf, hf < 0.35 ? COL.warn : COL.main]]) {
+      g.font = 'bold 20px monospace'; g.fillStyle = col; g.fillText(label, 12, y);
+      g.textAlign = 'right'; g.fillText(`${Math.ceil(f * 100)}%`, 246, y); g.textAlign = 'left';
+      for (let i = 0; i < N; i++) { g.globalAlpha = i < Math.ceil(f * N) ? 1 : 0.2; g.fillRect(68 + i * 10, y - 11, 8, 22); }
+      g.globalAlpha = 1;
+    }
+    tex.needsUpdate = true;
+  }
+  return { tex, update };
 }

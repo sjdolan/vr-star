@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// hud.js - the player's own status display, fixed to the ship (so it works in VR).
-//   (the SHIELD / HULL / LIVES panel and the squad list are now cockpit instruments: see instruments.js)
+// hud.js - the player's own status display, fixed to ctx.view: the ship's nose, or a gunner's aim (so it works in VR).
+//   (your shield and hull: statusArcs.js; the ship lists and the rest of the dash: instruments.js)
 //   - a coloured edge flash when you are hit (blue = shields took it, red = hull): it lights the side the shot came from, with an arrow
 //     (two arrows = from behind you). Turn that way to face whoever is shooting. Crashes, and shots from dead ahead, light the whole edge.
 //   - a big message in the middle ("Ship Destroyed", "Enemy Destroyed")
@@ -11,12 +11,12 @@ import { CONFIG } from '../config.js';
 
 const DEG = Math.PI / 180;
 
-export function createHud(ship, entities) {
+export function createHud(view, entities) {
   const dist = CONFIG.weapons.convergence;
   const base = { depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true };
   const hud = new THREE.Group();
   hud.position.set(0, 0, -dist);
-  ship.add(hud);
+  view.add(hud);
 
   // --- Hit flash: a ring of colour around the edge of your view ---
   const vc = document.createElement('canvas');
@@ -31,7 +31,7 @@ export function createHud(ship, entities) {
   vignette.position.set(0, 0, -0.7); // close to the eyes, in front of everything
   vignette.renderOrder = 1100;
   vignette.visible = false;
-  ship.add(vignette);
+  view.add(vignette);
   let flash = 0;
   const blue = new THREE.Color(0x4fc8ff), red = new THREE.Color(0xff2a1a);
 
@@ -54,15 +54,15 @@ export function createHud(ship, entities) {
   const lobeTex = [lobeTexture(1), lobeTexture(2)];
   const lobes = Array.from({ length: HD.max }, () => {
     const m = new THREE.Mesh(vignette.geometry, new THREE.MeshBasicMaterial({ map: lobeTex[0], opacity: 0, ...base, blending: THREE.AdditiveBlending }));
-    m.position.copy(vignette.position); m.renderOrder = 1101; m.visible = false; ship.add(m);
+    m.position.copy(vignette.position); m.renderOrder = 1101; m.visible = false; view.add(m);
     return { m, t: 0, peak: 0, source: null };
   });
-  const hitDir = new THREE.Vector3(), hitInv = new THREE.Quaternion();
+  const hitDir = new THREE.Vector3();
   // Returns true if it showed a side (false: no attacker, or it is right in front of you).
   function showSide(e) {
     const src = e.source && e.source.position ? e.source : null;
     if (!src) return false;
-    hitDir.copy(src.position).sub(ship.position).applyQuaternion(hitInv.copy(ship.quaternion).invert());
+    view.worldToLocal(hitDir.copy(src.position));
     const len = hitDir.length();
     if (len < 1) return false;
     if (Math.acos(Math.max(-1, Math.min(1, -hitDir.z / len))) / DEG < HD.aheadDeg) return false;
@@ -141,6 +141,7 @@ export function createHud(ship, entities) {
   const vdir = new THREE.Vector3(), invQ = new THREE.Quaternion();
   function updateDrift(ctx) {
     const s = ctx.flight.state;
+    if (ctx.seats && ctx.seats.gunner) { marker.visible = label.visible = false; return; }   // (the autopilot is flying)
     invQ.copy(ctx.ship.quaternion).invert();
     vdir.copy(s.velDir).applyQuaternion(invQ);                         // travel direction in ship space
     const off = Math.acos(Math.max(-1, Math.min(1, -vdir.z))) / DEG;   // degrees off the nose

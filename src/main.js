@@ -30,6 +30,7 @@ import { createMatch } from './match.js';
 import { createSpawns } from './spawns.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
+import { createStatusArcs } from './ship/statusArcs.js';
 import { createExplosions } from './effects/explosions.js';
 import { createSparks } from './effects/sparks.js';
 import { createComfort } from './effects/comfort.js';
@@ -100,7 +101,10 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
 // ctx.targets is the list of things lasers can hit (see weapons/lasers.js).
-const ctx = { renderer, multiview: MULTIVIEW, scene, camera, ship, rig, controls, flight, entities, elapsed: 0, targets: [] };
+// view: where the head-up display hangs. The pilot's is fixed to the nose of the ship; in a turret it moves to the gunner's eye
+// and follows the gun (seats.js), so everything on it (crosshair readouts, mission text, hit glow) comes along.
+const view = new THREE.Group(); view.name = 'view'; ship.add(view);
+const ctx = { renderer, multiview: MULTIVIEW, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [] };
 ctx.vrDetail = {
   get level() { return vrDetail; },
   get label() { return XD.levels[vrDetail].label; },
@@ -169,8 +173,9 @@ const match = createMatch(ctx, camera);         // lives, respawn fade, spectati
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage
-entities.add(createHud(ship, entities));
-const targeting = createTargeting(ship);
+entities.add(createHud(view, entities));
+entities.add(createStatusArcs(view));           // your shield and hull beside the crosshair
+const targeting = createTargeting(ship, view);
 ctx.targeting = targeting;
 entities.add(targeting);
 entities.on('fire', (e) => {
