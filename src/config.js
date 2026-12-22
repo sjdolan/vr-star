@@ -702,7 +702,7 @@ export const CONFIG = {
     teamNames: ['BLUE', 'RED', 'VIOLET', 'AMBER'],
   },
   // light and bolt colours for AI pilots in free-for-all (one each)
-  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // 9 = one per AI pilot (the pool size)
+  foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // free-for-all: one per AI pilot of the lobby
 
   // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
   ally: {
@@ -959,7 +959,7 @@ export const CONFIG = {
       tradeIn: 0.5,              // swapping at a trader: the old ship pays this share of its list price...
       tradeInWreck: 0.5,         // ...down to this share of THAT when its hull is nearly gone (boss rewards: no trade-in, the new ship is free)
       escortLives: 1,            // an owned ship flown by the AI: one life (shot down = gone for the run)
-      maxExtras: 3,              // your own ships + wingmen + loaners that can join one mission (the pilot pool is 10)
+      squad: 6,                  // the most of yours that fly one mission: you + five of your ships, wingmen and loaners (chosen in the hangar)
       shipOffers: 1,             // ship cards on a trader's shelf
       // price per class (and the first sector it is sold in); a boss win offers one of these free (reward card)
       ships: { kestrel: { price: 200 }, talon: { price: 240 }, bassdrop: { price: 320 }, corvette: { price: 600, from: 1 }, lance: { price: 1100, from: 2 }, bastion: { price: 1100, from: 2 } },
@@ -981,6 +981,11 @@ export const CONFIG = {
       level: 3, lives: 1,
       priceStanding: 0.04,       // their sector's trader prices: -4% per point of standing with its owner (+4% per point below 0)
     },
+    maxShips: 14,            // the most ships in one campaign mission, you included (the pilot pool; the skirmish lobby keeps its own lobby.maxPilots)
+    // Missions grow with the squad you bring (run/missions.js): each pilot of yours counts `weight` points (1 if not listed), less the
+    // wingmen the mission gives anyway. Every point brings `foes` more enemy fighters, and each of those adds `pay` credits to the win bonus.
+    // At a boss with no room left for more ships, each missing one makes the boss `bossTough` tougher instead.
+    scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.6, pay: 50, bossTough: 0.08, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)

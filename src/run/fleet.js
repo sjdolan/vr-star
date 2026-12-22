@@ -5,7 +5,8 @@
 //     fleet   [{ id, ship, hull, order, items }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
 //             vault = its id in storage, if it came from there (run/vault.js)
 //             items = the upgrades fitted to that ship ({ id: level }). data.items is a shortcut to those of the ship you fly (not saved twice).
-//     escorts true = the ships you are not flying come along as AI escorts; false = they wait in the hangar
+//             rest = true: it waits in reserve. So do wingmen and loaners with `rest`; everybody else is your SQUAD and flies with you
+//             (CONFIG.run.fleet.squad at most, you included). When a mission costs you squad members, reserves take their places.
 //     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
 //     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
 //     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
@@ -38,17 +39,32 @@ export function createFleet(ctx, run) {
   run.initFleet = (d) => {   // a fresh run, or an older save that has no fleet yet
     if (!Array.isArray(d.fleet) || !d.fleet.length) { d.fleet = [{ id: 'f1', ship: d.ship || R.startShip, hull: d.hullFrac ?? 1 }]; d.flag = 'f1'; }
     if (!d.fleet.some((s) => s.id === d.flag)) d.flag = d.fleet[0].id;
-    if (d.escorts === undefined) d.escorts = true;
+    if (d.escorts === false) for (const s of d.fleet) if (s.id !== d.flag) s.rest = true;   // (an older save: one switch for all your other ships)
+    delete d.escorts;
     d.relics = d.relics || {}; d.patch = d.patch || []; d.loans = d.loans || []; d.nextId = d.nextId || 10;
     d.ship = run.flagship(d).ship;
     for (const s of d.fleet) s.items = cleanItems(s.items);
     const old = Object.getOwnPropertyDescriptor(d, 'items');   // (an older save had one set of upgrades, for the ship you fly)
     if (old && old.enumerable) { if (!Object.keys(run.flagship(d).items).length) run.flagship(d).items = cleanItems(old.value); delete d.items; }
     Object.defineProperty(d, 'items', { configurable: true, enumerable: false, get: () => { const f = run.flagship(d); return f ? f.items || (f.items = {}) : {}; }, set: (v) => { run.flagship(d).items = v; } });
+    run.fitSquad(d);
   };
   run.flagship = (d = D()) => d.fleet.find((s) => s.id === d.flag) || d.fleet[0];
   // your other ships, in the order they get a place in a mission: destroyer and corvette first, so a full fleet does not leave them at home
   run.reserves = (d = D()) => { const at = (s) => FL.slots.indexOf(run.slotOf(s.ship)); return d.fleet.filter((s) => s.id !== d.flag).sort((a, b) => at(b) - at(a)); };
+  // --- the squad: who flies with you, and who waits in reserve ---
+  // everybody but you, first come first served: your ships, then loaners (use them or lose them), then The Patch
+  const others = (d = D()) => [...run.reserves(d), ...d.loans, ...d.patch];
+  run.squad = (d = D()) => others(d).filter((e) => !e.rest);
+  run.squadFull = () => run.squad().length >= FL.squad - 1;
+  run.fitSquad = (d = D()) => { run.squad(d).slice(FL.squad - 1).forEach((e) => { e.rest = true; }); };
+  run.setRest = (id, rest) => {   // false: nothing changed (you, or the squad is full)
+    const e = others().find((x) => x.id === id);
+    if (!e || !!e.rest === rest || (!rest && run.squadFull())) return false;
+    if (rest) e.rest = true; else delete e.rest;
+    run.save(); return true;
+  };
+  const enlist = (e) => { if (run.squadFull()) e.rest = true; return e; };   // (a newcomer flies with you if there is a place)
   const newId = (p) => `${p}${D().nextId++}`;
   const syncFlag = () => { const d = D(), f = run.flagship(); f.hull = d.hullFrac; d.ship = f.ship; };   // (data.hullFrac is the flagship's hull)
 
@@ -57,13 +73,14 @@ export function createFleet(ctx, run) {
     const d = D(), to = d.fleet.find((s) => s.id === id);
     if (!to || id === d.flag) return false;
     syncFlag();
+    const from = run.flagship(); if (to.rest) from.rest = true; else delete from.rest;   // (they change places)
+    delete to.rest;
     d.flag = id; d.hullFrac = to.hull; d.ship = to.ship;
     run.save(); return true;
   };
   // Standing orders (hangar): each ship, wingman or loaner the AI flies keeps its own until you change it. See ORDERS below.
   run.crewOf = (id) => { const d = D(); return [...d.fleet, ...d.loans, ...d.patch].find((x) => x.id === id) || null; };
   run.setOrder = (id, order) => { const e = run.crewOf(id); if (!e) return false; e.order = ORDERS[order] && order !== 'free' ? order : null; run.save(); return true; };
-  run.setEscorts = (on) => { D().escorts = !!on; run.save(); };
   // Places in the fleet. (An older save may hold more ships than a slot allows: they all stay, but a new one means a swap.)
   run.slotOf = (ship) => FL.slots.find((s) => s.ships.includes(ship)) || FL.slots[0];
   run.shipsInSlot = (slot) => D().fleet.filter((s) => run.slotOf(s.ship) === slot);
@@ -76,6 +93,7 @@ export function createFleet(ctx, run) {
     const at = full ? d.fleet.findIndex((s) => s.id === swapId && run.slotOf(s.ship) === run.slotOf(ship)) : d.fleet.length;
     if (at < 0) return null;
     const s = { id: newId('f'), ship, hull: 1, items: {} }, old = d.fleet[at];
+    if (old ? old.rest : run.squadFull()) s.rest = true;
     d.fleet[at] = s;
     if (old && old.vault) run.vault.remove(old.vault);
     if (old && old.id === d.flag) { d.flag = s.id; d.hullFrac = 1; d.ship = ship; }
@@ -88,7 +106,7 @@ export function createFleet(ctx, run) {
     return Math.round(((p ? p.price : 0) * (FL.tradeInWreck + (1 - FL.tradeInWreck) * run.hullOf(s)) + up) * FL.tradeIn / 5) * 5;
   };
   run.hasTeleporter = () => !!(D().relics || {}).teleporter;
-  run.addWingman = (w) => { const d = D(); if (d.patch.length >= CONFIG.run.patch.max) return null; const e = { id: newId('w'), ...w }; d.patch.push(e); return e; };
+  run.addWingman = (w) => { const d = D(); if (d.patch.length >= CONFIG.run.patch.max) return null; const e = enlist({ id: newId('w'), ...w }); d.patch.push(e); return e; };
   // hull repairs (trader, dock, after a win) fix every ship you own
   run.repairFleet = (share) => { const d = D(); d.hullFrac = Math.min(1, d.hullFrac + share); for (const s of d.fleet) if (s.id !== d.flag) s.hull = Math.min(1, s.hull + share); syncFlag(); };
   run.fleetNeedsRepair = () => { const d = D(); return d.hullFrac < 0.999 || run.reserves().some((s) => s.hull < 0.999); };
@@ -116,18 +134,18 @@ export function createFleet(ctx, run) {
     run.shiftStanding({ [fac]: R.loans.job, [rival]: R.loans.rival });
     const n = run.loanSize(d.standing[fac] || 0), sh = factionShip('talon', fac).ship, short = CONFIG.factions[fac].short;
     d.loans = d.loans.filter((l) => l.faction !== fac);   // a new job replaces that faction's old loan
-    for (let i = 0; i < n; i++) d.loans.push({ id: newId('l'), faction: fac, ship: sh, name: `${short} ${label(sh)} ${i + 1}`, left: R.loans.missions });
+    for (let i = 0; i < n; i++) d.loans.push(enlist({ id: newId('l'), faction: fac, ship: sh, name: `${short} ${label(sh)} ${i + 1}`, left: R.loans.missions }));
     p.used = true; p.result = { fac, n };
     d.pending = null; run.save();
     return { fac, n };
   };
 
-  // --- a mission's extra pilots: the ships you own first, then loaners (use them or lose them), then The Patch ---
+  // --- a mission's extra pilots: your squad ---
   run.fleetExtras = () => {
     const d = D(), out = [];
-    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
-    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
-    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
+    for (const s of run.reserves()) if (!s.rest) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    for (const l of d.loans) if (!l.rest) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
+    for (const w of d.patch) if (!w.rest) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
     return out;
   };
 
@@ -135,6 +153,7 @@ export function createFleet(ctx, run) {
   // m = run.mission: m.flag (the ship you are in), m.lost (tags gone), m.recruits (wingmen won), m.spec.joined
   const fighterOf = (tag) => ctx.fighters.all.find((f) => f.active && f.runTag === tag);
   run.fleetBegin = (m) => {
+    m.squad = run.squad().length;
     m.flag = D().flag; m.lost = new Set(); m.recruits = [];
     // owned escorts carry their damage, like your own ship
     for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
@@ -201,7 +220,13 @@ export function createFleet(ctx, run) {
     for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }
     if (combat) for (const l of [...d.loans]) { l.left--; if (l.left <= 0) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} returns to the ${CONFIG.factions[l.faction].short}: loan over`); } }
     for (const w of m.recruits || []) { const e = run.addWingman(w); news.push(e ? `${w.name} joins THE PATCH (your wingmen)` : `${w.name} is safe, but THE PATCH is full`); }
-    if (d.fleet.length) { const f = run.flagship(); d.ship = f.ship; }
+    if (d.fleet.length) {
+      const f = run.flagship(); d.ship = f.ship; delete f.rest;
+      for (const e of others()) {   // reserves step up until the squad is as big as it was
+        if (run.squad().length >= m.squad) break;
+        if (e.rest) { delete e.rest; news.push(`${e.name || 'your ' + label(e.ship)} steps up from reserve`); }
+      }
+    }
     return news;
   };
   return run;

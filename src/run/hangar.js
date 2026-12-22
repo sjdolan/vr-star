@@ -30,14 +30,13 @@ export function createHangar({ ctx, run, ui, act }) {
 
   // --- who is on your side ---
   function crew() {
-    const d = run.data, going = run.fleetExtras().slice(0, R.fleet.maxExtras).map((e) => e.tag), out = [];
-    const badge = (tag) => (going.includes(tag) ? 'FLIES WITH YOU' : 'NO ROOM');
+    const d = run.data, out = [], badge = (e) => (e.rest ? 'IN RESERVE' : 'FLIES WITH YOU');
     const ups = (s) => { const n = Object.values(s.items || {}).reduce((a, b) => a + b, 0); return n ? `, +${n}` : ''; };   // (+3 = three levels of upgrades)
     const F = run.flagship();
     out.push({ id: F.id, ship: F.ship, name: shipLabel(F.ship), type: `your ship${ups(F)}`, col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
-    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: d.escorts ? badge('ship:' + s.id) : 'IN THE HANGAR', order: s.order });
-    for (const l of d.loans) out.push({ id: l.id, ship: l.ship, faction: l.faction, name: l.name, type: `on loan, ${l.left} mission${l.left === 1 ? '' : 's'} left`, col: factionColour(l.faction), badge: badge('loan:' + l.id), order: l.order });
-    for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}`, col: GREEN, badge: badge('wing:' + w.id), order: w.order });
+    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: badge(s), order: s.order });
+    for (const l of d.loans) out.push({ id: l.id, ship: l.ship, faction: l.faction, name: l.name, type: `on loan, ${l.left} mission${l.left === 1 ? '' : 's'} left`, col: factionColour(l.faction), badge: badge(l), order: l.order });
+    for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}`, col: GREEN, badge: badge(w), order: w.order });
     return out;
   }
   const chosen = (list = crew()) => list.find((c) => c.id === picked) || list[0];
@@ -47,7 +46,7 @@ export function createHangar({ ctx, run, ui, act }) {
     const orders = c.flag ? [] : Object.keys(ORDERS).map((k, i) => ({ do: () => run.setOrder(c.id, k), label: ORDERS[k].label, on: (c.order || 'free') === k, rect: { x: X + i * (RW + 12) / 4, y: 646, w: (RW + 12) / 4 - 12, h: 62 } }));
     const bottom = [];
     if (c.own && !c.flag) bottom.push({ do: () => run.setFlag(c.id), label: 'FLY THIS SHIP', col: CYAN });
-    if (run.reserves().length) bottom.push({ do: () => run.setEscorts(!run.data.escorts), label: `OTHER SHIPS: ${run.data.escorts ? 'FLY' : 'STAY HOME'}`, col: VIOLET });
+    if (!c.flag) { const flies = c.badge === 'FLIES WITH YOU', full = !flies && run.squadFull(); bottom.push({ do: () => run.setRest(c.id, flies), label: flies ? 'TO RESERVE' : full ? 'SQUAD IS FULL' : 'JOIN SQUAD', col: full ? '#6a7c88' : flies ? VIOLET : GREEN }); }
     const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
     bottom.push({ do: () => setCockpitPalette(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${COCKPIT_SHORT[cur]}`, col: COCKPIT_COL[cur] },
       { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: 'BACK TO MAP', col: '#7fb6d6' });
@@ -105,7 +104,7 @@ export function createHangar({ ctx, run, ui, act }) {
       g.fillStyle = sel ? 'rgba(53,224,255,0.20)' : hovered === i ? 'rgba(53,224,255,0.12)' : 'rgba(20,50,80,0.6)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
       g.strokeStyle = on ? '#ffffff' : sel ? CYAN : 'rgba(127,182,214,0.35)'; g.lineWidth = on ? 5 : sel ? 3 : 2; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
       g.fillStyle = e.col; rrect(r.x + 10, r.y + 10, 7, r.h - 20, 3); g.fill();
-      const tag = e.flag ? 'YOU' : e.badge !== 'FLIES WITH YOU' ? (e.badge === 'NO ROOM' ? 'NO ROOM' : 'HOME') : ORDERS[e.order || 'free'].tag;
+      const tag = e.flag ? 'YOU' : e.badge !== 'FLIES WITH YOU' ? 'RESERVE' : ORDERS[e.order || 'free'].tag;
       text(e.name, r.x + 30, cy - up, fit(e.name, r.w - (tag ? 145 : 50), r.h < 60 ? 21 : 25), '#ffffff', 'left');
       text(e.type, r.x + 30, cy + down, r.h < 60 ? 15 : 17, '#9fd8ee', 'left', 'normal');
       if (tag) text(tag, r.x + r.w - 16, cy - up, r.h < 60 ? 15 : 17, e.flag ? CYAN : e.badge !== 'FLIES WITH YOU' ? '#8aa0ac' : '#ffe27a', 'right');
@@ -115,8 +114,7 @@ export function createHangar({ ctx, run, ui, act }) {
   function drawShip(c) {
     const C = CONFIG.classes.list[c.ship] || {};
     text(c.name, X, 166, fit(c.name, 560, 44), '#ffffff', 'left');
-    const away = c.badge === 'NO ROOM' ? `NO ROOM: ${R.fleet.maxExtras} CAN JOIN` : c.badge;
-    text(away, X + RW, 166, 22, c.flag ? CYAN : c.badge === 'FLIES WITH YOU' ? GREEN : '#ffb27a', 'right');
+    text(c.badge, X + RW, 166, 22, c.flag ? CYAN : c.badge === 'FLIES WITH YOU' ? GREEN : '#ffb27a', 'right');
     text(c.own ? c.type : `${shipLabel(c.ship)}  |  ${c.type}`, X, 202, 20, c.col, 'left', 'normal');
     // the picture
     const sky = g.createRadialGradient(PIC.x + PIC.w / 2, PIC.y + PIC.h / 2, 20, PIC.x + PIC.w / 2, PIC.y + PIC.h / 2, 300);
@@ -167,7 +165,7 @@ export function createHangar({ ctx, run, ui, act }) {
       const d = run.data, list = crew(), c = chosen(list), r = rows(c);
       g.save(); g.shadowColor = VIOLET; g.shadowBlur = 20; text('HANGAR', 40, 62, 56, '#e8f8ff', 'left'); g.restore();
       text(`CREDITS  ${Math.round(d.money)}`, W - 40, 56, 34, '#ffe27a', 'right');
-      text(`${R.fleet.slots.map((s) => `${s.label.toLowerCase()} ${run.shipsInSlot(s).length}/${s.max}`).join('   |   ')}   |   wingmen ${d.patch.length}/${R.patch.max}   |   up to ${R.fleet.maxExtras} join you, from the top of the list (none on solo missions)`, 42, 112, 18, '#d8ccff', 'left', 'normal');
+      text(`${R.fleet.slots.map((s) => `${s.label.toLowerCase()} ${run.shipsInSlot(s).length}/${s.max}`).join('   |   ')}   |   wingmen ${d.patch.length}/${R.patch.max}   |   squad ${run.squad().length + 1}/${R.fleet.squad} (solo missions: just you)`, 42, 112, 18, '#d8ccff', 'left', 'normal');
       drawList(list, c); drawShip(c); drawOrders(c, r.orders);
       r.bottom.forEach((b, i) => button(b.rect, b.label, b.col, isOn('bottom', i), 23));
       text('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: map   |   or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');

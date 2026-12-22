@@ -157,8 +157,8 @@ const lasers = createLasers(scene, ship, ctx.warmMeshes);
 entities.add(lasers);
 entities.add(createDrones(scene, ctx));
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
-// AI pilots (up to 7), built once; the lobby sets each one's ship, team and colour (see modes.js).
-const pool = CONFIG.foeColors.map((accent) => createFighter(scene, ctx, { kind: 'foe', accent }));   // the AI pilots (up to 9): the lobby sets each one's ship, team and colour
+// AI pilots, built once; the lobby sets each one's ship, team and colour (see modes.js).
+const pool = Array.from({ length: Math.max(CONFIG.lobby.maxPilots, CONFIG.run.maxShips) - 1 }, (_, i) => createFighter(scene, ctx, { kind: 'foe', accent: CONFIG.foeColors[i % CONFIG.foeColors.length] }));   // (a campaign mission may use more of them than the lobby)
 ctx.fighters = { all: pool.map((x) => x.enemy) };
 ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
 ctx.enemy = ctx.fighters.all[0];
