@@ -29,6 +29,7 @@ import { createTurretSystem } from '../weapons/turrets.js';
 import { createNet, brainStep, brainInputs } from './brain.js';
 import { BRAINS } from './brains.js';
 import { probeAvoid } from './avoidProbe.js';
+import { createShipLod } from '../effects/shipLod.js';
 import { findHide, findArch, findTunnel, insideStation, inStationVoid, stationExit, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
@@ -63,7 +64,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const defenses = possess ? ctx.player.defenses : createDefenses();
   const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
   const root = possess ? ctx.ship : new THREE.Group();
-  let body = new THREE.Group(), hullMats = [], turretSys = null;
+  let body = new THREE.Group(), hullMats = [], turretSys = null, lod = null, lodClock = Math.random() * 0.2;
   if (!possess) scene.add(root);
 
   // Shield bubble: flashes when the shields soak up a hit.
@@ -131,7 +132,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       }
     },
   };
-  const fwdOut = new THREE.Vector3();
+  const fwdOut = new THREE.Vector3(), lodCam = new THREE.Vector3();
   if (!possess) ctx.targets.push(f);
 
   // Which ship class this is flying (CONFIG.classes): swaps the model, the AI numbers, shields / hull and turrets.
@@ -155,7 +156,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage; f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
       }
-      m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null;
+      if (!m.lod && m.body && CONFIG.lod) { try { m.lod = createShipLod(m, E.hitRadius); } catch (e) { console.warn('ship LOD failed', cls, e); m.lod = null; } }
+      m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null; lod = m.lod || null;
       bubble.scale.setScalar(E.hitRadius * 1.5 / 9);
       const dc = CONFIG.defenses;
       defenses.maxShield = dc.maxShield * ((C.defenses && C.defenses.maxShield) || 1); defenses.maxHull = dc.maxHull * ((C.defenses && C.defenses.maxHull) || 1);
@@ -1269,6 +1271,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     hullFlash = Math.max(0, hullFlash - dt);
     shieldFlash = Math.max(0, shieldFlash - dt);
     for (const m of hullMats) m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
+    if (lod) {   // far away: show the merged copy (shipLod.js), 5 times a second
+      lodClock -= dt;
+      if (lodClock <= 0) { lodClock = 0.2; ctx.camera.getWorldPosition(lodCam); lod.update(lodCam); }
+      if (lod.far && hullMats[0]) lod.syncEmissive(hullMats[0].emissive);
+    }
     bubble.material.opacity = shieldFlash > 0 ? 0.55 * (shieldFlash / 0.3) : 0;
     bubble.visible = shieldFlash > 0;
 

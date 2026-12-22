@@ -788,6 +788,14 @@ export const CONFIG = {
   },
 
   // --- Sound ---
+  // --- Far-away ships as one merged piece (src/effects/shipLod.js): far fewer draw calls in big fights ---
+  lod: {
+    enabled: true,
+    switchFactor: 26,   // the copy is shown beyond this many ship radii (~35 px wide on a Quest 3): Talon ~230 m, corvette ~800 m, destroyer ~1.5 km
+    margin: 0.12,       // a little further out before switching to the copy than back (no flicker at the edge)
+    mapShade: 0.85,     // textured hull parts: their colour times this in the copy (the metal texture darkens them on average)
+  },
+
   audio: {
     enabled: true, volume: 0.35,
     // How big a buffer the browser's sound thread works ahead with. 'interactive' = the smallest (least delay, but on a busy
