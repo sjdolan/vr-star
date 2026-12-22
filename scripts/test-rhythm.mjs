@@ -3,6 +3,7 @@ import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addH
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 import { FACTION_VOICES } from '../src/rhythm/factionVoices.js';
+import { FOLK_VOICES } from '../src/rhythm/folkVoices.js';
 
 let failures = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!ok) failures++; };
@@ -47,9 +48,9 @@ for (const tr of TRACKS) {
   check(`${tr.name}: window fits inside half a beat`, R.window < tspb / 2);
   let notes = 0, bad = 0;
   const ok = (m) => { notes++; if (!Number.isFinite(m) || m < 20 || m > 100) bad++; };
-  const I = { hat() {}, bass: (m) => ok(m), pad: (t) => t.forEach(ok), arp: (m) => ok(m), lead: (m) => ok(m), tom: (m) => ok(m) };
-  // the faction instruments: the first argument is a note or a chord, except for these, which have no pitch
-  for (const v of Object.keys(FACTION_VOICES)) I[v] = ['side', 'tick', 'ride', 'riser', 'bassDrop'].includes(v) ? () => {} : (m) => [m].flat().forEach(ok);
+  const I = { hat() {}, shift() {}, bass: (m) => ok(m), pad: (t) => t.forEach(ok), arp: (m) => ok(m), lead: (m) => ok(m), tom: (m) => ok(m) };
+  // the extra instruments: the first argument is a note or a chord, except for these, which have no pitch
+  for (const v of Object.keys({ ...FACTION_VOICES, ...FOLK_VOICES })) I[v] = ['side', 'tick', 'ride', 'riser', 'bassDrop', 'bodhran', 'stomp'].includes(v) ? () => {} : (m) => [m].flat().forEach(ok);
   let threw = null;
   try { for (let step = 0; step < 16 * tr.bars.length * 4; step++) { const inBar = step % 16, bar = Math.floor(step / 16) % tr.bars.length; tr.play({ inBar, bar, loop: Math.floor(step / (16 * tr.bars.length)), chord: tr.bars[bar], track: tr }, I); } } catch (e) { threw = e; }
   check(`${tr.name}: plays four loops without errors`, !threw && notes > 100 && bad === 0, threw ? String(threw) : `${notes} notes`);
