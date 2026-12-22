@@ -540,7 +540,7 @@ export const CONFIG = {
         flight: { maxSpeed: 1.08, minSpeed: 1.05 }, defenses: { maxHull: 0.9 }, ai: { mult: { cruiseSpeed: 1.08, maxSpeed: 1.08 } } },
       chorister: { base: 'talon', faction: 'choir', label: 'CHORISTER', blurb: 'Choir fighter. Gothic arch wings, stained-glass canopy; fast slashing passes.', card: 'fighter, fast passes',
         flight: { maxSpeed: 1.05 }, defenses: { maxShield: 1.1, maxHull: 0.95 }, ai: { mult: { cruiseSpeed: 1.06, maxSpeed: 1.05 } } },
-      requiem: { base: 'bassdrop', faction: 'choir', label: 'REQUIEM', blurb: 'Choir bomber. A flying chapel with a rose window and a bank of organ pipes; bombs on the bar line.', card: 'bomber, chapel',
+      requiem: { base: 'bassdrop', faction: 'choir', label: 'REQUIEM', blurb: 'Choir bomber. A chapel swept back into a blade, with a raked spire and organ-pipe engines; bombs on the bar line.', card: 'bomber, chapel',
         defenses: { maxShield: 1.15, maxHull: 0.9 } },
       // --- Gunboats (design doc: a small capital ship, NO forward guns, turrets only). AI pilots only for now (no bridge to fly from yet).
       hihat: {
