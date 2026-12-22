@@ -43,6 +43,7 @@ import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
 import { createTitleScreen } from './ui/titleScreen.js';
+import { createPatchbay } from './run/patchbay.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRunHud } from './run/runHud.js';
@@ -188,7 +189,9 @@ entities.on('targetSelected', () => {
   xrInput.pulse('right', 0.3, 30);
   desktopInput.rumble(0.0, 0.3, 50);
 });
-entities.on('hit', () => {
+entities.on('hit', (e) => {
+  const T = CONFIG.rhythm.tricks;   // CROWD SURFING: a PERFECT hit refills some boost
+  if (T.surf && e.perfect) flight.state.boostCharge = Math.min(1, flight.state.boostCharge + T.surfBoost[T.surf - 1]);
   reticle.hitFlash();
   audio.hit();
   xrInput.pulse('right', 0.5, 40);
@@ -234,6 +237,7 @@ entities.on('mineBlast', ({ point, distance }) => { if (distance < 1200) audio.f
 entities.on('enemyFire', ({ position, distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); audio.from(placeOf(position), () => { if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); }); });   // (a Choir pilot sings its shot: factions)
 // A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
 entities.on('enemyDestroyed', ({ enemy, byPlayer, distance }) => {
+  if (byPlayer && ctx.rhythm) ctx.rhythm.noteKill();
   audio.from(placeOf(enemy && enemy.position), () => audio.explosion());
   if (byPlayer || distance < 400) { xrInput.pulse('right', 1.0, 150); desktopInput.rumble(0.8, 0.6, 250); }
 });
@@ -290,7 +294,8 @@ entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambu
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, titleScreen.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, titleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -373,6 +378,7 @@ renderer.setAnimationLoop(() => {
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
+  if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }

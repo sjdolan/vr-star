@@ -34,7 +34,10 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
     g.fillStyle = on ? color : 'rgba(6,14,34,0.82)'; g.globalAlpha = on ? 0.34 : 1; rrect(r.x, r.y, r.w, r.h, 18); g.fill(); g.globalAlpha = 1;
     g.strokeStyle = on ? '#ffffff' : color; g.lineWidth = on ? 6 : 3; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
     text(label, r.x + r.w / 2, r.y + (sub ? r.h * 0.38 : r.h / 2 + 2), px, '#ffffff');
-    if (sub) text(sub, r.x + r.w / 2, r.y + r.h * 0.77, 25, on ? '#ffffff' : '#b9d9ea', 'center', 'normal');
+    if (!sub) return;
+    let small = 25;   // (a long line under the label gets smaller rather than running out of the button)
+    for (; small > 14; small--) { g.font = `normal ${small}px system-ui, "Segoe UI", Roboto, sans-serif`; if (g.measureText(sub).width <= r.w - 32) break; }
+    text(sub, r.x + r.w / 2, r.y + r.h * 0.77, small, on ? '#ffffff' : '#b9d9ea', 'center', 'normal');
   }
 
   const inR = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;

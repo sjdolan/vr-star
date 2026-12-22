@@ -905,6 +905,24 @@ export const CONFIG = {
   // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
   run: {
     startShip: 'talon',
+    // --- Phase 7: what the pilot keeps between runs (run/career.js, shown in the Patchbay) ---
+    // XP is kept however a run ends. Ranks only add things: 'item:' joins the upgrade cards, 'ship:' is a free ship to start in,
+    // 'offers' = more cards for the free starting upgrade, 'paint:' = a cockpit colour in the hangar.
+    career: {
+      xp: { mission: 10, boss: 50, core: 150,   // a won mission; a sector boss; the last boss
+        timing: 10, good: 0.7, fair: 0.4, timingShots: 12 },   // up to `timing` per mission for being on the beat: PERFECT counts 1, a miss 0; in full from this many trigger presses
+      starters: ['talon', 'kestrel', 'bassdrop'],
+      rankOffers: 5,
+      ranks: [
+        { xp: 0, name: 'MOONLIGHT MIXER', unlocks: [] },
+        { xp: 100, name: 'ONE PLANET WONDER', unlocks: ['ship:kestrel', 'item:syncopation'] },
+        { xp: 300, name: 'ASTEROID BELTER', unlocks: ['item:reverb'] },
+        { xp: 600, name: 'STARSYSTEM SENSATION', unlocks: ['ship:bassdrop', 'item:encore'] },
+        { xp: 1000, name: 'SUPERNOVA SOLOIST', unlocks: ['item:crowdsurfing'] },
+        { xp: 1600, name: 'GALACTIC GROOVEMASTER', unlocks: ['offers', 'item:glasscannon'] },
+        { xp: 2500, name: 'PULSAR SUPERSTAR', unlocks: ['paint:gold'] },
+      ],
+    },
     maxLevel: 2,             // an upgrade can be taken twice (Mk I, Mk II)
     sectorPriceRise: 0.25,   // prices rise this much per sector
     skipCredits: 30,         // credits for skipping a reward pick
@@ -1197,6 +1215,10 @@ export const CONFIG = {
       repeat: 0, repeatAt: 0.5, repeatShare: [1, 2],                            // OFFBEAT REPEATER: a shot on beat 4 fires again half a beat later, doing this share of the damage
       sidechain: 0, sidechainRest: [4, 2], sidechainTime: 0.7, sidechainPush: 32,   // SIDECHAIN: a PERFECT hit throws a fighter off course for this many seconds (push in m/s); beats before the same ship can be thrown again
       stabiliser: 0,                                                            // LASER STABILISER: the first miss in each bar does not jam the guns
+      sync: 0, syncShare: [0.6, 1],                                             // SYNCOPATION: after a PERFECT you may also fire on the half beat that follows, doing this share of the damage
+      reverb: 0, reverbShare: [1 / 3, 1 / 2],                                   // REVERB: every shot fires again one beat later, doing this share of the damage
+      encore: 0, encoreShots: [4, 6],                                           // ENCORE: after a kill this many of your shots count as PERFECT
+      surf: 0, surfBoost: [0.05, 0.09],                                         // CROWD SURFING: each cannon bolt that lands a PERFECT hit refills this share of the boost (a shot is two bolts)
     },
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)

@@ -14,7 +14,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, inMission: c.run.inMission, paused: !!c.paused }; });
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(600);
-let s = await st(); ok(s.state === 'run', 'A on CAMPAIGN opens the run');
+let s = await st(); ok(s.state === 'patchbay', 'A on CAMPAIGN opens the Patchbay');
+await p.evaluate(() => { Object.defineProperty(navigator, 'userActivation', { value: { isActive: false } }); return window.__press(13); }); await p.waitForTimeout(300);   // (Playwright counts as a click; a real pad does not)
+ok(await p.evaluate(() => window.__vrstar.patchbay.sel) === 'save', 'd-pad down: the row of buttons below');
+await p.evaluate(() => window.__press(0)); await p.waitForTimeout(300);
+ok(/mouse or keyboard/.test(await p.evaluate(() => (window.__vrstar.patchbay.note || {}).text || '')), 'the pad cannot open the browser\'s files: it says so');
+await p.evaluate(() => window.__press(12)); await p.waitForTimeout(300); await p.evaluate(() => window.__press(0)); await p.waitForTimeout(600);
+s = await st(); ok(s.state === 'run', 'A on NEW RUN opens the run');
 await p.evaluate(() => { const c = window.__vrstar; c.run.data.story = []; c.run.data.pending = null; for (const n of c.run.data.sector.rows[0]) n.kind = 'skirmish'; c.runScreen.show('map'); }); await p.waitForTimeout(1000);   // (past the story cards and the free upgrade)
 await p.evaluate(() => window.__press(13)); await p.waitForTimeout(300);   // d-pad down: next node
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(2500);

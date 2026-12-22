@@ -36,6 +36,12 @@ export const ITEMS = {
   repeater: { name: 'OFFBEAT REPEATER', cat: 'RHYTHM', price: 120, blurb: (l) => `shots on beat 4 fire again on the offbeat${l > 1 ? ', twice as hard' : ''}`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'repeat', l) },
   sidechain: { name: 'SIDECHAIN', cat: 'RHYTHM', price: 110, blurb: (l) => `a PERFECT hit knocks a fighter off course (${l > 1 ? 'every 2 beats' : 'once a bar'})`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'sidechain', l) },
   stabiliser: { name: 'LASER STABILISER', cat: 'RHYTHM', price: 90, max: 1, blurb: () => 'the first miss in each bar does not jam your guns', fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'stabiliser', l) },
+  // These join the cards as your rank goes up (CONFIG.run.career.ranks)
+  syncopation: { name: 'SYNCOPATION', cat: 'RHYTHM', price: 120, blurb: (l) => `after a PERFECT you can fire on the half beat too${l > 1 ? ', at full strength' : ` (${Math.round(TR.syncShare[0] * 100)}% strength)`}`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'sync', l) },
+  reverb: { name: 'REVERB', cat: 'RHYTHM', price: 130, blurb: (l) => `every shot fires again one beat later at ${l > 1 ? 'half' : 'a third'} strength`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'reverb', l) },
+  encore: { name: 'ENCORE', cat: 'RHYTHM', price: 120, blurb: (l) => `after a kill your next ${TR.encoreShots[l - 1]} shots count as PERFECT`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'encore', l) },
+  crowdsurfing: { name: 'CROWD SURFING', cat: 'RHYTHM', price: 90, blurb: (l) => `PERFECT hits refill your boost (up to ${Math.round(TR.surfBoost[l - 1] * 200)}% a shot)`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'surf', l) },
+  glasscannon: { name: 'GLASS CANNON', cat: 'RHYTHM', price: 110, max: 1, blurb: () => 'half the shields, but PERFECT shots hit twice as hard', fx: (l, t) => { t.mul(t.def, 'maxShield', 0.5); t.mul(t.cfg.rhythm, 'perfectMult', 2); } },
   salvagerig: { name: 'SALVAGE RIG', cat: 'ECONOMY', price: 120, blurb: (l) => `+${25 * l}% credits from hits and kills`, credits: (l) => 1 + 0.25 * l, fx: () => {} },
 };
 export const ITEM_IDS = Object.keys(ITEMS);

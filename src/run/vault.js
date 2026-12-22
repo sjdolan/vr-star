@@ -12,20 +12,24 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { cleanItems } from './items.js';
+import { readSave, writeSave } from './saves.js';
 
 const KEY = 'vrstar.vault';
 
 export function createVault(run) {
-  let data = { v: 1, nextId: 1, ships: [] };
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+  let data;
+  const read = () => {
+    const d = readSave(KEY);
+    data = { v: 1, nextId: 1, ships: [] };
     if (d && Array.isArray(d.ships)) {
       data = { ...d, nextId: Number.isInteger(d.nextId) ? d.nextId : 1, ships: d.ships.filter((s) => s && CONFIG.run.fleet.ships[s.ship]).map((s) => ({ ...s, items: cleanItems(s.items) })) };
     }
-  } catch (e) { /* storage blocked or damaged: start empty */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* storage blocked */ } };
+  };
+  read();
+  const save = () => writeSave(KEY, data);
   const vault = {
     get ships() { return data.ships; },
+    reload: read,   // (a backup was loaded)
     inSlot: (ship) => data.ships.filter((s) => run.slotOf(s.ship) === run.slotOf(ship)),
     full: (ship) => vault.inSlot(ship).length >= run.slotOf(ship).max,
     // Store a ship (repaired). No place left for it: `replaceId` names the stored ship (same slot) it replaces. False = nothing changed.

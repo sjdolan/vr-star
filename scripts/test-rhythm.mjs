@@ -1,5 +1,6 @@
 // Checks the rhythm timing maths. Run with: npm test
-import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots } from '../src/rhythm/judge.js';
+import { missionXp } from '../src/run/career.js';
+import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots, judgeHalf } from '../src/rhythm/judge.js';
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 import { FACTION_VOICES } from '../src/rhythm/factionVoices.js';
@@ -55,6 +56,18 @@ check('window fits inside half a beat', R.window < spb / 2);
   check('Laser Stabiliser: the first miss in a bar is let off', addMiss(J, at(4.5), t0, spb, S) === 'free' && !(J.until > at(4.5)));
   check('...the second jams as usual', addMiss(J, at(5.5), t0, spb, S) === 'short' && addMiss(J, at(6.5), t0, spb, S) === 'bar');
   check('...and the next bar has a new one', addMiss(J, at(8.5), t0, spb, S) === 'free');
+}
+// Upgrades that come with your rank
+{
+  const T = { ...R.tricks }, at = (b) => t0 + b * spb, near = (a, b) => Math.abs(a - b) < 1e-9;
+  const x = extraShots(5, 1, t0, spb, { ...T, reverb: 1 });
+  check('Reverb: every shot fires again one beat later at a third', x.length === 1 && near(x[0].at, at(6)) && near(x[0].share, 1 / 3));
+  check('Reverb repeats a half-beat shot too, and nothing else does', near(extraShots(7.5, 0, t0, spb, { ...T, reverb: 1, burst: 2, repeat: 2 })[0].at, at(8.5)) && extraShots(7.5, 0, t0, spb, { ...T, burst: 2, repeat: 2 }).length === 0);
+  check('Syncopation: the half beat after a PERFECT', judgeHalf(at(4.5), t0, spb, 4, R).grade === 'perfect' && judgeHalf(at(4.7), t0, spb, 4, R).grade !== 'perfect');
+  check('...not without one, not on the beats around it, not later', judgeHalf(at(4.5), t0, spb, null, R) === null && [4, 4.2, 4.8, 5, 5.5].every((b) => judgeHalf(at(b), t0, spb, 4, R) === null));
+  const m = (perfect, good, fair, misses) => ({ shots: { perfect, good, fair }, misses }), xp = (...a) => missionXp(...a, CONFIG.run.career.xp).total;
+  check('XP: a win, a boss, the Core', xp('win', 'patrol', false, m(0, 0, 0, 0)) === 10 && xp('win', 'boss', false, m(0, 0, 0, 0)) === 50 && xp('win', 'boss', true, m(0, 0, 0, 0)) === 150);
+  check('XP: up to 10 for timing, also on a lost mission, none for quitting', xp('lose', 'patrol', false, m(40, 0, 0, 0)) === 10 && xp('lose', 'patrol', false, m(20, 0, 0, 20)) === 5 && xp('lose', 'patrol', false, m(1, 0, 0, 0)) === 1 && xp('retreat', 'patrol', false, m(40, 0, 0, 0)) === 0);
 }
 // Every track: BPM close to the original 84, the timing window still fits, and two loops of its pattern play cleanly.
 for (const tr of TRACKS) {
