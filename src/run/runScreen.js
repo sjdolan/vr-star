@@ -490,7 +490,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => { const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
   function toLobby() { panel.visible = false; ctx.openMenu(null); }
-  function startNew() { run.abandon(); run.newRun(); show('map'); }
+  function startNew() { run.abandon(); run.newRun(); showNext(); }   // (story cards and the free starting upgrade first, as from the lobby)
   function fly() {
     const n = run.available()[sel];
     if (!n) return;
@@ -503,7 +503,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const list = entries(), e = list[sel];
     if (!e) return;
     const stay = () => { drawnKey = ''; const l2 = entries(); if (sel >= l2.length) sel = l2.length - 1; };
-    if (mode === 'reward') { run.takeReward(e.type === 'item' ? e.id : null); tick(); show('map'); return; }
+    if (mode === 'reward') { run.takeReward(e.type === 'button' ? null : e.id);   // (an upgrade or a boss's free ship; the button = skip)
+      tick(); show('map'); return; }
     if (mode === 'shop') {
       if (e.type === 'button') { run.leave(); tick(); show('map'); return; }
       const done = e.type === 'repair' ? run.buyRepair() : run.buy(e.index);
