@@ -2,7 +2,7 @@
 // fleet.js - phase 6 of the campaign: the ships you own, the Teleporter, your wingmen (The Patch) and fighters on loan.
 //
 //   Saved in run.data:
-//     fleet   [{ id, ship, hull }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
+//     fleet   [{ id, ship, hull, order }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
 //     escorts true = the ships you are not flying come along as AI escorts; false = they wait in the hangar
 //     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
 //     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
@@ -17,6 +17,14 @@ import { factionShip } from './missions.js';
 
 const label = (k) => (CONFIG.classes.list[k] || {}).label || String(k).toUpperCase();
 export const shipLabel = label;
+
+// What you can tell an AI ship to do (run/objectives.js carries it out; it overrides the mission's own plan for that ship).
+export const ORDERS = {
+  free: { label: 'NO ORDERS', tag: '', text: 'Its pilot decides: picks its own fights and follows the mission plan.' },
+  attack: { label: 'ATTACK OBJECTIVE', tag: 'ATTACK', text: 'Goes for the mission target: boss, destroyer, bomber or convoy. If there is none, it hunts whoever threatens what you protect, or the nearest enemy.' },
+  defend: { label: 'DEFEND OBJECTIVE', tag: 'DEFEND', text: 'Stays with what you must protect: freighter, corvette or stranded pilot. If there is nothing to protect, it guards you.' },
+  stay: { label: 'STAY WITH ME', tag: 'WITH YOU', text: 'Flies on your wing and only fights enemies that come close to you.' },
+};
 
 export function createFleet(ctx, run) {
   const R = CONFIG.run, FL = R.fleet;
@@ -43,6 +51,9 @@ export function createFleet(ctx, run) {
     d.flag = id; d.hullFrac = to.hull; d.ship = to.ship;
     run.save(); return true;
   };
+  // Standing orders (hangar): each ship, wingman or loaner the AI flies keeps its own until you change it. See ORDERS below.
+  run.crewOf = (id) => { const d = D(); return [...d.fleet, ...d.loans, ...d.patch].find((x) => x.id === id) || null; };
+  run.setOrder = (id, order) => { const e = run.crewOf(id); if (!e) return false; e.order = ORDERS[order] && order !== 'free' ? order : null; run.save(); return true; };
   run.setEscorts = (on) => { D().escorts = !!on; run.save(); };
   run.fleetFull = () => D().fleet.length >= FL.max;
   run.addShip = (ship) => { const d = D(); if (run.fleetFull()) return null; const s = { id: newId('f'), ship, hull: 1 }; d.fleet.push(s); return s; };
@@ -84,9 +95,9 @@ export function createFleet(ctx, run) {
   // --- a mission's extra pilots: the ships you own first, then loaners (use them or lose them), then The Patch ---
   run.fleetExtras = () => {
     const d = D(), out = [];
-    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
-    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
-    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
+    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
+    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
     return out;
   };
 

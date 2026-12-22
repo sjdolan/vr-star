@@ -139,7 +139,7 @@ export function createObjectives(ctx, { scene, ship }) {
     planClock = P.every;
     const side = roles.focus, other = side === 'ally' ? 'foe' : 'ally', ward = roles.wards[other];
     const live = (f) => f && !f.dead && !f.out;
-    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && sideOf(f) === side && f !== roles.wards[side]);
+    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && !f.order && sideOf(f) === side && f !== roles.wards[side]);   // (a ship with orders from you follows those)
     if (!attackers.length) return;
     if (!live(ward)) { for (const a of attackers) { a.focus = null; a.plan = null; } return; }
     const defenders = ctx.ships.filter((s) => live(s) && s !== ward && (s === ctx.player ? side === 'foe' : !s.held && sideOf(s) === other));
@@ -195,8 +195,47 @@ export function createObjectives(ctx, { scene, ship }) {
     for (const [a, o] of pick) { a.focus = o.t; a.focusMul = press ? (bomber(a) ? 0.01 : press.mul) : 0; a.plan = o.t === ward ? 'objective' : 'escort'; }
   }
 
+  // ---------------- your standing orders (campaign hangar, run/fleet.js ORDERS) ----------------
+  // f.order overrides whatever the mission plans for that ship:
+  //   'attack'  go for the mission's target (nearest one, kept until it is gone). None? Then the enemy nearest what you protect, else fight freely.
+  //   'defend'  guard what the mission protects. Nothing to protect? Then guard you.
+  //   'stay'    guard you: fly on your wing, only fight what comes close.
+  let orderClock = 0;
+  const flying = (f) => !!f && !f.dead && !f.out && !(f.jumping > 0);
+  function missionTargets() {   // the ships this mission is about destroying
+    if (!cur) return roles && roles.escort === 'foe' ? [roles.wards.foe] : [];   // (Bomber Escort has no script)
+    return { strike: () => [cur.target], boss: () => cur.bosses, raid: () => cur.frs || [], duel: () => enemies() }[cur.script.type]?.() || [];
+  }
+  function missionWard() {      // what this mission is about protecting: a ship, or a place
+    if (!cur) return null;
+    const w = { escort: () => cur.ward, waves: () => cur.guard, rescue: () => (cur.picked ? cur.saved : { position: cur.pod }) }[cur.script.type]?.() || null;
+    return w && (w.quaternion ? flying(w) : true) ? w : null;
+  }
+  const closest = (list, pos, keep) => { let b = null, bd = Infinity; for (const s of list) { const d = s.position.distanceTo(pos) * (s === keep ? 0.7 : 1); if (d < bd) { bd = d; b = s; } } return b; };
+  function applyOrders(dt) {
+    orderClock -= dt;
+    if (orderClock > 0) return;
+    const ES = CONFIG.ai.escort; orderClock = ES.orderEvery;
+    const mine = ctx.fighters.all.filter((f) => f.order && f.active && !f.dead);
+    if (!mine.length) return;
+    const targets = missionTargets().filter(flying), ward = missionWard();
+    let wing = 0;
+    for (const f of mine) {
+      f.guard = null; f.guardClose = false; f.plan = null; f.noRecall = false;
+      if (f.order === 'attack') {
+        const foes = targets.length ? targets : ward ? enemies().filter(flying) : [];
+        f.focus = closest(foes, targets.length ? f.position : ward ? ward.position : f.position, f.focus);
+        f.focusMul = ES.orderFocusMul; f.noRecall = !!f.focus;   // (its target may be far from you: do not bring it back)
+      } else {
+        f.focus = null; f.focusMul = 0;
+        f.guard = f.order === 'defend' && ward ? ward : ctx.player;
+        if (f.guard === ctx.player) { f.guardClose = true; f.wingSlot = wing++; } else f.noRecall = true;
+      }
+    }
+  }
+
   function begin(spec) {
-    cleanup(true);
+    cleanup(true); orderClock = 0;
     applyRoles(spec && spec.roles);
     if (!spec || !spec.script) return;
     const s = spec.script;
@@ -785,7 +824,7 @@ export function createObjectives(ctx, { scene, ship }) {
       const esc = enemies().filter((f) => !f.dead && f.cls !== 'freighter');
       let best = esc.find((f) => f.target === ctx.player) || null, bd = Infinity;
       if (!best) for (const f of esc) { const d = f.position.distanceTo(ctx.ship.position); if (d < bd) { bd = d; best = f; } }
-      for (const a of ctx.fighters.all) if (a.active && a.team === playerTeam()) a.focus = best;
+      for (const a of ctx.fighters.all) if (a.active && !a.order && a.team === playerTeam()) a.focus = best;
     }
     for (const f of frs) {
       if (f.arrived && alive(f) && !f.jumping) { jumpOut(f); cur.escaped++; say(`${f.cargo || 'A'} FREIGHTER JUMPED`, '#ff9a3a', 3); }
@@ -966,7 +1005,7 @@ export function createObjectives(ctx, { scene, ship }) {
     arrows.show(on ? aims() : null);
   }
   function direct(dt) {
-    if (roles && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) plan(dt);
+    if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over) { panel.visible = false; return; }
     cur.t += dt;
