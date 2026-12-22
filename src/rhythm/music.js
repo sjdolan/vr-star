@@ -15,11 +15,12 @@ import { TRACKS } from './tracks.js';
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 export function createMusic({ ac, master, noise }) {
+  // (ac, noise and the send buses below are swapped for an offline context while a voice is pre-rendered: see voice())
   const R = CONFIG.rhythm;
   let track = TRACKS[0], spb = 60 / track.bpm, sixteenth = spb / 4; // (set again by start)
 
   // --- Mix: everything goes to `bus`, then a gentle compressor, then the game's master volume ---
-  const bus = ac.createGain(); bus.gain.value = 0;
+  let bus = ac.createGain(); bus.gain.value = 0;
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -20; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
   bus.connect(comp); comp.connect(master);
@@ -38,20 +39,20 @@ export function createMusic({ ac, master, noise }) {
   const reverb = ac.createConvolver(); reverb.buffer = makeIR(1.6);
   const reverbOut = ac.createGain(); reverbOut.gain.value = 0.5;
   reverb.connect(reverbOut); reverbOut.connect(bus);
-  const reverbIn = ac.createGain(); reverbIn.gain.value = 1; reverbIn.connect(reverb);
+  let reverbIn = ac.createGain(); reverbIn.gain.value = 1; reverbIn.connect(reverb);
   // Gated reverb for the snare: the tail is chopped off after a moment (that 80s sound).
-  const gate = ac.createGain(); gate.gain.value = 0;
+  let gate = ac.createGain(); gate.gain.value = 0;
   const gateVerb = ac.createConvolver(); gateVerb.buffer = makeIR(0.4);
   gate.connect(gateVerb); gateVerb.connect(bus);
   // Dotted-eighth echo for the arpeggio.
-  const echo = ac.createDelay(2); echo.delayTime.value = sixteenth * 3;
+  let echo = ac.createDelay(2); echo.delayTime.value = sixteenth * 3;
   const echoFb = ac.createGain(); echoFb.gain.value = 0.4;
   const echoTone = ac.createBiquadFilter(); echoTone.type = 'lowpass'; echoTone.frequency.value = 2600;
   echo.connect(echoTone); echoTone.connect(echoFb); echoFb.connect(echo);
   const echoOut = ac.createGain(); echoOut.gain.value = 0.55;
   echoTone.connect(echoOut); echoOut.connect(bus); echoOut.connect(reverbIn);
   // Pads sit in their own bus so the kick can "duck" them (the pumping feel).
-  const padBus = ac.createGain(); padBus.gain.value = 1; padBus.connect(bus); padBus.connect(reverbIn);
+  let padBus = ac.createGain(); padBus.gain.value = 1; padBus.connect(bus); padBus.connect(reverbIn);
 
   // A short-lived envelope ADDED onto a long-lived level (the pads' ducking, the snare's reverb gate): a ConstantSource
   // that plays the shape once and is thrown away. These used to be scheduled on the bus gains themselves, every beat,
@@ -77,8 +78,6 @@ export function createMusic({ ac, master, noise }) {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
     o.connect(g); g.connect(bus);
     o.start(t); o.stop(t + 0.36);
-    // pumping: the pads dip as the kick lands and swell back
-    envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);
   }
   function snare(t) {
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -92,7 +91,6 @@ export function createMusic({ ac, master, noise }) {
     o.type = 'triangle'; o.frequency.setValueAtTime(230, t); o.frequency.exponentialRampToValueAtTime(130, t + 0.1);
     og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     o.connect(og); og.connect(bus); og.connect(gate); o.start(t); o.stop(t + 0.16);
-    envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
   }
   function hat(t, vol) {
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -216,23 +214,96 @@ export function createMusic({ ac, master, noise }) {
     o.type = 'sine'; o.frequency.setValueAtTime(mtof(midi) * 1.6, t); o.frequency.exponentialRampToValueAtTime(mtof(midi), t + 0.12);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     o.connect(g); g.connect(bus); g.connect(gate); o.start(t); o.stop(t + 0.32);
-    envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]);
   }
 
+  // --- Pre-rendered voices ---
+  // Every note used to be built live from oscillators and filters whose cutoff sweeps sample by sample. That kept
+  // the sound thread close to its limit (on a PC the music alone rendered at only 1.3-3x real time), so on the Quest
+  // any extra sound, such as constant firing, made it miss its deadline: crackle and distortion.
+  // A track repeats the same notes over and over, so the first time a note plays it plays live and is also
+  // rendered once into a buffer in the background; every later identical note is a single buffer playback into the
+  // same send buses (reverb, echo, gate and the kick's pumping all stay live).
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const baked = new Map();
+  let bakedBytes = 0;
+  const BAKE_MAX_BYTES = 64e6;
+  function voice(name, body, dests, secs) {
+    const keyOf = (args) => name + '|' + args.map(String).join('|');
+    const play = (t, ...args) => {
+      const key = keyOf(args), b = baked.get(key);
+      if (b && typeof b === 'object') {
+        const src = ac.createBufferSource(); src.buffer = b;
+        for (const d of dests(...args)) src.connect(d);
+        src.start(t);
+        return;
+      }
+      body(t, ...args);   // not recorded yet (or recording failed): play it live
+      if (!b) bake(key, args);
+    };
+    // Record a note without playing it (used ahead of time by prepare()).
+    play.bake = (...args) => { const key = keyOf(args); if (!baked.has(key)) bake(key, args); };
+    function bake(key, args) {
+      if (!OAC || !CONFIG.audio.prerender || bakedBytes > BAKE_MAX_BYTES) return;
+      const keep = [ac, noise, bus, padBus, echo, reverbIn, gate];
+      try {
+        const off = new OAC(1, Math.ceil(ac.sampleRate * secs(...args)), ac.sampleRate);
+        const nb = off.createBuffer(1, noise.length, ac.sampleRate); nb.getChannelData(0).set(noise.getChannelData(0));
+        // every send points at the one offline output: a node connected twice to the same place counts once,
+        // so the buffer holds the voice's signal exactly once, ready to be sent to each real bus at playback
+        ac = off; noise = nb; bus = padBus = echo = reverbIn = gate = off.destination;
+        body(0, ...args);
+        baked.set(key, 'pending');
+        off.startRendering().then((buf) => { baked.set(key, buf); bakedBytes += buf.length * 4; }).catch(() => baked.set(key, 'failed'));
+      } catch (e) { baked.set(key, 'failed'); } finally { [ac, noise, bus, padBus, echo, reverbIn, gate] = keep; }
+    }
+    return play;
+  }
+  const V = {
+    kick: voice('kick', kick, () => [bus], () => 0.37),
+    snare: voice('snare', snare, () => [bus, gate], () => 0.26),
+    hat: voice('hat', hatX, () => [bus], (vol, open) => (open ? 0.19 : 0.07)),
+    bass: voice('bass', bassX, () => [bus], (midi, len) => len + 0.03),
+    pad: voice('pad', pad, () => [padBus], (tones, len) => len + 1.31),
+    arp: voice('arp', arpX, (midi, vol, voice) => (voice === 'bell' ? [bus, echo, reverbIn] : [bus, echo]), (midi, vol, voice) => (voice === 'bell' ? 1.16 : 0.23)),
+    lead: voice('lead', lead, () => [bus, echo, reverbIn], (midi, len) => len + 0.16),
+    tom: voice('tom', tom, () => [bus, gate], () => 0.33),
+  };
+
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
-  function schedule(step, t) {
+  function schedule(step, t, VV = V) {
+    const V = VV;
     const inBar = step % 16, bars = track.bars, bar = Math.floor(step / 16) % bars.length, loop = Math.floor(step / (16 * bars.length));
-    if (inBar % 4 === 0) kick(t, inBar === 0);                       // every beat
-    if (inBar === 4 || inBar === 12) snare(t);                       // beats 2 and 4
+    if (inBar % 4 === 0) {                                           // every beat
+      V.kick(t, inBar === 0);
+      if (!VV.dry) envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);    // pumping: the pads dip as the kick lands and swell back
+    }
+    if (inBar === 4 || inBar === 12) {                               // beats 2 and 4
+      V.snare(t);
+      if (!VV.dry) envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
+    }
     const I = {
-      hat: (vol, open) => hatX(t, vol, open),
-      bass: (midi, steps, bright) => bassX(t, midi, steps * sixteenth, bright),
-      pad: (tones, steps) => pad(t, tones, steps * sixteenth),
-      arp: (midi, vol, voice) => arpX(t, midi, vol, voice),
-      lead: (midi, steps, vol) => lead(t, midi, steps * sixteenth, vol),
-      tom: (midi) => tom(t, midi),
+      hat: (vol, open) => V.hat(t, vol, !!open),
+      bass: (midi, steps, bright) => V.bass(t, midi, steps * sixteenth, !!bright),
+      pad: (tones, steps) => V.pad(t, tones.slice(0, 3), steps * sixteenth),
+      arp: (midi, vol, voice) => V.arp(t, midi, vol, voice || 'saw'),
+      lead: (midi, steps, vol) => V.lead(t, midi, steps * sixteenth, vol),
+      tom: (midi) => { V.tom(t, midi); if (!VV.dry) envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
     };
     track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
+  }
+
+  // Record every note a track will use before it starts (the launch fade covers it), so during play nothing
+  // is built live. The tracks vary over 4 times round (breakdowns every 4th loop, melodies every 2nd), so walk 4.
+  const prepared = new Set();
+  function prepare(trk) {
+    if (!OAC || !CONFIG.audio.prerender || prepared.has(trk)) return;
+    prepared.add(trk);
+    const keep = [track, sixteenth];
+    track = trk; sixteenth = 60 / trk.bpm / 4;
+    const dry = { dry: true };
+    for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
+    try { for (let step = 0; step < 16 * trk.bars.length * 4; step++) schedule(step, 0, dry); } catch (e) { /* live fallback */ }
+    [track, sixteenth] = keep;
   }
 
   // --- Scheduler ---
@@ -250,8 +321,11 @@ export function createMusic({ ac, master, noise }) {
 
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
+    prepare,
+    recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
     // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
     start(startTime, trk = TRACKS[0]) {
+      prepare(trk);
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
       echo.delayTime.setValueAtTime(sixteenth * 3, ac.currentTime);
       t0 = startTime; nextStep = 0;
