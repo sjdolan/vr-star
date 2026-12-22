@@ -56,7 +56,8 @@ for (let si = 0; si < 4; si++) {
   console.log('  after 30 s', JSON.stringify(info));
   await p.evaluate(() => { window.__vrstar.player.defenses.hull = window.__vrstar.player.defenses.maxHull; });
   for (let i = 0; i < 6; i++) { await kill(); await p.waitForTimeout(500); }
-  await p.waitForTimeout(9000);
+  await p.waitForFunction(() => !!window.__vrstar.runScreen.story, null, { timeout: 40000 }).catch(() => {});   // (the victory fade first; slow on a busy machine)
+  await p.waitForTimeout(500);
   const m = await mode(), sid = await p.evaluate(() => window.__vrstar.runScreen.story && window.__vrstar.runScreen.story.id);
   ok(m === 'story' && /^beaten_/.test(sid || ''), `sector ${si}: boss down -> last words (${m} ${sid})`);
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/beaten-${si}.png` });
