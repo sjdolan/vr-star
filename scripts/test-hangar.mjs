@@ -53,7 +53,7 @@ await key('Escape'); s = await st(); ok(s.mode === 'map', 'Esc: back to the map'
 await p.reload(); await wait(3000); await ev(() => { window.__vrstar.run.resume(); }); s = await st(); ok(s.orders.f2 === 'defend' && s.orders.w1 === 'attack', 'orders are saved with the run');
 await ev(() => window.__vrstar.run.startMission({ id: 't', kind: 'strike', row: 2, next: [] })); await wait(2500);
 const m = await ev(() => { const c = window.__vrstar; return c.fighters.all.filter((f) => f.runTag).map((f) => ({ tag: f.runTag, order: f.order, guardsYou: f.guard === c.player, focus: f.focus && f.focus.cls })); });
-ok(m.length === 3 && m.find((x) => x.tag === 'ship:f2').guardsYou && !m.find((x) => x.tag === 'ship:f3').order && m.find((x) => x.tag === 'loan:l1').focus === 'lance', 'destroyer strike: ' + JSON.stringify(m));
+ok(m.length === 4 && m.find((x) => x.tag === 'ship:f2').guardsYou && !m.find((x) => x.tag === 'ship:f3').order && m.find((x) => x.tag === 'loan:l1').focus === 'lance', 'destroyer strike: ' + JSON.stringify(m));
 // a full hangar still fits
 await ev(() => { const c = window.__vrstar, d = c.run.data; c.run.inMission = false; d.fleet = ['talon', 'corvette', 'lance', 'bastion'].map((k, i) => ({ id: 'f' + (i + 1), ship: k, hull: 1 - i * 0.25, order: [null, 'attack', 'defend', 'stay'][i] })); d.flag = 'f1';
   d.loans = ['allegro', 'allegro', 'shuffle', 'shuffle'].map((k, i) => ({ id: 'l' + i, faction: i < 2 ? 'authority' : 'syndicate', ship: k, name: `${i < 2 ? 'AUTHORITY' : 'SYNDICATE'} ${k.toUpperCase()} ${i % 2 + 1}`, left: 1 }));

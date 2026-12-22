@@ -22,7 +22,7 @@ R.sectors.forEach((sec, si) => {
     if (!R.missions[n.kind] && !R.nodes[n.kind] && n.kind !== 'boss') fail('kind ' + n.kind);
     if (!R.missions[n.kind] && n.kind !== 'boss') continue;
     const sp = missionSpec(n.kind, 'talon', sec, n.row, si, { authority: 0, syndicate: 0 });
-    if (sp.lobby.slots.length !== CONFIG.lobby.maxPilots) fail('slots ' + n.kind);
+    if (sp.lobby.slots.length !== R.maxShips) fail('slots ' + n.kind);
     for (const sl of sp.lobby.slots.filter((x) => x.on && x.team === 2)) {
       const C = CONFIG.classes.list[sl.ship];
       if (!C) { fail('no class ' + sl.ship); continue; }
@@ -41,6 +41,23 @@ R.sectors.forEach((sec, si) => {
     console.log(`   standing ${lv}: foes ${foes}, allies ${allies} (dropped ${sp.dropped}, defectors ${sp.defectors}, helpers ${sp.helpers})`);
   }
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id]) storyLines(id, { standing: { authority: 3, syndicate: 3 } });
+});
+// A full squad: everybody you chose flies, nothing the mission itself has is dropped, and it grows (or its boss does)
+const squad = ['lance', 'corvette', 'talon', 'talon', 'bassdrop'].map((ship, i) => ({ ship, name: 'S' + i, tag: 'ship:' + i }));
+R.sectors.forEach((sec, si) => {
+  const lines = [];
+  for (const kind of [...Object.keys(R.missions).filter((k) => !R.missions[k].boss), 'boss']) {
+    const M = missionDef(kind, sec), bare = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99), sp = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99, squad);
+    const on = sp.lobby.slots.filter((x) => x.on), foes = (s) => s.lobby.slots.filter((x) => x.on && x.team === 2);
+    if (sp.lobby.slots.length !== R.maxShips) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
+    if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
+    if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
+    if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
+    const one = missionSpec(kind, 'talon', sec, 2, si, null, Math.random, squad.slice(2, 3));
+    if (one.moreFoes + one.tougher > 1) fail(`one wingman: ${kind} grew by ${one.moreFoes}`);
+    if (!M.solo) lines.push(`${kind} ${on.length} (+${sp.moreFoes}${sp.tougher ? ` boss x${(1 + R.scaling.bossTough * sp.tougher).toFixed(2)}` : ''})`);
+  }
+  console.log(`squad of six, ${sec.id}: ${lines.join(', ')}`);
 });
 console.log(factionText('2 ARP scavengers + a SAWTOOTH claim-jumper', 'syndicate'));
 console.log(factionText('three BOOTLEG freighters', 'authority'));

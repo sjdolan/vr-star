@@ -47,7 +47,7 @@ if (part !== 'arrows') {
   const die = async () => { await p.evaluate(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); }); await p.waitForFunction(() => !window.__vrstar.run.inMission || !window.__vrstar.player.dead, null, { timeout: 40000 }); return p.evaluate(() => { const c = window.__vrstar; return { cls: c.shipClass, inMission: c.run.inMission, over: c.run.data.over }; }); };
   await fly('skirmish', "c.run.addShip('corvette'); c.run.data.relics.teleporter = true;");
   let r = await die(); ok(r.inMission && r.cls === 'corvette', 'dying with the Teleporter puts you in the corvette flying with you ' + JSON.stringify(r));
-  await fly('skirmish', "c.run.addShip('corvette'); c.run.setEscorts(false); c.run.data.relics.teleporter = true;");
+  await fly('skirmish', "c.run.addShip('corvette'); c.run.reserves().forEach((s) => c.run.setRest(s.id, true)); c.run.data.relics.teleporter = true;");
   r = await die(); ok(!r.inMission && r.over, 'a ship left in the hangar is out of reach: the run ends ' + JSON.stringify(r));
 }
 if (errs.length) { fails++; console.log('ERRORS', errs.slice(0, 5)); }

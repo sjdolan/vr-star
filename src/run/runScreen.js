@@ -113,8 +113,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   // --- Fleet (phase 6) ---
   function fleetLine() {
-    const d = run.data, res = run.reserves().length;
-    const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${shipLabel(d.ship)}${res ? ` + ${res}` : ''}${res ? (d.escorts ? ' escorting' : ' in the hangar') : ''}`];
+    const d = run.data, sq = run.squad().length + 1, rest = run.reserves().length + d.loans.length + d.patch.length + 1 - sq;
+    const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${shipLabel(d.ship)}`, `SQUAD ${sq}/${R.fleet.squad}${rest ? `, ${rest} in reserve` : ''}`];
     if (d.patch.length) parts.push(`PATCH ${d.patch.map((w) => w.name).join(', ')}`);
     if (d.loans.length) parts.push(`LOAN ${d.loans.length} (${d.loans[0].left} mission${d.loans[0].left === 1 ? '' : 's'})`);
     parts.push(run.hasTeleporter() ? 'TELEPORTER' : 'no teleporter: death ends the run');
@@ -126,7 +126,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!ex.length) return '';
     if (missionDef(n.kind, sector()).solo) return `solo mission: your wingmen and other ships sit this one out${run.hasTeleporter() && run.reserves().length ? ' (nobody to teleport into)' : ''}`;
     const sp = run.specFor(n.kind, n.row), j = sp.joined.length, b = sp.benched.length;
-    return `with you: ${sp.joined.map((e) => e.name).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}`;
+    return `with you: ${sp.joined.map((e) => e.name).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}${sp.squadPay ? `   |   for your squad: ${[sp.moreFoes ? `+${sp.moreFoes} enem${sp.moreFoes === 1 ? 'y' : 'ies'}` : '', sp.tougher ? 'a tougher boss' : ''].filter(Boolean).join(' and ')}, +${sp.squadPay} credits` : ''}`;
   }
 
   function drawMap(pulse) {
@@ -193,7 +193,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = joinText(n);
-      if (jn) text(jn, W - 70, 694 - 20 - (M.boss ? 22 : 0), 18, '#b59bff', 'right', 'normal');
+      if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
       text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
       if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
@@ -209,7 +209,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc title menu (run is saved)  |  Xbox / Quest: stick, A fly, B title menu  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
@@ -490,7 +490,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + d.escorts + d.patch.length + d.loans.length : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
+    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
     g.clearRect(0, 0, W, H);

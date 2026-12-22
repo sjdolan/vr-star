@@ -92,7 +92,7 @@ export function createRun(ctx) {
       if (!run.slotFull(starter.ship)) data.fleet.push(starter);
       data.flag = data.fleet[0].id; data.hullFrac = 1; data.ship = data.fleet[0].ship;
     }
-    data.muster = false; save();
+    run.fitSquad(); data.muster = false; save();
   };
   run.resume = () => {
     const d = run.summary();
@@ -182,13 +182,14 @@ export function createRun(ctx) {
       if (!out.stays) { node.done = true; data.current = node.id; }
       save();
     } else if (result.outcome === 'win') {
-      out.outcome = 'win'; out.bonus = def.bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
-      data.money += m.money + def.bonus;
+      const bonus = def.bonus + (m.spec.squadPay || 0);   // (more for the enemies your squad drew: missions.js growFoes)
+      out.outcome = 'win'; out.bonus = bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
+      data.money += m.money + bonus;
       const before = endHull;
       data.hullFrac = before; run.repairFleet(R.repairAfterWin);   // (every ship you own gets the repair)
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
-      const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + def.bonus;
+      const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
       if (node.kind !== 'boss') {   // standing: a win in a faction's sector shifts how the two "friend or foe" factions see you
         shiftStanding((R.standing.onWin || {})[sec.faction]);
         data.sectorWins++;

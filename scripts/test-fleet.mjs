@@ -81,13 +81,13 @@ await ev(() => window.__vrstar.match.conclude('win')); await ended();
 m = await ev(() => window.__vrstar.run.data.loans.map((l) => l.left));
 ok(m.length === 2 && m.every((x) => x === 1), 'one loan mission used: ' + JSON.stringify(m));
 
-// --- escorts off: a ship in the hangar is out of the Teleporter's reach, so dying ends the run ---
-await ev(() => { const r = window.__vrstar.run; r.data.pending = null; r.data.loans = []; r.addShip('kestrel'); r.setEscorts(false); r.save(); window.__vrstar.runScreen.show('map'); });
+// --- a ship in reserve is out of the Teleporter's reach, so dying ends the run ---
+await ev(() => { const r = window.__vrstar.run; r.data.pending = null; r.data.loans = []; r.addShip('kestrel'); r.reserves().forEach((s) => r.setRest(s.id, true)); r.save(); window.__vrstar.runScreen.show('map'); });
 await wait(1200);
 await ev(() => window.__vrstar.run.startMission({ id: 't3', kind: 'patrol', row: 0, next: [] }));
 await wait(2500);
 m = await ev(() => { const c = window.__vrstar; return { lives: c.player.lives, mine: c.fighters.all.filter((f) => f.active && f.runTag).length }; });
-ok(m.lives === 1 && m.mine === 0, 'escorts off: nobody of yours on the field, one life ' + JSON.stringify(m));
+ok(m.lives === 1 && m.mine === 0, 'all in reserve: nobody of yours on the field, one life ' + JSON.stringify(m));
 await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
 await ended();
 m = await ev(() => ({ mode: window.__vrstar.runScreen.mode, out: window.__vrstar.run.last && window.__vrstar.run.last.outcome, over: window.__vrstar.run.data.over }));
