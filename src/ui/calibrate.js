@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
+import { fontsReady } from './comic.js';
 import { tapOffset } from '../rhythm/judge.js';
 
 const W = 1000, H = 720;
@@ -76,11 +77,9 @@ export function createCalibrate({ ship, camera, element, ctx, audio }) {
     const k = [phase, sel, now, result, taps.length, beat < C.leadIn].join('|');
     if (k === key) return;
     key = k;
-    const { g, text } = P;
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(8,6,28,0.96)'; P.rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; P.rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-    text('SOUND TIMING', W / 2, 84, 62, '#ffffff');
+    const { text } = P;
+    P.S.page('sound'); P.S.heading('SOUND TIMING', W / 2, 72, 88);
+    P.S.panel(50, 130, W - 100, phase === 'tap' ? 420 : 208, '#ff6fc4');
     const say = (lines, px = 32) => lines.forEach((ln, i) => text(ln, W / 2, 178 + i * 48, px, '#d6ecfa', 'center', 'normal'));
     const trigger = ctx.controls.vr ? 'Pull the right trigger' : 'Press F or the pad\'s right trigger';
     if (phase === 'intro') {
@@ -99,6 +98,8 @@ export function createCalibrate({ ship, camera, element, ctx, audio }) {
     });
     P.flush();
   }
+
+  fontsReady.then(() => { key = ''; });
 
   const api = {
     get phase() { return phase; }, get isOpen() { return phase !== 'closed'; }, get clock() { return ac && phase === 'tap' ? { t0, now: ac.currentTime, reported: ac.outputLatency || ac.baseLatency || 0 } : null; },   // (for the tests)

@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
+import { SPEECH, fontsReady } from '../ui/comic.js';
 import { ITEMS, CAT_COL } from './items.js';
 import { shipLabel } from './fleet.js';
 import { createCodexPage } from './codexPage.js';
@@ -124,10 +125,10 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     onClick: (p) => { const b = at(p); if (b) press(b); },
     onHover: (p) => { const b = at(p); if (b) choose(b.id); },
   });
-  const { g, text, rrect } = P;
-  const fit = (s, w, px, weight = 'bold') => { for (; px > 12; px--) { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; if (g.measureText(s).width <= w) break; } return px; };
-  const cut = (s, w, px) => { g.font = `normal ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; let t = s; while (t && g.measureText(t === s ? t : t + '...').width > w) t = t.slice(0, -1); return t === s ? s : t.trimEnd() + '...'; };
-  const box = (x, y, w, h, col) => { g.fillStyle = 'rgba(12,28,58,0.72)'; rrect(x, y, w, h, 18); g.fill(); g.strokeStyle = col; g.lineWidth = 2; rrect(x, y, w, h, 18); g.stroke(); };
+  const { g, text, rrect, S } = P;
+  const fit = (s, w, px, weight = 'bold') => { for (; px > 12; px--) { g.font = `${weight} ${px}px ${SPEECH}`; if (g.measureText(s).width <= w) break; } return px; };
+  const cut = (s, w, px) => { g.font = `normal ${px}px ${SPEECH}`; let t = s; while (t && g.measureText(t === s ? t : t + '...').width > w) t = t.slice(0, -1); return t === s ? s : t.trimEnd() + '...'; };
+  const box = (x, y, w, h, col) => S.panel(x, y, w, h, col);
   const bar = (x, y, w, h, f, col) => { g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x, y, w, h, h / 2); g.fill(); g.fillStyle = col; rrect(x, y, Math.max(h, w * f), h, h / 2); g.fill(); };
 
   const codex = createCodexPage({ P, ctx, run, W, fit, box });
@@ -135,7 +136,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   function drawRanks() {
     const x = 40, y = 112, w = 690, k = run.career, next = k.next;
     box(x, y, w, 520, 'rgba(255,138,240,0.6)');
-    text(k.title, x + 26, y + 42, 34, '#ffffff', 'left');
+    S.title(k.title, x + 26, y + 42, 46, '#ffffff', 'left', w - 260);
     text(next ? `${k.xp} / ${next.xp} XP` : `${k.xp} XP`, x + w - 26, y + 42, 26, PINK, 'right');
     bar(x + 26, y + 70, w - 52, 14, k.progress, PINK);
     C.ranks.forEach((r, i) => {
@@ -153,7 +154,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   function drawStore() {
     const x = 750, y = 112, w = 490, ships = run.vault.ships, b = run.best;
     box(x, y, w, 390, 'rgba(181,155,255,0.6)');
-    text('SHIPS IN STORAGE', x + 26, y + 38, 26, VIOLET, 'left');
+    S.title('SHIPS IN STORAGE', x + 26, y + 38, 34, VIOLET);
     if (!ships.length) {
       ['None yet. After each sector boss you can retire', 'and store one ship, then bring it on a later run.', 'Several short runs build a fleet for the Core.'].forEach((s, i) => text(s, x + 26, y + 96 + i * 32, 19, '#cfe8ff', 'left', 'normal'));
     }
@@ -175,7 +176,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     const pp = run.people, P0 = CONFIG.run.people, st = pp.standing(), sgn = (v) => (v > 0 ? '+' : '') + v;
     let x = 40, y = 112, w = 590;
     box(x, y, w, 390, 'rgba(125,255,154,0.6)');
-    text('THE PATCH: YOUR WINGMEN', x + 26, y + 38, 26, '#7dff9a', 'left');
+    S.title('THE PATCH: YOUR WINGMEN', x + 26, y + 38, 34, '#7dff9a');
     text(`${pp.roster.length} / ${P0.rosterMax}`, x + w - 26, y + 38, 22, '#7dff9a', 'right');
     if (!pp.roster.length) ['Nobody yet. Rescue or hire a pilot, and keep them', 'alive until the run ends: they will wait for you here.'].forEach((s, i) => text(s, x + 26, y + 92 + i * 30, 19, '#cfe8ff', 'left', 'normal'));
     pp.roster.forEach((m, i) => {
@@ -192,7 +193,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     text(`AUTHORITY ${sgn(st.authority)}`, x + 26, 596, 28, '#ffffff', 'left'); text(`SYNDICATE ${sgn(st.syndicate)}`, x + w / 2 + 10, 596, 28, '#ffffff', 'left');
     x = 650; w = 590;
     box(x, y, w, 520, 'rgba(255,154,58,0.6)');
-    text('THE DESCANT: THE CHOIR\'S ACES', x + 26, y + 38, 26, '#ff9a3a', 'left');
+    S.title('THE DESCANT: THE CHOIR\'S ACES', x + 26, y + 38, 34, '#ff9a3a');
     pp.known().forEach((a, i) => {
       const cy = y + 92 + i * 88;
       if (!a.met) { text('? ? ?', x + 26, cy, 26, '#8a7a6a', 'left'); text('You have not met them yet', x + 26, cy + 30, 18, '#8a9aa8', 'left', 'normal'); return; }
@@ -207,17 +208,14 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known(), page === 'codex' && codex.state, run.career.volume]);
     if (k === key) return;
     key = k;
-    g.clearRect(0, 0, W, H);
-    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0a0726'); bg.addColorStop(0.7, '#1e0b3c'); bg.addColorStop(1, '#0a0420');
-    g.fillStyle = bg; rrect(6, 6, W - 12, H - 12, 28); g.fill(); g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; g.stroke();
-    g.save(); g.shadowColor = '#ff5cf0'; g.shadowBlur = 22; text(page === 'codex' ? 'THE CODEX' : 'THE PATCHBAY', 40, 62, 54, '#ffe8fb', 'left'); g.restore();
-    text(page === 'codex' ? 'Every enemy you have beaten, the music, and your record' : 'Your ranks stay with you, and so do the ships and wingmen who get home', W - 40, 66, 20, '#c8b8e8', 'right', 'normal');
+    S.page('patchbay'); S.heading(page === 'codex' ? 'THE CODEX' : 'THE PATCHBAY', 44, 60, 78, 'left', 480, 'pink');
+    S.note(page === 'codex' ? 'Every enemy you have beaten, the music, and your record' : 'Your ranks stay with you, and so do the ships and wingmen who get home', W - 36, 62, 20, 'right', 690);
     if (page === 'codex') { if (codex.draw(cur.id)) key = ''; }   // (pictures still to take: again next frame)
     else if (page === 'people') drawPeople(); else { drawRanks(); drawStore(); }
     const say = page === 'codex' ? null : note || (cur.id === 'volume' ? volumeNote() : null) || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
-    if (say) text(say.text, W / 2, 669, fit(say.text, W - 100, 23), say.col);
-    for (const b of list) if (!b.card) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col, fit(b.label, b.rect.w - 40, b.sub ? 32 : 24));
-    text(`Arrows / stick: move   |   Enter / A / trigger: choose   |   Esc / B: ${page === 'home' ? 'title menu' : 'back'}   |   or click`, W / 2, 916, 16, '#9fd8ee', 'center', 'normal');
+    if (say) S.note(say.text, W / 2, 669, 24);
+    for (const b of list) if (!b.card) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col);
+    S.note(`Arrows / stick: move   |   Enter / A / trigger: choose   |   Esc / B: ${page === 'home' ? 'title menu' : 'back'}   |   or click`, W / 2, 916, 17);
     P.flush();
   }
 
@@ -230,6 +228,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     }
   }
 
+  fontsReady.then(() => { key = ''; });
   ctx.openPatchbay = () => {
     game.state = 'patchbay'; sel = 'go'; page = 'home'; sure = note = backup = null; key = ''; up = true;
     P.rearm(); P.mesh.visible = true;

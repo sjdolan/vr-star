@@ -3,13 +3,14 @@
 // a canvas on a flat panel in front of your eyes, big buttons, and one way of reading the menu controls.
 //
 //   const P = createMenuPanel({ ship, camera, element, W, H, distance, order, isOpen, onClick, onHover })
-//   P.g / P.text / P.button ...   draw on it, then P.flush()
+//   P.g / P.S / P.text / P.button ...   draw on it (S = the comic look, comicMenu.js), then P.flush()
 //   P.size(inVR)                  every frame while it is up
 //   P.input(controls, inVR)       { x, y, ok, back }: x / y are -1, 0 or 1 once per push, ok / back once per press. Whatever is
 //                                 already held when the screen opens has to be let go first (call P.rearm() on opening).
 //   P.pointerTarget               for the Quest laser (vrPointer.js)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { createComicMenu } from './comicMenu.js';
 
 const DEG = Math.PI / 180;
 
@@ -28,17 +29,8 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
     if (!inVR) { const visH = 2 * distance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * fill, visH * fill * (W / H)); }
     mesh.scale.set(w, w, 1);
   }
-  function rrect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-  function text(s, x, y, px, color, align = 'center', weight = 'bold') { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y); }
-  function button(r, label, sub, on, color = '#35e0ff', px = 44) {
-    g.fillStyle = on ? color : 'rgba(6,14,34,0.82)'; g.globalAlpha = on ? 0.34 : 1; rrect(r.x, r.y, r.w, r.h, 18); g.fill(); g.globalAlpha = 1;
-    g.strokeStyle = on ? '#ffffff' : color; g.lineWidth = on ? 6 : 3; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-    text(label, r.x + r.w / 2, r.y + (sub ? r.h * 0.38 : r.h / 2 + 2), px, '#ffffff');
-    if (!sub) return;
-    let small = 25;   // (a long line under the label gets smaller rather than running out of the button)
-    for (; small > 14; small--) { g.font = `normal ${small}px system-ui, "Segoe UI", Roboto, sans-serif`; if (g.measureText(sub).width <= r.w - 32) break; }
-    text(sub, r.x + r.w / 2, r.y + r.h * 0.77, small, on ? '#ffffff' : '#b9d9ea', 'center', 'normal');
-  }
+  const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: comicMenu.js)
+  const button = (r, label, sub, on, color = null, px = 60) => S.button(r, label, { sub, on, tint: color, px });
 
   const inR = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -56,7 +48,7 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
 
   const edge = (v, last) => { const n = Math.abs(v || 0) > 0.6 ? Math.sign(v) : 0; return [n && n !== last ? n : 0, n]; };
   return {
-    mesh, g, W, H, size, rrect, text, button, inR,
+    mesh, g, W, H, S, size, rrect, text, button, inR,
     flush() { tex.needsUpdate = true; },
     rearm() { armed = false; lastOk = lastBack = true; },
     input(c, inVR) {
