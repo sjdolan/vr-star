@@ -723,7 +723,8 @@ export const CONFIG = {
     avoidSlow: 0.35,        // ...and eases off the throttle up to this fraction when something is close ahead
     // Close-range thruster strafing: in a fight it pushes itself up / down / sideways with the d-pad thrusters, so its nose stays on you while its path is hard to hit.
     strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },
-    gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much
+    gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much (x the difficulty level's `aim`)
+    aimLooseDeg: 2.5,      // ...plus this much for every AI at every level (22 Dec: Stephen wanted to die a little more slowly). Bigger = more misses
     corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
     pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
     jinkInterval: 0.45,

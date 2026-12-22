@@ -381,7 +381,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }
     err.lerp(errGoal, Math.min(1, dt * 4));
     trueAim.copy(aim);   // the gimbal swings the bolts onto the real lead point, like the player's (only a small error left)
-    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg || 0) * sk.aim * DEG));
+    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg * sk.aim + AI.aimLooseDeg) * DEG));
     aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * DEG));
     f.aimPoint = aim;
   }
