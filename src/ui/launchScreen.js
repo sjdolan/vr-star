@@ -22,6 +22,8 @@ import * as THREE from 'three';
 import { CONFIG, factionOf, baseClass } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
 import { MAPS, MAP_KEYS } from '../maps.js';
+import { INK, LETTERS, fontsReady } from './comic.js';
+import { createComicMenu } from './comicMenu.js';
 import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
 
 const DEG = Math.PI / 180;
@@ -98,15 +100,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
 
   // --- Drawing ---
-  const font = (px, weight = 'bold') => `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
-  function rrect(x, y, w, h, r) {
-    g.beginPath();
-    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
-    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-  }
-  function text(s, x, y, px, color, align = 'center', weight = 'bold') {
-    g.font = font(px, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y);
-  }
+  const S = createComicMenu(g, W, H), { font, rrect, text } = S;   // (the comic look: comicMenu.js)
   // Click targets (canvas pixels).
   const COLS = 5, CARD = { w: 232, h: 190 }, STEP = CARD.w + 10;   // two rows of five pilot cards
   const PW = Math.min(CARD.w, (W - 80 - (presetKeys.length - 1) * 8) / presetKeys.length);
@@ -130,34 +124,24 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const livesFor = (sl) => sl.lives || autoLives(sl.ship);
   const chipRect = (i, t) => { const c = cardRect(i), cw = (c.w - 30) / LB.teams; return { x: c.x + 15 + t * cw, y: c.y + c.h - 58, w: cw - 8, h: 42 }; };
   let drawnKey = '';
+  fontsReady.then(() => { drawnKey = ''; });
   function draw(pulse) {
     const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${ctx.perf && ctx.perf.on}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}|${ctx.run && ctx.run.hasSave()}`;
     if (key === drawnKey) return;
     drawnKey = key;
-    g.clearRect(0, 0, W, H);
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, 'rgba(4,12,28,0.985)'); bg.addColorStop(1, 'rgba(2,6,16,0.985)');
-    g.fillStyle = bg; rrect(8, 8, W - 16, H - 16, 28); g.fill();
-    const R = game.result, rc = !R ? '#35e0ff' : R.outcome === 'win' ? '#5dff8a' : R.outcome === 'lose' ? '#ff5a4a' : '#ffd34a';
-    g.strokeStyle = rc; g.lineWidth = 4; rrect(8, 8, W - 16, H - 16, 28); g.stroke();
-
-    g.save(); g.shadowColor = '#35e0ff'; g.shadowBlur = 24;
-    text('SKIRMISH', W / 2, 60, 76, '#e8f8ff');
-    g.restore();
+    const R = game.result;
+    S.page(!R ? 'lobby' : R.outcome === 'win' ? 'win' : R.outcome === 'lose' ? 'lose' : 'fail');
+    S.heading('SKIRMISH', W / 2, 50, 92);
     if (R) {
       const head = R.outcome === 'win' ? 'VICTORY' : R.outcome === 'lose' ? 'DEFEATED' : 'DRAW';
       const m = Math.floor(game.sortieTime / 60), s2 = Math.floor(game.sortieTime % 60);
-      text(`${head}  -  ${R.names ? 'last standing: ' + R.names : 'nobody left standing'}`, W / 2, 106, 28, rc);
-      text(`Enemies downed ${game.kills}   |   Lives lost ${game.livesLost}   |   Match ${m}:${String(s2).padStart(2, '0')}   |   Best ${game.best}`, W / 2, 130 - 4 + 0, 20, '#bcd6ea', 'center', 'normal');
-    } else text('build your match, then launch', W / 2, 108, 24, '#7fb6d6', 'center', 'normal');
+      S.note(`${head}: ${R.names ? 'last standing ' + R.names : 'nobody left standing'}   |   downed ${game.kills}   |   lives lost ${game.livesLost}   |   match ${m}:${String(s2).padStart(2, '0')}   |   best ${game.best}`, W / 2, 114, 22);
+    } else S.note('build your match, then launch', W / 2, 114, 20);
 
     // presets
     presetKeys.forEach((k, i) => {
-      const r = presetRects[i], on = k === preset;
-      g.fillStyle = on ? 'rgba(53,224,255,0.32)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.fill();
-      g.strokeStyle = on ? '#35e0ff' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y + 14, r.w, r.h - 14, 16); g.stroke();
-      if (r.w >= 200) text(`${LB.presets[k].label}  [${i + 1}]`, r.x + r.w / 2, r.y + 38, 21, on ? '#ffffff' : '#8fc4dc');
-      else { text(LB.presets[k].label, r.x + r.w / 2, r.y + 32, 14, on ? '#ffffff' : '#8fc4dc'); text(`[${(i + 1) % 10}]`, r.x + r.w / 2, r.y + 50, 12, on ? '#cfeaff' : '#5f8aa0', 'center', 'normal'); }
+      const r = presetRects[i];
+      S.button({ x: r.x, y: r.y + 12, w: r.w, h: r.h - 12 }, LB.presets[k].label, { sub: `[${(i + 1) % 10}]`, on: k === preset, px: 26 });
     });
 
     // the pilot cards
@@ -165,103 +149,56 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const c = cardRect(i), sl = lobby.slots[i], sel = i === cursor, you = i === 0;
       const ship2 = CONFIG.classes.list[sl.ship], corv = sl.ship === 'corvette' || !!ship2.capital;   // a big ship: scripted pilot
       const tcol = lobby.ffa ? '#9fb4c4' : hex(LB.teamColors[sl.team - 1]);
-      g.fillStyle = sl.on ? 'rgba(20,50,80,0.75)' : 'rgba(10,20,34,0.7)'; rrect(c.x, c.y, c.w, c.h, 18); g.fill();
-      g.strokeStyle = sel ? '#ffffff' : sl.on ? tcol : 'rgba(80,110,130,0.5)'; g.lineWidth = sel ? 6 : 3; rrect(c.x, c.y, c.w, c.h, 18); g.stroke();
-      // header strip
-      g.fillStyle = sl.on ? tcol : 'rgba(80,110,130,0.35)'; g.globalAlpha = 0.28; rrect(c.x + 4, c.y + 4, c.w - 8, 42, 14); g.fill(); g.globalAlpha = 1;
-      text(you ? 'YOU' : sl.on ? `PILOT ${i + 1} (AI)` : `PILOT ${i + 1}  -  EMPTY`, c.x + 16, c.y + 26, 19, sl.on ? '#ffffff' : '#6f8da0', 'left');
-      if (!you) text(sl.on ? 'ON' : 'OFF', c.x + c.w - 16, c.y + 26, 18, sl.on ? '#7dff6b' : '#7a8c98', 'right');
-      if (sl.on) { const r = heartRect(i); text(`\u2665${livesFor(sl)}`, r.x + r.w / 2, c.y + 26, 19, sl.lives ? '#ffd24a' : '#ff8fa8'); }   // lives (gold = set by hand)
+      S.panel(c.x, c.y, c.w, c.h - 4, null, sl.on ? undefined : '#3c3450');
+      g.fillStyle = sl.on ? tcol : '#9a92b4'; g.fillRect(c.x + 3, c.y + 3, c.w - 6, 42);   // the strip on top, in the team's colour
+      if (sel) { g.strokeStyle = '#ffe93b'; g.lineWidth = 8; g.strokeRect(c.x, c.y, c.w, c.h - 4); g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(c.x - 4, c.y - 4, c.w + 8, c.h + 4); }
+      g.font = `27px ${LETTERS}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(you ? 'YOU' : `PILOT ${i + 1}`, c.x + 14, c.y + 26);
+      if (!you) text(sl.on ? 'ON' : 'EMPTY', c.x + c.w - 14, c.y + 26, 18, INK, 'right');
+      if (sl.on) { const r = heartRect(i); text(`\u2665${livesFor(sl)}`, r.x + r.w / 2, c.y + 26, 21, INK); if (sl.lives) { g.fillStyle = INK; g.fillRect(r.x + 10, c.y + 38, r.w - 20, 3); } }   // lives (underlined = set by hand)
       if (sl.on) {
         // ship
         const fk = facOf(sl), FC = CONFIG.factions[fk], fr = factionRect(i);
         g.fillStyle = hex(FC.badge); g.globalAlpha = 0.16; rrect(fr.x, fr.y, fr.w, fr.h, 7); g.fill(); g.globalAlpha = 1;
         const shown = fk !== 'collective' && (FC.names || {})[sl.ship] || ship2.label;   // a faction's big ships by its own class names (the marker tells the two destroyers apart)
-        text(`${FC.short}  [K]`, c.x + c.w / 2, fr.y + fr.h / 2 + 1, 12, hex(FC.badge));
-        let px = 34; while (px > 20 && ((g.font = font(px, 'bold')), g.measureText(shown).width > c.w - 20)) px -= 1;
-        text(shown, c.x + c.w / 2, c.y + 88, px, corv ? '#ffd9a0' : '#cfeaff');
+        text(`${FC.short}  [K]`, c.x + c.w / 2, fr.y + fr.h / 2 + 1, 15, hex(FC.badge));
+        let px = 38; while (px > 20 && ((g.font = `${px}px ${LETTERS}`), g.measureText(shown).width > c.w - 24)) px -= 1;
+        g.font = `${px}px ${LETTERS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = corv ? '#ffd9a0' : '#ffffff'; g.fillText(shown, c.x + c.w / 2, c.y + 87);
         const blurb = ship2.card || { corvette: 'big, tough, 2 turrets', lance: 'destroyer, 4 turrets', bastion: 'broadside, 6 turrets', kestrel: 'light, agile, thin armour', bassdrop: 'heavy, bombs on the bar line' }[sl.ship] || 'fast fighter';
-        if (you || corv) text(blurb + (you || !corv ? '' : '  |  scripted'), c.x + c.w / 2, c.y + 116, 16, '#7fb6d6', 'center', 'normal');
+        if (you || corv) text(blurb + (you || !corv ? '' : '  |  scripted'), c.x + c.w / 2, c.y + 116, S.fit(blurb + (you || !corv ? '' : '  |  scripted'), c.w - 20, 17, 'normal'), '#c8d8f0', 'center', 'normal');
         else {   // AI personality (P / pad X / click here)
           const kind = sl.pilot === 'hunter' ? 1 : sl.pilot && sl.pilot.startsWith('net:') ? 2 : 0, r = pilotRect(i), [lab, blurb] = personalityLabel(sl.pilot);
           g.fillStyle = ['rgba(120,200,255,0.16)', 'rgba(255,120,60,0.22)', 'rgba(190,120,255,0.24)'][kind]; rrect(r.x, r.y, r.w, r.h, 9); g.fill();
-          { g.font = font(13, 'normal'); const room = r.w - 78, full = `${lab}  -  ${blurb}`; let t = g.measureText(full).width <= room ? full : lab; while (t.length > 3 && g.measureText(t).width > room) t = t.slice(0, -2);
-            text(t, r.x + 10, r.y + r.h / 2 + 1, 13, ['#9fdcff', '#ffb48a', '#d8b8ff'][kind], 'left', 'normal'); }
-          { const lr = levelRect(i), lv = levelOf(sl); g.fillStyle = 'rgba(0,0,0,0.35)'; rrect(lr.x, lr.y, lr.w, lr.h, 7); g.fill(); text(`L${lv}`, lr.x + 12, lr.y + lr.h / 2 + 1, 12, lv === DL.default ? '#cfeaff' : '#ffd24a'); for (let k = 0; k < DL.levels.length; k++) { g.fillStyle = k < lv ? (lv === DL.default ? '#9fdcff' : '#ffd24a') : 'rgba(159,220,255,0.2)'; g.fillRect(lr.x + 24 + k * 7, lr.y + 8, 5, lr.h - 16); } }
+          { g.font = font(15, 'normal'); const room = r.w - 78, full = `${lab}  -  ${blurb}`; let t = g.measureText(full).width <= room ? full : lab; while (t.length > 3 && g.measureText(t).width > room) t = t.slice(0, -2);
+            text(t, r.x + 10, r.y + r.h / 2 + 1, 15, ['#9fdcff', '#ffb48a', '#d8b8ff'][kind], 'left', 'normal'); }
+          { const lr = levelRect(i), lv = levelOf(sl); g.fillStyle = 'rgba(0,0,0,0.35)'; rrect(lr.x, lr.y, lr.w, lr.h, 7); g.fill(); text(`L${lv}`, lr.x + 12, lr.y + lr.h / 2 + 1, 14, lv === DL.default ? '#cfeaff' : '#ffd24a'); for (let k = 0; k < DL.levels.length; k++) { g.fillStyle = k < lv ? (lv === DL.default ? '#9fdcff' : '#ffd24a') : 'rgba(159,220,255,0.2)'; g.fillRect(lr.x + 24 + k * 7, lr.y + 8, 5, lr.h - 16); } }
         }
         // team chips (or FFA)
-        if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 36, 16, '#9fb4c4', 'center', 'normal');
+        if (lobby.ffa) text('FREE-FOR-ALL: fights alone', c.x + c.w / 2, c.y + c.h - 38, 17, '#d8d0ec', 'center', 'normal');
         else for (let t = 0; t < LB.teams; t++) {
           const r = chipRect(i, t), on = sl.team === t + 1;
           g.fillStyle = hex(LB.teamColors[t]); g.globalAlpha = on ? 1 : 0.22; rrect(r.x, r.y, r.w, r.h, 10); g.fill(); g.globalAlpha = 1;
           if (on) { g.strokeStyle = '#fff'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 10); g.stroke(); }
-          text(String(t + 1), r.x + r.w / 2, r.y + r.h / 2 + 1, 22, on ? '#fff' : '#cfe8ff');
+          text(String(t + 1), r.x + r.w / 2, r.y + r.h / 2 + 1, 24, on ? INK : '#cfe8ff');
         }
-      } else text('press O or click to add', c.x + c.w / 2, c.y + 100, 17, '#6f8da0', 'center', 'normal');
+      } else text('press O or click to add', c.x + c.w / 2, c.y + 112, 18, '#d8d0ec', 'center', 'normal');
     }
 
     // options row
-    text('LIVES', 95, 660, 24, '#cfe8ff');
-    text('all ships', 95, 686, 15, '#7fb6d6', 'center', 'normal');
-    for (const [r, label] of [[livesDown, '-'], [livesUp, '+']]) {
-      g.fillStyle = 'rgba(53,224,255,0.14)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
-      g.strokeStyle = '#35e0ff'; g.lineWidth = 3; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
-      text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, 40, '#ffffff');
-    }
-    text(String(game.lives), 245, 672, 46, '#ffffff');
-    {
-      const r = ffaRect, on = lobby.ffa;
-      g.fillStyle = on ? 'rgba(255,176,64,0.24)' : 'rgba(53,224,255,0.10)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ffb040' : '#35e0ff'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(on ? 'FREE-FOR-ALL' : 'TEAMS', r.x + r.w / 2, r.y + 26, 30, '#ffffff');
-      text('G key  |  click', r.x + r.w / 2, r.y + 50, 16, on ? '#ffd9a0' : '#9fe8ff', 'center', 'normal');
-    }
-    {
-      const r = rhythmRect, on = game.rhythm;
-      g.fillStyle = on ? 'rgba(255,92,240,0.28)' : 'rgba(53,224,255,0.07)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ff5cf0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 5 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`RHYTHM: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 24, 28, on ? '#ffffff' : '#8fc4dc');
-      text('R  |  Back  |  point', r.x + r.w / 2, r.y + 49, 16, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
-    }
-    {
-      const r = trackRect, on = game.rhythm, tr = game.track === 'shuffle' ? null : TRACKS[game.track];
-      g.fillStyle = on ? 'rgba(255,92,240,0.16)' : 'rgba(53,224,255,0.05)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? 'rgba(255,92,240,0.7)' : 'rgba(53,224,255,0.25)'; g.lineWidth = 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      const label = tr ? tr.name.toUpperCase() : 'SHUFFLE';
-      text(label, r.x + r.w / 2, r.y + 24, label.length > 16 ? 15 : 20, on ? '#ffffff' : '#6f9ab0');
-      text(`${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, r.x + r.w / 2, r.y + 49, 15, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
-    }
-
-    {
-      const r = mapRect, m = MAPS[game.map];
-      g.fillStyle = 'rgba(120,255,200,0.12)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = '#78ffc8'; g.lineWidth = 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`MAP: ${m.label}`, r.x + r.w / 2, r.y + 28, 27, '#ffffff');
-      text(`${m.blurb}  |  N  |  Start`, r.x + r.w / 2, r.y + 57, 15, '#a8f0d4', 'center', 'normal');
-    }
-
-    {
-      const r = titleRect, on = cursor === N + 1;
-      g.fillStyle = on ? 'rgba(255,92,240,0.30)' : 'rgba(255,92,240,0.12)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#ffffff' : '#ff5cf0'; g.lineWidth = on ? 6 : 4; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text('TITLE MENU', r.x + r.w / 2, r.y + 28, 27, '#ffffff');
-      text('campaign, tutorial, sound  |  Esc', r.x + r.w / 2, r.y + 57, 15, '#ffc8f8', 'center', 'normal');
-    }
-
-    {
-      const r = perfRect, on = !!(ctx.perf && ctx.perf.on);
-      g.fillStyle = on ? 'rgba(157,255,176,0.2)' : 'rgba(53,224,255,0.06)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
-      g.strokeStyle = on ? '#9dffb0' : 'rgba(53,224,255,0.35)'; g.lineWidth = on ? 4 : 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(`FPS: ${on ? 'ON' : 'OFF'}`, r.x + r.w / 2, r.y + 26, 26, on ? '#ffffff' : '#8fc4dc');
-      text('Y  |  L-click', r.x + r.w / 2, r.y + 50, 15, on ? '#c8ffd4' : '#5f8aa0', 'center', 'normal');
-    }
-    // launch button
-    const bx = W / 2 - 250, by = 722, bw = 500, bh = 76;
-    g.fillStyle = pulse ? 'rgba(53,224,255,0.30)' : 'rgba(53,224,255,0.16)';
-    rrect(bx, by, bw, bh, 20); g.fill();
-    g.strokeStyle = cursor === N ? '#ffffff' : '#35e0ff'; g.lineWidth = pulse || cursor === N ? 6 : 3; rrect(bx, by, bw, bh, 20); g.stroke();
-    text(R ? 'LAUNCH AGAIN' : 'LAUNCH', W / 2, by + bh / 2 + 2, 52, '#ffffff');
-    text('Arrows move  |  C ship  |  K faction  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-9 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  pad: LAUNCH + A', W / 2, 818, 15, '#9fd8ee', 'center', 'normal');
+    S.panel(40, 640, 310, 62, null, '#fffbe8');
+    g.font = `30px ${LETTERS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText('LIVES', 95, 662);
+    text('all ships', 95, 688, 16, INK, 'center', 'normal');
+    S.button(livesDown, '-', { px: 48 }); S.button(livesUp, '+', { px: 48 });
+    g.font = `50px ${LETTERS}`; g.fillText(String(game.lives), 245, 673);
+    S.button(ffaRect, lobby.ffa ? 'FREE-FOR-ALL' : 'TEAMS', { sub: 'G key  |  click', tint: lobby.ffa ? '#ffb040' : '#35e0ff', px: 36 });
+    S.button(perfRect, `FPS: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}`, { sub: 'Y  |  L-click', tint: ctx.perf && ctx.perf.on ? '#7dff6b' : null, px: 32 });
+    S.button(rhythmRect, `RHYTHM: ${game.rhythm ? 'ON' : 'OFF'}`, { sub: 'R  |  Back  |  point', tint: game.rhythm ? '#ff5cf0' : null, px: 34 });
+    const tr = game.track === 'shuffle' ? null : TRACKS[game.track], m = MAPS[game.map];
+    S.button(trackRect, tr ? tr.name.toUpperCase() : 'SHUFFLE', { sub: `${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, tint: '#ff5cf0', usable: game.rhythm, px: 30 });
+    S.button(mapRect, `MAP: ${m.label}`, { sub: `${m.blurb}  |  N  |  Start`, tint: '#50e0a8', px: 38 });
+    S.button(titleRect, 'TITLE MENU', { sub: 'campaign, tutorial, sound  |  Esc', on: cursor === N + 1, tint: '#ff5cf0', px: 38 });
+    // launch button (always the yellow one; the white line = it is chosen, or the beat of the pulse)
+    S.button({ x: W / 2 - 250, y: 722, w: 500, h: 76 }, R ? 'LAUNCH AGAIN' : 'LAUNCH', { on: cursor === N || pulse, tint: '#ffd400', px: 60 });
+    S.note('Arrows move  |  C ship  |  K faction  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-9 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  pad: LAUNCH + A', W / 2, 816, 17, 'center', W - 60);
 
     // controls summary
     const cols = [
@@ -269,12 +206,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / CLICK    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Big ships: R stick click = next seat    Start = pause']],
       ['QUEST', ['R stick steer    L stick throttle / roll', 'RT fire    LT boost    A target    B drift', 'Y / X slide up / down    grips slide left / right', 'Clicks: R pause, L weapon (hold = seat), both recentre']],
     ];
-    const cw = (W - 80) / 3, top = 840;
+    const cw = (W - 80) / 3, top = 834;
     cols.forEach(([head, lines], i) => {
       const cx = 40 + cw * i;
-      g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(cx + 8, top, cw - 16, 100, 14); g.fill();
-      text(head, cx + cw / 2, top + 18, 18, '#35e0ff');
-      lines.forEach((ln, j) => text(ln, cx + 20, top + 40 + j * 19, 14, '#d6ecfa', 'left', 'normal'));
+      S.panel(cx + 6, top, cw - 14, 102);
+      text(head, cx + cw / 2, top + 17, 18, '#ffe93b');
+      lines.forEach((ln, j) => text(ln, cx + 18, top + 38 + j * 17.5, S.fit(ln, cw - 40, 16, 'normal'), '#ffffff', 'left', 'normal'));
     });
     tex.needsUpdate = true;
   }
