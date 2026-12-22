@@ -21,7 +21,8 @@ const r = await p.evaluate(async (secs) => {
     let fake = 0; const music = createMusic({ ac: new Proxy(ac, { get: (o, k) => (k === "currentTime" ? fake : typeof o[k] === "function" ? o[k].bind(o) : o[k]) }), master, noise });
 
     music.start(0.1, trk);
-    for (fake = 0; fake < secs - 1; fake += 0.25) music.pump();
+    // (a short real-time pause every 2 s of music lets pre-rendered voices finish, as they would while playing)
+    for (fake = 0; fake < secs - 1; fake += 0.25) { music.pump(); if (fake % 2 === 0) await new Promise((res) => setTimeout(res, 40)); }
     // time each 10 s of rendering (how busy the audio thread would be, as the track builds up)
     const seg = [];
     let tSeg = 0;

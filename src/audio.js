@@ -30,7 +30,7 @@ export function createAudio() {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
-    if (!engine) buildEngine();
+    if (!engine) { buildEngine(); prebake(); }
   }
 
   // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
@@ -56,18 +56,21 @@ export function createAudio() {
   }
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start);
 
-  const ready = () => ac && ac.state === 'running';
+  // While a sound is being pre-rendered (see bake below) the sound functions draw into an offline context.
+  let baking = false, roomChecked = false;
+  const ready = () => baking || (ac && ac.state === 'running');
   // Busy sounds (other ships' shots, bolt splats, hit ticks) can fire dozens of times a second in a
   // 5v5. Each one builds a few audio nodes, so cap how many of each start per 100 ms.
   const recent = {};
   const room = (kind, max) => {
+    if (baking || roomChecked) return true;
     const now = ac.currentTime, r = recent[kind] || (recent[kind] = []);
     while (r.length && now - r[0] > 0.1) r.shift();
     if (r.length >= max) return false;
     r.push(now); return true;
   };
 
-  return {
+  const api = {
     start,
     // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
     rig() { return ac ? { ac, master, noise } : null; },
@@ -339,4 +342,75 @@ export function createAudio() {
       src.start(t, Math.random() * 0.5); src.stop(t + 0.1);
     },
   };
+
+  // --- Pre-rendered sound effects -------------------------------------------------------------------------------
+  // Every sound above is built live from oscillators and filters whose pitch sweeps sample by sample. That is
+  // costly for the sound thread: 4 rhythm shots a second took a quarter of a PC core (30 s of sound rendered in
+  // 7.6 s), and on the Quest that pushed the sound thread past its time, so the music crackled and distorted.
+  // So the first time a sound plays, it plays live and is also rendered once into a buffer in the background;
+  // from then on it is a single buffer playback (about 20x cheaper) that sounds the same.
+  // Volume-like arguments (closeness, vol, k) become the playback gain; the laser keeps its slight pitch wobble.
+  const bakes = {};   // key -> AudioBuffer, or 'pending' while it renders
+  function bake(key, secs, run) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OAC || !CONFIG.audio.prerender) return;
+    const sr = ac.sampleRate, off = new OAC(1, Math.ceil(sr * secs), sr);
+    const offNoise = off.createBuffer(1, noise.length, sr);
+    offNoise.getChannelData(0).set(noise.getChannelData(0));
+    const keep = [ac, master, noise];
+    ac = off; master = off.destination; noise = offNoise; baking = true;
+    try { run(); } catch (e) { bakes[key] = 'failed'; return; } finally { [ac, master, noise] = keep; baking = false; }
+    bakes[key] = 'pending';
+    off.startRendering().then((buf) => { bakes[key] = buf; }).catch(() => { bakes[key] = 'failed'; });
+  }
+  // name: [length (s), key(args), gain(args), unit args for the bake, cap [kind, max per 100 ms], quietest gain]
+  const PRE = {
+    heavyLaser: [0.6, (g = 'good') => 'heavy:' + g, () => 1, (g = 'good') => [g]],
+    laser: [0.25, () => 'laser', () => 1, () => []],
+    misfire: [0.2, () => 'misfire', () => 1, () => []],
+    hit: [0.15, () => 'hit', () => 1, () => [], ['hit', 2]],
+    drift: [0.65, (on) => 'drift:' + !!on, () => 1, (on) => [on]],
+    select: [0.2, () => 'select', () => 1, () => []],
+    explosion: [1.05, () => 'explosion', () => 1, () => []],
+    enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
+    choirNote: [0.55, (c, semi = 0) => 'choir:' + semi, (c = 1) => c, (c, semi = 0) => [1, semi], ['choirNote', 4], 0.02],
+    shieldHit: [0.35, () => 'shieldHit', () => 1, () => []],
+    hullHit: [0.4, () => 'hullHit', () => 1, () => []],
+    shieldDown: [0.75, () => 'shieldDown', () => 1, () => []],
+    crash: [0.65, () => 'crash', (k = 1) => k, () => [1]],
+    rockHit: [0.12, () => 'rockHit', (v = 1) => v, () => [1], ['rockHit', 2], 0.03],
+  };
+  const live = {};
+  // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
+  // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
+  function prebake() {
+    const calls = [['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote'].includes(name)) calls.push([name]);
+    for (const [name, ...args] of calls) {
+      const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
+      if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));
+    }
+  }
+  for (const [name, [secs, keyOf, gainOf, unitArgs, cap, minGain]] of Object.entries(PRE)) {
+    const live1 = live[name] = api[name].bind(api);
+    api[name] = (...args) => {
+      if (baking) return live1(...args);   // a sound inside another one's bake (the choir note's pew)
+      if (!ready()) return;
+      const gain = gainOf(...args);
+      if (minGain !== undefined && gain <= minGain) return;
+      if (cap && !room(cap[0], cap[1])) return;
+      const key = keyOf(...args), buf = bakes[key];
+      if (buf && typeof buf === 'object') {
+        const src = ac.createBufferSource(); src.buffer = buf;
+        if (name === 'laser') src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.08;
+        if (gain !== 1) { const g = ac.createGain(); g.gain.value = gain; src.connect(g).connect(master); } else src.connect(master);
+        src.start(); return;
+      }
+      roomChecked = true;
+      try { live1(...args); } finally { roomChecked = false; }
+      if (!buf) bake(key, secs, () => live1(...unitArgs(...args)));
+    };
+  }
+  api.prerendered = () => Object.keys(bakes).filter((k) => typeof bakes[k] === 'object');
+  return api;
 }
