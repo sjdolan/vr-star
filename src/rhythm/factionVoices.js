@@ -10,33 +10,9 @@
 //   - ask env() for the audio context and buses inside every note: they are swapped while a note is being recorded;
 //   - connect a note to the same buses as its `dests` entry in FACTION_VOICES, and stop within its `secs`.
 // ---------------------------------------------------------------------------
-const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+import { mtof, osc, gain, filter, pluck, hold, hiss, vibrato } from './voiceKit.js';
 
 export function createFactionVoices(env) {
-  // An oscillator that starts and stops with the note.
-  const osc = (ac, type, freq, t, end, detune = 0) => {
-    const o = ac.createOscillator(); if (type) o.type = type;
-    o.frequency.value = freq; o.detune.value = detune; o.start(t); o.stop(end);
-    return o;
-  };
-  const gain = (ac, v = 1) => { const g = ac.createGain(); g.gain.value = v; return g; };
-  const filter = (ac, type, freq, Q) => { const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = Q; return f; };
-  // Struck or plucked: a fast rise, then a fade.
-  const pluck = (g, t, peak, attack, len) => {
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0005, t + len);
-  };
-  // Held: rise, hold for the note's length, let go.
-  const hold = (g, t, peak, attack, len, release) => {
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(attack, len * 0.8));
-    g.gain.setValueAtTime(peak, t + len); g.gain.linearRampToValueAtTime(0.0001, t + len + release);
-  };
-  const hiss = (ac, noise, t, end) => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; n.start(t, Math.random() * 0.5); n.stop(end); return n; };
-  const vibrato = (ac, targets, t, end, rate, cents, delay) => {
-    const l = osc(ac, 'sine', rate, t, end), g = ac.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(cents, t + delay);
-    l.connect(g); for (const o of targets) g.connect(o.detune);
-  };
-
   // --- Pulsar Choir ---
   // A voice is a buzzy source through the resonances of a mouth: three band-passes make the vowel.
   const VOWELS = { a: [[720, 5, 1], [1150, 8, 0.6], [2700, 12, 0.3]], o: [[420, 5, 1], [780, 8, 0.45], [2550, 12, 0.1]] };

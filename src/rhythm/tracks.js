@@ -9,15 +9,31 @@
 // play(s, I) gets s = { inBar, bar, loop, chord, track } and I = the instruments:
 //   I.hat(vol, open)  I.bass(midi, lenSteps, bright)  I.pad(tones, lenSteps)  I.arp(midi, vol, voice)
 //   I.lead(midi, lenSteps, vol)  I.tom(midi)
-// plus the faction tracks' instruments (choir, brass, upright bass...), listed in factionVoices.js.
+//   I.shift(steps)   the notes after it, in this step, land that much later (how the jig gets its triplets)
+// plus the faction tracks' instruments (choir, brass, upright bass...) in factionVoices.js and the Celtic ones (pipes, whistle, harp...) in celticVoices.js.
 // A track with `swing` plays its odd sixteenths late by that fraction of a step; the kick and snare stay put.
 // `level` trims a dense track so all of them come out about as loud as each other.
+// `echo` is the echo's delay in steps (3 unless given; the jig's follows its triplets).
 // Chords are MIDI numbers: bass note + chord tones. Nothing here copies an existing tune: the chord
 // loops are common ones and the melodies were written for this game.
 // ---------------------------------------------------------------------------
 
 // A melody: for each bar, a list of [step, midi, lengthInSteps].
+// A tune written as letters, one per note: D is the D above middle C, d the one an octave up, '-' holds the note before it.
+// `sharps` lists the letters played sharp. Returns [position, midi, length] per bar.
+const tune = (sharps, bars) => bars.map((bar) => {
+  const out = [];
+  [...bar].forEach((ch, i) => {
+    if (ch === '-') { out[out.length - 1][2]++; return; }
+    const up = ch.toUpperCase();
+    out.push([i, { C: 60, D: 62, E: 64, F: 65, G: 67, A: 69, B: 71 }[up] + (sharps.includes(up) ? 1 : 0) + (ch !== up ? 12 : 0), 1]);
+  });
+  return out;
+});
+
 const playMelody = (mel, s, I, vol) => { for (const [st, midi, len] of mel[s.bar] || []) if (st === s.inBar) I.lead(midi, len, vol); };
+
+const playSlow = (notes, inBar, fn) => { for (const [st, midi, len] of notes) if (st === inBar) fn(midi, len); };
 
 export const TRACKS = [
   // 1. The original: slow and moody, A minor.
@@ -351,6 +367,154 @@ export const TRACKS = [
           }
         }
       }
+    },
+  },
+
+  // --- Celtic synthwave: bagpipes and whistle on top, synths and a dubstep-style bass drop underneath. All original tunes. ---
+
+  // 9. A reel in E dorian: a whistle states the tune, the beat arrives with the pipes, then a break and a drop.
+  {
+    name: 'The Perihelion Reel', bpm: 90, style: 'celtic', level: 0.57,
+    bars: [
+      { bass: 28, tones: [52, 55, 59, 64] },  // Em
+      { bass: 26, tones: [54, 57, 62, 66] },  // D
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 33, tones: [52, 57, 61, 64] },  // A (major: the dorian colour)
+      { bass: 28, tones: [52, 55, 59, 64] },  // Em
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 26, tones: [54, 57, 62, 66] },  // D
+      { bass: 28, tones: [52, 55, 59, 64] },  // Em
+    ],
+    melody: tune('FC', [
+      'B-GBeBGBEFGAB-AG', 'F-AFdAFADEFGA-Bc', 'dBGBdgfgedBAG-AB', 'cAEAceaecBAGE-FG',
+      'e-gfe-Bee-gfeBGB', 'd-gfd-Bdg-fgdBAG', 'f-afd-AFfedcdBAF', 'G-BGE-GBe-dBE---',
+    ]),
+    slow: [[[0, 76, 12], [12, 74, 4]], [[0, 78, 8], [8, 74, 8]], [[0, 79, 12], [12, 78, 4]], [[0, 76, 16]]],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4;
+      const rest = round === 2 && bar < 4, drop = round === 2 && !rest, full = round === 1 || round === 3;
+      const BODHRAN = [0.5, 0, 0.2, 0.26, 0.38, 0, 0.2, 0.26, 0.5, 0, 0.2, 0.26, 0.38, 0.2, 0.26, 0.2];
+      if (!rest && (round > 0 || bar >= 2) && BODHRAN[inBar]) I.bodhran(BODHRAN[inBar], inBar % 8 === 0 ? 0 : 1);
+      if (inBar === 0) I.pad(chord.tones, 16);
+      if (full || drop) I.hat(inBar % 4 === 2 ? 0.13 : 0.045, inBar % 4 === 2);
+      if (round === 0 && inBar % 2 === 0) I.harp(chord.tones[[0, 1, 2, 3, 2, 1, 2, 3][inBar / 2]], 0.17);
+      if (!drop && !rest && (round > 0 || bar >= 4)) { if (inBar % 2 === 0) I.squareBass(chord.bass + (inBar % 8 === 6 ? 12 : 0), 1.7, 0.6); }
+      if (round > 0 && !rest) I.arp(chord.tones[[0, 2, 1, 3][inBar % 4]], inBar % 4 === 0 ? 0.09 : 0.06);
+      if (full && [0, 3, 6, 8, 11, 14].includes(inBar)) I.chug(chord.bass + 12, inBar % 8 === 6 ? 2 : 1.6, 0.21);
+      if (rest) {                                                // the beat stays, everything else holds its breath
+        if (inBar === 0) I.drone(52, 16, 0.07);
+        playSlow(this.slow[bar], inBar, (midi, len) => I.whistle(midi, len, 0.21, 0));
+        if (bar === 2 && inBar === 0) I.riser(32, 0.16);
+        if (bar === 3 && inBar >= 8) I.tom(45 + (inBar - 8));
+      }
+      if (drop) {                                                // the bass growls the second half of what the pipes say in the first
+        if (bar === 4 && inBar === 0) I.bassDrop(0.6);
+        if (inBar === 0) I.wobble(chord.bass + 12, 6, 0.42, 3); else if (inBar === 6) I.wobble(chord.bass + 12, 2, 0.42, 1);
+        else if (inBar === 8) I.wobble(chord.bass + 12, 4, 0.46, 4); else if (inBar === 12) I.wobble(chord.bass + 12, 4, 0.46, 6);
+      }
+      for (const [st, midi, len] of this.melody[bar]) if (st === inBar) {
+        const cut = st % 4 === 0 ? midi + (midi > 74 ? 3 : 5) : 0;   // the grace note that separates piped notes
+        if (round === 0) I.whistle(midi, len, 0.21, cut);
+        else if (full || (drop && inBar < 8)) I.pipes(midi, len, 0.2, cut);
+        if (round === 3) I.whistle(midi + (midi < 74 ? 12 : 0), len, 0.13, 0);
+      }
+    },
+  },
+
+  // 10. A jig in A dorian: three notes to every beat over the same steady kick, so the beat you fire on is as plain as ever.
+  {
+    name: 'The Satellite Jig', bpm: 88, style: 'celtic', level: 0.57, echo: 8 / 3,
+    bars: [
+      { bass: 33, tones: [52, 57, 60, 64] },  // Am
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 33, tones: [52, 57, 60, 64] },  // Am
+      { bass: 28, tones: [52, 55, 59, 64] },  // Em
+      { bass: 36, tones: [55, 60, 64, 67] },  // C
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 33, tones: [52, 57, 60, 64] },  // Am
+      { bass: 33, tones: [55, 57, 60, 64] },  // Am7
+    ],
+    melody: tune('F', [                       // twelve to the bar
+      'A-BcBAe-dcBA', 'G-ABAGd-BGBd', 'A-BcdeagedcB', 'G-EE-GB-GE--',
+      'c-egecc-egeg', 'B-dgdBB-dgag', 'a-geagedcBcd', 'e-dBAGA-----',
+    ]),
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4, part = inBar % 4;
+      if (inBar === 0) { I.pad(chord.tones, 16); if (round === 2 && bar === 2) I.riser(32, 0.16); }
+      if (part === 3) return;                                    // three notes to the beat: the fourth step is spare
+      I.shift(part / 3);
+      const third = 4 / 3, k = (inBar - part) / 4 * 3 + part;    // k = which of the bar's twelve this is
+      const rest = round === 2 && bar < 4, drop = round === 2 && !rest, full = round === 1 || round === 3;
+      if (!rest && (round > 0 || bar >= 2)) I.bodhran([0.5, 0.18, 0.3][part], part === 0 && k % 6 === 0 ? 0 : 1);
+      if (full || drop) I.hat(part === 2 ? 0.11 : 0.04, part === 2);
+      if (round === 0 || rest) I.harp(chord.tones[[0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1][k]] + (rest ? 12 : 0), 0.17);
+      if (!drop && !rest && (round > 0 || bar >= 4) && part !== 1) I.squareBass(chord.bass + (k === 11 ? 12 : 0), part ? 1.1 : 2.2, 0.6);
+      if (round > 0 && !rest) I.arp(chord.tones[[0, 2, 3][part]], part === 0 ? 0.09 : 0.06);
+      if (full && part !== 1 && k % 6 !== 5) I.chug(chord.bass + 12, 1.1, 0.2);
+      if (rest && k === 0) I.drone(57, 16, 0.07);
+      if (rest && bar === 3 && k >= 6) I.tom(43 + k);
+      if (drop) {
+        if (bar === 4 && k === 0) I.bassDrop(0.6);
+        const g = { 0: [4, 3], 3: [4, 1], 6: [4, 3], 9: [4, 6] }[k];
+        if (g) I.wobble(chord.bass + (chord.bass < 34 ? 12 : 0), g[0], 0.44, g[1]);
+      }
+      for (const [st, midi, len] of this.melody[bar]) if (st === k) {
+        const cut = part === 0 ? midi + (midi > 74 ? 3 : 5) : 0;
+        if (round === 0 || rest) I.whistle(midi, len * third, 0.21, cut);
+        else if (full || k < 6) I.pipes(midi, len * third, 0.2, cut);
+        if (round === 3) I.whistle(midi + (midi < 74 ? 12 : 0), len * third, 0.13, 0);
+      }
+    },
+  },
+
+  // 11. A slow air in D: harp and low whistle over wide pads, the pipes and their drone taking the tune over.
+  {
+    name: 'The Long Dark Shore', bpm: 80, style: 'celtic', level: 0.57,
+    bars: [
+      { bass: 26, tones: [57, 62, 66, 69] },  // D
+      { bass: 35, tones: [54, 59, 62, 66] },  // Bm
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 26, tones: [57, 62, 66, 69] },  // D
+      { bass: 35, tones: [54, 59, 62, 66] },  // Bm
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 33, tones: [57, 62, 64, 69] },  // A (suspended)
+      { bass: 26, tones: [57, 62, 66, 69] },  // D
+    ],
+    melody: [
+      [[0, 69, 4], [4, 74, 8], [12, 76, 2], [14, 74, 2]],
+      [[0, 71, 8], [8, 69, 4], [12, 66, 4]],
+      [[0, 67, 4], [4, 71, 6], [10, 74, 2], [12, 71, 4]],
+      [[0, 69, 12], [12, 66, 2], [14, 67, 2]],
+      [[0, 69, 4], [4, 74, 6], [10, 76, 2], [12, 78, 4]],
+      [[0, 79, 6], [6, 78, 2], [8, 76, 2], [10, 74, 2], [12, 71, 4]],
+      [[0, 76, 6], [6, 74, 2], [8, 71, 4], [12, 69, 4]],
+      [[0, 74, 14]],
+    ],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4;
+      const hush = round === 3 && bar < 4, big = round >= 2 && !hush;
+      if (inBar === 0) I.pad(chord.tones, 16);
+      const HARP = [0, -1, 1, -1, 2, -1, 3, -1, 2, -1, 3, -1, 2, -1, 1, -1];
+      if (HARP[inBar] >= 0) I.harp(chord.tones[HARP[inBar]] + (inBar >= 8 ? 12 : 0), inBar % 8 === 0 ? 0.2 : 0.14);
+      if (!hush && (round > 0 || bar >= 4)) {
+        if (inBar % 4 === 2) I.hat(0.08); else if (inBar % 2 && big) I.hat(0.03);
+        if (!big) { if (inBar === 0) I.bass(chord.bass, 7.5); else if (inBar === 8) I.bass(chord.bass, 6); }
+        const SKIN = [0.42, 0, 0, 0.18, 0, 0, 0.26, 0, 0.36, 0, 0, 0.18, 0, 0, 0.26, 0.16];
+        if (SKIN[inBar]) I.bodhran(SKIN[inBar], inBar ? 1 : 0);
+      }
+      if (big) {
+        if (inBar === 0) I.drone(50, 16, 0.07);
+        if (inBar % 8 === 0) I.wobble(chord.bass < 30 ? chord.bass + 12 : chord.bass, 8, 0.36, inBar ? 4 : 2);
+        if (inBar % 2 === 1) I.arp(chord.tones[[1, 2, 3, 2][(inBar - 1) / 2 % 4]] + 12, 0.07);
+      }
+      if (round === 1 && bar === 6 && inBar === 0) I.riser(32, 0.13);
+      if (big && bar === (round === 2 ? 0 : 4) && inBar === 0) I.bassDrop(0.5);
+      playSlow(this.melody[bar], inBar, (midi, len) => {
+        if (round < 2 || hush) I.whistle(midi, len, 0.21, 0);
+        else I.pipes(midi, len, 0.18, inBar % 4 === 0 ? midi + 3 : 0);
+        if (round === 3 && !hush) I.whistle(midi, len, 0.16, 0);
+        if (round === 2 && bar >= 4) { let low = midi - 3; while (!chord.tones.some((n) => (n - low) % 12 === 0)) low--; I.superSaw(low, len * 0.95, 0.04, low); }
+      });
     },
   },
 ];

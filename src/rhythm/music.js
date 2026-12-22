@@ -12,6 +12,7 @@
 import { CONFIG } from '../config.js';
 import { TRACKS } from './tracks.js';
 import { createFactionVoices, FACTION_VOICES } from './factionVoices.js';
+import { createCelticVoices, CELTIC_VOICES } from './celticVoices.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -269,10 +270,10 @@ export function createMusic({ ac, master, noise }) {
     lead: voice('lead', lead, () => [bus, echo, reverbIn], (midi, len) => len + 0.16),
     tom: voice('tom', tom, () => [bus, gate], () => 0.33),
   };
-  // The faction tracks' instruments (factionVoices.js), recorded and replayed the same way.
+  // The extra instruments (factionVoices.js, celticVoices.js), recorded and replayed the same way.
   const buses = { bus: () => bus, echo: () => echo, reverbIn: () => reverbIn };
-  const played = createFactionVoices(() => ({ ac, noise, bus, echo, reverbIn }));
-  for (const [name, F] of Object.entries(FACTION_VOICES)) V[name] = voice(name, played[name], () => F.dests.map((d) => buses[d]()), F.secs);
+  const env = () => ({ ac, noise, bus, echo, reverbIn }), played = { ...createFactionVoices(env), ...createCelticVoices(env) }, EXTRA = { ...FACTION_VOICES, ...CELTIC_VOICES };
+  for (const [name, F] of Object.entries(EXTRA)) V[name] = voice(name, played[name], () => F.dests.map((d) => buses[d]()), F.secs);
 
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
   function schedule(step, t, VV = V) {
@@ -288,7 +289,9 @@ export function createMusic({ ac, master, noise }) {
     }
     // A swung track plays its odd sixteenths late (0.33 = a jazz shuffle). The beat you fire on never moves.
     if (inBar % 2 && track.swing) t += track.swing * sixteenth;
+    const onGrid = t;
     const I = {
+      shift: (steps) => { t = onGrid + steps * sixteenth; },   // the notes after this land that much later (triplets, for a jig)
       hat: (vol, open) => V.hat(t, vol, !!open),
       bass: (midi, steps, bright) => V.bass(t, midi, steps * sixteenth, !!bright),
       pad: (tones, steps) => V.pad(t, tones.slice(0, 3), steps * sixteenth),
@@ -296,7 +299,7 @@ export function createMusic({ ac, master, noise }) {
       lead: (midi, steps, vol) => V.lead(t, midi, steps * sixteenth, vol),
       tom: (midi) => { V.tom(t, midi); if (!VV.dry) envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
     };
-    for (const [name, F] of Object.entries(FACTION_VOICES)) I[name] = (...args) => { if (F.len !== undefined) args[F.len] *= sixteenth; V[name](t, ...args); };
+    for (const [name, F] of Object.entries(EXTRA)) I[name] = (...args) => { if (F.len !== undefined) args[F.len] *= sixteenth; V[name](t, ...args); };
     track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
   }
 
@@ -339,7 +342,7 @@ export function createMusic({ ac, master, noise }) {
     start(startTime, trk = TRACKS[0]) {
       prepare(trk);
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
-      echo.delayTime.setValueAtTime(sixteenth * 3, ac.currentTime);
+      echo.delayTime.setValueAtTime(sixteenth * (trk.echo || 3), ac.currentTime);
       t0 = startTime; nextStep = 0;
       bus.gain.cancelScheduledValues(ac.currentTime);
       bus.gain.setValueAtTime(bus.gain.value, ac.currentTime);

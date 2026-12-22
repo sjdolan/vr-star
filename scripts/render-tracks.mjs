@@ -33,7 +33,7 @@ for (let i = +from; i < Math.min(+to, n); i++) {
     for (let last = -1, same = 0; same < 6;) { await new Promise((res) => setTimeout(res, 250)); const c = music.recorded(); same = c === last ? same + 1 : 0; last = c; }
     const recorded = music.recorded();
     music.start(start, trk);
-    for (; fake < start + cycle - 0.61; fake += 0.02) music.pump();
+    for (; fake < start + cycle - 0.65; fake += 0.02) music.pump();
     const live = music.recorded() - recorded;
     const buf = await ac.startRendering();
     const L = buf.getChannelData(0), R = buf.getChannelData(1), pcm = new Int16Array(L.length * 2);
