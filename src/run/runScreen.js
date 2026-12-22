@@ -554,9 +554,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const coverGo = { x: 850, y: 836, w: 380, h: 80 }, coverBack = { x: 440, y: 836, w: 300, h: 80 };
   const sentence = (s) => { const t = s.trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); };
   function openCover(n) {
-    const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), spec = run.specFor(n.kind, n.row);
+    const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), aces = run.people.acesFor(n), spec = run.specFor(n.kind, n.row, aces);
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
+    if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
     const fac = owner(), good = M.boss && fac && fac !== 'choir' ? Math.max(0, (d.standing || {})[fac] || 0) : 0;
     if (good > 0) lines.push(`${CONFIG.factions[fac].short} standing +${good}: fewer escorts, and some may defect to you.`);
     if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
