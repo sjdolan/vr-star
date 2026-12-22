@@ -97,6 +97,8 @@ export function createMines(scene, ctx) {
     solid,
     list,
     blast,
+    // the live mines within R metres of p (for the cockpit radar)
+    around(p, R) { const out = []; for (let i = 0; i < list.length; i++) if (list[i].gone <= 0) { nearest(i, p, c); if (c.distanceTo(p) < R) out.push(c.clone()); } return out; },
     // a bolt stopped at `point`: was it a mine? (main event 'rockHit', wired below)
     shot(point, source) { for (let i = 0; i < list.length; i++) if (list[i].gone <= 0 && nearest(i, point, c).distanceTo(point) < M.radius + 2) { blast(i, source); return true; } return false; },
     update(dt, c2) {

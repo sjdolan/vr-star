@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
 // instruments.js - the cockpit dash: a 3D flight stick (right) and throttle (left) that move with
 // your input, and warm-orange holographic instrument panels:
-//   right wing : SHIELD, HULL and LIVES
-//   centre     : TARGET display (wireframe hologram of the locked ship, range, closing speed,
-//                shield/hull) and a RADAR disc
-//   left wing  : SPEED, throttle, boost / drift lamps and the SQUAD list (wingmen + opponents)
+//   left wing  : speed, altitude, throttle, boost, and every ALLY (the most hurt first)
+//   right wing : your shield, hull and lives, and every OPPONENT (the locked one framed, a "!" on those attacking you)
+//   centre     : TARGET display (wireframe hologram of the locked ship, closing speed, who it is attacking) and a RADAR disc
+//                with the ships, ore, mission objectives and nearby mines
+// (Your shield and hull are also beside the crosshair: statusArcs.js. The target's name, range and bars float under it: targeting.js.)
 //
 // Everything is a child of the ship, in world space (no screen overlays), so it works in VR: the
-// panels are canvases on small planes, redrawn only when their numbers change (the radar 20x/s).
+// panels are canvases on small planes, redrawn only when their numbers change (the radar and the wings have a top rate).
 // Original design: it borrows only the idea of orange holographic panels on a dark canopy frame.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -189,7 +190,6 @@ function wireFor(t) {
 
 // ---- the whole instrument set -----------------------------------------------
 export function createInstruments(ship) {
-  let myTeam = null;   // your team name (set each frame), so the squad list can show friends
   const root = new THREE.Group();
   root.name = 'instruments';
   ship.add(root);
@@ -221,8 +221,8 @@ export function createInstruments(ship) {
   root.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
 
   // --- Panels ---
-  const right = mountPanel(root, { pos: [0.55, -0.325, -0.66], yaw: -0.55, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
-  const left = mountPanel(root, { pos: [-0.55, -0.325, -0.66], yaw: 0.55, w: 0.27, h: 0.2025, cw: 384, ch: 288 });
+  const right = mountPanel(root, { pos: [0.543, -0.355, -0.647], yaw: -0.55, w: 0.27, h: 0.27, cw: 384, ch: 384 });
+  const left = mountPanel(root, { pos: [-0.543, -0.355, -0.647], yaw: 0.55, w: 0.27, h: 0.27, cw: 384, ch: 384 });
   const targetP = mountPanel(root, { pos: [-0.11, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
   const radarP = mountPanel(root, { pos: [0.2, -0.385, -0.735], w: 0.22, h: 0.22, cw: 256, ch: 256 });
 
@@ -238,83 +238,114 @@ export function createInstruments(ship) {
   let wire = null, wireTarget = null;
   const relQ = new THREE.Quaternion(), invShip = new THREE.Quaternion();
 
-  // ---------- RIGHT: shield, hull, lives ----------
+  // ---------- the ship lists (allies on the left wing, opponents on the right) ----------
+  const BAR_N = 12;
+  const steps = (v, max) => (v <= 0 ? 0 : Math.max(1, Math.round(v / max * BAR_N)));   // what the little bars can show, so tiny changes do not redraw the panel
+  const alive = (f) => !f.out && !f.dead;
+  // One entry a ship, in the order it is listed. `hurt` = the worst off first (in quarters, so the order does not flicker).
+  function listOf(ships, hurt, locked) {
+    const rows = ships.map((f, i) => ({ f, i, up: alive(f), s: steps(f.shield, f.maxShield), h: steps(f.hull, f.maxHull),
+      locked: f === locked, onMe: !hurt && alive(f) && f.target === ctxPlayer }));
+    const q = (r) => (r.f.out ? 100 : r.f.dead ? 50 : hurt ? Math.ceil((r.s + r.h) / (BAR_N / 2)) : 0);
+    rows.sort((a, b) => q(a) - q(b) || a.i - b.i);
+    rows.key = rows.map((r) => `${r.f.name}${r.f.lives}${r.f.out ? 'o' : r.f.dead ? 'x' : `${r.s}.${r.h}`}${r.locked ? 'L' : ''}${r.onMe ? '!' : ''}`).join('|');
+    return rows;
+  }
+  let ctxPlayer = null;
+  function drawList(g, title, rows, y0, col, none) {
+    const left = rows.filter((r) => !r.f.out).length;
+    g.fillStyle = COL.dim; g.fillRect(18, y0, 348, 2);
+    text(g, title, 22, y0 + 16, 18, col);
+    if (!rows.length) { text(g, none, 22, y0 + 50, 20, COL.dim); return; }
+    text(g, String(left), 362, y0 + 16, 20, col, 'right');
+    const top = y0 + 30, space = 384 - 12 - top;
+    const most = Math.floor(space / C.listMinRow), shown = rows.length > most ? rows.slice(0, most - 1) : rows;
+    const rowH = Math.min(C.listMaxRow, space / (shown.length < rows.length ? most : rows.length)), px = Math.min(24, Math.floor(rowH * 0.82));
+    shown.forEach((r, i) => {
+      const f = r.f, y = top + (i + 0.5) * rowH, bh = Math.max(4, Math.floor(rowH * 0.3));
+      if (r.locked) { g.strokeStyle = '#ffd34a'; g.lineWidth = 2; g.strokeRect(14, y - rowH / 2 + 1, 356, rowH - 2); }
+      if (r.onMe) text(g, '!', 24, y, px, '#ffd34a', 'center');
+      g.globalAlpha = r.up ? 1 : 0.5;
+      const lives = f.lives > 1 && !f.out;
+      text(g, f.name, 34, y, px, col, 'left', 'bold', lives ? 178 : 208);
+      if (lives) text(g, `x${f.lives}`, 246, y, Math.min(18, px), COL.main, 'right');
+      if (!r.up) text(g, f.out ? 'OUT' : 'DOWN', 362, y, px, col, 'right');
+      else {
+        segBar(g, 254, y - bh - 1, 108, bh, r.s / BAR_N, COL.shield, BAR_N, 'rgba(88,216,255,0.13)');
+        segBar(g, 254, y + 1, 108, bh, r.h / BAR_N, f.hull / f.maxHull < 0.35 ? COL.warn : COL.main, BAR_N);
+      }
+      g.globalAlpha = 1;
+    });
+    if (shown.length < rows.length) text(g, `+${rows.length - shown.length} MORE`, 34, top + (shown.length + 0.5) * rowH, px, col);
+  }
+
+  // ---------- RIGHT: shield, hull, lives, opponents ----------
   let rKey = '';
-  function drawRight(def, t, lives, out) {
+  function drawRight(def, t, lives, out, foes) {
     const shDown = def.shield <= 0, blink = shDown && Math.sin(t * 10) > 0;
-    const key = `${lives}|${out}|${Math.ceil(def.shield)}|${Math.ceil(def.hull)}|${blink}`;
+    const sp = def.shield / def.maxShield, hp = def.hull / def.maxHull;
+    const key = `${lives}|${out}|${Math.ceil(sp * 100)}|${Math.ceil(hp * 100)}|${blink}|${foes.key}`;
     if (key === rKey) return;
     rKey = key;
     const g = right.g;
-    frame(right, 'DEFENCES');
-    const sp = def.shield / def.maxShield, hp = def.hull / def.maxHull;
-    if (lives !== undefined) { // LIVES in the header row (the stick can hide the bottom of this panel): one pip per life, the current one included
+    frame(right, lives === undefined ? 'DEFENCES' : '');
+    if (lives !== undefined) { // LIVES in the header row: one pip per life, the current one included
+      text(g, 'DEFENCES', 18, 26, 20, COL.main);
       if (out) text(g, 'OUT', 362, 26, 20, COL.warn, 'right');
-      else if (lives <= 5) { text(g, 'LIVES', 232, 26, 16, COL.dim, 'right'); g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(352 - i * 26, 26, 9, 0, 7); g.fill(); } }
-      else text(g, `LIVES x${lives}`, 362, 26, 22, COL.main, 'right');
+      else if (lives <= 5) { text(g, 'LIVES', 344 - lives * 24, 26, 18, COL.main, 'right'); g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(352 - i * 24, 26, 8, 0, 7); g.fill(); } }
+      else text(g, `LIVES x${lives}`, 362, 26, 20, COL.main, 'right');
     }
-    text(g, 'SHIELD', 22, 76, 26, COL.shield);
-    text(g, shDown ? (blink ? 'DOWN' : '') : `${Math.round(sp * 100)}%`, 362, 76, 26, shDown ? COL.warn : COL.shield, 'right');
-    segBar(g, 22, 94, 340, 50, sp, COL.shield, 20, 'rgba(88,216,255,0.13)');
-    const hc = hp < 0.35 ? COL.warn : COL.main;
-    text(g, 'HULL', 22, 180, 26, hc);
-    text(g, `${Math.round(hp * 100)}%`, 362, 180, 26, hc, 'right');
-    segBar(g, 22, 198, 340, 50, hp, hc, 20, hp < 0.35 ? 'rgba(255,74,58,0.14)' : 'rgba(255,150,40,0.16)');
+    const row = (y, label, f, col, dim, value) => {
+      text(g, label, 22, y, 22, col); segBar(g, 112, y - 12, 180, 24, f, col, 15, dim);
+      text(g, value, 362, y, 22, col, 'right');
+    };
+    row(64, 'SHIELD', sp, sp < 0.25 ? COL.warn : COL.shield, 'rgba(88,216,255,0.13)', shDown ? (blink ? 'DOWN' : '') : `${Math.ceil(sp * 100)}%`);
+    const low = hp < 0.35;
+    row(98, 'HULL', hp, low ? COL.warn : COL.main, low ? 'rgba(255,74,58,0.14)' : 'rgba(255,150,40,0.16)', `${Math.ceil(hp * 100)}%`);
+    drawList(g, 'OPPONENTS', foes, 122, COL.warn, 'NONE IN SIGHT');
     right.tex.needsUpdate = true;
   }
 
-  // ---------- LEFT: speed, throttle, lamps, squad ----------
+  // ---------- LEFT: speed, altitude, throttle, boost, allies ----------
   let lKey = '';
-  function drawLeft(s, throttle, others, matchOn, alt, P) {
-    const sq = others.map((f) => `${f.name}${f.lives}${f.out ? 'o' : ''}${f.dead ? 'x' : Math.ceil(f.shield) + '.' + Math.ceil(f.hull)}`).join('|');
-    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 40)}|${s.boosting}${Math.round(s.boostCharge * 26)}|${s.drift}|${s.realigning}|${sq}`;
+  function drawLeft(s, throttle, allies, alt, P) {
+    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 15)}|${s.boosting}${Math.round(s.boostCharge * 15)}|${s.drift}|${s.realigning}|${allies.key}`;
     if (key === lKey) return;
     lKey = key;
-    const g = left.g;
+    const g = left.g, speed = String(Math.round(s.velSpeed));
     frame(left, 'FLIGHT');
-    text(g, String(Math.round(s.velSpeed)), 22, 68, 46, COL.main);
-    text(g, 'm/s', 22 + g.measureText(String(Math.round(s.velSpeed))).width + 8, 78, 20, COL.dim);
+    text(g, speed, 22, 60, 38, COL.main);
+    text(g, 'm/s', 22 + g.measureText(speed).width + 6, 67, 18, COL.main);
+    if (s.drift || s.realigning) { // (only there while it is happening)
+      g.fillStyle = COL.shield; g.fillRect(142, 46, 96, 28);
+      text(g, s.realigning ? 'REALIGN' : 'DRIFT', 190, 61, 18, '#140800', 'center');
+    }
     if (alt !== null) { // altitude above the planet: amber near the atmosphere, red inside it
       const col = alt < P.entryAlt ? COL.warn : alt < P.entryAlt + 500 ? '#ffd34a' : COL.main;
-      const a = Math.max(0, alt), v = a >= 10000 ? (a / 1000).toFixed(1) : String(Math.round(a)), u = a >= 10000 ? 'km' : 'm';
-      text(g, 'ALT', 362, 40, 16, COL.dim, 'right');
-      text(g, u, 362, 78, 20, col, 'right');
-      text(g, v, 362 - g.measureText(u).width - 8, 70, 34, col, 'right');
+      const a = Math.max(0, alt), v = a >= 10000 ? `${(a / 1000).toFixed(1)} km` : `${Math.round(a)} m`;
+      text(g, 'ALT', 250, 62, 18, col); text(g, v, 362, 61, 24, col, 'right', 'bold', 74);
     }
-    text(g, 'THR', 22, 112, 20, COL.main);
-    segBar(g, 80, 100, 282, 24, throttle, COL.main, 20);
-    const lamp = (x, label, on, col) => {
-      g.fillStyle = on ? col : 'rgba(255,150,40,0.10)'; g.fillRect(x, 134, 104, 26);
-      text(g, label, x + 52, 148, 17, on ? '#140800' : COL.dim, 'center');
-    };
-    // the boost lamp doubles as its charge gauge: it drains while you boost and fills again after (red when nearly empty)
-    g.fillStyle = 'rgba(255,150,40,0.10)'; g.fillRect(22, 134, 104, 26);
-    g.fillStyle = s.boostCharge < 0.25 ? COL.warn : s.boosting ? COL.main : COL.dim; g.fillRect(22, 134, 104 * s.boostCharge, 26);
-    text(g, 'BOOST', 74, 148, 17, s.boostCharge > 0.6 && s.boosting ? '#140800' : '#ffe9cc', 'center');
-    lamp(134, s.realigning ? 'REALIGN' : 'DRIFT', s.drift || s.realigning, COL.shield);
-    lamp(246, 'ENGINE', !s.drift, COL.friend);
-    g.fillStyle = COL.dim; g.fillRect(18, 172, 348, 2);
-    text(g, 'SQUAD', 22, 188, 16, COL.dim);
-    if (!others.length) text(g, 'NO OTHER SHIPS', 22, 226, 20, COL.dim);
-    const step = others.length > 4 ? 14 : 20;   // (a full campaign squad: five rows)
-    [...others].sort((a, b) => (b.team === myTeam) - (a.team === myTeam)).slice(0, 5).forEach((f, i) => {
-      const y = (step < 20 ? 205 : 208) + i * step, friend = myTeam && f.team === myTeam, col = friend ? COL.friend : COL.warn;
-      text(g, f.name, 22, y, step < 20 ? 14 : 16, col, 'left', 'bold', f.lives !== undefined && matchOn ? 110 : 160);
-      if (f.lives !== undefined && matchOn) text(g, `x${f.lives}`, 136, y, 15, COL.main);
-      if (f.out) { text(g, 'OUT', 190, y, 16, col); return; }
-      if (f.dead) { text(g, 'DOWN', 190, y, 16, col); return; }
-      segBar(g, 190, y - 7, 172, 6, f.shield / f.maxShield, COL.shield, 10, 'rgba(88,216,255,0.13)');
-      segBar(g, 190, y + 1, 172, 6, f.hull / f.maxHull, f.hull / f.maxHull < 0.35 ? COL.warn : COL.main, 10);
-    });
+    text(g, 'THR', 22, 90, 18, COL.main); segBar(g, 98, 82, 264, 16, throttle, COL.main, 15);
+    // boost: drains while you hold it, fills again after (red when nearly empty)
+    const bc = s.boostCharge < 0.25 ? COL.warn : COL.friend;
+    text(g, 'BOOST', 22, 111, 18, bc); segBar(g, 98, 103, 264, 16, s.boostCharge, bc, 15, 'rgba(58,255,176,0.13)');
+    drawList(g, 'ALLIES', allies, 122, COL.friend, 'YOU FLY ALONE');
     left.tex.needsUpdate = true;
   }
 
   // ---------- CENTRE-LEFT: target display ----------
   let tKey = '';
   const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
-  function drawTarget(t, range, closing, behind) {
-    const hits = t && t.maxHealth ? Math.ceil(t.health) : 0;
-    const key = t ? `${t.name}|${Math.round(range / 5)}|${Math.round(closing / 4)}|${Math.ceil(t.shield || 0)}|${Math.ceil(t.hull || 0)}|${hits}|${behind}` : 'none';
+  // who the locked ship is after: { name, col }
+  function preyOf(ctx, t) {
+    const p = t.target;
+    if (!p || p.dead) return { name: 'NO ONE', col: COL.main };
+    if (p === ctx.player) return { name: 'YOU', col: COL.warn };
+    return { name: p.name || '?', col: ctx.player.team && p.team === ctx.player.team ? COL.friend : COL.main };
+  }
+  function drawTarget(ctx, t, closing, behind) {
+    const vr = !!ctx.controls.vr, prey = t && !t.ore && t.maxShield ? preyOf(ctx, t) : null;
+    const key = t ? `${t.name}|${Math.round(closing / 4)}|${prey && prey.name + prey.col}|${behind}` : `none${vr}`;
     if (key === tKey) return;
     tKey = key;
     const g = targetP.g;
@@ -325,28 +356,23 @@ export function createInstruments(ship) {
     g.strokeStyle = 'rgba(255,150,40,0.25)'; g.beginPath(); g.arc(100, 128, 52, 0, 7); g.stroke();
     g.beginPath(); g.moveTo(22, 128); g.lineTo(178, 128); g.moveTo(100, 50); g.lineTo(100, 206); g.stroke();
     if (!t) {
-      text(g, 'NO LOCK', 280, 110, 30, COL.dim, 'center');
-      text(g, 'T / pad Y to lock', 280, 146, 17, COL.dim, 'center', 'normal');
+      text(g, 'NO LOCK', 280, 110, 30, COL.main, 'center');
+      text(g, vr ? 'A to lock' : 'T / pad Y to lock', 280, 146, 20, COL.main, 'center', 'normal');
     } else {
-      text(g, t.name || 'TARGET', 200, 62, 30, '#ffd34a', 'left', 'bold', targetP.g.canvas.width - 212);
-      text(g, `RNG  ${Math.round(range / 5) * 5} m`, 200, 98, 22, COL.main);
-      text(g, behind ? 'BEHIND YOU' : `CLS  ${closing >= 0 ? '+' : ''}${Math.round(closing / 4) * 4} m/s`, 200, 126, 20, behind ? COL.warn : COL.main);
-      if (t.maxShield) {
-        text(g, 'SH', 200, 164, 18, COL.shield);
-        segBar(g, 238, 154, 126, 18, t.shield / t.maxShield, COL.shield, 12, 'rgba(88,216,255,0.13)');
-        const hc = t.hull / t.maxHull < 0.35 ? COL.warn : COL.main;
-        text(g, 'HULL', 200, 196, 18, hc);
-        segBar(g, 250, 186, 114, 18, t.hull / t.maxHull, hc, 12);
-      } else if (t.maxHealth) {
-        text(g, `HITS ${hits}/${t.maxHealth}`, 200, 176, 26, COL.main);
+      text(g, t.name || 'TARGET', 196, 62, 28, '#ffd34a', 'left', 'bold', 172);
+      text(g, closing >= 0 ? 'CLOSING' : 'PULLING AWAY', 196, 98, 18, COL.main);
+      text(g, `${Math.abs(Math.round(closing / 4) * 4)} m/s`, 196, 124, 26, COL.main);
+      if (prey) {
+        text(g, 'ATTACKING', 196, 162, 18, COL.main);
+        text(g, prey.name, 196, 188, 26, prey.col, 'left', 'bold', 172);
       }
-      text(g, 'LOCKED', 280, 232, 16, '#ffd34a', 'center');
+      if (behind) text(g, 'BEHIND YOU', 280, 230, 22, COL.warn, 'center');
     }
     targetP.tex.needsUpdate = true;
   }
 
   // ---------- CENTRE-RIGHT: radar ----------
-  let radarClock = 0, panelTurn = 0;
+  let radarClock = 0, panelTurn = 0, leftClock = 0, rightClock = 0;
   const lp = new THREE.Vector3();
   function drawRadar(ctx, selected) {
     const g = radarP.g, W = 256, cx = 128, cy = 150, rx = 108, ry = 62, hmax = 70;
@@ -357,37 +383,47 @@ export function createInstruments(ship) {
     g.beginPath(); g.moveTo(cx - rx, cy); g.lineTo(cx + rx, cy); g.moveTo(cx, cy - ry); g.lineTo(cx, cy + ry); g.stroke();
     // our own ship, pointing up (forward)
     g.fillStyle = COL.main; g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx + 6, cy + 6); g.lineTo(cx - 6, cy + 6); g.closePath(); g.fill();
-    const R = C.radarRange;
-    const items = [];
+    // Distances are squeezed toward the rim (square root), so a dogfight close by still has room on a wide radar:
+    // the three rings are a ninth, four ninths and all of the range.
+    const R = C.radarRange, items = [];
+    const place = (p, extra) => {
+      lp.copy(p); ship.worldToLocal(lp);
+      const d = Math.max(1, lp.length()), k = Math.sqrt(Math.min(1, d / R)) / d;   // beyond the rim: pinned to the edge, drawn dim
+      items.push({ px: cx + lp.x * k * rx, py: cy + lp.z * k * ry, hy: Math.max(-1, Math.min(1, lp.y * k * 1.6)) * hmax * 0.5, far: d > R, ...extra });   // (forward, -z, = up the screen)
+    };
+    if (ctx.mines) for (const p of ctx.mines.around(ship.position, C.radarMines)) place(p, { mine: true });
     for (const t of ctx.targets) {
-      if (t.dead || (t.active === false)) continue;
-      lp.copy(t.position); ship.worldToLocal(lp);
-      const d = lp.length();
-      let k = 1;
-      if (d > R) k = R / d; // beyond the rim: pin to the edge, drawn dim
-      const px = cx + lp.x * k / R * rx, py = cy + lp.z * k / R * ry;  // forward (-z) = up the screen
-      const hy = Math.max(-1, Math.min(1, lp.y * k / R * 2.2)) * hmax * 0.5;
-      items.push({ t, px, py, hy, far: d > R });
+      if (t.dead || t.active === false) continue;
+      place(t.position, { t, ore: t.ore, col: t.ore ? '#ffd34a' : ctx.player && t.team && t.team === ctx.player.team ? COL.friend : COL.warn });
     }
     items.sort((a, b) => a.py - b.py); // far ones first so near ones paint over them
+    if (ctx.objective && ctx.objective.marks) for (const a of ctx.objective.marks()) place(a.pos, { goal: a.color });   // (on top)
     for (const it of items) {
-      const friend = ctx.player && it.t.team && it.t.team === ctx.player.team;
-      const col = friend ? COL.friend : COL.warn;
-      g.globalAlpha = it.far ? 0.45 : 1;
-      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(it.px, it.py); g.lineTo(it.px, it.py - it.hy); g.stroke(); // stalk: up = above you
-      g.beginPath(); g.arc(it.px, it.py, 2.5, 0, 7); g.fill();
-      g.fillRect(it.px - 4, it.py - it.hy - 4, 8, 8);
-      if (it.t === selected) { g.strokeStyle = '#ffd34a'; g.lineWidth = 2.5; g.strokeRect(it.px - 9, it.py - it.hy - 9, 18, 18); }
+      const x = it.px, y = it.py - it.hy;
+      if (it.mine) { g.fillStyle = COL.main; g.fillRect(x - 1.5, y - 1.5, 3, 3); continue; }
+      g.globalAlpha = it.far ? 0.6 : 1;
+      if (it.goal) { // a mission objective: a diamond in its arrow's colour
+        g.strokeStyle = it.goal; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 10, y); g.lineTo(x, y + 10); g.lineTo(x - 10, y); g.closePath(); g.stroke();
+      } else {
+        g.strokeStyle = g.fillStyle = it.col; g.lineWidth = 2;
+        if (it.ore) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); } else {
+          g.beginPath(); g.moveTo(x, it.py); g.lineTo(x, y); g.stroke(); // stalk: up = above you
+          g.beginPath(); g.arc(x, it.py, 2.5, 0, 7); g.fill();
+          g.fillRect(x - 4, y - 4, 8, 8);
+        }
+        if (it.t === selected) { g.strokeStyle = '#ffd34a'; g.lineWidth = 2.5; g.strokeRect(x - 9, y - 9, 18, 18); }
+      }
       g.globalAlpha = 1;
     }
-    text(g, `${(R / 1000).toFixed(1)}km`, W - 16, 238, 15, COL.dim, 'right');
+    text(g, `${R / 1000} km`, W - 16, 236, 18, COL.main, 'right');
     radarP.tex.needsUpdate = true;
   }
 
   return {
     object: root,
     update(dt, ctx) {
+      if (!root.visible) return;   // (in a turret, nobody can see any of it)
       const flight = ctx.flight.state, ctl = ctx.controls;
       // ---- stick + throttle follow the input ----
       const k = 1 - Math.exp(-dt * 16);
@@ -404,24 +440,29 @@ export function createInstruments(ship) {
       panelTurn = (panelTurn + 1) % 3;
       // ---- right panel ----
       const matchOn = !!(ctx.match && ctx.match.active);
-      if (ctx.player && panelTurn === 0) drawRight(ctx.player.defenses, ctx.elapsed, matchOn ? ctx.player.lives : undefined, ctx.player.out);
+      leftClock -= dt; rightClock -= dt;
+      const me = ctxPlayer = ctx.player, sel = ctx.targeting ? ctx.targeting.selected : null;
+      const mine = (s) => !!me.team && s.team === me.team;
+      if (me && panelTurn === 0 && rightClock <= 0) {
+        rightClock = 1 / C.wingFps;
+        drawRight(me.defenses, ctx.elapsed, matchOn ? me.lives : undefined, me.out, listOf((ctx.ships || []).filter((s) => s !== me && !mine(s)), false, sel));
+      }
 
       // ---- left panel ----
-      const others = panelTurn === 1 && ctx.ships ? ctx.ships.filter((s) => s !== ctx.player) : [];
-      myTeam = ctx.player ? ctx.player.team : null;
-      if (panelTurn === 1) drawLeft(flight, flight.throttle, others, matchOn, ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
+      if (me && panelTurn === 1 && leftClock <= 0) {
+        leftClock = 1 / C.wingFps;
+        drawLeft(flight, flight.throttle, listOf((ctx.ships || []).filter((s) => s !== me && mine(s)), true, null), ctx.planet ? ctx.planet.altitude(ctx.ship.position) : null, ctx.planet);
+      }
 
       // ---- target display ----
-      const sel = ctx.targeting ? ctx.targeting.selected : null;
       if (sel && !sel.dead) {
         tmpV.copy(sel.position).sub(ship.position);
-        const range = tmpV.length();
         tmpV2.copy(tmpV).normalize();
         const tv = sel.velocity || tmpV.set(0, 0, 0);
         const closing = -(tv.x - flight.velocity.x) * tmpV2.x - (tv.y - flight.velocity.y) * tmpV2.y - (tv.z - flight.velocity.z) * tmpV2.z; // + = closing
         // direction in ship space, to know whether it is behind
         const behind = tmpV2.dot(flight.forward) < 0;
-        if (panelTurn === 2) drawTarget(sel, range, closing, behind);
+        if (panelTurn === 2) drawTarget(ctx, sel, closing, behind);
         if (wireTarget !== sel) {
           if (wire) holo.remove(wire);
           wire = wireFor(sel); wireTarget = sel;
@@ -434,7 +475,7 @@ export function createInstruments(ship) {
           wire.visible = true;
         }
       } else {
-        if (panelTurn === 2) drawTarget(null);
+        if (panelTurn === 2) drawTarget(ctx, null);
         if (wire) wire.visible = false;
       }
 

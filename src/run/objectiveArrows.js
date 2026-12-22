@@ -7,7 +7,7 @@
 //     Call it every frame; an empty list (or none) hides them all.
 // They sit on a ring round the crosshair, outside the yellow target arrow, each with a name and distance. An arrow hides once its
 // objective is in front of you, and while that ship is your locked target (the yellow arrow already points at it).
-// Behind you: it blinks. Fixed to the ship like the rest of the HUD, so it works in VR.
+// Behind you: it blinks. They hang on ctx.view like the rest of the HUD (the nose of the ship, or a gunner's aim), so it works in VR.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -18,7 +18,7 @@ export function createObjectiveArrows(ctx, ship) {
   const A = CONFIG.run.objectives.arrows, dist = CONFIG.weapons.convergence;
   const base = { depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true };
   const at = (deg) => dist * Math.tan(deg * DEG);
-  const root = new THREE.Group(); root.position.set(0, 0, -dist); ship.add(root);
+  const root = new THREE.Group(); root.position.set(0, 0, -dist); ctx.view.add(root);
   // a double chevron, so it does not look like the target arrow
   const s = at(A.sizeDeg), geo = new THREE.BufferGeometry(), v = [];
   for (const y of [0.55, -0.55]) for (const m of [1, -1]) {
@@ -48,7 +48,7 @@ export function createObjectiveArrows(ctx, ship) {
     g.fillStyle = color; g.fillText(str, 128, 21, 250);
     it.tex.needsUpdate = true;
   }
-  const p = new THREE.Vector3(), q = new THREE.Quaternion(), placed = [];
+  const p = new THREE.Vector3(), placed = [];
   function show(aims) {
     placed.length = 0;
     const locked = ctx.targeting && ctx.targeting.selected;
@@ -56,7 +56,7 @@ export function createObjectiveArrows(ctx, ship) {
       const it = items[i], a = aims && aims[i];
       it.mesh.visible = it.text.visible = false;
       if (!a || (ctx.player && ctx.player.dead) || (a.ship && a.ship === locked)) continue;
-      p.copy(a.pos).sub(ship.position).applyQuaternion(q.copy(ship.quaternion).invert());
+      ctx.view.worldToLocal(p.copy(a.pos));   // (your view: the nose, or a gunner's aim)
       const d = p.length();
       if (d < 1 || Math.acos(Math.max(-1, Math.min(1, -p.z / d))) / DEG < A.hideDeg) continue;
       let ang = Math.atan2(p.y, p.x);
