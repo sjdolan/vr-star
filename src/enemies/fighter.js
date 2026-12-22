@@ -1310,7 +1310,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     live(dt);
     fl.vel.copy(f.vel); fl.nudge.copy(f.nudge); fl.speed = f.speed; fl.drift = f.drift; fl.realigning = f.realigning;
     root.position.addScaledVector(fl.impulse, dt); fl.impulse.multiplyScalar(Math.exp(-2.5 * dt));
-    fl.boosting = false;
+    fl.boosting = false; ctx.flight.refillBoost(dt);
     fl.forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     fl.velocity.copy(fl.vel).add(fl.impulse).add(fl.nudge);
     fl.velSpeed = fl.velocity.length(); if (fl.velSpeed > 0.01) fl.velDir.copy(fl.velocity).divideScalar(fl.velSpeed);

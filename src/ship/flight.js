@@ -21,6 +21,7 @@ export function createFlight(ship, onToggle) {
     speed: f.minSpeed,    // metres per second right now
     throttle: 0,          // actual throttle 0..1 (eases toward controls.throttle)
     boosting: false,
+    boostCharge: 1,       // 0..1 of the afterburner's charge (CONFIG.flight.boostSeconds)
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
     impulse: new THREE.Vector3(), // extra world-space push (e.g. rebound off an asteroid); fades out by itself
@@ -33,6 +34,7 @@ export function createFlight(ship, onToggle) {
     velSpeed: f.minSpeed,                           // length of velocity
   };
   let lastToggle = false;
+  let boostSpent = false;   // ran dry with the button held: let go before it will light again (no stuttering on the trickle of charge)
   const target = new THREE.Vector3();
   // Smoothed stick values, so abrupt input does not jerk the ship.
   const smooth = { pitch: 0, yaw: 0, roll: 0 };
@@ -42,11 +44,14 @@ export function createFlight(ship, onToggle) {
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
   const EPS_ALIGN = 1.0 * DEG;
 
+  const refillBoost = (dt) => { state.boostCharge = Math.min(1, state.boostCharge + dt / f.boostRefillSeconds); };
+
   return {
     state,
+    refillBoost,   // (the autopilot flying your ship calls this: update() does not run then)
     // Back to a standing start (used by the launch screen). The caller puts the ship itself back.
     reset() {
-      state.speed = f.minSpeed; state.throttle = f.launchThrottle; state.boosting = false; state.speedFraction = 0;
+      state.speed = f.minSpeed; state.throttle = f.launchThrottle; state.boosting = false; state.boostCharge = 1; boostSpent = false; state.speedFraction = 0;
       state.drift = false; state.realigning = false; state.impulse.set(0, 0, 0); state.nudge.set(0, 0, 0);
       state.vel.set(0, 0, -f.minSpeed); state.velocity.copy(state.vel); state.velDir.set(0, 0, -1); state.velSpeed = f.minSpeed;
       smooth.pitch = smooth.yaw = smooth.roll = 0;
@@ -105,7 +110,12 @@ export function createFlight(ship, onToggle) {
       }
       if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
       state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
-      state.boosting = !!controls.boost && !state.drift; // no afterburner with the engine cut
+      if (!controls.boost) boostSpent = false;
+      state.boosting = !!controls.boost && !state.drift && !boostSpent && state.boostCharge > 0; // no afterburner with the engine cut
+      if (state.boosting) {
+        state.boostCharge = Math.max(0, state.boostCharge - dt / f.boostSeconds);
+        if (state.boostCharge === 0) boostSpent = true;
+      } else refillBoost(dt);
 
       if (state.drift) {
         // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.

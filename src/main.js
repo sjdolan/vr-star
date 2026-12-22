@@ -342,7 +342,7 @@ renderer.setAnimationLoop(() => {
     const s = flight.state;
     speedEl.textContent = seats.gunner ? `${Math.round(s.velSpeed)} m/s  |  ${seats.label()}` : s.drift
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
-      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%${s.boosting ? '  |  BOOST' : ''}${s.realigning ? '  |  realigning' : ''}`;
+      : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
   turretCams.render(dt);
   ink.update(dt, camera);

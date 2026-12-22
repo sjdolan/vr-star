@@ -19,7 +19,7 @@ Tip: bookmark the page so you can open it again quickly.
 | **Grips (squeeze)** | Roll: left grip banks left, right grip banks right (squeeze harder = roll faster) |
 | **Y / X (hold)** | Throttle up / down (it stays where you leave it) |
 | **Right thumbstick** | Thrusters: slide up / down / left / right |
-| **Left trigger** | Afterburner boost while held |
+| **Left trigger** | Afterburner boost while held (4 s of charge, refills over 10 s; the BOOST gauge on the left panel shows it) |
 | **Right trigger** | Fire (hold for continuous fire; the controller buzzes) |
 | **A** | Lock a target / cycle to the next |
 | **B** | Drift mode on / off (engine off, keep your momentum, turn freely) |

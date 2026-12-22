@@ -46,6 +46,8 @@ export const CONFIG = {
     launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
+    boostSeconds: 4,        // a full charge lasts this long (your ship only: the AI just uses its afterburner to close long distances)
+    boostRefillSeconds: 10, // ...and takes this long to refill from empty while you are not boosting
     speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
     throttleEase: 2.0,      // how quickly the throttle catches up with the target
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
