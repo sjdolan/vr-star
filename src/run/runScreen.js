@@ -490,7 +490,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => { const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
   function toLobby() { panel.visible = false; ctx.openMenu(null); }
-  function startNew() { run.abandon(); run.newRun(); show('map'); }
+  function startNew() { run.abandon(); run.newRun(); showNext(); }   // (story cards and the free starting upgrade first, as from the lobby)
   function fly() {
     const n = run.available()[sel];
     if (!n) return;

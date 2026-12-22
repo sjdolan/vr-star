@@ -42,7 +42,7 @@ await p.screenshot({ path: out + '/result.png' });
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
 ok((await mode()) === 'story' && (await p.evaluate(() => window.__vrstar.runScreen.story.id)) === 'offer_syndicate', "first Syndicate-sector win: the Fat Cat's offer");
-await p.keyboard.press('Enter'); await p.waitForTimeout(400);   // (show all lines)
+for (let i = 0; i < 20 && !(await p.evaluate(() => { const y = window.__vrstar.runScreen.story; return y.shown >= y.lines.length; })); i++) { await p.waitForTimeout(500); }   // (all lines shown: slow headless frames made one timed key press unreliable)
 await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.waitForTimeout(900);   // REFUSE
 ok((await p.evaluate(() => window.__vrstar.run.data.standing.syndicate)) < 0, 'refusing costs Syndicate standing');
 ok((await mode()) === 'reward', 'a win offers a reward pick');
@@ -51,7 +51,7 @@ const offered = await p.evaluate(() => window.__vrstar.run.data.pending.offers.l
 ok(offered === 3, 'three upgrades offered');
 await p.keyboard.press('Enter'); await p.waitForTimeout(700);
 ok((await mode()) === 'map', 'picking returns to the map');
-ok(await p.evaluate(() => Object.keys(window.__vrstar.run.data.items).length === 2), 'start upgrade + reward owned');
+ok(await p.evaluate(() => Object.values(window.__vrstar.run.data.items).reduce((a, l) => a + l, 0) === 2), 'start upgrade + reward owned');
 await p.screenshot({ path: out + '/map2.png' });
 s = await st(); ok(s.state === 'run' && s.cur, 'back on the map, node cleared');
 // reload resumes
@@ -60,10 +60,7 @@ await p.keyboard.press('KeyU'); await p.waitForTimeout(800);
 const s2 = await st(); ok(s2.state === 'run' && s2.cur === s.cur && s2.money === s.money, 'resume after reload');
 // fly again and lose
 await p.waitForTimeout(800);
-for (let i = 0; i < 4; i++) {   // choose a fighting node (the next column may hold a trader or a dock)
-  if (await p.evaluate(() => { const c = window.__vrstar; const n = c.run.available()[c.runScreen.sel]; return !!c.CONFIG.run.missions[n.kind]; })) break;
-  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
-}
+await p.evaluate(() => { for (const n of window.__vrstar.run.available()) n.kind = 'skirmish'; });   // (the only way on may be a trader or a dock)
 await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
 await p.evaluate(() => { const c = window.__vrstar; c.player.hit(9999, c.ship.position); });
 await p.waitForTimeout(14000);
@@ -73,6 +70,8 @@ const saved = await p.evaluate(() => localStorage.getItem('vrstar.run'));
 ok(saved === null, 'save cleared');
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
 s = await st(); ok(s.state === 'run' && s.last === null && s.cur === null, 'NEW RUN starts a fresh map');
+for (let i = 0; i < 8 && (await p.evaluate(() => window.__vrstar.runScreen.mode)) === 'story'; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(400); }
+ok((await p.evaluate(() => window.__vrstar.runScreen.mode)) === 'reward', 'NEW RUN also opens on the FREE starting upgrade');
 console.log(errs.slice(0, 8).join('\n') || 'no errors');
 await b.close();
 process.exit(fails || errs.length ? 1 : 0);
