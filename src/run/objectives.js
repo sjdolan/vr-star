@@ -10,19 +10,21 @@
 //     'rings'  RING TIME TRIAL: rings pulse on the beat; pass them all against the clock. Fire ON the beat just after a ring = a short speed boost.
 //     'mine'   TIMED MINING: shoot as many ore rocks as you can before the clock runs out (credits per rock)
 //   Phase 4, cargo (the freighter flies f.route to a jump gate, fighter.js routeFly; 'fail' = the job failed but you got away, the run goes on):
-//     'escort'  CARGO ESCORT: your freighter flies its route past the wrecks; raiders come in waves. Win = it jumps out (pay by its hull)
+//     'escort'  CARGO ESCORT: your freighter flies straight to its gate; raiders come in waves. Win = it jumps out (pay by its hull)
 //     'raid'    CONVOY RAID: three enemy freighters run for their gate; each one destroyed pays its cargo. Win = at least one
 //     'salvage' SALVAGE RACE: cargo pods in the wrecks; rival scavengers race you for them (fighter.js gotoFly). Win = most pods
 //     'rescue'  RESCUE: fly through a stranded pilot's beacon; they join the fight. Win = clear the hunters (pay more if they live)
 //   The director ends the mission with ctx.match.conclude('win' | 'lose'): the campaign then pays the node's bonus and what you earned.
 //   Credits from the script go through ctx.run.award(amount). A death still ends the run (the usual rule).
-// Draws its own small panel (top left of your view): the goal, the clock, a hint arrow and short toasts.
+// Draws its own small panel (top left of your view): the goal, the clock, a hint and short toasts; and the HUD arrows that point at
+// the key objectives (aims() below, drawn by objectiveArrows.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { rockGeometry } from '../world/space.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSabre } from '../enemies/shipModels.js';
+import { createObjectiveArrows } from './objectiveArrows.js';
 
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -48,6 +50,8 @@ export function createObjectives(ctx, { scene, ship }) {
   panel.position.set(-dist * Math.tan(14 * DEG), dist * Math.tan(11 * DEG), -dist);
   panel.renderOrder = 1004; panel.visible = false;
   ship.add(panel);
+  const arrows = createObjectiveArrows(ctx, ship);
+  api.arrows = arrows; api.aims = () => aims();   // (for the tests)
   let toast = null, toastT = 0, panelKey = '';
   const say = (text, color = '#ffd34a', seconds = 3) => { toast = { text, color }; toastT = seconds; panelKey = ''; };
   api.say = say;
@@ -86,17 +90,22 @@ export function createObjectives(ctx, { scene, ship }) {
   // ---------------- mission roles for the AI (CONFIG.run.missions[kind].roles; tuning in CONFIG.ai.escort) ----------------
   //   escort: 'ally' | 'foe'   that side's fighters guard their side's ward (its capital ship, else its bomber) and stay with it
   //   focus:  'ally' | 'foe'   that side's fighters go for the OTHER side's ward first
+  //   press: { near, away, awayRange, chase, engage, mul }   (cargo escort) how hard the attackers press the ward:
+  //     near = this share of them is on the ward while you are within awayRange metres of it, and the rest take on you and your wingmen
+  //     if they are within `engage` metres; away = at least this share is on it once you have left;
+  //     when you have left, only one you are fighting closer than `chase` metres may stay on you; mul = the one it was given looks
+  //     this much closer than it is (instead of CONFIG.ai.escort.focusMul). Bombers never leave the ward.
   //   hold:   true             the escort side's ward holds its starting post instead of chasing the fight across the map
   let roles = null;
   const sideOf = (f) => (f.team === playerTeam() ? 'ally' : 'foe');
   function wardOf(side) {
-    const ships = ctx.fighters.all.filter((f) => f.active && sideOf(f) === side);
+    const ships = ctx.fighters.all.filter((f) => f.active && sideOf(f) === side && !f.runTag);   // (runTag: a ship, wingman or loaner of YOURS, never the mission's ward: your own corvette used to take the freighter's place)
     const L = (f) => CONFIG.classes.list[f.cls] || {};
     return ships.find((f) => f.cls === 'corvette' || L(f).capital) || ships.find((f) => L(f).bomb) || null;
   }
   function assignRole(f) {
     if (!roles || !f.active) return;
-    f.guard = null; f.focus = null;
+    f.guard = null; f.focus = null; f.focusMul = 0;
     const side = sideOf(f), ward = roles.wards[side];
     if (f === ward) { if (roles.hold && roles.escort === side) f.guard = roles.post; return; }
     if (roles.escort === side && ward) f.guard = ward;
@@ -130,10 +139,12 @@ export function createObjectives(ctx, { scene, ship }) {
     planClock = P.every;
     const side = roles.focus, other = side === 'ally' ? 'foe' : 'ally', ward = roles.wards[other];
     const live = (f) => f && !f.dead && !f.out;
-    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && sideOf(f) === side && f !== roles.wards[side]);
+    const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && !f.order && sideOf(f) === side && f !== roles.wards[side]);   // (a ship with orders from you follows those)
     if (!attackers.length) return;
     if (!live(ward)) { for (const a of attackers) { a.focus = null; a.plan = null; } return; }
     const defenders = ctx.ships.filter((s) => live(s) && s !== ward && (s === ctx.player ? side === 'foe' : !s.held && sideOf(s) === other));
+    const press = roles.press, gone = !!press && side === 'foe' && ctx.ship.position.distanceTo(ward.position) > press.awayRange;
+    const bomber = (a) => !!press && !!(CONFIG.classes.list[a.cls] || {}).bomb;
     const wardScore = P.ward + P.wardShieldsDown * (1 - ward.defenses.shieldFraction) + P.wardHurt * (1 - ward.defenses.hullFraction);
     const opts = [];
     for (const a of attackers) {
@@ -141,8 +152,10 @@ export function createObjectives(ctx, { scene, ship }) {
       const dW = a.position.distanceTo(ward.position);
       let uw = wardScore - P.perKm * dW / 1000 - (hurt < P.hurtBelow ? P.hurtAvoidWard : 0) + (a.focus === ward ? P.keep : 0);
       opts.push({ a, t: ward, u: uw });
+      if (bomber(a)) continue;
       for (const e of defenders) {
         const d = a.position.distanceTo(e.position), at = aimAt(e);
+        if (gone && e === ctx.player && d > press.chase) continue;   // you ran for it: let you go
         let u = P.escort - P.perKm * d / 1000 + P.hurtTarget * (1 - frac(e.defenses));
         if (at === a && d < P.threatRange) u += P.onMe;                                   // it is on my tail: deal with it
         else if (at && attackers.includes(at) && at.position.distanceTo(e.position) < P.threatRange) u += P.onMate;   // it is on a squad mate
@@ -165,11 +178,64 @@ export function createObjectives(ctx, { scene, ship }) {
       for (const o of opts) if (o.t === ward && (!best || o.u > best.u) && !(pick.get(o.a).u - o.u > P.onMe * 0.8)) best = o;
       if (best) pick.set(best.a, best);
     }
-    for (const [a, o] of pick) { a.focus = o.t; a.plan = o.t === ward ? 'objective' : 'escort'; }
+    // a mission may want more of them on the objective (roles.press, cargo escort): move over whoever minds it least
+    const need = press ? Math.round((gone ? press.away : press.near) * attackers.length) : 0;
+    const wardU = (a) => opts.find((o) => o.a === a && o.t === ward);
+    const spare = [...pick.values()].filter((o) => o.t !== ward).sort((x, y) => (x.u - wardU(x.a).u) - (y.u - wardU(y.a).u));
+    for (let n = attackers.length - spare.length; n < need && spare.length; n++) { const o = wardU(spare.shift().a); pick.set(o.a, o); }
+    // ...but not everyone: while you are near, the rest take on you and your wingmen (whoever is close to them)
+    if (press && !gone) {
+      let onW = [...pick.values()].filter((o) => o.t === ward).length;
+      for (const o of opts) {   // (still best scores first)
+        if (onW <= need) break;
+        if (o.t === ward || pick.get(o.a).t !== ward || (onE.get(o.t) || 0) >= P.perEscort || o.a.position.distanceTo(o.t.position) > press.engage) continue;
+        pick.set(o.a, o); onE.set(o.t, (onE.get(o.t) || 0) + 1); onW--;
+      }
+    }
+    for (const [a, o] of pick) { a.focus = o.t; a.focusMul = press ? (bomber(a) ? 0.01 : press.mul) : 0; a.plan = o.t === ward ? 'objective' : 'escort'; }
+  }
+
+  // ---------------- your standing orders (campaign hangar, run/fleet.js ORDERS) ----------------
+  // f.order overrides whatever the mission plans for that ship:
+  //   'attack'  go for the mission's target (nearest one, kept until it is gone). None? Then the enemy nearest what you protect, else fight freely.
+  //   'defend'  guard what the mission protects. Nothing to protect? Then guard you.
+  //   'stay'    guard you: fly on your wing, only fight what comes close.
+  let orderClock = 0;
+  const flying = (f) => !!f && !f.dead && !f.out && !(f.jumping > 0);
+  function missionTargets() {   // the ships this mission is about destroying
+    if (!cur) return roles && roles.escort === 'foe' ? [roles.wards.foe] : [];   // (Bomber Escort has no script)
+    return { strike: () => [cur.target], boss: () => cur.bosses, raid: () => cur.frs || [], duel: () => enemies() }[cur.script.type]?.() || [];
+  }
+  function missionWard() {      // what this mission is about protecting: a ship, or a place
+    if (!cur) return null;
+    const w = { escort: () => cur.ward, waves: () => cur.guard, rescue: () => (cur.picked ? cur.saved : { position: cur.pod }) }[cur.script.type]?.() || null;
+    return w && (w.quaternion ? flying(w) : true) ? w : null;
+  }
+  const closest = (list, pos, keep) => { let b = null, bd = Infinity; for (const s of list) { const d = s.position.distanceTo(pos) * (s === keep ? 0.7 : 1); if (d < bd) { bd = d; b = s; } } return b; };
+  function applyOrders(dt) {
+    orderClock -= dt;
+    if (orderClock > 0) return;
+    const ES = CONFIG.ai.escort; orderClock = ES.orderEvery;
+    const mine = ctx.fighters.all.filter((f) => f.order && f.active && !f.dead);
+    if (!mine.length) return;
+    const targets = missionTargets().filter(flying), ward = missionWard();
+    let wing = 0;
+    for (const f of mine) {
+      f.guard = null; f.guardClose = false; f.plan = null; f.noRecall = false;
+      if (f.order === 'attack') {
+        const foes = targets.length ? targets : ward ? enemies().filter(flying) : [];
+        f.focus = closest(foes, targets.length ? f.position : ward ? ward.position : f.position, f.focus);
+        f.focusMul = ES.orderFocusMul; f.noRecall = !!f.focus;   // (its target may be far from you: do not bring it back)
+      } else {
+        f.focus = null; f.focusMul = 0;
+        f.guard = f.order === 'defend' && ward ? ward : ctx.player;
+        if (f.guard === ctx.player) { f.guardClose = true; f.wingSlot = wing++; } else f.noRecall = true;
+      }
+    }
   }
 
   function begin(spec) {
-    cleanup(true);
+    cleanup(true); orderClock = 0;
     applyRoles(spec && spec.roles);
     if (!spec || !spec.script) return;
     const s = spec.script;
@@ -238,7 +304,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function startWaves(s) {
     cur.waves = s.waves.map((w) => ({ ...w, fired: false }));
     cur.kills = 0;
-    cur.guard = s.guard ? ctx.fighters.all.find((f) => f.active && f.kind === 'ally' && f.cls === 'corvette') || null : null;
+    cur.guard = s.guard ? ctx.fighters.all.find((f) => f.active && f.kind === 'ally' && f.cls === 'corvette' && !f.runTag) || null : null;
     cur.timeLeft = s.time || 0;
     say(s.intro || '', '#ffd34a', 4);
   }
@@ -610,41 +676,31 @@ export function createObjectives(ctx, { scene, ship }) {
   const paintName = (f) => ((CONFIG.paints || {})[f.paint] || {}).name || 'FREIGHTER';
   const hpOf = (f) => Math.round(100 * (f.defenses.hull + f.defenses.shield) / Math.max(1, f.defenses.maxHull + f.defenses.maxShield));
   const wrecks = () => ((ctx.hulks && ctx.hulks.hulks) || []).filter((h) => h !== ctx.station);
-  // A route from `start` to `end`: `legs` legs, each inner waypoint wiggled sideways / up and, when a wreck is near, moved to pass
-  // `hulkGap` metres off it (a run past the wrecks, not through them). The freighter's own obstacle sense (fighter.js keepClear)
-  // keeps it off the rest. Waypoints keep out of the planet's air.
-  function buildRoute(start, end, S) {
-    const pts = [start.clone()], dir = end.clone().sub(start), len = dir.length(); dir.normalize();
-    const side = new THREE.Vector3().crossVectors(dir, UPV); if (side.lengthSq() < 0.01) side.set(1, 0, 0); side.normalize();
-    const upv = new THREE.Vector3().crossVectors(side, dir).normalize();
-    const W = wrecks();
-    for (let i = 1; i < S.legs; i++) {
-      const base = start.clone().addScaledVector(dir, len * i / S.legs);
-      let best = null, bestScore = -Infinity;
-      for (let k = 0; k < 30; k++) {
-        const c = base.clone().addScaledVector(side, rand(-1, 1) * S.wiggle).addScaledVector(upv, rand(-1, 1) * S.lift);
-        let nearW = null, nd = 900;
-        for (const h of W) { const d = h.center.distanceTo(c) - h.boundR; if (d < nd) { nd = d; nearW = h; } }
-        if (nearW) c.copy(nearW.center).add(tmp.copy(c).sub(nearW.center).setLength(nearW.boundR + S.hulkGap));
-        if (!clearSpot(c, 280)) continue;   // (outside the freighter's keep-clear margin, CONFIG.destroyer.keepClear)
-        const prev = pts[pts.length - 1];
-        const score = (nearW ? 1 : 0) + (ctx.solids.segmentHit(prev, c, null) < 0 ? 2 : 0) - Math.abs(tmp.copy(c).sub(base).dot(side)) / (S.wiggle * 4) + Math.random() * 0.3;
-        if (score > bestScore) { bestScore = score; best = c; }
-      }
-      pts.push(best || base);
+  // A straight lane for freighters: `len` metres from one of `starts`, as near as possible to the heading dir0 turned `deg` about the
+  // vertical, with nothing solid within `clear` metres of it and out of the planet's air. offsets = where each freighter flies
+  // beside the lane, as (heading) -> [Vector3...]. Tries wider and wider headings, then a narrower lane; if nothing is fully clear it
+  // takes the lane that is clear the furthest. Returns { start, dir }.
+  function findLane(starts, dir0, len, deg, gateRadius, offsets = null) {
+    const L = CONFIG.freighter.lane;
+    let fallback = null, far = -1;
+    for (const clear of L.clear) for (let k = 0; k < L.tries; k++) {
+      const start = starts[k % starts.length], open = k / L.tries;
+      const turn = k < starts.length ? deg : (Math.random() < 0.5 ? -1 : 1) * rand(0, Math.abs(deg) + open * L.maxTurnDeg);
+      const dir = dir0.clone().setY(dir0.y * (1 - open)).applyAxisAngle(UPV, turn * DEG).add(tmp.set(0, rand(-1, 1) * L.maxPitch * open, 0)).normalize();
+      const ok = laneClear(start, dir, len, clear, gateRadius, offsets ? offsets(dir) : [new THREE.Vector3()]);
+      if (ok >= 1) return { start, dir };
+      if (ok > far) { far = ok; fallback = { start, dir }; }
     }
-    pts.push(end.clone());
-    return pts;
+    return fallback;
   }
-  // a direction from `from`, turned `deg` about the vertical, whose end point `len` away (and its midpoint) is clear and out of the air
-  function clearHeading(from, dir0, len, deg) {
-    for (let k = 0; k < 40; k++) {
-      const turn = (k === 0 ? 1 : rand(0.4, 1.6)) * deg * DEG * (k % 2 ? -1 : 1);
-      const d = dir0.clone().applyAxisAngle(UPV, turn).add(tmp.set(0, rand(-0.12, 0.12), 0)).normalize();
-      const e = from.clone().addScaledVector(d, len);
-      if (clearSpot(e, 250) && altOk(from.clone().addScaledVector(d, len / 2))) return d;
+  // how much of a lane is clear, 0..1 (1 = all of it, for every freighter on it)
+  function laneClear(start, dir, len, clear, gateRadius, offs) {
+    const p = new THREE.Vector3(), n = Math.ceil(len / (clear * 0.8));
+    for (let i = 0; i <= n; i++) for (const o of offs) {
+      p.copy(start).addScaledVector(dir, len * i / n).add(o);
+      if (!clearSpot(p, i === n ? Math.max(clear, gateRadius + 15) : clear)) return i / (n + 1);
     }
-    return dir0.clone().applyAxisAngle(UPV, deg * DEG);
+    return 1;
   }
   // the jump gate at the end of a route: a big ring that pulses on the beat
   function makeGate(pos, from, radius) {
@@ -654,7 +710,7 @@ export function createObjectives(ctx, { scene, ship }) {
     return gt;
   }
   function jumpOut(f) { if (f.jumping > 0 || f.jumped) return; f.jumping = CONFIG.freighter.jumpTime; ctx.explosions.spawn(f.position.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(f.quaternion), 40), 2.2); }
-  function launchOnRoute(f, route) { f.deployAt(route[0], route[1]); f.route = route; f.routeIdx = 1; f.noRecall = true; f.arrived = false; f.jumped = false; f.guard = null; f.focus = null; }
+  function launchOnRoute(f, route) { f.deployAt(route[0], route[1]); f.route = route; f.noRecall = true; f.arrived = false; f.jumped = false; f.guard = null; f.focus = null; }
 
   // ---------------- CARGO ESCORT ----------------
   function startEscort(s) {
@@ -668,10 +724,11 @@ export function createObjectives(ctx, { scene, ship }) {
     const dir0 = foeC.sub(start).normalize();
     w.deployAt(start, start.clone().add(dir0));
     const len = w.speed * s.routeTime;                 // (the freighter's own cruise speed: the route takes about routeTime seconds)
-    const dir = clearHeading(start, dir0, len, (Math.random() < 0.5 ? -1 : 1) * s.turnDeg);
-    const route = buildRoute(start, start.clone().addScaledVector(dir, len), s);
-    launchOnRoute(w, route);
-    cur.gate = makeGate(route[route.length - 1], route[route.length - 2], s.gateRadius);
+    const starts = [start, P.clone().addScaledVector(fwd, s.startAhead).addScaledVector(side, -90), start.clone().addScaledVector(UPV, 80), start.clone().addScaledVector(UPV, -80)];
+    const lane = findLane(starts, dir0, len, (Math.random() < 0.5 ? -1 : 1) * s.turnDeg, s.gateRadius);
+    const gate = lane.start.clone().addScaledVector(lane.dir, len);
+    launchOnRoute(w, [lane.start.clone(), gate]);
+    cur.gate = makeGate(gate, lane.start, s.gateRadius);
     cur.marker = makeMarker('#b98cff'); group.add(cur.marker);
     cur.routeLen = len;
     say(`ESCORT THE ${paintName(w)}`, '#7dd8ff', 4);
@@ -686,6 +743,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const w = cur.ward;
     if (!w) return finish('fail', 'No freighter');
     timedWaves();
+    for (const f of ctx.fighters.all) if (f.active && !f.noRecall) f.noRecall = true;   // the fight is round the freighter: nobody is brought back to you if you fly off
     cur.gate.pulse(pulseOf(), 1);
     cur.marker.position.copy(cur.gate.pos); markerScale(cur.marker);
     if (w.jumped) return finish('win', '', cur.report || '');
@@ -714,22 +772,23 @@ export function createObjectives(ctx, { scene, ship }) {
     const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
     const side = new THREE.Vector3().crossVectors(fwd, UPV).normalize(), sign = Math.random() < 0.5 ? -1 : 1;
     // the convoy crosses your front: it starts ahead and off to one side, and runs across (and a little away from you) to its gate
-    let c0 = null;
-    for (let k = 0; k < 30 && !c0; k++) { const c = P.clone().addScaledVector(fwd, s.ahead * rand(0.9, 1.15)).addScaledVector(side, sign * s.side * rand(0.85, 1.1)).add(tmp.set(0, rand(-80, 80), 0)); if (clearSpot(c, 200)) c0 = c; }
-    c0 = c0 || P.clone().addScaledVector(fwd, s.ahead).addScaledVector(side, sign * s.side);
+    const starts = [];
+    for (let k = 0; k < 40 && starts.length < 6; k++) { const c = P.clone().addScaledVector(fwd, s.ahead * rand(0.9, 1.15)).addScaledVector(side, sign * s.side * rand(0.85, 1.1)).add(tmp.set(0, rand(-80, 80), 0)); if (clearSpot(c, 150)) starts.push(c); }
+    if (!starts.length) starts.push(P.clone().addScaledVector(fwd, s.ahead).addScaledVector(side, sign * s.side));
     const dir0 = side.clone().multiplyScalar(-sign).addScaledVector(fwd, 0.35).normalize();
-    frs[0].deployAt(c0, c0.clone().add(dir0));
-    const len = frs[0].speed * s.routeTime, dir = clearHeading(c0, dir0, len, 12);
-    const base = buildRoute(c0, c0.clone().addScaledVector(dir, len), s);
-    const lat = new THREE.Vector3().crossVectors(dir, UPV).normalize();
+    frs[0].deployAt(starts[0], starts[0].clone().add(dir0));
+    const len = frs[0].speed * s.routeTime;
+    // where freighter i flies: line astern, the later ones a little to one side and up or down
+    const beside = (dir, i) => new THREE.Vector3().crossVectors(dir, UPV).normalize().multiplyScalar(i > 0 ? (i % 2 ? 60 : -60) : 0).add(tmp.set(0, (i - 1) * 25, 0));
+    const lane = findLane(starts, dir0, len, 12, s.gateRadius, (dir) => frs.map((f, i) => beside(dir, i))), dir = lane.dir;
+    const gate = lane.start.clone().addScaledVector(dir, len);
     // value order: the richest freighter rides in the middle of the line, guarded best
     const byValue = [...frs].sort((a, b) => cargoValue(b) - cargoValue(a));
     const order = [byValue[1], byValue[0], byValue[2]].filter(Boolean).concat(byValue.slice(3));
     order.forEach((f, i) => {
-      const off = dir.clone().multiplyScalar(-i * s.spacing).addScaledVector(lat, (i % 2 ? 1 : -1) * 60 * (i > 0 ? 1 : 0)).add(tmp.set(0, (i - 1) * 25, 0));
-      // line astern on the way, but every one flies all the way to the gate (only the side offset stays), so they arrive one after another
-      const route = base.map((p, j) => j === base.length - 1 ? p.clone().addScaledVector(lat, (i % 2 ? 1 : -1) * 70 * (i > 0 ? 1 : 0)) : p.clone().add(off));
-      launchOnRoute(f, route);
+      // every one flies straight to its own spot in the gate, so they arrive one after another
+      const off = beside(dir, i);
+      launchOnRoute(f, [lane.start.clone().add(off).addScaledVector(dir, -i * s.spacing), gate.clone().add(off)]);
     });
     esc.forEach((e, i) => {   // escorts: the first two with the richest freighter, the rest share the line
       const g = byValue[i < 2 ? 0 : i % byValue.length];
@@ -737,7 +796,7 @@ export function createObjectives(ctx, { scene, ship }) {
       e.deployAt(g.position.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(160)), g.position.clone().addScaledVector(dir, 300));
     });
     cur.ward = byValue[0];
-    cur.gate = makeGate(base[base.length - 1], base[base.length - 2], s.gateRadius);
+    cur.gate = makeGate(gate, lane.start, s.gateRadius);
     cur.markers = frs.map(() => { const m = makeMarker('#ffcf4a'); group.add(m); return m; });
     say('HIT THE CONVOY', '#ffcf4a', 4);
   }
@@ -765,7 +824,7 @@ export function createObjectives(ctx, { scene, ship }) {
       const esc = enemies().filter((f) => !f.dead && f.cls !== 'freighter');
       let best = esc.find((f) => f.target === ctx.player) || null, bd = Infinity;
       if (!best) for (const f of esc) { const d = f.position.distanceTo(ctx.ship.position); if (d < bd) { bd = d; best = f; } }
-      for (const a of ctx.fighters.all) if (a.active && a.team === playerTeam()) a.focus = best;
+      for (const a of ctx.fighters.all) if (a.active && !a.order && a.team === playerTeam()) a.focus = best;
     }
     for (const f of frs) {
       if (f.arrived && alive(f) && !f.jumping) { jumpOut(f); cur.escaped++; say(`${f.cargo || 'A'} FREIGHTER JUMPED`, '#ff9a3a', 3); }
@@ -916,9 +975,37 @@ export function createObjectives(ctx, { scene, ship }) {
     drawPanel('RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
   }
 
+  // ---------------- the HUD arrows ----------------
+  // What the arrows point at in each mission, most important first.
+  const GO = '#5dff8a', GUARD = '#7dd8ff', HIT = '#ff8a5a', GATE = '#b98cff', PICKUP = '#ffd34a';
+  function nearest(list, posOf) { let b = null, bd = Infinity; for (const x of list) { const d = posOf(x).distanceToSquared(ctx.ship.position); if (d < bd) { bd = d; b = x; } } return b; }
+  const shipAim = (f, label, color) => (alive(f) && !f.jumping ? [{ pos: f.position, label, color, ship: f }] : []);
+  function aims() {
+    if (!cur) return roles && roles.wards.foe && roles.escort === 'foe' ? shipAim(roles.wards.foe, 'BOMBER', HIT) : [];   // (Bomber Escort has no script)
+    switch (cur.script.type) {
+      case 'duel': return shipAim(enemies()[0], 'ACE', HIT);
+      case 'strike': return shipAim(cur.target, 'DESTROYER', HIT);
+      case 'boss': return cur.bosses.flatMap((b) => shipAim(b, 'BOSS', HIT));
+      case 'waves': return shipAim(cur.guard, 'GUARD', GUARD);
+      case 'run': { const b = cur.beacons[cur.nextB]; return b ? [{ pos: b.pos, label: 'BEACON', color: GO }] : []; }
+      case 'rings': { const r = cur.rings[cur.next]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; }
+      case 'mine': { const o = nearest(cur.ore.filter((x) => !x.dead), (x) => x.position); return o ? [{ pos: o.position, label: 'ORE', color: PICKUP, ship: o }] : []; }
+      case 'salvage': { const c = nearest(cur.pods.filter((x) => !x.taken), (x) => x.pos); return c ? [{ pos: c.pos, label: 'SALVAGE', color: PICKUP }] : []; }
+      case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: 'PILOT', color: '#9dff6a' }];
+      case 'escort': return [...shipAim(cur.ward, 'FREIGHTER', GUARD), ...(cur.gate ? [{ pos: cur.gate.pos, label: 'GATE', color: GATE }] : [])];
+      case 'raid': return shipAim(nearest((cur.frs || []).filter((f) => alive(f) && !f.jumping), (f) => f.position), 'FREIGHTER', '#ffcf4a');
+      default: return [];
+    }
+  }
+
   // ---------------- per frame ----------------
   function update(dt) {
-    if (roles && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) plan(dt);
+    direct(dt);
+    const on = (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
+    arrows.show(on ? aims() : null);
+  }
+  function direct(dt) {
+    if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over) { panel.visible = false; return; }
     cur.t += dt;

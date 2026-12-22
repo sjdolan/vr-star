@@ -2,9 +2,9 @@
 // fleet.js - phase 6 of the campaign: the ships you own, the Teleporter, your wingmen (The Patch) and fighters on loan.
 //
 //   Saved in run.data:
-//     fleet   [{ id, ship, hull }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
+//     fleet   [{ id, ship, hull, order }]   every ship you own; data.flag = the id of the one you fly (its hull is data.hullFrac)
 //     escorts true = the ships you are not flying come along as AI escorts; false = they wait in the hangar
-//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into the next ship you own
+//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
 //     patch   [{ id, name, ship, pilot }]   permanent wingmen (one life: shot down = gone for the run)
 //     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
 //   Any ship of yours that is shot down (by AI or under you) is LOST for the run.
@@ -17,6 +17,14 @@ import { factionShip } from './missions.js';
 
 const label = (k) => (CONFIG.classes.list[k] || {}).label || String(k).toUpperCase();
 export const shipLabel = label;
+
+// What you can tell an AI ship to do (run/objectives.js carries it out; it overrides the mission's own plan for that ship).
+export const ORDERS = {
+  free: { label: 'NO ORDERS', tag: '', text: 'Its pilot decides: picks its own fights and follows the mission plan.' },
+  attack: { label: 'ATTACK OBJECTIVE', tag: 'ATTACK', text: 'Goes for the mission target: boss, destroyer, bomber or convoy. If there is none, it hunts whoever threatens what you protect, or the nearest enemy.' },
+  defend: { label: 'DEFEND OBJECTIVE', tag: 'DEFEND', text: 'Stays with what you must protect: freighter, corvette or stranded pilot. If there is nothing to protect, it guards you.' },
+  stay: { label: 'STAY WITH ME', tag: 'WITH YOU', text: 'Flies on your wing and only fights enemies that come close to you.' },
+};
 
 export function createFleet(ctx, run) {
   const R = CONFIG.run, FL = R.fleet;
@@ -43,6 +51,9 @@ export function createFleet(ctx, run) {
     d.flag = id; d.hullFrac = to.hull; d.ship = to.ship;
     run.save(); return true;
   };
+  // Standing orders (hangar): each ship, wingman or loaner the AI flies keeps its own until you change it. See ORDERS below.
+  run.crewOf = (id) => { const d = D(); return [...d.fleet, ...d.loans, ...d.patch].find((x) => x.id === id) || null; };
+  run.setOrder = (id, order) => { const e = run.crewOf(id); if (!e) return false; e.order = ORDERS[order] && order !== 'free' ? order : null; run.save(); return true; };
   run.setEscorts = (on) => { D().escorts = !!on; run.save(); };
   run.fleetFull = () => D().fleet.length >= FL.max;
   run.addShip = (ship) => { const d = D(); if (run.fleetFull()) return null; const s = { id: newId('f'), ship, hull: 1 }; d.fleet.push(s); return s; };
@@ -81,12 +92,12 @@ export function createFleet(ctx, run) {
     return { fac, n };
   };
 
-  // --- a mission's extra pilots: loaners first (use them or lose them), then The Patch, then your other ships ---
+  // --- a mission's extra pilots: the ships you own first, then loaners (use them or lose them), then The Patch ---
   run.fleetExtras = () => {
     const d = D(), out = [];
-    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
-    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
-    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    if (d.escorts) for (const s of run.reserves()) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    for (const l of d.loans) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
+    for (const w of d.patch) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
     return out;
   };
 
@@ -98,7 +109,7 @@ export function createFleet(ctx, run) {
     // owned escorts carry their damage, like your own ship
     for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
   };
-  // the ships you could still jump into: escorts alive on the field first (nearest), then ships waiting in the hangar
+  // the ships you could still jump into: your own ships alive on the field, nearest first (one left in the hangar is out of reach)
   function candidates() {
     const m = run.mission, d = D();
     if (!m) return [];
@@ -106,8 +117,8 @@ export function createFleet(ctx, run) {
     for (const s of d.fleet) {
       if (s.id === m.flag || m.lost.has('ship:' + s.id)) continue;
       const f = fighterOf('ship:' + s.id);
-      if (f && (f.dead || f.out)) continue;
-      out.push({ s, f: f || null, dist: f ? f.position.distanceTo(ctx.ship.position) : 1e9 });
+      if (!f || f.dead || f.out) continue;
+      out.push({ s, f, dist: f.position.distanceTo(ctx.ship.position) });
     }
     return out.sort((a, b) => a.dist - b.dist);
   }
@@ -125,19 +136,16 @@ export function createFleet(ctx, run) {
       const c = candidates()[0];
       if (!c) return null;
       const m = run.mission;
-      let hull = c.s.hull, placed = false;
-      if (c.f) {   // an escort on the field: you take its place (and its damage)
-        hull = c.f.maxHull ? c.f.hull / c.f.maxHull : hull;
-        ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
-        c.f.vanish();
-        ctx.ships = ctx.ships.filter((x) => x !== c.f);
-        placed = true;
-      }
+      // you take the escort's place (and its damage)
+      const hull = c.f.maxHull ? c.f.hull / c.f.maxHull : c.s.hull;
+      ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
+      c.f.vanish();
+      ctx.ships = ctx.ships.filter((x) => x !== c.f);
       m.flag = c.s.id;
       if (ctx.items) ctx.items.restore();             // (upgrades come off, the new class goes on, the upgrades go back on top)
       ctx.classes.apply(c.s.ship);
       if (ctx.items) ctx.items.apply(D().items);
-      return { placed, ship: c.s.ship, label: label(c.s.ship), hull, fromHangar: !c.f };
+      return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull };
     },
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
   };

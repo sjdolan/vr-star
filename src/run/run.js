@@ -116,9 +116,9 @@ export function createRun(ctx) {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row);
-    // with the TELEPORTER every other ship you own is one more "life" (match.js asks ctx.teleport where to put you)
+    // with the TELEPORTER every other ship of yours that flies with you is one more "life" (match.js asks ctx.teleport where to put you)
     const me = mission.spec.lobby.slots[0];
-    me.lives = R.playerLives + (run.hasTeleporter() ? run.reserves().length : 0);
+    me.lives = R.playerLives + (run.hasTeleporter() ? mission.spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
     ctx.launchMission({ ...mission.spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
     run.fleetBegin(mission);
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });

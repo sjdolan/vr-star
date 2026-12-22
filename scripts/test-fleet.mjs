@@ -1,5 +1,5 @@
 // Phase 6 browser test: buy a ship, the Teleporter and a pilot at a trader; the hangar; owned escorts + wingmen fly with you;
-// dying with the Teleporter jumps you into your escort (then from the hangar); losses stick; faction contact loans; boss ship reward.
+// dying with the Teleporter jumps you into your escort ; losses stick; faction contact loans; boss ship reward.
 // Needs vite dev on :5199 and PW_PATH (a module exporting playwright's chromium).  node scripts/test-fleet.mjs [outdir]
 const { chromium } = await import(process.env.PW_PATH || 'playwright');
 const out = process.argv[2] || '/tmp/fleet';
@@ -81,21 +81,17 @@ await ev(() => window.__vrstar.match.conclude('win')); await ended();
 m = await ev(() => window.__vrstar.run.data.loans.map((l) => l.left));
 ok(m.length === 2 && m.every((x) => x === 1), 'one loan mission used: ' + JSON.stringify(m));
 
-// --- jump in from the hangar (escorts off), then the last ship dies = run over ---
+// --- escorts off: a ship in the hangar is out of the Teleporter's reach, so dying ends the run ---
 await ev(() => { const r = window.__vrstar.run; r.data.pending = null; r.data.loans = []; r.addShip('kestrel'); r.setEscorts(false); r.save(); window.__vrstar.runScreen.show('map'); });
 await wait(1200);
 await ev(() => window.__vrstar.run.startMission({ id: 't3', kind: 'patrol', row: 0, next: [] }));
 await wait(2500);
 m = await ev(() => { const c = window.__vrstar; return { lives: c.player.lives, mine: c.fighters.all.filter((f) => f.active && f.runTag).length }; });
-ok(m.lives === 2 && m.mine === 0, 'escorts off: nobody of yours on the field, still 2 lives ' + JSON.stringify(m));
-await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
-await wait(1000); await alive();
-m = await ev(() => ({ dead: window.__vrstar.player.dead, cls: window.__vrstar.shipClass }));
-ok(!m.dead && m.cls === 'kestrel', 'jumped in from the hangar into the ARP ' + JSON.stringify(m));
+ok(m.lives === 1 && m.mine === 0, 'escorts off: nobody of yours on the field, one life ' + JSON.stringify(m));
 await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
 await ended();
 m = await ev(() => ({ mode: window.__vrstar.runScreen.mode, out: window.__vrstar.run.last && window.__vrstar.run.last.outcome, over: window.__vrstar.run.data.over }));
-ok(m.out === 'lose' && m.over, 'last ship destroyed: run over ' + JSON.stringify(m));
+ok(m.out === 'lose' && m.over, 'your ship destroyed with nobody to jump into: run over ' + JSON.stringify(m));
 
 // --- boss reward has a free ship ---
 await ev(() => { const c = window.__vrstar; c.run.newRun(); c.run.data.story = []; c.run.data.pending = null; c.run.startMission({ id: 'b', kind: 'boss', row: 3, next: [] }); });

@@ -379,12 +379,21 @@ export const CONFIG = {
       ai: { canon: true, dmgMul: 1.35, fleeHullFrac: 0, mult: { aimErrorDeg: 0.85 }, abs: { extendDistance: 40, extendTime: 0.5 } },   // dmgMul: each shot hits harder, as each voice rests one beat in four
     },
   },
-  // The freighter's flying (enemies/fighter.js route mode): it heads for each waypoint of f.route in turn and jumps out at the last.
+  // The freighter's flying (enemies/fighter.js route mode): straight down a clear lane to its jump gate. It holds its heading whatever
+  // happens and only rolls, to bring its turret to bear on whoever is nearest.
   freighter: {
     defaultPaint: 'collective',
-    waypointRadius: 160,    // a waypoint counts as reached this close (or once passed)
+    jumpDistance: 45,       // it jumps this many metres short of the gate, so the jump streaks through the ring
     jumpTime: 1.1,          // seconds of the jump-out stretch before it is gone
-    stallTime: 9, stallArrive: 600,   // no headway on a waypoint for this long: skip it (the gate: jump if within stallArrive m)
+    aimBeyond: 150,         // it steers for a point this far past the gate (a knocked freighter eases back onto its line)
+    maxLeanDeg: 6,          // ...and its nose never points further than this off the straight line
+    rollRate: 20, rollAccel: 14,           // degrees per second (and per second squared) of the turret roll
+    rollStartDeg: 50, rollStopDeg: 15,     // it starts rolling when the enemy is this far off the top of the ship, and stops inside this
+    slideRange: 25, slideAhead: 1.5,       // a rock this close to the hull (now or this many seconds ahead): slide away on the thrusters...
+    slideMax: 30,                          // ...but no further than this off its line (after that it just shoulders the rock aside)
+    // finding the lane (run/objectives.js findLane): metres kept clear all round it (the first that works), headings tried for each,
+    // and how far a heading may stray from the one wanted
+    lane: { clear: [90, 65, 45], tries: 80, maxTurnDeg: 80, maxPitch: 0.35 },
   },
   classes: {
     default: 'talon',
@@ -675,6 +684,13 @@ export const CONFIG = {
       retargetTime: 1.2,    // escorts re-think more often (an attacker can switch to the ship they guard)
       orbit: 280,           // with nothing to fight: circle the guarded ship at this radius
       anchorLeash: 1100, anchorOrbit: 450, anchorRadius: 350,   // a capital ship holding its post (Hold the Line): fights enemies this near its post; past anchorRadius it is pulled back (fully by 2x)
+      // Your standing orders (campaign hangar; run/objectives.js applyOrders)
+      closeLeash: 600,      // guarding YOU (stay with me): only takes on enemies this close to you
+      closeRadius: 400,     // ...and further from you than this, even in a fight, it is pulled back (fully by 2x)
+      catchUp: 450,         // ...and burns its afterburner to rejoin when it is this far from its place on your wing
+      bigWingMul: 2.4,      // a corvette or destroyer flies this much further out on your wing
+      orderEvery: 0.5,      // seconds between looks at who the objective is
+      orderFocusMul: 0.05,  // 'attack objective': the target looks this much closer, so only an enemy right on its tail distracts it
       focusMul: 0.55,       // an attacker: the mission's target looks this much closer than it is (you can still pull them off it)
       // the attackers' plan (objectives.js plan): objective or escort? Scores; the highest wins (distance costs perKm per km)
       plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
@@ -829,8 +845,8 @@ export const CONFIG = {
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
-    //   TELEPORTER (a trader relic): when your ship dies you jump into the next ship you own (an escort on the field, or one that
-    //   jumps in from the hangar). Without it your death ends the run; with it the run ends only when every ship you own is gone.
+    //   TELEPORTER (a trader relic): when your ship dies you jump into another of your ships that is flying with you (never one in
+    //   the hangar). Without it, or with none of them left on the field, your death ends the run.
     fleet: {
       max: 4,                    // ships you can own at once (flagship included)
       escortLives: 1,            // an owned ship flown by the AI: one life (shot down = gone for the run)
@@ -839,7 +855,7 @@ export const CONFIG = {
       // price per class (and the first sector it is sold in); a boss win offers one of these free (reward card)
       ships: { kestrel: { price: 200 }, talon: { price: 240 }, bassdrop: { price: 320 }, corvette: { price: 600, from: 1 }, lance: { price: 1100, from: 2 }, bastion: { price: 1100, from: 2 } },
       bossShip: true,            // a boss win puts a free ship among the reward cards
-      teleporter: { price: 220, name: 'TELEPORTER', blurb: 'when your ship dies, jump into another ship you own. The run ends only when all of them are gone' },
+      teleporter: { price: 220, name: 'TELEPORTER', blurb: 'when your ship dies, jump into another of your ships flying with you. The run ends when none is left out there' },
     },
     //   The Patch: permanent wingmen. Rescue a pilot (rescue mission) or hire one at a trader. One life: shot down = gone for the run.
     patch: {
@@ -913,16 +929,16 @@ export const CONFIG = {
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe' }, bonus: 100,
-                  allies: [['freighter', 'ace', 1, { paint: 'collective', scale: 0.7 }], ['talon', 'ace']],
+      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1], bonus: 100,
+                  allies: [['freighter', 'ace', 1, { paint: 'collective', strike: true }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
-                  script: { type: 'escort', routeTime: 105, legs: 4, wiggle: 420, lift: 140, turnDeg: 35, startAhead: 260, cargoPay: 420, basePay: 0.2, hulkGap: 330, gateRadius: 70,
+                  script: { type: 'escort', routeTime: 105, turnDeg: 35, startAhead: 260, cargoPay: 420, basePay: 0.2, gateRadius: 70,
                             waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
       raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 60,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
-                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, legs: 3, wiggle: 300, lift: 100, hulkGap: 330, gateRadius: 90,
+                  script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
       salvage:  { solo: true, label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
@@ -963,7 +979,12 @@ export const CONFIG = {
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
-    objectives: { altMargin: 150, ambushDistance: 650, waveDistance: 1700 },
+    objectives: {
+      altMargin: 150, ambushDistance: 650, waveDistance: 1700,
+      // HUD arrows to the mission's key objectives (run/objectiveArrows.js), degrees from the crosshair: ringDeg = where they sit (outside
+      // the yellow target arrow), hideDeg = hidden when the objective is this close to your nose, spreadDeg = kept this far apart round the ring
+      arrows: { max: 2, ringDeg: 13, hideDeg: 12, sizeDeg: 1.1, labelDeg: 13, spreadDeg: 28 },
+    },
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
