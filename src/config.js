@@ -782,7 +782,13 @@ export const CONFIG = {
   },
 
   // --- Sound ---
-  audio: { enabled: true, volume: 0.35 },
+  audio: {
+    enabled: true, volume: 0.35,
+    // How big a buffer the browser's sound thread works ahead with. 'interactive' = the smallest (least delay, but on a busy
+    // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
+    // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
+    latencyHint: 'playback',
+  },
 
   // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
   run: {

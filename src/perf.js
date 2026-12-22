@@ -97,9 +97,16 @@ export function createPerf({ renderer, ship, ctx }) {
       `LOW 1s ${fmt(low1)}   LOW 5s ${fmt(low5)}`,
       `hitches>50ms ${hit}/10s   worst ${Math.round(worstMs)} ms`,
       `draw calls ${info.calls}   tris ${(info.triangles / 1000).toFixed(0)}k${rate}`,
-      `CPU game ${showGame.toFixed(1)} (max ${showGameMax.toFixed(0)})  draw ${showDraw.toFixed(1)} ms`,
+      `CPU game ${showGame.toFixed(1)} (max ${showGameMax.toFixed(0)})  draw ${showDraw.toFixed(1)} ms${audioLat()}`,
       settle > 0 ? `(stats settling ${Math.ceil(settle)} s)` : (ctx.paused || ctx.game.state !== 'playing' ? '(stats wait while paused / in the lobby)' : `${Math.round(nFrames ? sumMs / 1000 : 0)} s measured${rates}`),
     ];
+  }
+  // the sound card's delay (ms), to check the audio buffer setting took effect (CONFIG.audio.latencyHint)
+  function audioLat() {
+    const rig = ctx.audio && ctx.audio.rig && ctx.audio.rig();
+    if (!rig) return '';
+    const ms = ((rig.ac.outputLatency || 0) + (rig.ac.baseLatency || 0)) * 1000;
+    return ms > 0 ? `  snd ${Math.round(ms)}` : '';
   }
   function drawPanel(ls) {
     g.clearRect(0, 0, W, H);

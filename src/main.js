@@ -105,6 +105,7 @@ entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base |
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
+ctx.audio = audio;
 driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopInput.rumble(0.0, 0.3, 60); };
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);

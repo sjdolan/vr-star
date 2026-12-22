@@ -13,7 +13,9 @@ export function createAudio() {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      ac = new AC();
+      let hint = CONFIG.audio.latencyHint || 'interactive';
+      try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
+      try { ac = new AC({ latencyHint: hint }); } catch (e) { ac = new AC(); }
       master = ac.createGain();
       master.gain.value = CONFIG.audio.volume;
       // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
