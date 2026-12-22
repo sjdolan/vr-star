@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { TRACKS } from './tracks.js';
+import { createFactionVoices, FACTION_VOICES } from './factionVoices.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -268,6 +269,10 @@ export function createMusic({ ac, master, noise }) {
     lead: voice('lead', lead, () => [bus, echo, reverbIn], (midi, len) => len + 0.16),
     tom: voice('tom', tom, () => [bus, gate], () => 0.33),
   };
+  // The faction tracks' instruments (factionVoices.js), recorded and replayed the same way.
+  const buses = { bus: () => bus, echo: () => echo, reverbIn: () => reverbIn };
+  const played = createFactionVoices(() => ({ ac, noise, bus, echo, reverbIn }));
+  for (const [name, F] of Object.entries(FACTION_VOICES)) V[name] = voice(name, played[name], () => F.dests.map((d) => buses[d]()), F.secs);
 
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
   function schedule(step, t, VV = V) {
@@ -281,6 +286,8 @@ export function createMusic({ ac, master, noise }) {
       V.snare(t);
       if (!VV.dry) envelope(gate.gain, t, [[t, 0.9], [t + 0.26, 0.9], [t + 0.3, 0]]);
     }
+    // A swung track plays its odd sixteenths late (0.33 = a jazz shuffle). The beat you fire on never moves.
+    if (inBar % 2 && track.swing) t += track.swing * sixteenth;
     const I = {
       hat: (vol, open) => V.hat(t, vol, !!open),
       bass: (midi, steps, bright) => V.bass(t, midi, steps * sixteenth, !!bright),
@@ -289,14 +296,18 @@ export function createMusic({ ac, master, noise }) {
       lead: (midi, steps, vol) => V.lead(t, midi, steps * sixteenth, vol),
       tom: (midi) => { V.tom(t, midi); if (!VV.dry) envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
     };
+    for (const [name, F] of Object.entries(FACTION_VOICES)) I[name] = (...args) => { if (F.len !== undefined) args[F.len] *= sixteenth; V[name](t, ...args); };
     track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
   }
 
   // Record every note a track will use before it starts (the launch fade covers it), so during play nothing
   // is built live. The tracks vary over 4 times round (breakdowns every 4th loop, melodies every 2nd), so walk 4.
+  // The faction tracks' long choir, organ and brass notes take 10-35 MB a track, so once the store is part full the
+  // other tracks' notes are dropped first: hitting BAKE_MAX_BYTES would leave the newest track playing live.
   const prepared = new Set();
   function prepare(trk) {
     if (!OAC || !CONFIG.audio.prerender || prepared.has(trk)) return;
+    if (bakedBytes > BAKE_MAX_BYTES * 0.4) { baked.clear(); bakedBytes = 0; prepared.clear(); }
     prepared.add(trk);
     const keep = [track, sixteenth];
     track = trk; sixteenth = 60 / trk.bpm / 4;
@@ -323,6 +334,7 @@ export function createMusic({ ac, master, noise }) {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
     prepare,
     recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
+    recordedBytes: () => bakedBytes,
     // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
     start(startTime, trk = TRACKS[0]) {
       prepare(trk);
@@ -331,7 +343,7 @@ export function createMusic({ ac, master, noise }) {
       t0 = startTime; nextStep = 0;
       bus.gain.cancelScheduledValues(ac.currentTime);
       bus.gain.setValueAtTime(bus.gain.value, ac.currentTime);
-      bus.gain.linearRampToValueAtTime(R.musicVolume, ac.currentTime + 0.4);
+      bus.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1), ac.currentTime + 0.4);
       if (!timer) timer = setInterval(pump, 40);
       pump();
     },

@@ -225,7 +225,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       const r = trackRect, on = game.rhythm, tr = game.track === 'shuffle' ? null : TRACKS[game.track];
       g.fillStyle = on ? 'rgba(255,92,240,0.16)' : 'rgba(53,224,255,0.05)'; rrect(r.x, r.y, r.w, r.h, 18); g.fill();
       g.strokeStyle = on ? 'rgba(255,92,240,0.7)' : 'rgba(53,224,255,0.25)'; g.lineWidth = 2; rrect(r.x, r.y, r.w, r.h, 18); g.stroke();
-      text(tr ? tr.name.toUpperCase() : 'SHUFFLE', r.x + r.w / 2, r.y + 24, 20, on ? '#ffffff' : '#6f9ab0');
+      const label = tr ? tr.name.toUpperCase() : 'SHUFFLE';
+      text(label, r.x + r.w / 2, r.y + 24, label.length > 16 ? 15 : 20, on ? '#ffffff' : '#6f9ab0');
       text(`${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, r.x + r.w / 2, r.y + 49, 15, on ? '#ffc8f8' : '#5f8aa0', 'center', 'normal');
     }
 
