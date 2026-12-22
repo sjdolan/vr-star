@@ -5,7 +5,7 @@
 //
 // Messages in:
 //   { t: 'world', ver, solids: [snapshot, ...] }      rebuild the solids (rocks, debris, arches, wrecks, mission rocks)
-//   { t: 'probe', ver, dyn: [[index, positions]], reqs: [[id, q], ...] }
+//   { t: 'probe', ver, dyn: [[index, positions, radii?]], reqs: [[id, q], ...] }
 //                                                     fresh centres for the moving fields, then one probe per request
 // Message out:
 //   { t: 'res', ver, res: [[id, urgency, held, x, y, z], ...] }
@@ -24,7 +24,7 @@ function build(snap) {
     return createSphereField(list, snap.fieldSize, snap.damageScale, snap.kind);
   }
   if (snap.type === 'arch') {
-    const list = snap.items.map((r) => ({ pos: V(r.pos), world: r.world.map(V), sr: r.sr, bound: r.bound }));
+    const list = snap.items.map((r) => ({ pos: V(r.pos), world: r.world.map(V), sr: r.sr, radii: r.radii, bound: r.bound }));
     return { list, ...archSegments(list, snap.field) };
   }
   if (snap.type === 'hulk') {
@@ -58,9 +58,10 @@ self.onmessage = (e) => {
   const m = e.data;
   if (m.t === 'world') { ver = m.ver; providers = m.solids.map(build); return; }
   if (m.t !== 'probe' || m.ver !== ver) return;   // (a batch for a world we no longer have: the main thread will ask again)
-  for (const [i, pos] of m.dyn) {
+  for (const [i, pos, rad] of m.dyn) {
     const list = providers[i] && providers[i].list;
     if (list) for (let k = 0; k < list.length; k++) list[k].pos.set(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
+    if (list && rad) for (let k = 0; k < list.length; k++) list[k].radius = rad[k];   // (a mine that went off: radius 0)
   }
   const res = [];
   for (const [id, q] of m.reqs) {

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nearStation } from './keepout.js';
-import { archSegments } from './solidKernels.js';
+import { createCompound } from './compound.js';
 
 const A = CONFIG.arches;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -40,7 +40,7 @@ export function createArches(scene) {
   const RC = CONFIG.asteroids.color, ice = CONFIG.asteroids.style === 'ice';   // same stone (or ice) as the rocks
   const mat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x8fb4d0, emissive: 0x15304a }) : new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.InstancedMesh(archGeometry(), mat, Math.max(1, A.count));
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = false; mesh.count = A.count;   // (a map may have none)
   const list = [], col = new THREE.Color();
   // Local offsets of the collision spheres around the ring.
   const ringN = A.spheres, sphereR = A.tube * A.solidFactor;
@@ -57,14 +57,12 @@ export function createArches(scene) {
   }
   scene.add(mesh);
 
-  const c = new THREE.Vector3(), s = new THREE.Vector3();
   const near = (r, p, out) => out.set(p.x + wrap(r.pos.x - p.x), p.y + wrap(r.pos.y - p.y), p.z + wrap(r.pos.z - p.z));
   const dummy = new THREE.Object3D();
 
-  const seg = archSegments(list, field);
   const solid = {
     list,
-    damageScale: CONFIG.asteroids.damageScale,
+    ...createCompound(list, field, CONFIG.asteroids.damageScale, 'arch'),
     // Centre + hole radius of arches near a point (for the AI's "fly through the hole" tricks).
     update(dt, ctx) {
       const p = ctx.ship.position;
@@ -75,42 +73,6 @@ export function createArches(scene) {
         mesh.setMatrixAt(i, dummy.matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
-    },
-    blocked(point, margin = 0) {
-      for (const r of list) {
-        near(r, point, c);
-        if (c.distanceTo(point) > r.bound + margin) continue;
-        const rr = r.sr + margin;
-        for (const w of r.world) if (s.copy(c).add(w).distanceToSquared(point) < rr * rr) return true;
-      }
-      return false;
-    },
-    focus: seg.focus,
-    segmentHit: seg.segmentHit,
-    // the data the AI's avoid worker needs to rebuild this solid on another core (avoidWorker.js)
-    snapshot: () => ({ type: 'arch', field, items: list.map((r) => ({ pos: r.pos.toArray(), world: r.world.map((w) => w.toArray()), sr: r.sr, bound: r.bound })) }),
-    contact(pos, radius, out) {
-      let bestDepth = 0;
-      for (const r of list) {
-        near(r, pos, c);
-        if (c.distanceTo(pos) > r.bound + radius) continue;
-        const reach = r.sr + radius;
-        for (const w of r.world) {
-          s.copy(c).add(w);
-          const d2 = s.distanceToSquared(pos);
-          if (d2 >= reach * reach) continue;
-          const depth = reach - Math.sqrt(d2);
-          if (depth > bestDepth) {
-            bestDepth = depth;
-            out.normal.copy(pos).sub(s);
-            if (out.normal.lengthSq() < 1e-6) out.normal.set(0, 1, 0);
-            out.normal.normalize();
-          }
-        }
-      }
-      if (bestDepth <= 0) return false;
-      out.depth = bestDepth; out.damageScale = solid.damageScale; out.kind = 'arch';
-      return true;
     },
   };
   return solid;

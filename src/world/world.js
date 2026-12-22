@@ -14,16 +14,22 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { MAPS, WORLD_SECTIONS } from '../maps.js';
+import { MAPS, WORLD_SECTIONS, deep } from '../maps.js';
 import { createSpace } from './space.js';
 import { createHulks } from './hulks.js';
 import { createDebris } from './debris.js';
 import { createArches } from './arches.js';
+import { createShapes } from './shapes.js';
+import { createMines } from './mines.js';
+import { createGates } from './gates.js';
 import { createPlanet } from './planet.js';
 import { createSolids } from './solids.js';
 import { stationCentre } from './keepout.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
+// Copy values into a CONFIG section in place, its inner groups too (modules keep references to all of them);
+// whatever the last map added goes.
+function lay(to, from) { for (const k of Object.keys(to)) if (!(k in from)) delete to[k]; for (const [k, v] of Object.entries(from)) { if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) lay(to[k], v); else to[k] = v; } }
 
 export function createWorld(scene, ctx) {
   const base = {};
@@ -34,8 +40,7 @@ export function createWorld(scene, ctx) {
   function applyConfig(id) {
     for (const k of WORLD_SECTIONS) {   // in place: modules keep references to these objects
       const sec = CONFIG[k];
-      for (const key of Object.keys(sec)) if (!(key in base[k])) delete sec[key];
-      Object.assign(sec, clone(base[k]), clone((MAPS[id].config || {})[k] || {}));
+      lay(sec, deep(base[k], (MAPS[id].config || {})[k]));
     }
     stationCentre.set(...CONFIG.station.position);
   }
@@ -65,7 +70,6 @@ export function createWorld(scene, ctx) {
     group.name = 'world:' + id;
     scene.add(group);
     const space = createSpace(group), hulks = createHulks(group), debris = createDebris(group), arches = createArches(group);
-    parts = [space, hulks, debris, arches];
     ctx.asteroids = space.asteroids;
     ctx.hulks = hulks.solid;
     ctx.arches = arches;
@@ -73,6 +77,12 @@ export function createWorld(scene, ctx) {
     ctx.arenaCentre = CONFIG.station.kind === 'none' ? new THREE.Vector3(...CONFIG.world.arenaCentre) : stationCentre;
     const pr = ctx.solids.providers;
     pr.length = 0; pr.push(space.asteroids, arches, debris.field, hulks.solid);
+    // The newer obstacles look for clear spots among everything that is already there, so they go last (mines last of all).
+    const shapes = createShapes(group, ctx); if (shapes.solid.list.length) pr.push(shapes.solid);
+    const gates = createGates(group, ctx); if (gates.solid.list.length) pr.push(gates.solid);
+    const mines = createMines(group, ctx); if (mines.solid.list.length) pr.push(mines.solid);
+    ctx.shapes = shapes; ctx.gates = gates; ctx.mines = mines;
+    parts = [space, hulks, debris, arches, shapes, gates, mines];
     planetSys = createPlanet(group, ctx);
     current = id;
     ctx.map = id;

@@ -8,9 +8,16 @@
 //   orbit    PLANET ORBIT   low orbit over a blue-green planet, the cube station with six tunnels (the original arena)
 //   ice      ICE GIANT      low orbit over a banded cyan ice giant with rings; ice asteroids; a huge drum station, no tunnels
 //   neutron  NEUTRON STAR   just above a neutron star's glowing accretion disk: many wrecks and rocks, no station
+//   gas      GAS GIANT      over amber cloud bands and a great red storm, two moons: OPEN, the lightest on obstacles
+//   lava     LAVA WORLD     over glowing cracks, twin suns, a shattered moon: spire groves, holed rocks and tunnels, few wrecks
+//   neon     NEON CITY      over a city-covered world at night, a striped retro sun: beat gates, mines and cargo wrecks, hardly any rock
+//   moon     CRYSTAL MOON   over a violet moon, a huge ringed planet and a nebula: THICK with rocks, spires, tunnels and glowing crystals
 // ---------------------------------------------------------------------------
 
-export const WORLD_SECTIONS = ['world', 'planet', 'station', 'asteroids', 'hulks', 'arches', 'debris'];
+export const WORLD_SECTIONS = ['world', 'planet', 'station', 'asteroids', 'hulks', 'arches', 'debris', 'shapes', 'mines', 'gates'];
+
+// Merge b into a copy of a, section by section (used for a map's values over CONFIG's, and for maps made from other maps).
+export const deep = (a, b) => { const o = JSON.parse(JSON.stringify(a)); for (const [k, v] of Object.entries(b || {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && o[k] && typeof o[k] === 'object' ? deep(o[k], v) : v; return o; };
 
 export const MAPS = {
   orbit: {
@@ -42,8 +49,9 @@ export const MAPS = {
       },
       station: { kind: 'cylinder', position: [-520, 360, -1250], radius: 420, keepOut: 120 },
       asteroids: { style: 'ice', color: [0.54, 0.35, 0.62, 0.25], scaleMin: 14, scaleMax: 58 },
-      hulks: { count: 14, clusters: 6 },
+      hulks: { count: 11, clusters: 5 },
       arches: { count: 6 },
+      shapes: { crystals: { count: 8, color: 0x6fe8ff } },
     },
   },
 
@@ -66,15 +74,133 @@ export const MAPS = {
       },
       station: { kind: 'none' },
       asteroids: { color: [0.04, 0.22, 0.2, 0.18], scaleMin: 14, scaleMax: 66 },
-      hulks: { count: 24, clusters: 11, perClusterMin: 3, perClusterMax: 5, greebles: 70 },
+      hulks: { count: 21, clusters: 10, perClusterMin: 3, perClusterMax: 5, greebles: 70 },
       arches: { count: 9 },
       debris: { plates: 18, beams: 16, chunks: 26 },
+      shapes: { crystals: { count: 5, color: 0xffa040 } },
+      gates: { count: 2, color: 0x7fb0ff },
+    },
+  },
+
+  gas: {
+    label: 'GAS GIANT',
+    blurb: 'open skies, few obstacles',
+    config: {
+      world: {
+        asteroidCount: 16,
+        sunDir: [0.6, 0.45, -0.66],
+        light: { sun: 0xfff0d8, sunIntensity: 2.7, sky: 0x9a7a66, ground: 0x4a2a18, hemi: 0.85, glow: 0xffe8c0, glowSize: 1000 },
+        sky: [
+          { kind: 'moon', dir: [-0.55, 0.3, -0.8], size: 17, color: '#d9d2c4', dark: '#6f6a70' },
+          { kind: 'moon', dir: [-0.12, 0.62, -0.75], size: 6, color: '#d88a58', dark: '#6a2c22', seed: 5 },
+          { kind: 'moon', dir: [0.85, 0.28, 0.5], size: 9, color: '#9fc4d8', dark: '#3f6074', seed: 9 },
+        ],
+      },
+      planet: {
+        palette: 'gas', radius: 170000, visualScale: 0.04, startAlt: 1300,
+        direction: [0.05, -0.98, 0.18], tilt: 1.0, spin: 2.2,
+        atmosphereColor: 0xc87a40, cloudColor: [0.95, 0.86, 0.72],
+        warnText: 'ENTERING THE CLOUD TOPS',
+      },
+      station: { kind: 'none' },
+      asteroids: { color: [0.06, 0.28, 0.3, 0.22], scaleMin: 22, scaleMax: 80 },
+      hulks: { count: 4, clusters: 1, perClusterMin: 2, perClusterMax: 3 },
+      arches: { count: 3 },
+      debris: { plates: 6, beams: 5, chunks: 8 },
+      shapes: { tunnels: { count: 1 }, spires: { groves: 0 }, crystals: { count: 2, color: 0xffc860 } },
+      mines: { fields: 1 },
+      gates: { count: 2, color: 0x30b8ff },
+    },
+  },
+
+  lava: {
+    label: 'LAVA WORLD',
+    blurb: 'spires + tunnels, medium',
+    config: {
+      world: {
+        asteroidCount: 40,
+        sunDir: [-0.7, 0.32, -0.62],
+        light: { sun: 0xffd9b0, sunIntensity: 2.5, sky: 0x5a3440, ground: 0xc04414, hemi: 0.95, glow: 0xffd0a0, glowSize: 1300 },
+        sky: [
+          { kind: 'sun', dir: [-0.42, 0.42, -0.8], size: 9, color: '#ff7a3a' },
+          { kind: 'shattered', dir: [0.62, 0.34, -0.7], size: 34, roll: -18, color: '#a08a86', dark: '#4a3a3e', glow: '#ff8a3a' },
+        ],
+      },
+      planet: {
+        palette: 'lava', startAlt: 1250, direction: [0.12, -0.98, -0.15], tilt: -0.5, spin: 1.1,
+        atmosphereColor: 0xff5a26, warnText: 'EXTREME HEAT',
+      },
+      station: { kind: 'none' },
+      asteroids: { color: [0.03, 0.2, 0.15, 0.14], scaleMin: 16, scaleMax: 66 },
+      hulks: { count: 4, clusters: 2, perClusterMin: 2, perClusterMax: 4 },
+      arches: { count: 10 },
+      debris: { plates: 6, beams: 6, chunks: 26 },
+      shapes: { tunnels: { count: 4 }, spires: { groves: 5, perGrove: 6 }, crystals: { count: 3, color: 0xff5a1a } },
+      mines: { fields: 2 },
+      gates: { count: 0 },
+    },
+  },
+
+  neon: {
+    label: 'NEON CITY',
+    blurb: 'beat gates, mines, wrecks',
+    config: {
+      world: {
+        asteroidCount: 8,
+        sunDir: [0.12, 0.1, -0.99],
+        light: { sun: 0xffb0d8, sunIntensity: 2.3, sky: 0x5a58c8, ground: 0x46205c, hemi: 1.15, glow: 0x000000, glowSize: 10 },
+        sky: [
+          { kind: 'retrosun', dir: [0.12, 0.1, -0.99], size: 44, top: '#ffe45a', mid: '#ff7a4a', bottom: '#ff2f9a' },
+          { kind: 'moon', dir: [-0.8, 0.5, 0.35], size: 8, color: '#b9b4ff', dark: '#5a4aa0' },
+        ],
+      },
+      planet: {
+        palette: 'city', startAlt: 1200, direction: [0.1, -0.99, 0.05], tilt: -0.7, spin: 0.4,
+        atmosphereColor: 0xc050ff, warnText: 'CITY AIRSPACE', burnText: 'DEFENCE GRID',
+      },
+      station: { kind: 'none' },
+      asteroids: { color: [0.7, 0.2, 0.22, 0.15] },
+      hulks: { count: 10, clusters: 4, perClusterMin: 3, perClusterMax: 4, greebles: 110 },
+      arches: { count: 0 },
+      debris: { plates: 22, beams: 22, chunks: 6 },
+      shapes: { tunnels: { count: 0 }, spires: { groves: 0 }, crystals: { count: 3, color: 0xff4fd8 } },
+      mines: { fields: 4, perField: 6 },
+      gates: { count: 9, color: 0xff4fd8 },
+    },
+  },
+
+  moon: {
+    label: 'CRYSTAL MOON',
+    blurb: 'crystals, a maze of rock',
+    config: {
+      world: {
+        asteroidCount: 70,
+        asteroidFieldSize: 2400,   // (this map's rock field repeats sooner, so it is about twice as thick)
+        sunDir: [-0.75, 0.4, 0.3],
+        light: { sun: 0xf0e8ff, sunIntensity: 2.7, sky: 0x5a5aa8, ground: 0x4a3a6a, hemi: 0.85, glow: 0xe8e0ff, glowSize: 800 },
+        sky: [
+          { kind: 'nebula', dir: [0.5, 0.5, -0.7], size: 95, roll: 25, colors: ['#5a3aff', '#c03aff', '#2a9aff', '#ff4fa0'] },
+          { kind: 'ringed', dir: [-0.25, 0.3, -0.92], size: 46, roll: 20, color: '#6fc4b8', dark: '#1f5a70', ring: '#e8d8b0' },
+          { kind: 'moon', dir: [0.62, 0.22, -0.75], size: 5, color: '#e0c8a8', dark: '#7a5a48' },
+        ],
+      },
+      planet: {
+        palette: 'moon', radius: 90000, visualScale: 0.06, startAlt: 1200, direction: [0.1, -0.98, -0.16], tilt: -0.4, spin: 2.0,
+        glow: false, atmosphereColor: 0x9a80ff, warnText: 'RADIATION BELT', burnText: 'RADIATION DAMAGE',
+      },
+      station: { kind: 'none' },
+      asteroids: { color: [0.73, 0.16, 0.3, 0.22], scaleMin: 14, scaleMax: 62 },
+      hulks: { count: 3, clusters: 1, perClusterMin: 2, perClusterMax: 3 },
+      arches: { count: 12 },
+      debris: { plates: 6, beams: 4, chunks: 26 },
+      shapes: { tunnels: { count: 5 }, spires: { groves: 5, perGrove: 6 }, crystals: { count: 16, color: 0x3ad8ff } },
+      mines: { fields: 2 },
+      gates: { count: 2, color: 0x8a7aff },
     },
   },
 };
 
 // --- Campaign-only maps (phase 5b: faction sectors). Not in the lobby's MAP picker (campaign: true). ---
-const deep = (a, b) => { const o = JSON.parse(JSON.stringify(a)); for (const [k, v] of Object.entries(b || {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && o[k] && typeof o[k] === 'object' ? deep(o[k], v) : v; return o; };
 const derive = (from, extra) => ({ ...extra, config: deep(MAPS[from].config, extra.config) });
 
 //   garrison  GARRISON ORBIT   the Authority's sector: Planet Orbit with NO station (it pulls the AI in) and more cover in its place
@@ -83,7 +209,7 @@ MAPS.garrison = derive('orbit', {
   config: {
     world: { asteroidCount: 52 },
     station: { kind: 'none' },
-    hulks: { count: 24, clusters: 10, perClusterMin: 3, perClusterMax: 5, greebles: 90 },
+    hulks: { count: 20, clusters: 9, perClusterMin: 3, perClusterMax: 5, greebles: 90 },
     arches: { count: 10 },
     debris: { plates: 18, beams: 16, chunks: 26 },
   },
@@ -110,7 +236,7 @@ MAPS.core = derive('neutron', {
     world: { asteroidCount: 40, light: { sun: 0xd8d0ff, sunIntensity: 2.2, sky: 0x241a40, ground: 0x6a2a60, hemi: 0.75, glow: 0x000000, glowSize: 10 } },
     planet: { warnText: 'EVENT HORIZON', atmosphereColor: 0xc070ff,
       disk: { distance: 52000, inner: 16000, outer: 300000, spin: 1.4, tint: [1.0, 0.7, 1.6], tintMix: 0.6, jetTint: [0.9, 0.75, 1.0], hole: true, metronome: { swingDeg: 38, period: 5.7 } } },
-    hulks: { count: 20, clusters: 9 },
+    hulks: { count: 18, clusters: 8 },
     arches: { count: 8 },
   },
 });

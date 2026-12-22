@@ -197,7 +197,11 @@ entities.on('droneDestroyed', () => {
   desktopInput.rumble(0.8, 0.6, 250);
 });
 
+entities.on('rockHit', ({ point, source }) => { if (ctx.mines) ctx.mines.shot(point, source); });   // a bolt that hit a mine sets it off
 entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
+// Mines: a beep while one is about to go off near you, a bang when it does. Beat gates: the zap of flying through a live curtain.
+entities.on('mineArmed', ({ distance }) => { if (distance < 140) { audio.select(); xrInput.pulse('right', 0.4, 40); xrInput.pulse('left', 0.4, 40); } });
+entities.on('mineBlast', ({ distance }) => { if (distance < 1200) audio.explosion(); });
 entities.on('enemyFire', ({ distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); });   // (a Choir pilot sings its shot: factions)
 // A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
 entities.on('enemyDestroyed', ({ byPlayer, distance }) => {

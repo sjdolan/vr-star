@@ -181,6 +181,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
       if (!done && rockU >= 0) {
         closest.copy(s.prev).addScaledVector(seg, rockU);
         if (flak) explode(closest, s.dmg, s.owner, bomb); else ctx.explosions && ctx.explosions.spawn(closest, 0.15, 8, 0.35);
+        ctx.entities.emit('rockHit', { point: closest.clone(), source: s.owner && s.owner.position ? s.owner : ctx.player });   // (it may have been a mine)
         done = true;
       }
       if (!done && s.life <= 0) { if (flak) explode(s.mesh.position, s.dmg, s.owner, bomb); done = true; }   // the airburst at the end of its flight

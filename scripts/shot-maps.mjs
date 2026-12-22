@@ -36,7 +36,7 @@ for (const id of maps) {
 }
 // In-place swap timing (lobby).
 await p.evaluate(() => window.__vrstar.openMenu(null));
-const t = await p.evaluate(() => { const c = window.__vrstar; const res = {}; for (const id of ['ice', 'neutron', 'orbit']) { const t0 = performance.now(); c.setMap(id); res[id] = Math.round(performance.now() - t0); } return res; });
+const t = await p.evaluate(() => { const c = window.__vrstar; const res = {}; for (const id of ['ice', 'neutron', 'gas', 'lava', 'neon', 'moon', 'orbit']) { const t0 = performance.now(); c.setMap(id); res[id] = Math.round(performance.now() - t0); } return res; });
 console.log('swap ms', JSON.stringify(t));
 console.log(errs.slice(0, 10).join('\n') || 'no errors');
 await b.close();

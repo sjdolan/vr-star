@@ -149,7 +149,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
         if (!hit && rockU >= 0) { // splat on the rock
           closest.copy(b.prev).addScaledVector(seg, rockU);
           ctx.explosions.spawn(closest, 0.12, 8, 0.35);
-          ctx.entities.emit('rockHit', { point: closest.clone() });
+          ctx.entities.emit('rockHit', { point: closest.clone(), source: ctx.player });
           hit = true;
         }
         if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }

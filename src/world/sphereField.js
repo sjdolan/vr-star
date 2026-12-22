@@ -65,6 +65,7 @@ export function createSphereField(list, fieldSize, damageScale = 1, kind = 'rock
         field.near(i, a, c);
         c.sub(a);                                   // centre relative to the start
         const r = list[i].radius;
+        if (r <= 0) continue;                       // (a mine that has gone off)
         const u0 = Math.max(0, Math.min(1, c.dot(d) / len2));
         const dx = d.x * u0 - c.x, dy = d.y * u0 - c.y, dz = d.z * u0 - c.z;
         if (dx * dx + dy * dy + dz * dz > r * r) continue; // misses
