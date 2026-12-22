@@ -40,6 +40,19 @@ const DESTROYER_BOXES = {
     [0, 8.5, 6, 3.5, 3.2, 6],      // bridge tower
     [0, 1.5, 38, 16.5, 3.5, 8],    // stern wings and fins
   ] },
+  // the Choir's Lance, the Dies Irae (factionModels.js buildDiesIrae); 'class|faction' = that faction's own hull
+  'lance|choir': { eye: [0, 10.1, 2.1], boxes: [
+    [0, -1.6, -2, 8, 4.6, 34],     // hull
+    [0, -0.6, -45, 3.6, 2.2, 10],  // the long prow
+    [0, -0.4, 43, 5.5, 3.6, 12],   // stern + organ pipes
+    [0, -0.4, 9, 12.4, 0.7, 23],   // wing decks
+    [0, -0.4, 41, 18.5, 0.8, 7],   // stern wings
+    [0, 8, 0.5, 5.6, 5.4, 17],     // nave
+    [0, 6, 3, 12.2, 5.2, 3.4],     // transepts
+    [-7.4, 7.5, -14.5, 1.5, 6, 2.8], [7.4, 7.5, -14.5, 1.5, 6, 2.8],   // west towers
+    [0, 20, 5.5, 1.3, 7, 2],       // the great spire
+    [0, 6.2, -30, 3, 2.6, 3], [0, 6.2, 28, 3, 2.6, 3],   // deck gun mounts
+  ] },
   bastion: { eye: [0, 10.6, 9.1], boxes: [
     [0, 0, 0, 12, 6.6, 38],        // hex hull
     [0, 0, -42, 6, 3.5, 6],        // wedge bow
@@ -103,7 +116,8 @@ for (const s of Object.values(shapes)) {
   s.bound = r;   // everything fits inside this sphere round the origin
 }
 
-export function shipShape(cls) { return shapes[cls] || shapes.talon; }
+const ownShape = (cls, faction) => shapes[cls + '|' + faction] || shapes[cls];   // (a faction's own hull, else the class's)
+export function shipShape(cls, faction = null) { return ownShape(cls, faction) || shapes.talon; }
 
 // Deepest overlap between two ships. a/b = { pos, quat, shape }. Fills out.depth, out.normal (pointing from b toward a)
 // and out.point (world contact point). Returns false if they do not touch.
@@ -170,7 +184,7 @@ export function shipContact(a, b, out) {
 // touches (0..1), or -1. Ships without boxes are spheres of t.radius (+ pad).
 const sLocA = new THREE.Vector3(), sLocD = new THREE.Vector3(), sIq = new THREE.Quaternion(), sTo = new THREE.Vector3();
 export function segmentHitShip(t, prev, seg, pad = 0, quat = t.quaternion) {
-  const shape = shapes[t.cls];
+  const shape = ownShape(t.cls, t.faction);
   const len2 = seg.lengthSq();
   if (!shape || !shape.boxes || t.cls === 'corvette' || !quat) {   // (the corvette keeps its hit sphere)
     const r = (t.radius || 0) + pad;
@@ -204,7 +218,7 @@ export function segmentHitShip(t, prev, seg, pad = 0, quat = t.quaternion) {
 }
 // Distance from a point to a big ship's hull (its boxes), for flak blasts; ships without boxes: distance - radius.
 export function distanceToShip(t, p, quat = t.quaternion) {
-  const shape = shapes[t.cls];
+  const shape = ownShape(t.cls, t.faction);
   if (!shape || !shape.boxes || t.cls === 'corvette' || !quat) return Math.max(0, p.distanceTo(t.position) - (t.radius || 0));
   sIq.copy(quat).invert();
   sLocA.copy(p).sub(t.position).applyQuaternion(sIq);

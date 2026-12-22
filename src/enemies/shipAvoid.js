@@ -16,13 +16,13 @@ const p = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Vector3(),
 export function avoidShips(me, desired, ctx) {
   const K = CONFIG.shipCollisions && CONFIG.shipCollisions.avoid;
   if (!K || !K.enabled || !CONFIG.shipCollisions.enabled || !ctx.ships) return 0;
-  const myR = shipShape(me.cls).bound;
+  const myR = shipShape(me.cls, me.faction).bound;
   const T = K.seconds * (myR > 40 ? 3 : myR > 20 ? 2 : 1);   // a corvette turns slowly: it has to start its swerve twice as early (a destroyer three times)
   let worst = 0;
   push.set(0, 0, 0);
   for (const s of ctx.ships) {
     if (!s || s === me || s.dead || s.position === me.position) continue;
-    const R = myR + shipShape(s === ctx.player ? (ctx.shipClass || 'talon') : s.cls).bound + K.margin;
+    const R = myR + shipShape(s === ctx.player ? (ctx.shipClass || 'talon') : s.cls, s.faction).bound + K.margin;
     p.copy(s.position).sub(me.position);
     const dist = p.length();
     if (dist > R + 600) continue;   // far away (nobody closes 600 m in the look-ahead time... nearly)

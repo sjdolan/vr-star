@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, tex } from './shipModels.js';
-import { mountTurrets } from './destroyerModels.js';
+import { mountTurrets, LANCE_EYE } from './destroyerModels.js';
 
 const GLASS = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0];   // stained glass: ruby, sapphire, emerald, amber, violet
 const PI = Math.PI;
@@ -43,17 +43,23 @@ function finishF(b, M) {
   const list = [['hull', M.hull], ['dark', M.dark], ['trim', M.trim], ['patch', M.patch], ['glow', M.glow, false], ['fire', M.fire, false], ['accent', M.acc, false]];
   M.glass.forEach((m, i) => list.push(['g' + i, m, false]));
   for (const [k, m, proj] of list) { const mesh = b.build(k, m, proj !== false); if (mesh) body.add(mesh); }
+  // shells you sit inside (your own Dies Irae): you see out through their culled inner faces, so they get no ink outline
+  for (const [k, m] of [['shellDark', M.dark], ['shellHull', M.hull], ['shellTrim', M.trim]]) { const mesh = b.build(k, m); if (mesh) { mesh.userData.inkNoOutline = true; body.add(mesh); } }
   return { root, body, hullMats: [M.hull, M.dark, M.trim, M.patch] };
 }
 // a pointed (gothic) arch outline w wide, h tall, standing on y = 0, extruded t thick along z
-function lancet(w, h, t) {
+function lancetShape(w, h) {
   const s = new THREE.Shape(), hw = w / 2, spring = h - w * 0.9;
   s.moveTo(-hw, 0); s.lineTo(hw, 0); s.lineTo(hw, spring);
   s.quadraticCurveTo(hw, h - w * 0.25, 0, h); s.quadraticCurveTo(-hw, h - w * 0.25, -hw, spring); s.lineTo(-hw, 0);
-  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false });
+  return s;
+}
+function lancet(w, h, t) {
+  const g = new THREE.ExtrudeGeometry(lancetShape(w, h), { depth: t, bevelEnabled: false });
   g.translate(0, 0, -t / 2); g.computeVertexNormals();
   return g;
 }
+const lancetFace = (w, h) => new THREE.ShapeGeometry(lancetShape(w, h), 6).rotateY(PI);   // just its front, facing -z
 // a stained-glass lancet window facing +-z (or turned with ry): gold frame behind, coloured glass in front
 function window(b, x, y, z, w, h, ry = 0, colour = 0, facing = 1) {
   const off = 0.06 * facing;
@@ -442,15 +448,16 @@ function along(pts) {
 // its front leaning back with a rose window in it, lancet windows down the sides, gold edges and a line of violet light.
 //   W, K = half width and keel depth, R = nave height: [z, metres] points; bow, stern = the hull's ends; Z0 = where the nave starts;
 //   blend = metres over which the nave's lean fades out; u = size of the trim; rose = { at (metres up the front), r };
-//   windows = [{ z, y, w, h }]; n = how many slices the hull is built from. Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
-function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24 }) {
+//   windows = [{ z, y, w, h }]; n = how many slices the hull is built from;
+//   naveEnd = where the nave stops; shell = true: you sit inside the nave (finishF). Returns { W, RW, RT }: hull half width, nave half width and nave height at z.
+function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, rose, windows, n = 24, naveEnd = stern, shell = null }) {
   const W = along(wp), K = along(kp), RT = along(R), RW = (z) => W(z) * 0.86, RAKE = 1.05, tilt = Math.atan(RAKE);
   const zs = Array.from({ length: n - 2 }, (_, i) => bow + i * (stern - bow) / (n - 3));
   const low = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
   const keel = skin(zs.map((z) => low.map((t) => [archX(W(z), K(z), t * K(z)), -t * K(z), z])));
   const deck = skin(zs.map((z) => [0, 0.35, 0.7, 1].map((t) => [W(z) * Math.cos(t * PI / 2), DECK * Math.min(1, W(z) / (2 * u)) * Math.sin(t * PI / 2), z])));
   const Y0 = 0.3 * u, rake = (z, y) => z + y * RAKE * (1 - THREE.MathUtils.smoothstep(z, Z0, Z0 + blend));
-  const up = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1], rz = Array.from({ length: n }, (_, i) => Z0 + i * (stern - Z0) / (n - 1));
+  const up = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1], rz = Array.from({ length: n }, (_, i) => Z0 + i * (naveEnd - Z0) / (n - 1));
   const roofRow = (z) => up.map((t) => [archX(RW(z), RT(z), t * RT(z)), t * RT(z) + Y0, rake(z, t * RT(z))]);
   const nave = skin(rz.map((z) => roofRow(z)));
   const face = skin([roofRow(Z0), roofRow(Z0).map(([, y, z]) => [0, y, z])], [0, 1, -1]);   // closes the leaning front
@@ -462,13 +469,13 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
   const tube = (pts, n, r, seg = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), n, r, seg);
   for (const s of [-1, 1]) {
     const both = (key, g) => b.add(key, g, 0, 0, 0, 0, 0, 0, s, 1, 1);
-    both('hull', keel); both('hull', deck); both('hull', face); both('dark', nave);
+    both('hull', keel); both('hull', deck); both(shell ? 'shellHull' : 'hull', face); both(shell ? 'shellDark' : 'dark', nave);
     both('trim', tube(roofRow(Z0), 12, 0.2 * u));                                          // gold edge round the leaning front
     both('glow', tube(rz.map((z) => [W(z) * 0.98, 0.32 * u, z]), n, 0.13 * u, 5));        // violet light where nave meets hull
     windows.forEach(({ z, y, w, h }, k) => {
-      both('trim', pane(z, y, w + 0.45 * u, h + 0.35 * u, 0.06 * u));
+      both(shell ? 'shellTrim' : 'trim', pane(z, y, w + 0.45 * u, h + 0.35 * u, 0.06 * u));
       both('g' + ((k + (s > 0 ? 2 : 0)) % GLASS.length), pane(z, y + 0.2 * u, w, h - 0.1 * u, 0.14 * u));
-      both('trim', pane(z, y + 0.2 * u, 0.14 * u, h - 0.3 * u, 0.2 * u));
+      both(shell ? 'shellTrim' : 'trim', pane(z, y + 0.2 * u, 0.14 * u, h - 0.3 * u, 0.2 * u));
     });
   }
   b.add('trim', tube(rz.map((z) => [0, RT(z) + 0.35 * u, rake(z, RT(z))]), n, 0.18 * u));   // the ridge
@@ -476,8 +483,8 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
   const on = (v, off) => [0, Y0 + v * Math.cos(tilt) + off * Math.sin(tilt), Z0 + v * Math.sin(tilt) - off * Math.cos(tilt)], V = rose.at, r = rose.r;
   b.add('trim', torusZ(r + 0.1 * u, 0.22 * u, 6, n + 4), ...on(V, 0.1 * u), tilt, 0, 0);
   for (let k = 0; k < 12; k++) b.add('g' + (k % GLASS.length), new THREE.CircleGeometry(r, 3, k * PI / 6, PI / 6), ...on(V, 0.12 * u), tilt, PI, 0);
-  for (let k = 0; k < 6; k++) b.add('trim', rbox(r * 2, 0.1 * u, 0.1 * u, 0.02 * u), ...on(V, 0.17 * u), tilt, 0, k * PI / 6);
-  b.add('trim', torusZ(0.7 * u, 0.12 * u, 6, 18), ...on(V, 0.2 * u), tilt, 0, 0);
+  if (!shell) for (let k = 0; k < 6; k++) b.add('trim', rbox(r * 2, 0.1 * u, 0.1 * u, 0.02 * u), ...on(V, 0.17 * u), tilt, 0, k * PI / 6);
+  if (!shell) b.add('trim', torusZ(0.7 * u, 0.12 * u, 6, 18), ...on(V, 0.2 * u), tilt, 0, 0);
   b.add('g4', new THREE.CircleGeometry(0.62 * u, 14), ...on(V, 0.25 * u), tilt, PI, 0);
   return { W, RW, RT };
 }
@@ -577,6 +584,73 @@ function buildCanticle(accent) {
     { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -4.2, 2], scale: 1.1, rules: { elMin: -6, elMax: 90, cones: [aft] } },
   ]);
   out.length = 46;
+  return out;
+}
+
+// DIES IRAE (the Choir's Lance; also their battleship, the MAGNIFICAT): a 113 m cathedral ship on the Lance's guns. A blade of a hull, a cruciform nave between the two deck
+// turrets, a leaning rose window, two west towers, transepts with their own windows, a great raked spire over the crossing.
+// kind 'player' = your own: the bridge is in the nave, so its walls are see-through from inside. Its crash shape: shipShapes.js 'lance|choir'.
+export function buildDiesIrae(kind, accent) {
+  const shell = kind === 'player';
+  const M = factionMats('choir', accent), b = makeBuilder(), u = 2.1;
+  const H = bladeHull(b, {
+    W: [[-56, 0.1], [-46, 2.6], [-30, 6.2], [-10, 8.6], [14, 8.8], [36, 7], [50, 5]],
+    K: [[-56, 0.1], [-46, 2.2], [-30, 5.0], [-10, 6.6], [14, 6.8], [32, 6.0], [50, 3.4]],
+    R: [[-21, 11.5], [-8, 14], [6, 14], [15, 10.5], [22.5, 2.2]],
+    bow: -56, stern: 50, naveEnd: 22.5, Z0: -21, blend: 17, deck: 3.2, u, rose: { at: 8.4, r: 3.3 }, n: 28,
+    shell, windows: [{ z: -7.4, y: 3.6, w: 1.9, h: 8.2 }, { z: -3.6, y: 3.6, w: 1.9, h: 8.2 }, { z: 9.6, y: 3.6, w: 1.9, h: 7.0 }, { z: 13.2, y: 3.6, w: 1.9, h: 5.4 }],
+  });
+  // transepts: a gothic arch section run out to each side, closed by a gold-edged wall with a tall window
+  const TD = 13, TH = (d) => 12.4 - d * 0.12, ts = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
+  const row = (d) => ts.map((t) => [archX(4.3, TH(d), t * TH(d)), t * TH(d), -d - t * -2.2]);
+  const arm = skin([0, 4, 9, TD].map(row)), wall = skin([row(TD), row(TD).map(([, y, z]) => [0, y, z])], [0, 0, -1]);
+  const west = leafColumn(0.5, 12.5, 5.2, 1.7, 0.9, 1.35, -14, 1.8), fin = leafColumn(11, 19, 5.2, 1.7, 1.0, 1.25, 4, 1.8);
+  for (const s of [-1, 1]) {
+    for (const m of [-1, 1]) {
+      const add = (k, g) => b.add(k, g, 0, 0.6, 3, 0, -s * PI / 2, 0, m, 1, 1);
+      add(shell ? 'shellDark' : 'dark', arm); add(shell ? 'shellHull' : 'hull', wall);
+      add('trim', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(row(TD).map((q) => new THREE.Vector3(...q))), 14, 0.32, 6));
+    }
+    for (const [dx, h, c] of [[-1.55, 5.4, 0], [0, 7.4, 3], [1.55, 5.4, 1]]) {   // a triplet of lancets in the wall, leaning with it
+      const lean = Math.atan(2.2 / TH(TD)), y = 3.0, at = (off) => -TD + 2.2 * y / TH(TD) - off;
+      const add = (k, g, yy, off) => { const q = g.rotateX(lean).translate(dx, yy, at(off)); b.add(k, q, 0, 0.6, 3, 0, -s * PI / 2, 0); };
+      add(shell ? 'shellTrim' : 'trim', lancetFace(1.4, h + 0.45), y - 0.2, 0.08); add('g' + c, lancetFace(1.05, h), y, 0.2);
+    }
+    // one long wing deck down each side, breaking out into swept stern wings
+    b.add('hull', plate([[4, -40], [8.6, -25], [11.8, -12], [13.4, 8], [15.6, 24], [21.5, 42], [22, 50], [14, 45.5], [5, 47]], 0.9, 0.2), 0, -0.4, 0, 0, 0, 0, s, 1, 1);
+    b.add('dark', plate([[9.6, 12], [13, 16], [14.6, 25], [19.6, 41], [13.6, 41.5], [8.4, 41.5]], 0.12, 0.04), 0, 0.22, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', coneUp(0.8, 10.5, 6), s * 21.4, -0.3, 45.4, 0.5, 0, 0);
+    b.add('trim', coneUp(0.3, 2, 6), s * 21.4, 8.1, 50, 0.5, 0, 0);
+    b.add('accent', new THREE.SphereGeometry(0.8, 8, 6), s * 21.8, -0.4, 41.4);
+    for (const z of [-9.4, 7.6, 11.4]) buttress(b, s, H, z, 8.6 - Math.max(0, z - 7) * 0.4, 12.2, u);
+    // west towers with raked spires
+    b.add('hull', west, s * 7.4, 0, 0); b.add('hull', west, s * 7.4, 0, 0, 0, 0, 0, -1, 1, 1);
+    b.add('trim', new THREE.CylinderGeometry(1.75, 1.35, 0.5, 14), s * 7.4, 12.5, -14, 0, 0, 0, 1, 1, 1.3);
+    b.add('dark', coneUp(1.45, 11, 6), s * 7.4, 12.6, -14, 0.34, 0, 0);
+    b.add('trim', coneUp(0.32, 2, 6), s * 7.4, 22, -10.7, 0.34, 0, 0);
+    b.add('glow', new THREE.SphereGeometry(0.45, 8, 6), s * 7.4, 24.1, -9.95);
+    // the great spire over the crossing
+    b.add('hull', fin, 0, 0, 0, 0, 0, 0, s, 1, 1);
+    b.add('hull', coneUp(0.45, 6, 6), s * 2.6, 13.4, 5, 0.34, 0, 0);
+  }
+  b.add('trim', new THREE.CylinderGeometry(1.8, 1.3, 0.6, 14), 0, 19, 4, 0, 0, 0, 1, 1, 1.35);
+  b.add('dark', coneUp(1.5, 17, 6), 0, 19.1, 4, 0.34, 0, 0);
+  b.add('trim', coneUp(0.38, 2.8, 6), 0, 33.6, 9.15, 0.34, 0, 0);
+  b.add('glow', new THREE.SphereGeometry(0.65, 8, 6), 0, 36.5, 10.2);
+  // gun mounts on the deck, then the organ
+  for (const z of [-30, 28]) { b.add('hull', new THREE.CylinderGeometry(3.4, 4.4, 4.0, 18), 0, 3.9, z); b.add('trim', new THREE.CylinderGeometry(3.6, 3.4, 0.4, 18), 0, 5.75, z); }
+  b.add('hull', cylZ(5.0, 5.6, 5, 24), 0, 0.2, 50, 0, 0, 0, 1, 0.72, 1); b.add('trim', torusZ(5.0, 0.3, 6, 32), 0, 0.2, 52.5, 0, 0, 0, 1, 0.72, 1);
+  organPipes(b, 0, 1.7, 50, 9, 0.62, 7.8, 10, 4); organPipes(b, 0, -0.1, 50, 7, 0.62, 7.0, 8.5, 4); organPipes(b, 0, -1.9, 50, 5, 0.62, 5.0, 7, 4);
+  const out = finishF(b, M), aft = [0, 0, 1, 22], R = { elMin: -6, elMax: 90, cones: [aft] };
+  // the cathedral stands between the two deck turrets: neither can shoot through it
+  out.turrets = mountTurrets(out.body, M, LANCE_EYE, [
+    { id: 'fore', label: 'FORE', mount: 'top', pos: [0, 5.8, -30], scale: 1.6, barrels: 3, heavy: true, rules: { ...R, sectors: [[142, -142, -90, 20]] } },
+    { id: 'aft', label: 'AFT', mount: 'top', pos: [0, 5.8, 28], scale: 1.4, rules: { ...R, sectors: [[-34, 34, -90, 20]] } },
+    { id: 'belly1', label: 'BELLY 1', mount: 'belly', pos: [0, -5.8, -22], scale: 1.4, rules: R },
+    { id: 'belly2', label: 'BELLY 2', mount: 'belly', pos: [0, -6.0, 30], scale: 1.4, rules: R },
+  ]);
+  out.body.position.copy(LANCE_EYE).negate();   // the pilot's eye at the origin, like the Lance
+  out.length = 113;
   return out;
 }
 

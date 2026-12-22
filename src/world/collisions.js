@@ -128,12 +128,12 @@ export function createCollisions(ctx) {
     const p = ctx.player;
     if (p && !p.dead && (!ctx.game || ctx.game.state === 'playing')) {
       const b = bodies[k++]; b.e = null; b.pos = ctx.ship.position; b.quat = ctx.ship.quaternion;
-      const cls = ctx.shipClass || 'talon'; b.shape = shipShape(cls); b.mass = massOf(cls); b.vel.copy(ctx.flight.state.velocity);
+      const cls = ctx.shipClass || 'talon'; b.shape = shipShape(cls, p.faction); b.mass = massOf(cls); b.vel.copy(ctx.flight.state.velocity);
     }
     for (const e of ctx.fighters.all) {
       if (!e || e.dead || !e.active || k >= bodies.length) continue;
       const b = bodies[k++]; b.e = e; b.pos = e.position; b.quat = e.quaternion;
-      b.shape = shipShape(e.cls); b.mass = massOf(e.cls); b.vel.copy(e.velocity);
+      b.shape = shipShape(e.cls, e.faction); b.mass = massOf(e.cls); b.vel.copy(e.velocity);
     }
     return k;
   }
