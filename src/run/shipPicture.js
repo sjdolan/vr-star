@@ -13,7 +13,8 @@ export function createShipPictures(ctx, w, h) {
   const VIEW = new THREE.Vector3(-0.62, 0.4, -0.85).normalize();   // from the front, a little to one side and above
 
   function photograph(cls, faction) {
-    const renderer = ctx.renderer, ink = ctx.ink, W = w * 2, H = h * 2;   // (taken at twice the size, then shrunk: smoother edges)
+    // (the BOTH EYES trial renderer cannot hand its pixels back straight away: borrow a small standard one for the photo)
+    const renderer = ctx.multiview ? new THREE.WebGLRenderer({ antialias: false }) : ctx.renderer, ink = ctx.ink, W = w * 2, H = h * 2;   // (taken at twice the size, then shrunk: smoother edges)
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x2a2440, 1.5));
     const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(-0.3, 0.9, -0.6); scene.add(sun);
@@ -33,7 +34,7 @@ export function createShipPictures(ctx, w, h) {
     const half = Math.max(size.y, size.x * H / W) / 2 * 1.12;   // (a little air all round)
     cam.top = mid.y + half; cam.bottom = mid.y - half; cam.right = mid.x + half * W / H; cam.left = mid.x - half * W / H; cam.updateProjectionMatrix();
 
-    const forget = ink ? ink.dress(model.root) : null;   // the comic ink look, if it is on
+    const forget = ink && ink.dress ? ink.dress(model.root) : null;   // the comic ink look, if it is on
     const target = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
     target.texture.colorSpace = THREE.SRGBColorSpace;
     const was = { xr: renderer.xr.enabled, target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
@@ -48,6 +49,7 @@ export function createShipPictures(ctx, w, h) {
       if (forget) forget();
       target.dispose();
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });   // (graphics memory only: a shared shape is simply uploaded again)
+      if (ctx.multiview) { renderer.dispose(); renderer.forceContextLoss(); }
     }
     const big = document.createElement('canvas'); big.width = W; big.height = H;
     const img = new ImageData(W, H);
