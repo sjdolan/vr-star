@@ -9,6 +9,9 @@
 // play(s, I) gets s = { inBar, bar, loop, chord, track } and I = the instruments:
 //   I.hat(vol, open)  I.bass(midi, lenSteps, bright)  I.pad(tones, lenSteps)  I.arp(midi, vol, voice)
 //   I.lead(midi, lenSteps, vol)  I.tom(midi)
+// plus the faction tracks' instruments (choir, brass, upright bass...), listed in factionVoices.js.
+// A track with `swing` plays its odd sixteenths late by that fraction of a step; the kick and snare stay put.
+// `level` trims a dense track so all of them come out about as loud as each other.
 // Chords are MIDI numbers: bass note + chord tones. Nothing here copies an existing tune: the chord
 // loops are common ones and the melodies were written for this game.
 // ---------------------------------------------------------------------------
@@ -147,6 +150,207 @@ export const TRACKS = [
       const ARP = [0, 2, 1, 3, 0, 2, 1, 3, 0, 2, 1, 3, 2, 1, 0, 1];
       if (!fill && (loop > 0 || bar >= 2)) I.arp(chord.tones[ARP[inBar]] + (bar % 2 ? 12 : 0), inBar % 4 === 0 ? 0.17 : 0.11);
       if (loop % 2 === 1) playMelody(this.melody, s, I, 0.1);
+    },
+  },
+
+  // --- The faction tracks: synthwave underneath, with a little of each faction's own music folded in. ---
+  // Each one changes over four times round the chords (`loop % 4`), then starts that cycle again.
+
+  // 5. Off-Beat Syndicate: smoky jazz in C minor. Swung, with a walking bass, a ride cymbal and chords that land off the beat.
+  {
+    name: 'Fashionably Late', bpm: 84, faction: 'syndicate', level: 0.75, swing: 0.33,
+    bars: [
+      { bass: 36, tones: [51, 55, 58, 62] },  // Cm9
+      { bass: 36, tones: [51, 55, 58, 62] },  // Cm9
+      { bass: 29, tones: [56, 60, 63, 67] },  // Fm9
+      { bass: 36, tones: [51, 55, 58, 62] },  // Cm9
+      { bass: 32, tones: [54, 58, 60, 65] },  // Ab13
+      { bass: 31, tones: [53, 59, 63, 70] },  // G7, sharp nine: the sour one
+      { bass: 36, tones: [51, 55, 58, 62] },  // Cm9
+      { bass: 31, tones: [53, 59, 63, 70] },  // G7 (back to Cm)
+    ],
+    walk: [                                   // eight notes a bar, each bar's last note leaning into the next chord
+      [36, 39, 43, 45, 46, 45, 43, 39], [36, 38, 39, 43, 48, 46, 43, 42],
+      [41, 44, 48, 50, 51, 48, 44, 37], [36, 39, 43, 46, 48, 46, 43, 45],
+      [44, 48, 51, 54, 51, 48, 45, 44], [43, 47, 50, 53, 55, 53, 47, 37],
+      [36, 39, 43, 45, 46, 45, 43, 44], [43, 45, 47, 50, 53, 50, 47, 37],
+    ],
+    melody: [
+      [[2, 67, 2], [4, 70, 3], [7, 72, 6]],
+      [[2, 75, 1], [3, 74, 1], [4, 72, 2], [6, 70, 2], [8, 67, 6]],
+      [[2, 68, 2], [4, 72, 3], [7, 75, 6]],
+      [[2, 74, 1], [3, 72, 1], [4, 70, 2], [6, 67, 1], [7, 66, 1], [8, 63, 6]],
+      [[0, 72, 3], [3, 75, 3], [6, 78, 2], [8, 77, 6]],
+      [[2, 74, 2], [4, 71, 2], [6, 68, 2], [8, 67, 3], [11, 65, 3]],
+      [[0, 63, 2], [2, 67, 1], [3, 70, 1], [4, 72, 9]],
+      [[8, 74, 2], [10, 70, 1], [11, 68, 1], [12, 67, 4]],
+    ],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4;
+      const trio = round === 3 && bar < 4;                       // the synths sit out: just bass, ride and horn
+      if (inBar % 8 === 0 || inBar % 4 === 2 || inBar % 8 === 7 || inBar % 8 === 4) I.ride(inBar % 8 === 4 ? 0.19 : inBar % 2 ? 0.09 : 0.14);
+      if (inBar % 2 === 0) I.upright(this.walk[bar][inBar / 2], 2, 1.05);
+      const COMP = bar % 2 ? [2, 7, 14] : [3, 10];
+      if (COMP.includes(inBar)) I.keys(chord.tones, inBar === 10 ? 5 : 2.5, 0.2);
+      if (!trio && inBar === 0 && (round > 0 || bar >= 2)) I.pad(chord.tones, 16);
+      if (!trio && round >= 1 && inBar % 8 === 6) I.bass(chord.bass + 12, 1.4, true);
+      const ARP = [0, 2, 1, 3, 2, 1, 3, 2, 0, 2, 1, 3, 2, 3, 1, 2];
+      if (!trio && (round >= 2 || (round === 0 && bar >= 4))) I.arp(chord.tones[ARP[inBar]] + 12, inBar % 4 === 0 ? 0.11 : 0.07, 'pluck');
+      // the tune: the horn, then horn and synth trading two bars each, then the horn again
+      const synthTurn = round === 2 && bar % 4 >= 2;
+      if (round > 0) for (const [st, midi, len] of this.melody[bar]) if (st === inBar) { if (synthTurn) I.lead(midi, len * 0.9, 0.13); else I.horn(midi, len * 0.9, 0.4); }
+    },
+  },
+
+  // 6. Pulsar Choir: evensong in D minor. An organ, a tolling bell and a chant that becomes a canon (the second voices
+  //    sing the same line two beats behind, like the Choir's pilots taking their shots in turn).
+  {
+    name: 'Neutron Vespers', bpm: 80, faction: 'choir', level: 0.75,
+    bars: [
+      { bass: 26, tones: [57, 62, 65, 69] },  // Dm
+      { bass: 34, tones: [58, 62, 65, 70] },  // Bb
+      { bass: 31, tones: [58, 62, 67, 70] },  // Gm
+      { bass: 36, tones: [55, 60, 64, 67] },  // C
+      { bass: 29, tones: [57, 60, 65, 69] },  // F
+      { bass: 34, tones: [58, 62, 65, 70] },  // Bb
+      { bass: 31, tones: [58, 62, 67, 70] },  // Gm
+      { bass: 26, tones: [57, 62, 66, 69] },  // D major: the old church ending
+    ],
+    // Each half bar still fits when the second voices sing it half a bar later: change one and check both.
+    melody: [
+      [[0, 69, 6], [6, 72, 2], [8, 74, 8]],
+      [[0, 77, 6], [6, 76, 2], [8, 74, 8]],
+      [[0, 70, 6], [6, 69, 2], [8, 67, 8]],
+      [[0, 76, 6], [6, 74, 2], [8, 72, 8]],
+      [[0, 69, 6], [6, 72, 2], [8, 77, 8]],
+      [[0, 74, 6], [6, 72, 2], [8, 70, 8]],
+      [[0, 67, 6], [6, 69, 2], [8, 74, 8]],
+      [[0, 66, 6], [6, 67, 2], [8, 69, 8]],
+    ],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4;
+      const bare = round === 3 && bar < 4;                       // voices, bell and drums alone
+      if (inBar === 0 && bar % 4 === 0) I.toll(62, 0.38);
+      if (inBar === 0) {
+        if (bare || round === 0) I.choir(chord.tones.slice(0, 3), 15, 0.36, 'o');
+        if (!bare) I.pad(chord.tones, 16);
+        if (!bare && (round > 0 || bar >= 4)) I.organ([chord.bass + 12, ...chord.tones], 15, 0.022);
+      }
+      if (!bare) {
+        if (inBar % 4 === 2) I.hat(0.1); else if (inBar % 2 && round >= 1) I.hat(0.03);
+        if (round < 2) { if (inBar === 0) I.bass(chord.bass, 7.5); else if (inBar === 8) I.bass(chord.bass, 6); }
+        else if (inBar % 2 === 0) I.bass(chord.bass + (inBar % 8 === 6 ? 12 : 0), 1.8);
+        const BELL = [0, -1, 2, -1, 3, -1, 1, -1, 2, -1, 3, -1, 1, -1, 2, 3];
+        if (round >= 1 && BELL[inBar] >= 0) I.arp(chord.tones[BELL[inBar]] + 12, inBar % 4 === 0 ? 0.1 : 0.07, 'bell');
+      }
+      if (round >= 1) for (const [st, midi, len] of this.melody[bar]) if (st === inBar) {
+        I.choir([midi], len * 0.95, 0.5, 'a');
+        if (round === 3 && !bare) I.lead(midi, len * 0.95, 0.06);
+      }
+      if (round >= 2) {                                          // the canon, an octave down
+        const from = inBar >= 8 ? bar : (bar + 7) % 8, first = round === 2 && bar === 0 && inBar < 8;
+        if (!first) for (const [st, midi, len] of this.melody[from]) if ((st + 8) % 16 === inBar) I.choir([midi - 12], len * 0.95, 0.42, 'a');
+      }
+    },
+  },
+
+  // 7. Metronome Authority: a strict march in D minor. A ticking metronome, baroque strings running round the circle of
+  //    fifths, side drum, timpani and a brass fanfare. Nothing in it is ever early or late.
+  {
+    name: 'Tempo Giusto', bpm: 90, faction: 'authority', level: 0.86,
+    bars: [
+      { bass: 26, tones: [57, 62, 65, 69] },  // Dm
+      { bass: 31, tones: [58, 62, 67, 70] },  // Gm
+      { bass: 36, tones: [55, 60, 64, 67] },  // C
+      { bass: 29, tones: [57, 60, 65, 69] },  // F
+      { bass: 34, tones: [58, 62, 65, 70] },  // Bb
+      { bass: 28, tones: [55, 58, 64, 67] },  // E diminished
+      { bass: 33, tones: [57, 61, 64, 69] },  // A
+      { bass: 33, tones: [55, 61, 64, 69] },  // A7 (back to Dm)
+    ],
+    melody: [
+      [[0, 69, 3], [3, 69, 1], [4, 74, 4], [8, 77, 3], [11, 76, 1], [12, 74, 4]],
+      [[0, 74, 3], [3, 72, 1], [4, 70, 4], [8, 67, 8]],
+      [[0, 67, 3], [3, 67, 1], [4, 72, 4], [8, 76, 3], [11, 74, 1], [12, 72, 4]],
+      [[0, 72, 3], [3, 70, 1], [4, 69, 4], [8, 65, 8]],
+      [[0, 74, 3], [3, 74, 1], [4, 77, 4], [8, 74, 3], [11, 72, 1], [12, 70, 4]],
+      [[0, 70, 3], [3, 69, 1], [4, 67, 4], [8, 76, 8]],
+      [[0, 73, 3], [3, 73, 1], [4, 76, 4], [8, 79, 3], [11, 77, 1], [12, 76, 4]],
+      [[0, 73, 8], [8, 69, 3], [11, 71, 1], [12, 73, 4]],
+    ],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4;
+      const parade = round === 3 && bar < 4;                     // drums and brass alone, before everything returns
+      if (inBar % 2 === 0) I.tick(inBar % 4 === 0 ? 0.2 : 0.11, inBar === 0);
+      const MARCH = [0.36, 0, 0, 0.18, 0.36, 0, 0.22, 0.22, 0.36, 0, 0, 0.18, 0.36, 0.14, 0.22, 0.14];
+      const roll = bar % 4 === 3 && inBar >= 8;
+      if (round > 0 || bar >= 2) { const v = roll ? 0.12 + (inBar - 8) * 0.036 : MARCH[inBar]; if (v) I.side(v); }
+      const drum = chord.bass < 31 ? chord.bass + 12 : chord.bass;
+      if ((round > 0 || bar >= 4) && (inBar === 0 || (parade && inBar === 8) || (roll && inBar >= 12))) I.timpani(drum, inBar === 0 ? 0.8 : 0.55);
+      if (!parade) {
+        if (inBar % 2 === 0) I.bass(chord.bass, 1.5, true);
+        if (inBar === 0 && (round > 0 || bar >= 4)) I.pad(chord.tones, 16);
+        const BOW = [3, 1, 2, 1, 3, 1, 2, 1, 3, 2, 1, 2, 3, 2, 1, 0];
+        if (round > 0 || bar >= 2) I.strings(chord.tones[BOW[inBar]] + 12, 1, inBar % 4 === 0 ? 0.19 : 0.13);
+        if (round === 2 && inBar % 4 === 0) I.arp(chord.tones[[0, 1, 2, 3][inBar / 4]] + 12, 0.17);
+      }
+      if (round === 1 || round === 3) for (const [st, midi, len] of this.melody[bar]) if (st === inBar) {
+        I.brass([midi, midi - 12], len * 0.88, 0.15);
+        if (round === 3 && !parade) I.lead(midi, len * 0.88, 0.05);
+      }
+      if (round === 2) playMelody(this.melody, s, I, 0.13);      // the synths have the fanfare this time, over brass chords
+      if (round === 2 && (inBar === 0 || inBar === 3 || inBar === 8)) I.brass(chord.tones.slice(0, 3).map((m) => m - 12), inBar === 3 ? 1 : 2, 0.09);
+    },
+  },
+
+  // 8. Synthwave Collective: the pure thing, and the brightest, in D major. It is built the way a loop station is, one part at a
+  //    time: arp, square-wave bass, bit-crusher, then a saw lead, with a bass drop in the middle.
+  {
+    name: 'Nobody Owns the Beat', bpm: 88, faction: 'collective', level: 0.78,
+    bars: [
+      { bass: 35, tones: [54, 59, 62, 66] },  // Bm
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 38, tones: [57, 62, 66, 69] },  // D
+      { bass: 33, tones: [57, 61, 64, 69] },  // A
+      { bass: 31, tones: [55, 59, 62, 67] },  // G
+      { bass: 33, tones: [57, 61, 64, 69] },  // A
+      { bass: 35, tones: [54, 59, 62, 66] },  // Bm
+      { bass: 33, tones: [57, 61, 64, 69] },  // A
+    ],
+    melody: [
+      [[0, 74, 3], [3, 76, 3], [6, 78, 4], [10, 76, 2], [12, 74, 4]],
+      [[0, 74, 3], [3, 71, 3], [6, 74, 10]],
+      [[0, 78, 3], [3, 81, 3], [6, 78, 4], [10, 76, 2], [12, 74, 4]],
+      [[0, 76, 12], [12, 73, 4]],
+      [[0, 74, 3], [3, 76, 3], [6, 78, 4], [10, 79, 2], [12, 78, 4]],
+      [[0, 76, 3], [3, 73, 3], [6, 76, 10]],
+      [[0, 78, 3], [3, 81, 3], [6, 83, 6], [12, 81, 4]],
+      [[0, 81, 3], [3, 78, 3], [6, 76, 10]],
+    ],
+    play(s, I) {
+      const { inBar, bar, chord } = s, round = s.loop % 4, intro = round === 0;
+      const breakdown = round === 2 && bar < 4, full = !breakdown;
+      const UP = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 1, 2];
+      I.arp(chord.tones[UP[inBar]] + (bar % 2 ? 12 : 0), inBar % 4 === 0 ? 0.17 : 0.11);
+      if (full && (!intro || bar >= 2) && inBar % 2 === 0) I.squareBass(chord.bass + (inBar % 8 === 6 ? 12 : 0), 1.7, 0.7);
+      if (!intro || bar >= 4) { if (inBar === 0) I.pad(chord.tones, 16); }
+      if (full && (!intro || bar >= 4)) I.hat(inBar % 4 === 2 ? 0.14 : inBar % 2 ? 0.05 : 0.03, inBar % 4 === 2);
+      if ((breakdown || round === 3 || (intro && bar >= 6)) && inBar % 2 === 0) I.crush(chord.tones[[3, 1, 2, 0, 3, 2, 1, 2][inBar / 2]] + 12, 0.13);
+      if (round === 2 && bar === 2 && inBar === 0) I.riser(32, 0.16);
+      if (breakdown && bar === 3 && inBar >= 8) I.tom(45 + (inBar - 8));
+      if (round === 2 && bar === 4 && inBar === 0) I.bassDrop(0.6);
+      if (bar === 7 && inBar >= 12 && !breakdown) I.tom(50 - (inBar - 12) * 3);
+      if (round === 1 || round === 3 || (round === 2 && bar >= 4)) {
+        const line = this.melody[bar], k = line.findIndex(([st]) => st === inBar);
+        if (k >= 0) {
+          const [, midi, len] = line[k], before = k ? line[k - 1][1] : midi;
+          I.superSaw(midi, len * 0.92, 0.105, before);
+          if (round === 3) {                                     // a second saw below it, on the nearest chord note
+            let low = midi - 3; while (!chord.tones.some((n) => (n - low) % 12 === 0)) low--;
+            I.superSaw(low, len * 0.92, 0.06, low);
+          }
+        }
+      }
     },
   },
 ];
