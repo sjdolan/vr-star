@@ -26,8 +26,12 @@ import { placeFor } from './places.js';
 import { ITEM_IDS, fits, priceOf, creditMult, maxLevel } from './items.js';
 import { createFleet } from './fleet.js';
 import { createVault } from './vault.js';
+import { createCareer } from './career.js';
+import { readSave } from './saves.js';
 
-const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors; an older save starts a fresh run)
+const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
+// How to bring an older save up to date: MIGRATE[2] = (d) => { ...; d.v = 3; }. Raising VERSION without a step here ends the run a player has in progress.
+const MIGRATE = {};
 
 export function createRun(ctx) {
   const R = CONFIG.run;
@@ -39,17 +43,21 @@ export function createRun(ctx) {
     get data() { return data; },
     inMission: false,
     last: null,
-    best: JSON.parse(load(BEST) || 'null') || { money: 0, missions: 0, victories: 0, runs: 0 },
+    best: null,
     get mission() { return mission; },
     get sectorDef() { return R.sectors[data.sectorIdx]; },
   };
   ctx.run = run;
   createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
   run.vault = createVault(run);   // ships kept between runs
+  run.career = createCareer();    // XP, ranks and the free starting ship
+  const readBest = () => { run.best = { money: 0, missions: 0, victories: 0, runs: 0, ...readSave(BEST) }; };
+  readBest();
+  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); readBest(); };   // a backup was loaded: read everything again
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
-    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: R.startShip, money: 0, hullFrac: 1, over: false, pending: null,
+    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null,
       standing: { authority: 0, syndicate: 0 }, story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
@@ -60,6 +68,7 @@ export function createRun(ctx) {
   const save = () => store(KEY, JSON.stringify(data));
   run.save = save;
   function validSave(d) {
+    while (d && d.v < VERSION && MIGRATE[d.v]) MIGRATE[d.v](d);
     return d && d.v === VERSION && d.sector && Array.isArray(d.sector.rows) && R.sectors[d.sectorIdx] && !d.over && Number.isFinite(d.money) && Number.isFinite(d.hullFrac);
   }
   run.hasSave = () => { try { return validSave(JSON.parse(load(KEY) || 'null')); } catch (e) { return false; } };
@@ -69,7 +78,7 @@ export function createRun(ctx) {
     run.vault.recall();
     data = fresh(); run.initFleet(data); buildSector(); run.last = null;
     data.story = ['intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
-    data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
+    data.pending = { type: 'reward', offers: pickOffers(run.career.has('offers') ? R.career.rankOffers : R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
     data.muster = run.vault.ships.length > 0;   // ships in storage: first choose which of them come along (run.muster)
     save();
     ctx.entities.emit('runStart', {});
@@ -101,7 +110,7 @@ export function createRun(ctx) {
   };
   // however a run ends, the ships from storage that are still in one piece go home
   const sendHome = () => { for (const s of data.fleet) if (s.vault) run.vault.home(s.vault, s.items); };
-  run.abandon = () => { if (data && !data.over) sendHome(); data = null; store(KEY, null); run.last = null; };
+  run.abandon = () => { if (!data && run.hasSave()) run.resume(); if (data && !data.over) sendHome(); data = null; store(KEY, null); run.last = null; };
 
   // --- Money ---
   function pay(amount) {
@@ -125,6 +134,9 @@ export function createRun(ctx) {
     else if (e.heavy) { mission.onBeat++; pay(R.money.onBeat); }
     else pay(R.money.hit);
   });
+  // your timing, for the XP: every trigger press counts (a miss while jammed too)
+  ctx.entities.on('rhythmShot', (e) => { if (run.inMission && mission) mission.shots[e.grade]++; });
+  for (const miss of ['rhythmMiss', 'rhythmJammed']) ctx.entities.on(miss, () => { if (run.inMission && mission) mission.misses++; });
   ctx.entities.on('enemyDestroyed', (e) => {
     if (!run.inMission || !mission || !e.byPlayer) return;
     mission.kills++; pay(R.money.kill);
@@ -135,7 +147,7 @@ export function createRun(ctx) {
   run.placeOf = (node) => placeFor(node, run.sectorDef, data.seed);
   run.specFor = (kind, row = 0) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras());
   run.startMission = (node) => {
-    mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0 };
+    mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row);
     mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
@@ -159,6 +171,7 @@ export function createRun(ctx) {
     const m = mission, node = m.node;
     run.inMission = false;
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
+    const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
     if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
@@ -205,6 +218,7 @@ export function createRun(ctx) {
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       finishRun(false);
     }
+    out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m);
     out.total = data.money;
     run.last = out; mission = null;
     ctx.entities.emit('runMissionEnd', out);
@@ -239,7 +253,7 @@ export function createRun(ctx) {
   // --- Items: rewards, the trader and the repair dock ---
   const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
   function shuffled(arr) { const r = rng(), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  function pickOffers(n) { return shuffled(ITEM_IDS.filter((id) => run.fitChoices(id).length)).slice(0, n); }
+  function pickOffers(n) { return shuffled(ITEM_IDS.filter((id) => run.career.has('item:' + id) && run.fitChoices(id).length)).slice(0, n); }
   // (a second level costs more, so the price depends on the ship; without one: the cheapest fit)
   run.itemPrice = (id, s = null) => Math.round(priceOf(id, s ? run.nextLevel(id, s) : Math.min(maxLevel(id), ...run.fitChoices(id).map((x) => run.nextLevel(id, x))), data.sectorIdx) * run.priceMult() / 5) * 5;
   // what a shelf entry costs: an upgrade, a ship, the Teleporter or a pilot for hire (prices rise by sector; standing with the owner helps)

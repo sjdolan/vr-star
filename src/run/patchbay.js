@@ -1,0 +1,194 @@
+// ---------------------------------------------------------------------------
+// patchbay.js - THE PATCHBAY: the campaign's home screen between runs (design doc phase 7).
+//
+//   ctx.openPatchbay() shows it (the title's CAMPAIGN, the sector map's and the results screen's PATCHBAY button); ctx.game.state is
+//   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in,
+//   continue / new run, and the backup file (run/saves.js).
+//   Up / down / left / right and Enter / A / trigger, or click / point at a button. Esc / B: the title screen.
+// ---------------------------------------------------------------------------
+import { CONFIG } from '../config.js';
+import { createMenuPanel } from '../ui/menuPanel.js';
+import { ITEMS, CAT_COL } from './items.js';
+import { shipLabel } from './fleet.js';
+import { protect, downloadBackup, chooseBackup, applyBackup } from './saves.js';
+
+const W = 1280, H = 960;
+const PINK = '#ff8af0', GOLD = '#ffe27a', CYAN = '#35e0ff', GREEN = '#5dff8a', VIOLET = '#b59bff', DIM = '#7fb6d6', RED = '#ff7a6a';
+
+// what a rank brings, in words
+export function unlockName(u) {
+  const [type, id] = u.split(':');
+  if (type === 'ship') return `start in the ${shipLabel(id)}`;
+  if (type === 'item') return ITEMS[id].name;
+  if (type === 'offers') return `${CONFIG.run.career.rankOffers} starting upgrades to pick from`;
+  return `${id} cockpit paint`;
+}
+
+export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
+  const L = CONFIG.launch, game = ctx.game, C = CONFIG.run.career;
+  let sel = 'go', key = '', sure = null, note = null, backup = null, safe = null, up = false;   // sure = the button that waits for a second press; note = { text, col }
+
+  // --- the buttons: rows of { id, label, sub, col, do } ---
+  function rows() {
+    const save = run.summary(), career = run.career, more = career.starters.length > 1;
+    const sector = save && CONFIG.run.sectors[save.sectorIdx];
+    const top = [];
+    if (save) top.push({ id: 'go', label: 'CONTINUE RUN', sub: `${sector.name || 'Sector ' + (save.sectorIdx + 1)}, ${save.stats.missions} missions won`, col: GREEN, do: () => leave(() => ctx.openRun()) });
+    top.push({ id: save ? 'new' : 'go', label: save && sure === 'new' ? 'END IT AND START AGAIN?' : 'NEW RUN', sub: save ? (sure === 'new' ? 'Press again: the run in progress is lost' : 'Ends the run in progress') : 'From the galaxy\'s rim to its core', col: save ? (sure === 'new' ? RED : CYAN) : GREEN, do: startNew });
+    top.push({ id: 'ship', label: `START IN: ${shipLabel(career.starter)}`, sub: more ? 'Press to change your free ship' : 'More free ships come with your rank', col: more ? VIOLET : DIM, do: nextStarter });
+    const low = [
+      { id: 'save', label: 'SAVE BACKUP', col: DIM, do: saveFile },
+      { id: 'load', label: backup ? 'REPLACE EVERYTHING?' : 'LOAD BACKUP', col: backup ? RED : DIM, do: loadFile },
+      { id: 'title', label: 'TITLE MENU', col: DIM, do: () => leave(() => ctx.openTitle()) },
+    ];
+    const place = (list, y, h) => { const w = (W - 80 - (list.length - 1) * 18) / list.length; list.forEach((b, i) => { b.rect = { x: 40 + i * (w + 18), y, w, h }; }); return list; };
+    return [place(top, 706, 98), place(low, 820, 62)];
+  }
+  const all = () => rows().flat();
+  const current = () => all().find((b) => b.id === sel) || all()[0];
+
+  // --- what they do ---
+  function leave(then) { P.mesh.visible = false; up = false; then(); }
+  function startNew() {
+    if (run.hasSave() && sure !== 'new') { sure = 'new'; return; }
+    leave(() => { run.abandon(); ctx.openRun(); });
+  }
+  function nextStarter() {
+    const s = run.career.starters;
+    if (s.length > 1) run.career.setStarter(s[(s.indexOf(run.career.starter) + 1) % s.length]);
+    else note = { text: `The ${shipLabel(C.starters[1])} is yours at ${C.ranks[1].xp} XP.`, col: VIOLET };
+  }
+  // The browser's file windows need a real click or key press, and cannot open inside VR.
+  function filesWork() {
+    const xr = ctx.renderer.xr.isPresenting, a = navigator.userActivation;
+    if (!xr && (!a || a.isActive)) return true;
+    note = { text: xr ? 'Leave VR first: backup files open on the flat page, with the pointer.' : 'Use the mouse or keyboard for this one: the browser will not open files for a game pad.', col: GOLD };
+    return false;
+  }
+  function saveFile() {
+    if (!filesWork()) return;
+    downloadBackup(); note = { text: 'Backup sent to your downloads. It also works on another device.', col: GREEN };
+  }
+  function loadFile() {
+    if (backup) {
+      const done = applyBackup(backup.data);
+      if (done) run.reload();
+      note = done ? { text: 'Backup loaded.', col: GREEN } : { text: 'The browser would not store it. Nothing was changed.', col: RED };
+      backup = null; return;
+    }
+    if (!filesWork()) return;
+    chooseBackup((r) => {
+      if (game.state !== 'patchbay') return;
+      key = '';
+      if (r.error) { note = { text: r.error, col: RED }; return; }
+      const i = r.info, n = (v, one) => `${v} ${one}${v === 1 ? '' : 's'}`;
+      backup = r; sel = 'load';
+      note = { text: `Backup${i.when ? ' from ' + i.when.toLocaleDateString() : ''}: ${i.xp} XP, ${n(i.ships, 'stored ship')}${i.run ? ', a run in progress' : ''}. It replaces what is here now.`, col: GOLD };
+    });
+  }
+  function press(b) {
+    audio.start(); audio.select();
+    if (b.id !== 'new') sure = null;
+    if (b.id !== 'load') backup = null;
+    note = null; sel = b.id; key = '';
+    b.do();
+  }
+  function choose(id) { if (id === sel) return; sel = id; sure = null; if (id !== 'load' && backup) { backup = null; note = null; } audio.select(); }
+
+  const at = (p) => all().find((b) => P.inR(b.rect, p));
+  const P = createMenuPanel({
+    ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
+    isOpen: () => game.state === 'patchbay',
+    onClick: (p) => { const b = at(p); if (b) press(b); },
+    onHover: (p) => { const b = at(p); if (b) choose(b.id); },
+  });
+  const { g, text, rrect } = P;
+  const fit = (s, w, px, weight = 'bold') => { for (; px > 12; px--) { g.font = `${weight} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; if (g.measureText(s).width <= w) break; } return px; };
+  const cut = (s, w, px) => { g.font = `normal ${px}px system-ui, "Segoe UI", Roboto, sans-serif`; let t = s; while (t && g.measureText(t === s ? t : t + '...').width > w) t = t.slice(0, -1); return t === s ? s : t.trimEnd() + '...'; };
+  const box = (x, y, w, h, col) => { g.fillStyle = 'rgba(12,28,58,0.72)'; rrect(x, y, w, h, 18); g.fill(); g.strokeStyle = col; g.lineWidth = 2; rrect(x, y, w, h, 18); g.stroke(); };
+  const bar = (x, y, w, h, f, col) => { g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x, y, w, h, h / 2); g.fill(); g.fillStyle = col; rrect(x, y, Math.max(h, w * f), h, h / 2); g.fill(); };
+
+  function drawRanks() {
+    const x = 40, y = 112, w = 690, k = run.career, next = k.next;
+    box(x, y, w, 520, 'rgba(255,138,240,0.6)');
+    text(k.title, x + 26, y + 42, 34, '#ffffff', 'left');
+    text(next ? `${k.xp} / ${next.xp} XP` : `${k.xp} XP`, x + w - 26, y + 42, 26, PINK, 'right');
+    bar(x + 26, y + 70, w - 52, 14, k.progress, PINK);
+    C.ranks.forEach((r, i) => {
+      const cy = y + 124 + i * 56, got = i <= k.rank, now = i === k.rank;
+      if (now) { g.fillStyle = 'rgba(255,138,240,0.16)'; rrect(x + 14, cy - 26, w - 28, 52, 12); g.fill(); }
+      g.globalAlpha = got || i === k.rank + 1 ? 1 : 0.62;
+      text(got ? '\u2713' : '\u25cb', x + 42, cy, 24, got ? GREEN : DIM);
+      text(r.name, x + 70, cy - 11, 20, got ? '#ffffff' : '#c4dcea', 'left');
+      const what = r.unlocks.length ? r.unlocks.map(unlockName).join('  +  ') : `the ${shipLabel(CONFIG.run.startShip)} and 15 upgrades`;
+      text(what, x + 70, cy + 13, fit(what, w - 190, 18, 'normal'), got ? '#d8ccff' : '#9fc0d2', 'left', 'normal');
+      text(`${r.xp} XP`, x + w - 30, cy, 18, got ? '#e8c8f4' : DIM, 'right', 'normal');
+      g.globalAlpha = 1;
+    });
+  }
+  function drawStore() {
+    const x = 750, y = 112, w = 490, ships = run.vault.ships, b = run.best;
+    box(x, y, w, 390, 'rgba(181,155,255,0.6)');
+    text('SHIPS IN STORAGE', x + 26, y + 38, 26, VIOLET, 'left');
+    if (!ships.length) {
+      ['None yet. After each sector boss you can retire', 'and store one ship, then bring it on a later run.', 'Several short runs build a fleet for the Core.'].forEach((s, i) => text(s, x + 26, y + 96 + i * 32, 19, '#cfe8ff', 'left', 'normal'));
+    }
+    ships.slice(0, 6).forEach((s, i) => {
+      const cy = y + 88 + i * 51, items = Object.entries(s.items || {});
+      text(shipLabel(s.ship), x + 26, cy - 8, 22, '#ffffff', 'left');
+      if (s.out) text('away on a run', x + w - 26, cy - 8, 17, GOLD, 'right', 'normal');
+      const what = items.length ? items.map(([id, l]) => ITEMS[id].name.toLowerCase() + (l > 1 ? ' II' : '')).join(', ') : 'no upgrades';
+      text(cut(what, w - 52, 17), x + 26, cy + 15, 17, items.length ? CAT_COL[ITEMS[items[0][0]].cat] : '#8aa8b8', 'left', 'normal');
+    });
+    box(x, 518, w, 114, 'rgba(127,182,214,0.5)');
+    [['RUNS', b.runs], ['CORE WINS', b.victories], ['BEST RUN', `${b.missions} missions`]].forEach(([a, v], i) => {
+      const cx = x + 80 + i * 158;
+      text(a, cx, 552, 17, '#9fd8ee'); text(`${v}`, cx, 592, fit(`${v}`, 150, 30), '#ffffff');
+    });
+  }
+  function draw() {
+    const list = all(), cur = current();
+    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best]);
+    if (k === key) return;
+    key = k;
+    g.clearRect(0, 0, W, H);
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0a0726'); bg.addColorStop(0.7, '#1e0b3c'); bg.addColorStop(1, '#0a0420');
+    g.fillStyle = bg; rrect(6, 6, W - 12, H - 12, 28); g.fill(); g.strokeStyle = '#ff5cf0'; g.lineWidth = 4; g.stroke();
+    g.save(); g.shadowColor = '#ff5cf0'; g.shadowBlur = 22; text('THE PATCHBAY', 40, 62, 54, '#ffe8fb', 'left'); g.restore();
+    text('Your ranks and stored ships stay with you, whatever happens on a run', W - 40, 66, 20, '#c8b8e8', 'right', 'normal');
+    drawRanks(); drawStore();
+    const say = note || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
+    if (say) text(say.text, W / 2, 669, fit(say.text, W - 100, 23), say.col);
+    for (const b of list) P.button(b.rect, b.label, b.sub, b === list.find((o) => o.id === cur.id), b.col, fit(b.label, b.rect.w - 40, b.sub ? 32 : 24));
+    text('Arrows / stick: move   |   Enter / A / trigger: choose   |   Esc / B: title menu   |   or click', W / 2, 916, 16, '#9fd8ee', 'center', 'normal');
+    P.flush();
+  }
+
+  function move(dx, dy) {
+    const r = rows(), row = Math.max(0, r.findIndex((l) => l.some((b) => b.id === sel))), i = Math.max(0, r[row].findIndex((b) => b.id === sel));
+    if (dx) choose(r[row][(i + dx + r[row].length) % r[row].length].id);
+    else { const to = r[(row + 1) % 2]; choose(to[Math.min(to.length - 1, i)].id); }
+  }
+
+  ctx.openPatchbay = () => {
+    game.state = 'patchbay'; sel = 'go'; sure = note = backup = null; key = ''; up = true;
+    P.rearm(); P.mesh.visible = true;
+    protect().then((ok) => { safe = ok; });   // (asked here, not at page load: by now there is something worth keeping)
+    ctx.entities.emit('menuOpen', {});
+  };
+  ctx.patchbay = { mesh: P.mesh, get sel() { return current().id; }, get note() { return note; }, buttons: () => all().map((b) => ({ id: b.id, label: b.label, rect: b.rect })) };   // (for the tests)
+
+  return {
+    pointerTarget: P.pointerTarget,
+    // Every frame: returns true while this screen owns the controls.
+    update(dt, inVR) {
+      if (game.state !== 'patchbay') { if (up) { up = false; P.mesh.visible = false; } return false; }
+      const inp = P.input(ctx.controls, inVR);
+      if (inp.back) { leave(() => ctx.openTitle()); return true; }
+      if (inp.x) move(inp.x, 0); else if (inp.y) move(0, inp.y);
+      if (inp.ok) { press(current()); if (game.state !== 'patchbay') return true; }
+      P.size(inVR); draw();
+      return true;
+    },
+  };
+}

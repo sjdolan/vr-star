@@ -482,7 +482,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
-      if (game.state === 'title') return false;   // (titleScreen.js)
+      if (game.state === 'title' || game.state === 'patchbay') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js)
       if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;

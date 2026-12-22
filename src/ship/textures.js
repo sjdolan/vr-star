@@ -28,9 +28,10 @@ export const COCKPIT_PALETTES = {
   arctic: { base: ['#cfe0ee', '#c0d4e6', '#dbe8f3', '#b4cadf'], chip: '#ffffff', stripe: 'rgba(40,130,210,0.7)', tint: 0xffffff, glow: 0x56718f, classic: ['#a9c0d6', '#9db5cc', '#b7cce0', '#92aac3', '#c2d4e5'] },
   teal: { base: ['#6fd0c4', '#62c4b8', '#7edcd0', '#58b8ac'], chip: '#e6fff9', stripe: 'rgba(255,200,40,0.8)', tint: 0xffffff, glow: 0x2f7a70, classic: ['#4fa89e', '#479c92', '#59b4a9', '#40918a', '#62bdb2'] },
   lilac: { base: ['#c9b8e6', '#bda9dc', '#d6c8ee', '#b09bd2'], chip: '#fff5ff', stripe: 'rgba(255,110,160,0.75)', tint: 0xffffff, glow: 0x65559a, classic: ['#9c8bc0', '#9180b6', '#a899cb', '#8574aa', '#b3a5d4'] },
+  gold: { base: ['#f0c850', '#e2b83e', '#f8d76c', '#d2a52e'], chip: '#fff8d8', stripe: 'rgba(255,60,200,0.75)', tint: 0xffffff, glow: 0x7a5a18, classic: ['#d0a840', '#c29a34', '#deb84e', '#b08a2a', '#e6c460'] },   // (the top rank's: run/career.js)
 };
-export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac'];
-export const COCKPIT_PALETTE_LABELS = { default: 'CLASSIC GREEN', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC' };
+export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac', 'gold'];
+export const COCKPIT_PALETTE_LABELS = { default: 'CLASSIC GREEN', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC', gold: 'SUPERSTAR GOLD' };
 let paletteName = 'default';
 try { paletteName = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
 if (!(paletteName in COCKPIT_PALETTES)) paletteName = 'default';

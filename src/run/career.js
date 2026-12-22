@@ -1,0 +1,57 @@
+// ---------------------------------------------------------------------------
+// career.js - what the PILOT keeps between runs (design doc phase 7): XP, the rank it earns, and the chosen free starting ship.
+//
+//   run.career = {
+//     xp, rank (index into CONFIG.run.career.ranks), title, next (the rank after this one, or null), progress (0..1 towards it)
+//     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'offers')
+//     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
+//     earn(outcome, kind, mission) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
+//   }
+//   Ranks only ADD things: whatever is not named in a rank's `unlocks` was always there.
+//   Saved in localStorage 'vrstar.career': { v, xp, starter }. Fields it does not know are kept; migrate, never wipe.
+// ---------------------------------------------------------------------------
+import { CONFIG } from '../config.js';
+import { readSave, writeSave } from './saves.js';
+
+const KEY = 'vrstar.career';
+
+// XP for a mission: outcome 'win' | 'fail' | 'lose' (quitting earns nothing), m = { shots: { perfect, good, fair }, misses }.
+export function missionXp(outcome, kind, last, m, C = CONFIG.run.career.xp) {
+  const parts = [];
+  if (outcome === 'win') parts.push(kind !== 'boss' ? ['mission', C.mission] : last ? ['the Core', C.core] : ['sector boss', C.boss]);
+  const s = m.shots, pressed = s.perfect + s.good + s.fair + m.misses;
+  const quality = pressed ? (s.perfect + s.good * C.good + s.fair * C.fair) / pressed : 0;
+  const timing = Math.round(C.timing * quality * Math.min(1, pressed / C.timingShots));   // (a few lucky shots do not count in full)
+  if (outcome !== 'retreat' && timing > 0) parts.push(['timing', timing]);
+  return { parts, total: parts.reduce((a, p) => a + p[1], 0) };
+}
+
+export function createCareer() {
+  const C = CONFIG.run.career, gated = new Set(C.ranks.flatMap((r) => r.unlocks));
+  let data;
+  const save = () => writeSave(KEY, data);
+  const rankAt = (xp) => { let i = 0; while (i + 1 < C.ranks.length && xp >= C.ranks[i + 1].xp) i++; return i; };
+  const career = {
+    reload() {
+      const d = readSave(KEY);
+      data = { v: 1, starter: CONFIG.run.startShip, ...(d && typeof d === 'object' ? d : {}) };
+      if (!Number.isFinite(data.xp) || data.xp < 0) data.xp = 0;
+    },
+    get xp() { return data.xp; },
+    get rank() { return rankAt(data.xp); },
+    get title() { return C.ranks[career.rank].name; },
+    get next() { return C.ranks[career.rank + 1] || null; },
+    get progress() { const n = career.next, from = C.ranks[career.rank].xp; return n ? (data.xp - from) / (n.xp - from) : 1; },
+    has: (what) => !gated.has(what) || C.ranks.slice(0, career.rank + 1).some((r) => r.unlocks.includes(what)),
+    get starters() { return C.starters.filter((s) => career.has('ship:' + s)); },
+    get starter() { return career.starters.includes(data.starter) ? data.starter : CONFIG.run.startShip; },
+    setStarter(ship) { if (!career.starters.includes(ship)) return false; data.starter = ship; save(); return true; },
+    earn(outcome, kind, last, m) {
+      const out = missionXp(outcome, kind, last, m), from = data.xp, r0 = career.rank;
+      if (out.total) { data.xp += out.total; save(); }
+      return { ...out, from, to: data.xp, ranks: C.ranks.slice(r0 + 1, career.rank + 1) };
+    },
+  };
+  career.reload();
+  return career;
+}

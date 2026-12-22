@@ -20,8 +20,8 @@ const PIC = { x: X, y: 226, w: 470, h: 300 };
 const hullCol = (v) => (v > 0.6 ? '#7dff6b' : v > 0.3 ? '#ffd34a' : '#ff5a4a');
 
 import { COCKPIT_PALETTE_NAMES, cockpitPaletteName, setCockpitPalette } from '../ship/textures.js';
-const COCKPIT_SHORT = { default: 'GREEN', sand: 'SAND', arctic: 'ARCTIC', teal: 'TEAL', lilac: 'LILAC' };
-const COCKPIT_COL = { default: '#7fa08c', sand: '#e0c890', arctic: '#9cc4e8', teal: '#5fd8c8', lilac: '#b8a0e8' };
+const COCKPIT_SHORT = { default: 'GREEN', sand: 'SAND', arctic: 'ARCTIC', teal: 'TEAL', lilac: 'LILAC', gold: 'GOLD' };
+const COCKPIT_COL = { default: '#7fa08c', sand: '#e0c890', arctic: '#9cc4e8', teal: '#5fd8c8', lilac: '#b8a0e8', gold: '#ffd34a' };
 
 export function createHangar({ ctx, run, ui, act }) {
   const { g, W, text, button, rrect, wrap, inR } = ui, R = CONFIG.run;
@@ -48,7 +48,7 @@ export function createHangar({ ctx, run, ui, act }) {
     const bottom = [];
     if (c.own && !c.flag) bottom.push({ do: () => run.setFlag(c.id), label: 'FLY THIS SHIP', col: CYAN });
     if (run.reserves().length) bottom.push({ do: () => run.setEscorts(!run.data.escorts), label: `OTHER SHIPS: ${run.data.escorts ? 'FLY' : 'STAY HOME'}`, col: VIOLET });
-    const pal = COCKPIT_PALETTE_NAMES, cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
+    const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
     bottom.push({ do: () => setCockpitPalette(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${COCKPIT_SHORT[cur]}`, col: COCKPIT_COL[cur] },
       { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: 'BACK TO MAP', col: '#7fb6d6' });
     const w = (W - 80 - (bottom.length - 1) * 16) / bottom.length;

@@ -76,5 +76,24 @@ for (const [mk, rest] of [[1, 4], [2, 2]]) {
   ok(want >= 2 && r.dazed.length === want && gaps.every((g) => g > rest - 0.6), `Sidechain Mk ${mk}: ${r.dazed.length} knocks of ${want} expected, ${rest} beats apart or more (${r.hits.length} bolts hit; nose thrown ${r.swing.join(', ')} degrees)`);
 }
 ok(r.tr.sidechain === 2 && Object.entries(r.after).every(([k, v]) => !['burst', 'repeat', 'sidechain', 'stabiliser'].includes(k) || v === 0), 'the upgrades come off after the mission');
+// --- the ones that come with your rank ---
+const halves = (l) => l.filter((s) => Math.abs(s.beat % 1 - 0.5) < 0.1).length, syncPress = (k) => (k % 2 ? -0.5 : 0.02);
+r = await fly({ syncopation: 1 }, 3, syncPress);
+ok(halves(r.shots) >= 5 && r.misses.length === 0, `Syncopation: the half beat after a PERFECT fires (${halves(r.shots)} times): ` + round(r.shots).join(' '));
+r = await fly({}, 3, syncPress); ok(halves(r.shots) === 0 && r.misses.length > 0, 'without it that is a miss');
+r = await fly({ reverb: 1 }, 3, (k) => (k === 0 ? 0.02 : null));
+ok(r.shots.length === 6 && round(r.shots).join() === '0,1,4,5,8,9', 'Reverb: one shot on beat 1 fires again on beat 2: ' + round(r.shots).join(' '));
+r = await fly({ reverb: 1 }, 3, every); ok(r.shots.length >= 22, `Reverb: no shot is lost when you also fire on every beat (${r.shots.length} in 3 bars)`);
+r = await fly({ encore: 1 }, 3, (k, bar) => { if (bar === 1 && k === 0 && !window.__killed) { window.__killed = true; window.__vrstar.rhythm.noteKill(); } return 0.18; });
+const grades = r.shots.map((s) => s.grade[0]).join('');
+ok(/^g+p{4}g+$/.test(grades), 'Encore: the 4 shots after a kill are PERFECT: ' + grades);
+r = await p.evaluate(() => {
+  const c = window.__vrstar, T = c.CONFIG.rhythm, look = () => ({ shield: c.player.defenses.maxShield, perfect: T.perfectMult }), a = look();
+  c.items.apply({ glasscannon: 1, crowdsurfing: 1 }); const b = look(); c.flight.state.boostCharge = 0.2;
+  c.entities.emit('hit', { perfect: true, heavy: true }); const full = c.flight.state.boostCharge; c.entities.emit('hit', { heavy: true }); const same = c.flight.state.boostCharge;
+  c.items.restore(); return { a, b, back: look(), full, same };
+});
+ok(r.b.shield === r.a.shield / 2 && r.b.perfect === r.a.perfect * 2 && JSON.stringify(r.back) === JSON.stringify(r.a), 'Glass Cannon: half the shields, PERFECT twice as hard, and it comes off');
+ok(Math.abs(r.full - 0.25) < 1e-6 && r.same === r.full, 'Crowd Surfing: a PERFECT hit refills boost, others do not');
 ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);

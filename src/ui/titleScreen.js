@@ -84,7 +84,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   function choose() {
     audio.start(); audio.select();
     const id = ITEMS[sel];
-    if (id === 'campaign') { P.mesh.visible = false; ctx.openRun(); }
+    if (id === 'campaign') { P.mesh.visible = false; ctx.openPatchbay(); }
     else if (id === 'skirmish') { P.mesh.visible = false; ctx.openLobby(); }
     else if (id === 'tutorial') { P.mesh.visible = false; ctx.launchMission(CONFIG.tutorial.mission); }
     else { P.mesh.visible = false; ctx.calibrate.open(() => { P.mesh.visible = true; key = ''; P.rearm(); }); }
