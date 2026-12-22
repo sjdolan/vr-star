@@ -10,8 +10,8 @@ import { CONFIG } from '../config.js';
 import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
-const W = 800, H = 810;   // (taller since the RENDERER item)
-const ITEMS = ['RESUME', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
+const W = 800, H = 902;   // (taller since the RENDERER item)
+const ITEMS = ['RESUME', 'CALIBRATE SOUND', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -63,6 +63,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   }
   function choose(i) {
     if (i === 0) setPaused(false);
+    else if (ITEMS[i] === 'CALIBRATE SOUND') { panel.visible = false; ctx.calibrate.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else if (ITEMS[i] === 'VR DETAIL') { if (ctx.vrDetail) ctx.vrDetail.next(); draw(); }
     else if (ITEMS[i] === 'RENDERER') { text('Reloading...', W / 2, H - 92, 22, '#ffd98a'); tex.needsUpdate = true; setTimeout(() => setMultiview(!ctx.multiview), 50); }
@@ -72,7 +73,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   // mouse: click an item (or click anywhere else to do nothing)
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   element.addEventListener('pointerdown', (e) => {
-    if (!paused || e.button !== 0) return;
+    if (!paused || e.button !== 0 || (ctx.calibrate && ctx.calibrate.isOpen)) return;
     const r = element.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -90,7 +91,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     // For the Quest pointer (vrPointer.js).
     pointerTarget: {
       panel, W, H,
-      active: () => paused,
+      active: () => paused && !(ctx.calibrate && ctx.calibrate.isOpen),
       click: (p) => { if (armed) clickAt(p); },
       hover: (p) => { const i = itemAt(p); if (i >= 0 && i !== sel) { sel = i; draw(); } },
     },

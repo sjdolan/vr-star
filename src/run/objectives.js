@@ -9,6 +9,7 @@
 //     'run'    ASTEROID RUN: fly through a dense belt of solid rocks to a beacon while hunters chase you
 //     'rings'  RING TIME TRIAL: rings pulse on the beat; pass them all against the clock. Fire ON the beat just after a ring = a short speed boost.
 //     'mine'   TIMED MINING: shoot as many ore rocks as you can before the clock runs out (credits per rock)
+//     'tutorial' the flying lesson from the title screen (run/tutorial.js)
 //   Phase 4, cargo (the freighter flies f.route to a jump gate, fighter.js routeFly; 'fail' = the job failed but you got away, the run goes on):
 //     'escort'  CARGO ESCORT: your freighter flies straight to its gate; raiders come in waves. Win = it jumps out (pay by its hull)
 //     'raid'    CONVOY RAID: three enemy freighters run for their gate; each one destroyed pays its cargo. Win = at least one
@@ -25,6 +26,7 @@ import { rockGeometry } from '../world/space.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSabre } from '../enemies/shipModels.js';
 import { createObjectiveArrows } from './objectiveArrows.js';
+import { createTutorial } from './tutorial.js';
 
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -245,7 +247,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
     // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
     for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
-    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue })[s.type](s);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { cleanup(false); }
   function cleanup(keepLobby) {
@@ -255,6 +257,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
     if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
     if (!keepLobby) for (const f of ctx.fighters.all) { f.held = null; f.scale = 0; f.route = null; f.goto = null; f.noRecall = false; }
+    tutorial.end();
     cur = null; api.active = false; panel.visible = false;
     if (ctx.match) ctx.match.scripted = false;
   }
@@ -325,6 +328,7 @@ export function createObjectives(ctx, { scene, ship }) {
         if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
         else if (bossShip) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(220, 380)));   // launched out of the boss's bays
+        else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
         else pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(O.waveDistance * rand(0.9, 1.2)));
         if (clearSpot(pos, 60)) break;
@@ -548,7 +552,12 @@ export function createObjectives(ctx, { scene, ship }) {
         const score = (near * 0.6 + nearer * 1) * (s.nearBias || 1) + Math.random() * 0.8;   // tight gaps: spots with rock, hull or station close by win
         if (score > bestScore) { bestScore = score; best = { cand, d }; }
       }
-      if (!best) { const d = dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
+      // Boxed in (usually heading down at a planet): look in every direction, then straight up. Never a ring below the safe height.
+      for (let k = 0; !best && k < 80; k++) {
+        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), cand = pos.clone().addScaledVector(d, 450);
+        if (ringAltOk(cand) && !ctx.solids.blocked(cand, radius + 30) && ctx.solids.segmentHit(pos, cand, null) < 0) best = { cand, d };
+      }
+      if (!best) { const d = ctx.planet ? ctx.planet.up(pos, new THREE.Vector3()).clone() : dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
       const ring = makeRing(radius, 0x35e0ff);
       ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip;
       ring.normal = best.cand.clone().sub(pos).normalize();
@@ -617,28 +626,31 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- TIMED MINING ----------------
+  // one gold rock you can lock on to and shoot (s = { hpPerMetre, valuePerMetre })
+  function makeOre(p, r, s) {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffc860, emissive: 0x5a3a08 });
+    const mesh = new THREE.Mesh(rockGeometry(CONFIG.asteroids.style === 'ice'), mat); mesh.position.copy(p); mesh.scale.setScalar(r / CONFIG.asteroids.solidRadius);
+    mesh.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color: 0xffd34a, depthTest: true, depthWrite: false, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+    glow.position.copy(p); glow.scale.setScalar(r * 3.2);
+    group.add(mesh, glow);
+    const rock = {
+      ore: true, name: 'ORE', position: mesh.position, radius: r * 1.05, dead: false, maxHealth: Math.round(r * s.hpPerMetre), health: Math.round(r * s.hpPerMetre),
+      velocity: new THREE.Vector3(), mesh, glow, value: Math.round(r * s.valuePerMetre), lastPerfect: false, spin: new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3)),
+      setSelected() {},
+      hit(dmg) { if (rock.dead) return; rock.health -= dmg; mat.emissive.setScalar(0.7); setTimeout(() => mat.emissive.set(0x5a3a08), 90); if (rock.health <= 0) crack(rock); },
+    };
+    ctx.targets.push(rock);
+    return rock;
+  }
   function startMine(s) {
     const c0 = ctx.ship.position.clone().addScaledVector(tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion), s.centreAhead);
-    const ice = CONFIG.asteroids.style === 'ice';
-    const geo = rockGeometry(ice);
     const ore = [];
     for (let tries = 0; tries < s.count * 40 && ore.length < s.count; tries++) {
       const p = c0.clone().add(tmp2.set(rand(-1, 1), rand(-0.7, 0.7), rand(-1, 1)).normalize().multiplyScalar(rand(s.minDist, s.maxDist)));
       const r = rand(s.rockMin, s.rockMax);
       if (!clearSpot(p, r + 30) || ore.some((o) => o.position.distanceTo(p) < o.radius + r + 60)) continue;
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffc860, emissive: 0x5a3a08 });
-      const mesh = new THREE.Mesh(geo, mat); mesh.position.copy(p); mesh.scale.setScalar(r / CONFIG.asteroids.solidRadius);
-      mesh.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color: 0xffd34a, depthTest: true, depthWrite: false, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
-      glow.position.copy(p); glow.scale.setScalar(r * 3.2);
-      group.add(mesh, glow);
-      const rock = {
-        ore: true, name: 'ORE', position: mesh.position, radius: r * 1.05, dead: false, maxHealth: Math.round(r * s.hpPerMetre), health: Math.round(r * s.hpPerMetre),
-        velocity: new THREE.Vector3(), mesh, glow, value: Math.round(r * s.valuePerMetre), lastPerfect: false, spin: new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3)),
-        setSelected() {},
-        hit(dmg) { if (rock.dead) return; rock.health -= dmg; mat.emissive.setScalar(0.7); setTimeout(() => mat.emissive.set(0x5a3a08), 90); if (rock.health <= 0) crack(rock); },
-      };
-      ore.push(rock); ctx.targets.push(rock);
+      ore.push(makeOre(p, r, s));
     }
     cur.ore = ore; cur.mined = 0; cur.gain = 0; cur.timeLeft = s.time; cur.total = ore.length;
     say('MINE THE ORE', '#ffd34a', 4);
@@ -649,7 +661,7 @@ export function createObjectives(ctx, { scene, ship }) {
     ctx.explosions.spawn(rock.position, 0.9 + rock.radius / 40);
     const v = Math.round(rock.value * (rock.lastPerfect ? cur.script.perfectMult : 1));
     cur.mined++; cur.gain += v; award(v, 'ore');
-    say(`+${v}${rock.lastPerfect ? ' PERFECT' : ''}`, '#ffd34a', 1.2);
+    if (v) say(`+${v}${rock.lastPerfect ? ' PERFECT' : ''}`, '#ffd34a', 1.2);
     const i = ctx.targets.indexOf(rock); if (i >= 0) ctx.targets.splice(i, 1);
   }
   function updateMine(dt, s) {
@@ -994,6 +1006,7 @@ export function createObjectives(ctx, { scene, ship }) {
       case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: 'PILOT', color: '#9dff6a' }];
       case 'escort': return [...shipAim(cur.ward, 'FREIGHTER', GUARD), ...(cur.gate ? [{ pos: cur.gate.pos, label: 'GATE', color: GATE }] : [])];
       case 'raid': return shipAim(nearest((cur.frs || []).filter((f) => alive(f) && !f.jumping), (f) => f.position), 'FREIGHTER', '#ffcf4a');
+      case 'tutorial': return tutorial.aims();
       default: return [];
     }
   }
@@ -1010,13 +1023,20 @@ export function createObjectives(ctx, { scene, ship }) {
     if (cur.over) { panel.visible = false; return; }
     cur.t += dt;
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
-    panel.visible = true;
+    panel.visible = cur.script.type !== 'tutorial';   // (the lesson has a bigger card of its own)
     const s = cur.script;
-    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue })[s.type](dt, s);
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, tutorial: tutorial.update })[s.type](dt, s);
   }
   function updateDuel() {
     const n = enemies().length;
     drawPanel('ELITE DUEL', [cur.name ? `ACE ${cur.name}` : 'ACE', ''], n ? '' : '');
   }
+  const tutorial = createTutorial(ctx, ship, {
+    makeRing, makeMarker, markerScale, clearSpot, finish, pulse: pulseOf, group: () => group,
+    addOre: (p, r) => cur.ore.push(makeOre(p, r, cur.script)),
+    release: (name) => releaseGroup(name, 'front'),
+    foesLeft: () => enemies().length + pendingFoes().length,
+  });
+  api.tutorial = tutorial;   // (for the tests)
   return api;
 }

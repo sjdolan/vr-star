@@ -150,7 +150,15 @@ export function createFleet(ctx, run) {
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
   };
 
-  // After the mission (not a retreat): lost ships, wingmen and loans go; the ship you ended in is your flagship. Returns news lines.
+  // You quit while your ship was a wreck and the TELEPORTER was about to jump: you end up in that ship. Returns its hull share.
+  run.leaveWreck = (m) => {
+    const c = candidates()[0];
+    if (!c) return 0;
+    m.flag = c.s.id;
+    return c.f.maxHull ? c.f.hull / c.f.maxHull : c.s.hull;
+  };
+
+  // After the mission: lost ships, wingmen and loans go; the ship you ended in is your flagship. Returns news lines.
   run.fleetEnd = (m, combat) => {
     const d = D(), news = [];
     if (!m.lost) return news;

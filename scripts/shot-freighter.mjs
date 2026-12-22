@@ -3,7 +3,7 @@ const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = p
 const out = process.env.SHOTS || '/tmp/shots';
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 for (const [kind, pick] of [['escort', 'ward'], ['raid', 'frs']]) {
   await p.evaluate((kind) => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind, row: 2 }); }, kind);
   await p.waitForTimeout(2500);

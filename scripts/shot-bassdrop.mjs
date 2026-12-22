@@ -5,7 +5,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 1100, height: 650 } });
 const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript(() => { localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'talon', team: 1 }, { on: true, ship: 'bassdrop', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] })); localStorage.setItem('vrstar.rhythmOn', '0'); });
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4000);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4000);
 await p.screenshot({ path: out + '/lobby-bassdrop.png' });
 await p.keyboard.press('Space'); await p.waitForTimeout(3000);
 for (const [name, off, yaw] of [['side', [0, 2, 0], 1.5], ['rear34', [-3, 3, 0], 0.5], ['below', [-3, -6, 0], 0.3]]) {

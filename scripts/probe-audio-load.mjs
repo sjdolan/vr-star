@@ -12,7 +12,7 @@ await p.addInitScript(() => {
   const cdc = BaseAudioContext.prototype.createDynamicsCompressor;
   BaseAudioContext.prototype.createDynamicsCompressor = function () { const c = cdc.call(this); W.__aud.comps.push(c); return c; };
 });
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
 await p.reload(); await p.waitForTimeout(3000);
 await p.mouse.click(100, 100);
 await p.keyboard.press('Digit' + key); await p.waitForTimeout(300); await p.keyboard.press('Space');

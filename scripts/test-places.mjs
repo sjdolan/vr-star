@@ -7,7 +7,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; if (!c || !/^\s/.test(m)) con
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink);
 const L = await p.evaluate(async () => {
   const c = window.__vrstar, R = c.CONFIG.run, { placeFor } = await import('/src/run/places.js'), { MAPS } = await import('/src/maps.js'), { makeSector, makeRng } = await import('/src/run/map.js');
   const out = { missing: [], narrowLong: 0, same: 0, rows: 0, combos: {}, route: [] };

@@ -42,6 +42,8 @@ import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
+import { createTitleScreen } from './ui/titleScreen.js';
+import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
@@ -197,28 +199,56 @@ entities.on('droneDestroyed', () => {
   desktopInput.rumble(0.8, 0.6, 250);
 });
 
+// Where something is, for the ears: left / right of where your head points, and how far behind it (audio.from).
+const earPos = new THREE.Vector3(), earQuat = new THREE.Quaternion(), earDir = new THREE.Vector3();
+function placeOf(position) {
+  if (!position) return null;
+  camera.getWorldPosition(earPos); camera.getWorldQuaternion(earQuat).invert();
+  earDir.copy(position).sub(earPos);
+  if (earDir.lengthSq() < 1) return null;
+  earDir.normalize().applyQuaternion(earQuat);
+  return { pan: Math.max(-1, Math.min(1, earDir.x)) * CONFIG.audio.direction.pan, behind: Math.max(0, earDir.z) };
+}
+// The nearest enemy's engine (audio.enemyEngine): louder as it closes in, its pitch bending as it passes.
+let foeSoundT = 0;
+function foeEngineSound(dt, on) {
+  const E = CONFIG.audio.enemyEngine;
+  if ((foeSoundT -= dt) > 0) return;
+  foeSoundT = 1 / E.updateHz;
+  let best = null, bd = E.range;
+  if (on && ctx.player && !ctx.player.dead) for (const f of ctx.fighters.all) {
+    if (!f.active || f.dead || f.out || f.team === ctx.player.team) continue;
+    const d = f.position.distanceTo(ship.position); if (d < bd) { bd = d; best = f; }
+  }
+  if (!best) { audio.enemyEngine(0); return; }
+  const v = best.velocity, u = flight.state.velocity, r = earDir.copy(best.position).sub(ship.position).divideScalar(Math.max(1, bd));
+  const closing = v && u ? (u.x - v.x) * r.x + (u.y - v.y) * r.y + (u.z - v.z) * r.z : 0;
+  audio.enemyEngine(Math.pow(1 - bd / E.range, 1.5), placeOf(best.position) || { pan: 0, behind: 0 }, Math.max(0.7, Math.min(1.5, 1 + closing * E.doppler)));
+}
+
 entities.on('rockHit', ({ point, source }) => { if (ctx.mines) ctx.mines.shot(point, source); });   // a bolt that hit a mine sets it off
-entities.on('rockHit', ({ point }) => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700)));
+entities.on('rockHit', ({ point }) => audio.from(placeOf(point), () => audio.rockHit(Math.max(0, 1 - point.distanceTo(ship.position) / 700))));
 // Mines: a beep while one is about to go off near you, a bang when it does. Beat gates: the zap of flying through a live curtain.
 entities.on('mineArmed', ({ distance }) => { if (distance < 140) { audio.select(); xrInput.pulse('right', 0.4, 40); xrInput.pulse('left', 0.4, 40); } });
-entities.on('mineBlast', ({ distance }) => { if (distance < 1200) audio.explosion(); });
-entities.on('enemyFire', ({ distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); });   // (a Choir pilot sings its shot: factions)
+entities.on('mineBlast', ({ point, distance }) => { if (distance < 1200) audio.from(placeOf(point), () => audio.explosion()); });
+entities.on('enemyFire', ({ position, distance, ally, note }) => { const c = Math.max(0, 1 - distance / 900) * (ally ? 0.6 : 1); audio.from(placeOf(position), () => { if (note !== undefined) audio.choirNote(c, note); else audio.enemyLaser(c); }); });   // (a Choir pilot sings its shot: factions)
 // A hostile ship goes down: you only feel it in your hands when you did it (or it was close).
-entities.on('enemyDestroyed', ({ byPlayer, distance }) => {
-  audio.explosion();
+entities.on('enemyDestroyed', ({ enemy, byPlayer, distance }) => {
+  audio.from(placeOf(enemy && enemy.position), () => audio.explosion());
   if (byPlayer || distance < 400) { xrInput.pulse('right', 1.0, 150); desktopInput.rumble(0.8, 0.6, 250); }
 });
-entities.on('allyDestroyed', () => audio.explosion());
+entities.on('allyDestroyed', ({ enemy }) => audio.from(placeOf(enemy && enemy.position), () => audio.explosion()));
 // You got hit: sound plus buzz in both VR controllers / the Xbox pad. Hull hits are much heavier.
 entities.on('playerHit', (e) => {
   if (e.planet) { if (e.hullHit) audio.hullHit(); else audio.shieldHit(); desktopInput.rumble(0.25, 0.5, 120); return; } // burning in the atmosphere
   if (e.asteroid) { if (e.shieldBroke) audio.shieldDown(); return; } // the crash handler below does sound + rumble
+  const where = e.source && e.source !== ctx.player ? placeOf(e.source.position) : null;   // (a shot: from the side it came from)
   if (e.hullHit) {
-    audio.hullHit();
+    audio.from(where, () => audio.hullHit());
     xrInput.pulse('right', 1.0, 200); xrInput.pulse('left', 1.0, 200);
     desktopInput.rumble(1.0, 0.8, 300);
   } else {
-    audio.shieldHit();
+    audio.from(where, () => audio.shieldHit());
     xrInput.pulse('right', 0.45, 80); xrInput.pulse('left', 0.45, 80);
     desktopInput.rumble(0.3, 0.7, 120);
   }
@@ -258,7 +288,9 @@ const launchScreen = createLaunchScreen({
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
-const vrPointer = createVRPointer({ xrInput, targets: [pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
+const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, titleScreen.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -319,6 +351,7 @@ renderer.setAnimationLoop(() => {
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
+  if (calibrate.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
@@ -339,6 +372,7 @@ renderer.setAnimationLoop(() => {
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
+  if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
@@ -347,6 +381,7 @@ renderer.setAnimationLoop(() => {
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
   entities.update(dt, ctx);
+  foeEngineSound(dt, !inMenu);
   ctx.avoid.flush();   // this frame's AI obstacle checks, to the worker in one batch
 
   if (!inVR && !inMenu) {

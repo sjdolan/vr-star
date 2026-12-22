@@ -5,7 +5,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'warning' || m.type() === 'error') errs.push(m.text()); });
 const map = process.argv[2] || 'ice', key = process.argv[3] || '9';
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
 await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('Digit' + key); await p.waitForTimeout(300); await p.keyboard.press('Space');
 await p.waitForTimeout(3000);

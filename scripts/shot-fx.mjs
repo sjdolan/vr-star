@@ -11,7 +11,7 @@ async function page(init, arg) {
   await p.addInitScript(init, arg);
   // slow motion (window.__slow = 0.15): swiftshader draws only a few frames a second, so without it bolts are rarely on screen
   await p.addInitScript(() => { const n = performance.now.bind(performance); let base = 0, t0 = 0, k = 1; window.__setSlow = (x) => { base = performance.now(); t0 = n(); k = x; }; performance.now = () => base + (n() - t0) * k; });
-  await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(5000);
+  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(5000);
   await p.keyboard.press('Space'); await p.waitForTimeout(2000);
   return p;
 }

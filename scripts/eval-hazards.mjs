@@ -9,7 +9,7 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console',
 await p.addInitScript((m) => localStorage.setItem('vrstar.map', m), map);
 const T = {}; let min = 0;
 for (let i = 0; i < SEEDS; i++) {
-  await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink);   // (a new layout each time)
+  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink);   // (a new layout each time)
   const r = await p.evaluate(runMatch, { secs: SECS, scen: 'ffa', seed: 5 + i * 7919 });
   min += SECS * 3 / 60;
   for (const [k, v] of Object.entries(r.stats)) if (/^(crashes|crashDamage|hit_.*|mined|gateZaps|fightT|fightNearT|dealt|threads.*)$/.test(k)) T[k] = +((T[k] || 0) + v).toFixed(1);

@@ -3,7 +3,7 @@ const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pl
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const mode = process.argv[2] || 'fleet';
-await p.goto('http://127.0.0.1:5199/'); await p.evaluate(() => { localStorage.setItem('vrstar.map', 'orbit'); localStorage.removeItem('vrstar.run'); });
+await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => { localStorage.setItem('vrstar.map', 'orbit'); localStorage.removeItem('vrstar.run'); });
 await p.reload(); await p.waitForTimeout(3500);
 if (mode === 'rings') await p.evaluate(() => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind: 'timetrial', row: 2 }); });
 else { await p.keyboard.press(mode === 'fleet' ? 'Digit5' : 'Digit1'); await p.waitForTimeout(300); await p.keyboard.press('Space'); }

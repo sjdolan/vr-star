@@ -4,7 +4,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = [];
 p.on('pageerror', e => errs.push(String(e)));
 p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-await p.goto('http://127.0.0.1:5199/');
+await p.goto('http://127.0.0.1:5199/?lobby');
 await p.waitForTimeout(4000);
 await p.screenshot({ path: '/mnt/project-files/vr-star/m48/lobby.png' });
 // try keys: preset 3 (ffa?), then launch

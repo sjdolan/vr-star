@@ -28,7 +28,7 @@ for (const look of looks) {
       localStorage.setItem('vrstar.rhythmOn', '1');
       localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship, team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(6).fill({ on: false, ship: 'talon', team: 2 })] }));
     }, [look, ship, PAL]);
-    await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
+    await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
     await p.keyboard.press('Space'); await p.waitForTimeout(3000);
     // force the head-look angle (pitch, yaw) from the VR eye point; null = normal PC view
     await p.evaluate(() => {

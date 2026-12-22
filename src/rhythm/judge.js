@@ -32,3 +32,54 @@ export function beatPhase(m, t0, spb) {
   const k = Math.floor(x);
   return { k, p: x - k };
 }
+
+// --- Misses and jams ---
+// A press off the beat jams the guns for cfg.lockBeats. cfg.missesToJamBar misses in a row (two) jam them for the rest of the bar.
+// Pulling the trigger while the guns are jammed is a miss too, or hammering it would hide most of the misses inside the first jam.
+// With the Laser Stabiliser (cfg.tricks.stabiliser) the first miss in each bar is let off: no jam, and it does not count towards two in a row.
+// `J` = createJam(): { row: misses in a row, until: model time the guns work again, bar: true while it is the long jam, last: time of the last miss,
+//   freeBar: the last bar in which a miss was let off }
+export const createJam = () => ({ row: 0, until: -Infinity, bar: false, last: -Infinity, freeBar: -1 });
+
+// The start of the next bar, early enough that a shot on its first beat still counts.
+export function barJamEnd(m, t0, spb, cfg) {
+  const beats = (m + cfg.window - t0) / spb;
+  return t0 + (Math.floor(beats / 4) + 1) * 4 * spb - cfg.window;
+}
+// Record a miss at model time m. Returns 'bar' (just jammed for the rest of the bar), 'short', 'held' (already jammed for the bar: nothing changes) or 'free' (let off by the stabiliser).
+export function addMiss(J, m, t0, spb, cfg) {
+  if (J.bar && m < J.until) return 'held';
+  if (cfg.tricks && cfg.tricks.stabiliser) {
+    const barNow = Math.floor((m + cfg.window - t0) / spb / 4);
+    if (barNow !== J.freeBar) { J.freeBar = barNow; return 'free'; }
+  }
+  if (m - J.last > 4 * spb) J.row = 0;             // a miss more than a bar ago is forgotten
+  const wasJammed = m < J.until;
+  J.row++; J.last = m;
+  if (J.row >= cfg.missesToJamBar) { J.until = Math.max(J.until, barJamEnd(m, t0, spb, cfg)); J.bar = true; J.row = 0; return 'bar'; }
+  if (!wasJammed) J.until = m + cfg.lockBeats * spb;
+  J.bar = false;
+  return 'short';
+}
+export function addHit(J) { J.row = 0; J.bar = false; }
+
+// The extra shots an upgrade adds to a judged shot on beat k: [{ at: model time, share: of that shot's damage }], soonest first.
+// perfectRow = PERFECT shots in a row, this one included. T = CONFIG.rhythm.tricks.
+export function extraShots(k, perfectRow, t0, spb, T) {
+  const out = [], beat = t0 + k * spb;
+  if (T.burst && perfectRow > 0 && perfectRow % T.burstEvery === 0) for (const b of T.burstAt) out.push({ at: beat + b * spb, share: T.burstShare[T.burst - 1] });
+  if (T.repeat && ((k % 4) + 4) % 4 === 3) out.push({ at: beat + T.repeatAt * spb, share: T.repeatShare[T.repeat - 1] });
+  return out.sort((a, b) => a.at - b.at);
+}
+
+// Sound calibration (ui/calibrate.js): `taps` are seconds since the first click (reported output delay already taken off), one click
+// every C.interval seconds. Each tap is matched to a click, allowing for sound that arrives late (up to interval - C.earliest); the
+// middle value is the delay in ms. Not ok when too few taps came or they are scattered (half of them further than C.spread from it).
+export function tapOffset(taps, C) {
+  const median = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+  const errs = taps.map((t) => { const x = t + C.earliest; return x - Math.floor(x / C.interval) * C.interval - C.earliest; });
+  if (errs.length < C.minTaps) return { ok: false, why: 'few', n: errs.length };
+  const mid = median(errs), spread = median(errs.map((e) => Math.abs(e - mid)));
+  if (spread > C.spread) return { ok: false, why: 'uneven', n: errs.length, spread };
+  return { ok: true, ms: Math.round(mid * 200) * 5, n: errs.length, spread };   // (to the nearest 5 ms)
+}

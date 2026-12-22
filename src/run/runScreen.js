@@ -17,9 +17,9 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
-import { difficultyFor, missionDef, factionShip, factionText } from './missions.js';
+import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
-import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
+import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
 import { createHangar } from './hangar.js';
 
@@ -94,8 +94,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   const hasLevel = (kind) => missionDef(kind, sector()).foes.some(([s]) => !bigShip(s));
   const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
-  function pips(x, y, lv, alpha) {   // five small bars, lit up to the level
-    const n = CONFIG.difficulty.levels.length;
+  function pips(x, y, lv, alpha) {   // five small bars, lit up to the mission's danger
+    const n = CONFIG.difficulty.danger.length;
     g.globalAlpha = alpha;
     for (let k = 0; k < n; k++) { g.fillStyle = k < lv ? levelCol(lv) : 'rgba(159,220,255,0.2)'; g.fillRect(x - n * 5 + k * 10, y, 8, 12); }
     g.globalAlpha = 1;
@@ -167,10 +167,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       g.fillStyle = 'rgba(8,20,36,0.95)'; g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fill();
       g.strokeStyle = isSel ? '#ffffff' : col; g.lineWidth = isSel ? 9 : isAv ? 5 + pulse * 2 : 3; g.stroke();
       if (isSel) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, r + 12, 0, Math.PI * 2); g.stroke(); }
-      text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y + 2, n.kind === 'boss' ? 56 : 44, n.done ? '#7dff6b' : col);
+      text(n.done ? '\u2713' : KIND_MARK[n.kind], q.x, q.y - 4, n.kind === 'boss' ? 56 : 42, n.done ? '#7dff6b' : col);
       g.globalAlpha = 1;
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
-      if (combat(n.kind) && hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); pips(q.x, q.y + r + 33, lv, n.done ? 0.4 : isAv ? 1 : 0.5); }
+      if (combat(n.kind)) { pips(q.x, q.y + r - 22, dangerFor(n.kind, n.row, sector()), n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
     // the chosen mission
     const n = av[sel];
@@ -184,7 +184,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal');
       const jn = joinText(n);
       if (jn) text(jn, W - 70, 694 - 20 - (M.boss ? 22 : 0), 18, '#b59bff', 'right', 'normal');
-      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()), nm = ['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''; text(`AI level ${lv} of ${CONFIG.difficulty.levels.length}  ${nm}`, 70, 779, 20, levelCol(lv), 'left'); }
+      const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
+      text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
+      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
@@ -195,9 +197,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', '#35e0ff', false, 44);
-    button(lobbyBtn, 'LOBBY', '#7fb6d6', false, 30);
+    button(lobbyBtn, 'TITLE MENU', '#7fb6d6', false, 30);
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc lobby (run is saved)  |  Xbox / Quest: stick, A fly, B lobby  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+    text('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc title menu (run is saved)  |  Xbox / Quest: stick, A fly, B title menu  |  or click / point + trigger', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
@@ -208,8 +210,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const col = o.outcome === 'win' ? '#5dff8a' : o.outcome === 'lose' ? '#ff5a4a' : o.outcome === 'fail' ? '#ff9a3a' : '#ffd34a';
     g.save(); g.shadowColor = col; g.shadowBlur = 24; text(head, W / 2, 110, 84, col); g.restore();
     text(`${o.label}`, W / 2, 180, 30, '#9fd8ee');
-    if (o.outcome === 'retreat') text('You left the fight: nothing counts and the mission is still open.', W / 2, 300, 28, '#d6ecfa', 'center', 'normal');
-    else {
+    if (o.outcome === 'retreat') {
+      text('You left the fight: no credits and no upgrade.', W / 2, 300, 30, '#d6ecfa', 'center', 'normal');
+      text(o.stays ? 'The boss is still waiting for you.' : 'The mission is closed. Pick your next one on the map.', W / 2, 350, 28, '#d6ecfa', 'center', 'normal');
+      text(`HULL ${Math.round(o.hullFrac * 100)}%`, W / 2, 450, 54, o.hullFrac > 0.6 ? '#7dff6b' : o.hullFrac > 0.3 ? '#ffd34a' : '#ff5a4a');
+      if (o.fleet && o.fleet.length) wrap(o.fleet.join('   |   '), W - 160, 20).slice(0, 3).forEach((ln, i) => text(ln, W / 2, 540 + i * 28, 20, '#d8ccff', 'center', 'normal'));
+    } else {
       const rows = [
         ['Enemies downed', `${o.kills}`],
         ['Hits', `${o.hits}   (${o.onBeat} on the beat, ${o.perfect} perfect)`],
@@ -232,8 +238,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       }
     }
     if ((o.outcome === 'win' && !o.victory) || o.outcome === 'fail') button(contBtn, 'CONTINUE', '#35e0ff', false, 46);
-    else if (o.outcome === 'retreat') button(contBtn, 'BACK TO THE MAP', '#35e0ff', false, 40);
-    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'LOBBY', '#7fb6d6', sel === 1, 38); }
+    else if (o.outcome === 'retreat') button(contBtn, 'TO THE MAP', '#35e0ff', false, 40);
+    else { button(newBtn, 'NEW RUN', '#35e0ff', sel === 0, 38); button(lobbyBtn2, 'TITLE MENU', '#7fb6d6', sel === 1, 38); }
     text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
   }
 
@@ -393,11 +399,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(660, 150, 580, 680, 16); g.fill();
     text('UPGRADES', 690, 182, 26, '#35e0ff', 'left');
     ITEM_IDS.forEach((id, i) => {
-      const y = 228 + i * 54, l = (d.items || {})[id] || 0, it = ITEMS[id];
+      const y = 222 + i * 41, l = (d.items || {})[id] || 0, it = ITEMS[id];
       g.globalAlpha = l ? 1 : 0.45;
-      text(it.name, 690, y - 8, 20, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
-      for (let k = 0; k < R.maxLevel; k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 20, 46, 20, 8); g.fill(); }
-      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 14, 16, '#cfe8ff', 'left', 'normal');
+      text(it.name, 690, y - 6, 18, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
+      for (let k = 0; k < maxLevel(id); k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 15, 46, 16, 7); g.fill(); }
+      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 13, 15, '#cfe8ff', 'left', 'normal');
       g.globalAlpha = 1;
     });
     button(backBtn, 'BACK TO HANGAR', '#35e0ff', false, 30);

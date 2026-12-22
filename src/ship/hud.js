@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // hud.js - the player's own status display, fixed to the ship (so it works in VR).
 //   (the SHIELD / HULL / LIVES panel and the squad list are now cockpit instruments: see instruments.js)
-//   - a coloured edge flash when you are hit (blue = shields took it, red = hull)
+//   - a coloured edge flash when you are hit (blue = shields took it, red = hull): it lights the side the shot came from, with an arrow
+//     (two arrows = from behind you). Turn that way to face whoever is shooting. Crashes, and shots from dead ahead, light the whole edge.
 //   - a big message in the middle ("Ship Destroyed", "Enemy Destroyed")
 // All drawn on top of the scene, like the crosshair.
 // ---------------------------------------------------------------------------
@@ -33,6 +34,45 @@ export function createHud(ship, entities) {
   ship.add(vignette);
   let flash = 0;
   const blue = new THREE.Color(0x4fc8ff), red = new THREE.Color(0xff2a1a);
+
+  // --- Where the shot came from: a lobe of the ring, turned to the attacker's side (a few at once, one per attacker) ---
+  const HD = CONFIG.hud.hitDirection;
+  function lobeTexture(arrows) {
+    const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'), img = g.createImageData(S, S), half = HD.arcDeg / 2 * DEG * (arrows > 1 ? 1.35 : 1);
+    const rIn = 0.7 * Math.tan(HD.innerDeg * DEG) / 1.3, rFull = 0.7 * Math.tan(HD.fullDeg * DEG) / 1.3;   // (plane half-width 1.3 m, 0.7 m from your eyes)
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S * 2 - 1, v = (y + 0.5) / S * 2 - 1, r = Math.hypot(u, v), a = Math.abs(Math.atan2(v, u));
+      const k = Math.max(0, Math.min(1, (r - rIn) / (rFull - rIn))) * Math.max(0, 1 - Math.pow(a / half, 2)) * Math.min(1, Math.max(0, (1 - r) * 5));
+      const i = (y * S + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = 235 * k;
+    }
+    g.putImageData(img, 0, 0);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.lineCap = g.lineJoin = 'round';   // arrow(s) pointing outward
+    for (let n = 0; n < arrows; n++) { const x = S / 2 * (1 + rIn) + 6 + n * 9; g.beginPath(); g.moveTo(x - 7, S / 2 - 11); g.lineTo(x + 3, S / 2); g.lineTo(x - 7, S / 2 + 11); g.stroke(); }
+    return new THREE.CanvasTexture(c);
+  }
+  const lobeTex = [lobeTexture(1), lobeTexture(2)];
+  const lobes = Array.from({ length: HD.max }, () => {
+    const m = new THREE.Mesh(vignette.geometry, new THREE.MeshBasicMaterial({ map: lobeTex[0], opacity: 0, ...base, blending: THREE.AdditiveBlending }));
+    m.position.copy(vignette.position); m.renderOrder = 1101; m.visible = false; ship.add(m);
+    return { m, t: 0, peak: 0, source: null };
+  });
+  const hitDir = new THREE.Vector3(), hitInv = new THREE.Quaternion();
+  // Returns true if it showed a side (false: no attacker, or it is right in front of you).
+  function showSide(e) {
+    const src = e.source && e.source.position ? e.source : null;
+    if (!src) return false;
+    hitDir.copy(src.position).sub(ship.position).applyQuaternion(hitInv.copy(ship.quaternion).invert());
+    const len = hitDir.length();
+    if (len < 1) return false;
+    if (Math.acos(Math.max(-1, Math.min(1, -hitDir.z / len))) / DEG < HD.aheadDeg) return false;
+    const L = lobes.find((l) => l.t > 0 && l.source === src) || lobes.reduce((a, b) => (b.t < a.t ? b : a));
+    const map = lobeTex[hitDir.z > 0 ? 1 : 0];
+    L.source = src; L.t = HD.seconds; L.peak = e.hullHit ? HD.hullPeak : HD.shieldPeak;
+    L.m.material.map = map; L.m.material.color.copy(e.hullHit ? red : blue);
+    L.m.rotation.z = Math.atan2(hitDir.y, hitDir.x);
+    return true;
+  }
 
   // --- Big centre message ---
   const mc = document.createElement('canvas');
@@ -122,6 +162,7 @@ export function createHud(ship, entities) {
 
   entities.on('playerHit', (e) => {
     if (e.planet) return; // burning in the atmosphere: the heat glow (planet.js) is the cue, not a red flash every tick
+    if (showSide(e)) return;
     flash = e.hullHit ? 0.5 : 0.3;
     vignetteMat.color.copy(e.hullHit ? red : blue);
     vignetteMat.userData = { peak: e.hullHit ? 0.7 : 0.4 };
@@ -140,9 +181,15 @@ export function createHud(ship, entities) {
   entities.on('allyDestroyed', () => showMessage('Wingman Down', '#ffb13a', 2.2));
 
   return {
+    lobes,   // (for tests)
     update(dt, ctx) {
       updateDrift(ctx);
       flash = Math.max(0, flash - dt);
+      for (const L of lobes) {
+        L.t = Math.max(0, L.t - dt); if (ctx.game && ctx.game.state !== 'playing') L.t = 0;
+        L.m.visible = L.t > 0; L.m.material.opacity = L.peak * Math.min(1, L.t / (HD.seconds * 0.6));
+        if (L.t <= 0) L.source = null;
+      }
       const peak = (vignetteMat.userData && vignetteMat.userData.peak) || 0.5;
       vignette.visible = flash > 0;
       vignetteMat.opacity = peak * Math.min(1, flash / 0.3);

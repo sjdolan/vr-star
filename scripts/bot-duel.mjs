@@ -7,7 +7,7 @@ const SECS = +process.argv[2] || 300, ROUNDS = +process.argv[3] || 2;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); const seen = new Set(); p.on('console', (m) => { const t = m.text(); if (/failed|Error/.test(t) && !seen.has(t.slice(0, 120))) { seen.add(t.slice(0, 120)); errs.push(t.slice(0, 400)); } });
-await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForTimeout(5000);
+await p.goto(process.env.URL || 'http://localhost:5199/?lobby'); await p.waitForTimeout(5000);
 if (process.env.STATION) await p.evaluate(() => { window.__STATION = true; });
 
 async function duel(smartA, smartB, secs) {

@@ -8,14 +8,20 @@ import { CONFIG } from './config.js';
 export function createAudio() {
   let ac = null, master = null, noise = null;
 
+  // An audio context with the game's buffer setting (also used by ui/calibrate.js, so that it measures the same delay).
+  function openContext() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !CONFIG.audio.enabled) return null;
+    let hint = CONFIG.audio.latencyHint || 'interactive';
+    try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
+    try { return new AC({ latencyHint: hint }); } catch (e) { return new AC(); }
+  }
+
   function start() {
     if (!CONFIG.audio.enabled) return;
     if (!ac) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      let hint = CONFIG.audio.latencyHint || 'interactive';
-      try { const q = new URLSearchParams(location.search).get('audioLatency'); if (q) hint = q; } catch (e) { /* fine */ }
-      try { ac = new AC({ latencyHint: hint }); } catch (e) { ac = new AC(); }
+      ac = openContext();
+      if (!ac) return;
       master = ac.createGain();
       master.gain.value = CONFIG.audio.volume;
       // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
@@ -70,8 +76,49 @@ export function createAudio() {
     r.push(now); return true;
   };
 
+  // Where the next sound comes from: { pan -1 left .. 1 right, behind 0..1 }, or null = from everywhere (see from() below).
+  let place = null;
+  const D = CONFIG.audio.direction;
+  // The nodes that put a sound in its place, in front of `dest`. Returns the node to connect the sound to.
+  function placed(dest) {
+    if (!place || !ac.createStereoPanner) return dest;
+    const p = ac.createStereoPanner(); p.pan.value = place.pan; p.connect(dest);
+    if (place.behind < 0.15) return p;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5;
+    f.frequency.value = 9000 * Math.pow(D.behindHz / 9000, place.behind);
+    f.connect(p); return f;
+  }
+  // The nearest enemy's engine: one looped second of a buzzy drone (whole-number harmonics, so the loop has no seam).
+  let foe = null;
+  function buildFoeEngine() {
+    const sr = ac.sampleRate, buf = ac.createBuffer(1, sr, sr), d = buf.getChannelData(0);
+    for (const [hz, vol] of [[74, 0.5], [75, 0.4], [148, 0.3], [222, 0.22], [297, 0.16], [444, 0.1], [668, 0.07], [890, 0.05]]) {
+      const w = 2 * Math.PI * hz / sr; for (let i = 0; i < sr; i++) d[i] += vol * Math.sin(w * i);
+    }
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = ac.createGain(); g.gain.value = 0;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3000;
+    const p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    src.connect(f).connect(g); if (p) g.connect(p).connect(master); else g.connect(master);
+    src.start(); foe = { src, g, f, p, silent: true };
+  }
+
   const api = {
-    start,
+    start, openContext,
+    // Play a sound from a direction: audio.from(place, () => audio.explosion()).
+    from(where, play) { place = where; try { play(); } finally { place = null; } },
+    // Every frame or so: how loud (0..1), where, and the pitch factor of the nearest enemy's engine.
+    enemyEngine(level, where, rate = 1) {
+      if (!ac || ac.state !== 'running' || baking) return;
+      if (!foe) { if (level <= 0) return; buildFoeEngine(); }
+      if (level <= 0 && foe.silent) return;
+      const t = ac.currentTime; foe.silent = level <= 0;
+      foe.g.gain.setTargetAtTime(level * CONFIG.audio.enemyEngine.volume, t, 0.08);
+      if (level <= 0) return;
+      foe.src.playbackRate.setTargetAtTime(rate, t, 0.08);
+      foe.f.frequency.setTargetAtTime(3000 * Math.pow(D.behindHz / 3000 * 0.6, where.behind), t, 0.08);
+      if (foe.p) foe.p.pan.setTargetAtTime(where.pan, t, 0.06);
+    },
     // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
     rig() { return ac ? { ac, master, noise } : null; },
     // Rhythm mode's on-beat shot: a deep, weighty boom under the pew, and a different one for each timing grade:
@@ -403,7 +450,8 @@ export function createAudio() {
       if (buf && typeof buf === 'object') {
         const src = ac.createBufferSource(); src.buffer = buf;
         if (name === 'laser') src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.08;
-        if (gain !== 1) { const g = ac.createGain(); g.gain.value = gain; src.connect(g).connect(master); } else src.connect(master);
+        const out = placed(master);
+        if (gain !== 1) { const g = ac.createGain(); g.gain.value = gain; src.connect(g).connect(out); } else src.connect(out);
         src.start(); return;
       }
       roomChecked = true;

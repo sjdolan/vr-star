@@ -69,6 +69,7 @@ export const CONFIG = {
     // The campaign sets the foes' level per mission: by the row on the sector map, plus a bonus for elite hunts and bosses (wingmen stay at the default).
     runRows: [1, 1, 2, 2, 3, 3],  // slower ramp over 5 mission rows + the boss row (the last entry repeats); elites and the boss are one higher
     runBonus: { elite: 1, boss: 1, aceduel: 1 },
+    danger: ['CALM', 'FAIR', 'TOUGH', 'HARD', 'DEADLY'],   // the whole mission's rating on the campaign map, 1-5
   },
 
   // --- Cornering (src/ship/cornering.js): a slow ship turns badly, so crawling is not the best tactic in a close fight ---
@@ -760,6 +761,9 @@ export const CONFIG = {
     thread: {
       range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.1, maxTime: 7, speed: 150, minAlign: 0.85,
     },
+    // Going into the station after someone who hides in there (fighter.js siege): start after this many seconds without a view of them;
+    // line up `start` metres out from the middle (the mouth is at 446) within `lined` metres of the tunnel's axis, then creep in; `middle` metres from the middle it stops aiming and runs on out of the far side.
+    siege: { after: 8, start: 640, mouth: 500, lined: 26, middle: 70, speed: 55, maxTime: 45 },
     fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
     fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
     fleeChaseRange: 600,    // ...but not while someone is on its tail closer than this (it turns and fights instead); corvettes never run
@@ -826,11 +830,38 @@ export const CONFIG = {
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
   launch: {
-    title: 'NOVA STRIKER',        // working title: change it here
-    subtitle: 'ARCADE DOGFIGHT',
+    title: 'PULSAR SUPERSTAR',    // on the title screen (also in index.html)
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+  },
+
+  // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---
+  calibrate: {
+    interval: 0.75,         // seconds between clicks (80 a minute)
+    leadIn: 4, clicks: 16,  // clicks to listen to first, then clicks to tap to
+    startDelay: 0.6, volume: 0.35,
+    earliest: 0.2,          // a tap up to this many seconds before a click belongs to it; anything later than that belongs to the click before
+    minTaps: 10,            // fewer than this: try again
+    spread: 0.05,           // half of the taps must be within this many seconds of the middle one, or they are too uneven to use
+    stepMs: 5,              // left / right on the screen changes the setting by this much
+  },
+
+  // --- The flying lesson (src/run/tutorial.js), from the title screen ---
+  tutorial: {
+    cardDeg: 44, cardUpDeg: 17,   // the card with the words: width and height above the crosshair, in degrees of view
+    listenSeconds: 6, shots: 4,
+    ringRadius: 34, ringLost: 1100,
+    rings: [[420, 12, 4], [420, 28, 10], [420, 35, -12]],   // [metres ahead, degrees right, degrees up] of where you are facing (the side may flip)
+    boostRing: [650, 8, 0], boostSeconds: 1,   // ...and how long you must have boosted on the way to it
+    rocks: [[330, 0, 5], [380, 22, 8], [400, -25, -4]], rockRadius: 16,
+    jamReadSeconds: 5, jamSkipSeconds: 25,
+    mission: {
+      kind: 'tutorial', map: 'gas', track: 2,   // (track 2 = Chrome Horizon, 80 BPM, the slowest)
+      lobby: { ffa: false, slots: [{ on: true, ship: 'talon', team: 1, pilot: 'ace', lives: 1 },
+        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' }] },
+      script: { type: 'tutorial', hpPerMetre: 0.4, valuePerMetre: 0, perfectMult: 1 },
+    },
   },
 
   // --- Targeting HUD ---
@@ -860,6 +891,10 @@ export const CONFIG = {
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
     latencyHint: 'playback', prerender: true,
+    // Sounds come from where they happen: panned left / right, and duller from behind (audio.from). The nearest enemy's engine
+    // can be heard within `range` metres, its pitch bending as it passes.
+    direction: { pan: 0.9, behindHz: 1100 },
+    enemyEngine: { range: 380, volume: 0.5, doppler: 1 / 500, updateHz: 20 },
   },
 
   // --- The campaign run (src/run/): a roguelite journey of missions across sector maps (design doc phase 1) ---
@@ -911,6 +946,7 @@ export const CONFIG = {
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
+    minHull: 0.05,           // leave a mission nearly dead and your ship still has this share of its hull
     // Money (credits): a little for every hit on an enemy ship, more for on-beat hits, a bonus per kill and per mission won.
     money: { hit: 1, fair: 2, onBeat: 4, perfect: 8, kill: 40 },
     // The songs for ordinary missions (indexes into rhythm/tracks.js), played in turn: each mission you fly gets the next one.
@@ -921,9 +957,10 @@ export const CONFIG = {
     //   levels  the foes' AI level per row (elites, aces and the boss get +1: difficulty.runBonus)
     //   (22 Dec: two more rows in every sector, no harder than the ones before them, so you reach each boss with more upgrades and ships)
     //   map     where the sector's missions are flown            bossMap  the boss is always at a pulsar (the Core: the black hole)
+    //   easy    the first sector: missions with an `easy` block use it (fewer foes in the ones that were beating new pilots)
     //   boss    the mission key of the sector boss               bossTrack  the music of its boss fight: the faction's own track (index into rhythm/tracks.js)
     sectors: [
-      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], bossTrack: 4 },
+      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', easy: true, bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], bossTrack: 4 },
       { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 5, width: 3, kinds: [1, 2, 2, 3, 3], levels: [2, 2, 2, 3, 3], bossTrack: 5 },
       { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
       { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], bossTrack: 7 },
@@ -950,71 +987,78 @@ export const CONFIG = {
       finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
     },
     // Mission types. A pilot entry is [ship, personality].
+    // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)
     missions: {
-      patrol:   { solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
-      skirmish: { label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
-      elite:    { label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
-      bomber:   { label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']] },
+      patrol:   { danger: 1, solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 120, allies: [], foes: [['talon', 'ace']] },
+      skirmish: { danger: 2, label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 220, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
+      elite:    { danger: 3, label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 400, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace']], elite: true },
+      bomber:   { danger: 3, label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 320, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']],
+                  easy: { foes: [['bassdrop', 'ace'], ['kestrel', 'ace']], blurb: 'you + wingman v a heavy bomber and its light escort' } },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
-      ambush:   { label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
+      ambush:   { danger: 2, label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 300, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
-      aceduel:  { solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
+      aceduel:  { danger: 3, solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 450, elite: true, allies: [],
                   foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6 }]], script: { type: 'duel' } },
-      holdline: { label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
+      holdline: { danger: 3, label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 350, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
+                  easy: { foes: [['talon', 'ace'], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'b' }]] },
                   script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
-      strike:   { label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
+      strike:   { danger: 4, label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 500, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
-      asteroidrun: { solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
+      asteroidrun: { danger: 2, solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons; the first lies beyond the hunters, so you must get past them', info: '3 fast ARP hunters (+20% speed); rocks are solid', bonus: 360, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }], ['kestrel', 'hunter', null, { speed: 1.2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70 } },
-      timetrial: { solo: true, label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+      timetrial: { danger: 1, solo: true, label: 'RING TRIAL', blurb: 'fly the rings against the clock; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
                   script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 48, radiusEnd: 17, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 88, startAllow: 4, limitMul: 1.7, silverMul: 1.25, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
-      mining:   { solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
+      mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1], bonus: 100,
+      escort:   { danger: 2, label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 2 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1], bonus: 100,
                   allies: [['freighter', 'ace', 1, { paint: 'collective', strike: true }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
                   script: { type: 'escort', routeTime: 105, turnDeg: 35, startAhead: 260, cargoPay: 420, basePay: 0.2, gateRadius: 70,
                             waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
-      raid:     { label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 60,
+      raid:     { danger: 4, label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 60,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],
+                  easy: { blurb: 'two BOOTLEG freighters are running for their jump point: hit them before they jump (TECH pays most)', info: '2 FREIGHTERS + 1 escort, another after ~40 s',
+                          foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE', scale: 0.55 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 0.7 }], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'raid', routeTime: 95, ahead: 1500, side: 1300, spacing: 240, basePay: 0.25, gateRadius: 90,
                             waves: [{ group: 'a', at: 40, from: 'convoy', msg: 'CONVOY ESCORT JUMPS IN' }] } },
-      salvage:  { solo: true, label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
+      salvage:  { danger: 1, solo: true, label: 'SALVAGE RACE', blurb: 'grab cargo pods from the wrecks before two rival scavengers do; shoot a scavenger and it drops its haul', info: '2 ARP scavengers + a SAWTOOTH claim-jumper, 100 s', bonus: 160, allies: [],
                   foes: [['kestrel', 'hunter', 2, { role: 'scavenger' }], ['kestrel', 'hunter', 2, { role: 'scavenger' }], ['talon', 'ace']],
                   script: { type: 'salvage', time: 100, pods: 16, podValue: 30, beatBonus: 1.5, pickRadius: 28, aiPickRadius: 22, spread: 2300, minDist: 350, podGap: 140 } },
-      rescue:   { label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
+      rescue:   { danger: 3, label: 'RESCUE', blurb: 'a Collective pilot is stranded in a crippled fighter: fly through their beacon to jump-start it, then get them out alive', info: '2 SAWTOOTH circle the wreck; 2 hunters jump in when you reach it', bonus: 280,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
                   foes: [['talon', 'ace', null, { role: 'picket' }], ['talon', 'hunter', null, { role: 'picket' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  easy: { info: '1 SAWTOOTH circles the wreck; 2 hunters jump in when you reach it',
+                          foes: [['talon', 'ace', null, { role: 'picket' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
-      boss:     { label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
+      boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
-      bossSyndicate: { label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 18, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 50, from: 'boss', msg: 'MORE SCATS!' }] } },
-      bossChoir: { label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
+      bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 900,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III' }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
-      bossAuthority: { label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
+      bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 1100,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 45, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
-      finale:   { label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
+      finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1500,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I' }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II' }],
@@ -1028,6 +1072,7 @@ export const CONFIG = {
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
     objectives: {
+      frontDistance: 650,   // the tutorial's fighter appears this far in front of you
       altMargin: 150, ambushDistance: 650, waveDistance: 1700,
       // HUD arrows to the mission's key objectives (run/objectiveArrows.js), degrees from the crosshair: ringDeg = where they sit (outside
       // the yellow target arrow), hideDeg = hidden when the objective is this close to your nose, spreadDeg = kept this far apart round the ring
@@ -1085,6 +1130,18 @@ export const CONFIG = {
     mega: null,              // megastructure maps: { kind: 'ringworld' | 'topopolis' | 'dyson', ...its sizes in metres } (see megastructures.js)
   },
 
+  // --- Hit direction (src/ship/hud.js): the edge flash lights the side a shot came from ---
+  hud: {
+    hitDirection: {
+      seconds: 1.0,          // how long it shows
+      arcDeg: 95,            // how much of the edge lights up (wider when the shot came from behind)
+      innerDeg: 22, fullDeg: 36,   // degrees off the middle of your view where the light starts, and where it is strongest
+      aheadDeg: 12,          // an attacker this close to dead ahead lights the whole edge instead
+      shieldPeak: 0.6, hullPeak: 0.9,   // brightness
+      max: 4,                // attackers shown at once
+    },
+  },
+
   // --- Cockpit instruments (src/ship/instruments.js) ---
   // All positions are in ship space, metres: x right, y up, -z forward. The pilot's eyes are at 0,0,0.
   cockpit: {
@@ -1111,14 +1168,23 @@ export const CONFIG = {
     perfect: 0.07,          // PERFECT (was 0.05)
     good: 0.17,             // GOOD (was 0.14)
     window: 0.23,           // FAIR: the outer edge (keep it, plus the metronome upgrade's 0.04, under half a beat = 0.33 s at 90 BPM)
-    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. In game: [ and ] change it by 10 ms
+    latencyMax: 500,        // (the calibration screen and the keys stay within this)
+    latencyMs: 0,           // fine-tune: if you press on the sound but are called EARLY make this smaller (negative); LATE: larger. The title screen's CALIBRATE SOUND measures it; in game [ and ] change it by 10 ms
     lockBeats: 0.5,         // an off-beat press jams the guns for this many beats
+    missesToJamBar: 2,      // ...and this many misses in a row jam them for the rest of the bar (pressing while jammed counts as a miss)
     damageMult: 3,          // a GOOD shot hits this hard (normal bolts do 1)
     perfectMult: 1.5,       // ...times this for a PERFECT shot (4.5)
     fairMult: 0.5,          // ...times this for a FAIR shot (1.5)
     boltScale: 2.0,         // heavy bolts are this much fatter
     aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
     aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
+    // Campaign upgrades that change how you play (run/items.js sets the levels for a mission; 0 = not fitted). Lists: Mk I, Mk II.
+    tricks: {
+      burst: 0, burstEvery: 4, burstAt: [1 / 6, 1 / 3], burstShare: [0.5, 1],   // ARPEGGIATOR: every 4th PERFECT in a row fires 2 more shots, this many beats later, each doing this share of the damage
+      repeat: 0, repeatAt: 0.5, repeatShare: [1, 2],                            // OFFBEAT REPEATER: a shot on beat 4 fires again half a beat later, doing this share of the damage
+      sidechain: 0, sidechainRest: [4, 2], sidechainTime: 0.7, sidechainPush: 32,   // SIDECHAIN: a PERFECT hit throws a fighter off course for this many seconds (push in m/s); beats before the same ship can be thrown again
+      stabiliser: 0,                                                            // LASER STABILISER: the first miss in each bar does not jam the guns
+    },
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
     haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)

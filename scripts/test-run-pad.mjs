@@ -1,4 +1,4 @@
-// Run screens on an Xbox pad (fake gamepad): d-pad to the CAMPAIGN RUN button, A opens the map, d-pad chooses, A flies, Start in the mission pauses.
+// Run screens on an Xbox pad (fake gamepad): A on the title screen's CAMPAIGN opens the run, d-pad chooses, A flies, Start in the mission pauses.
 // Needs vite dev on :5199 and PW_PATH (a module exporting chromium, or playwright itself).
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -13,10 +13,9 @@ await p.addInitScript(() => {
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, inMission: c.run.inMission, paused: !!c.paused }; });
-for (let i = 0; i < 11; i++) await p.evaluate(() => window.__press(15));   // d-pad right: cards 1..9, LAUNCH, RUN
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(600);
-let s = await st(); ok(s.state === 'run', 'A on CAMPAIGN RUN opens the map');
-await p.waitForTimeout(800);
+let s = await st(); ok(s.state === 'run', 'A on CAMPAIGN opens the run');
+await p.evaluate(() => { const c = window.__vrstar; c.run.data.story = []; c.run.data.pending = null; for (const n of c.run.data.sector.rows[0]) n.kind = 'skirmish'; c.runScreen.show('map'); }); await p.waitForTimeout(1000);   // (past the story cards and the free upgrade)
 await p.evaluate(() => window.__press(13)); await p.waitForTimeout(300);   // d-pad down: next node
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(2500);
 s = await st(); ok(s.state === 'playing' && s.inMission, 'A flies the chosen mission');

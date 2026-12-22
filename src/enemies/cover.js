@@ -127,6 +127,20 @@ export function findTunnel(ctx, from, fwd, maxDist, minDist, out, wide = false) 
   }
   return found;
 }
+// The tunnel to go IN by for a ship outside that is after someone inside: the mouth nearest `from`, preferring one that is not in `taken`
+// (the axes other ships are using) and never the pair with an end down in the atmosphere (it flies in at one end and out at the other). Fills out = { centre, axis } (axis points out).
+export function stationWay(ctx, from, taken, out) {
+  if (!stationNear(ctx, from, sc)) return false;
+  let best = Infinity;
+  for (const a of AXES) {
+    sax.set(a[0], a[1], a[2]).applyQuaternion(ctx.station.quat);
+    const low = (p) => ctx.planet && ctx.planet.altitude(p) < ctx.planet.entryAlt + CONFIG.planet.aiMargin;
+    if (low(sto.copy(sc).addScaledVector(sax, -CONFIG.ai.siege.start)) || low(sto.copy(sc).addScaledVector(sax, CONFIG.ai.siege.start))) continue;
+    const d = sto.distanceTo(from) + (taken.some((t) => t.dot(sax) > 0.9) ? 1500 : 0);
+    if (d < best) { best = d; out.centre.copy(sc); out.axis.copy(sax); }
+  }
+  return best < Infinity;
+}
 // Hiding places inside the station: the middle of each tunnel and the hub. Added to the candidates for findHide.
 export function stationHideSpots(ctx, from, fn) {
   if (!stationNear(ctx, from, sc)) return;

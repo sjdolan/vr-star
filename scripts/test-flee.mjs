@@ -4,7 +4,7 @@ const R = +process.argv[2] || 3, SECS = +process.argv[3] || 60;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForTimeout(5000);
+await p.goto(process.env.URL || 'http://localhost:5199/?lobby'); await p.waitForTimeout(5000);
 const r = await p.evaluate(([R, SECS]) => {
   const c = window.__vrstar; c.renderer.setAnimationLoop(null); c.game.state = 'playing'; if (c.rhythm) c.rhythm.begin(true);
   const [A, B] = c.fighters.foes;
