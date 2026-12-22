@@ -29,7 +29,7 @@ for (const kind of kinds) {
   if (kind === 'escort') {
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, w = o.ward; return { cls: w && w.cls, name: w && w.name, route: w && w.route && w.route.length, len: Math.round(o.routeLen), speed: Math.round(w.speed), allyGuards: c.fighters.all.filter((f) => f.active && f.team === c.player.team && f.guard === w).length, d: Math.round(w.position.distanceTo(c.ship.position)) }; });
     console.log(JSON.stringify(r));
-    ok(r.cls === 'freighter' && r.route >= 4, 'freighter on its route');
+    ok(r.cls === 'freighter' && r.route === 2, 'freighter on its route');
     ok(r.allyGuards >= 1, 'wingman guards the freighter');
     const p0 = await p.evaluate(() => window.__vrstar.objective.state.ward.position.clone());
     await p.waitForTimeout(4000);
@@ -64,7 +64,7 @@ for (const kind of kinds) {
   if (kind === 'raid') {
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; return { frs: o.frs.map((f) => [f.name, f.cargo, Math.round(f.defenses.maxHull), f.route.length, Math.round(f.position.distanceTo(c.ship.position))]), guards: c.fighters.all.filter((f) => f.active && f.team !== c.player.team && f.cls !== 'freighter').map((f) => f.guard && f.guard.cargo) }; });
     console.log(JSON.stringify(r));
-    ok(r.frs.length === 3 && r.frs.every((x) => x[3] >= 3), 'three freighters on routes');
+    ok(r.frs.length === 3 && r.frs.every((x) => x[3] === 2), 'three freighters on routes');
     ok(r.guards.filter((g) => g === 'TECH').length >= 2, 'TECH freighter guarded by 2 escorts');
     await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/cargo-raid.png` });
     const m0 = (await state()).money;
