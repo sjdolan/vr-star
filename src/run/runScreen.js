@@ -27,6 +27,8 @@ import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './ite
 import { shipLabel } from './fleet.js';
 import { unlockName } from './patchbay.js';
 import { createHangar } from './hangar.js';
+import { createStoryPage } from './storyPage.js';
+import { fontsReady } from '../ui/comic.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
@@ -527,32 +529,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const then = story.then; story = null; then();
   }
   function drawStory() {
-    const card = STORY[story.id], col = factionColour(card.faction), FN = CONFIG.factions[card.faction];
-    text('INCOMING TRANSMISSION', W / 2, 70, 26, '#9fd8ee', 'center', 'normal');
-    // the speaker: a badge in the faction's colour
-    g.save(); g.shadowColor = col; g.shadowBlur = 24;
-    g.fillStyle = 'rgba(8,20,36,0.95)'; g.beginPath(); g.arc(150, 200, 70, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = col; g.lineWidth = 6; g.stroke(); g.restore();
-    text(card.speaker.replace(/^THE /, '')[0], 150, 204, 70, col);
-    text(card.speaker, 250, 178, 48, '#ffffff', 'left');
-    text(FN ? FN.label : '', 252, 228, 22, col, 'left', 'normal');
-    // the lines so far (a little static flicker on the newest)
-    let y = 330;
-    for (let i = 0; i < story.shown; i++) {
-      for (const ln of wrap(story.lines[i], W - 240, 30)) { text(ln, 120, y, 30, i === story.shown - 1 ? '#ffffff' : '#bcd6ea', 'left', 'normal'); y += 40; }
-      y += 16;
-    }
-    if (story.shown < story.lines.length) text('\u25cf \u25cf \u25cf', 120, y, 24, col, 'left');
-    const all = story.shown >= story.lines.length;
+    const card = STORY[story.id];
+    const at = /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
+    let buttons = [{ r: storyBtn, label: all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', on: true }], note = '';
     if (card.choice === 'offer' && all) {
       const O = R.standing.offer, can = run.data.money >= O.price;
-      button(payBtn, `PAY ${O.price} CR`, can ? '#ffe27a' : '#6f6a50', sel === 0, 30);
-      button(refuseBtn, 'REFUSE', '#ff7a6a', sel === 1, 30);
-      text(`credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   pay: Syndicate +${O.pay.syndicate}, Authority ${O.pay.authority}   |   refuse: Syndicate ${O.refuse.syndicate}, Authority +${O.refuse.authority}`, W / 2, 760, 18, '#bcd6ea', 'center', 'normal');
-    } else button(storyBtn, all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', '#35e0ff', true, 34);
-    text('Enter / Space / A / click', W / 2, 922, 16, '#9fd8ee', 'center', 'normal');
+      buttons = [{ r: payBtn, label: `PAY ${O.price} CR`, on: sel === 0, usable: can }, { r: refuseBtn, label: 'REFUSE', on: sel === 1 }];
+      note = `credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   pay: Syndicate +${O.pay.syndicate}, Authority ${O.pay.authority}   |   refuse: Syndicate ${O.refuse.syndicate}, Authority +${O.refuse.authority}`;
+    }
+    page.draw(g, { card, place: at, lines: story.lines, shown: story.shown, buttons, note });
   }
 
+  const page = createStoryPage(ctx, W, H); fontsReady.then(() => { drawnKey = ''; });   // (the story as comic pages)
   const hangar = createHangar({ ctx, run, ui: { g, W, text, button, rrect, wrap, inR }, act: (what) => show(what === 'upgrades' ? 'ship' : 'map') });
   const cardMode = () => ['reward', 'shop', 'dock', 'contact', 'swap', 'fit', 'camp', 'stored', 'muster'].includes(mode);
   // --- Actions ---
