@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // items.js - the upgrades you collect during a run (design doc section 8).
 //
-//   ITEMS[id] = { name, cat, price, blurb(level), fx(level, t) }   max level CONFIG.run.maxLevel (Mk I, Mk II)
+//   ITEMS[id] = { name, cat, price, blurb(level), fx(level, t) }   max level CONFIG.run.maxLevel (Mk I, Mk II), or the item's own `max`
 //   createItems(ctx) -> ctx.items = { apply(levels), restore() }
 //     apply({ shieldcap: 1, heavy: 2, ... }) lays the upgrades on top of the CURRENT numbers (after Rhythm mode and the ship class
 //       have set theirs) and remembers the old values; restore() puts every number back (called when a mission ends, before the class
@@ -13,6 +13,8 @@ import { CONFIG } from '../config.js';
 
 const roman = ['', 'I', 'II', 'III'];
 export const levelName = (l) => `Mk ${roman[l] || l}`;
+
+const TR = CONFIG.rhythm.tricks;
 
 // fx(level, t): t.mul(obj, key, factor), t.add(obj, key, amount), t.cfg = CONFIG, t.def = the player's defenses
 export const ITEMS = {
@@ -26,16 +28,21 @@ export const ITEMS = {
   heavycells: { name: 'HEAVY CELLS', cat: 'WEAPONS', price: 110, blurb: (l) => `on-beat shots hit +${20 * l}% harder`, fx: (l, t) => t.mul(t.cfg.rhythm, 'damageMult', 1 + 0.2 * l) },
   lens: { name: 'FOCUSING LENS', cat: 'WEAPONS', price: 80, blurb: (l) => `cannon auto-aim cone +${3 * l} degrees`, fx: (l, t) => t.add(t.cfg.weapons.gimbal, 'coneDeg', 3 * l) },
   metronome: { name: 'PRECISION METRONOME', cat: 'WEAPONS', price: 90, blurb: (l) => `more forgiving beat window (+${20 * l} ms, GOOD +${20 * l} ms, PERFECT +${10 * l} ms)`, fx: (l, t) => { t.add(t.cfg.rhythm, 'window', 0.02 * l); t.add(t.cfg.rhythm, 'good', 0.02 * l); t.add(t.cfg.rhythm, 'perfect', 0.01 * l); } },
+  // These four change how you play (levels go into CONFIG.rhythm.tricks; the shots are in rhythm/rhythm.js, the shove in enemies/fighter.js)
+  arpeggiator: { name: 'ARPEGGIATOR', cat: 'RHYTHM', price: 120, blurb: (l) => `every 4th PERFECT in a row fires 3 shots${TR.burstShare[l - 1] < 1 ? ', two of them at half strength' : ', all at full strength'}`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'burst', l) },
+  repeater: { name: 'OFFBEAT REPEATER', cat: 'RHYTHM', price: 120, blurb: (l) => `shots on beat 4 fire again on the offbeat${l > 1 ? ', twice as hard' : ''}`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'repeat', l) },
+  sidechain: { name: 'SIDECHAIN', cat: 'RHYTHM', price: 110, blurb: (l) => `a PERFECT hit knocks a fighter off course (${l > 1 ? 'every 2 beats' : 'once a bar'})`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'sidechain', l) },
+  stabiliser: { name: 'LASER STABILISER', cat: 'RHYTHM', price: 90, max: 1, blurb: () => 'the first miss in each bar does not jam your guns', fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'stabiliser', l) },
   salvagerig: { name: 'SALVAGE RIG', cat: 'ECONOMY', price: 120, blurb: (l) => `+${25 * l}% credits from hits and kills`, credits: (l) => 1 + 0.25 * l, fx: () => {} },
 };
 export const ITEM_IDS = Object.keys(ITEMS);
-export const CAT_COL = { SHIELDS: '#4fc8ff', HULL: '#ff9a7a', HANDLING: '#7dff9a', WEAPONS: '#ff6a5a', ECONOMY: '#ffe27a' };
+export const CAT_COL = { SHIELDS: '#4fc8ff', HULL: '#ff9a7a', HANDLING: '#7dff9a', WEAPONS: '#ff6a5a', RHYTHM: '#ff7af0', ECONOMY: '#ffe27a' };
 
-export const maxLevel = () => CONFIG.run.maxLevel;
+export const maxLevel = (id) => (ITEMS[id] && ITEMS[id].max) || CONFIG.run.maxLevel;
 // price of taking item `id` to the next level, in sector `sectorIdx`
 export const priceOf = (id, nextLevel, sectorIdx = 0) => Math.round(ITEMS[id].price * (nextLevel === 1 ? 1 : 1.6) * (1 + CONFIG.run.sectorPriceRise * sectorIdx) / 5) * 5;
 export const creditMult = (levels) => { let m = 1; for (const [id, l] of Object.entries(levels || {})) if (ITEMS[id] && ITEMS[id].credits) m *= ITEMS[id].credits(l); return m; };
-export const upgradable = (levels) => ITEM_IDS.filter((id) => (levels[id] || 0) < maxLevel());
+export const upgradable = (levels) => ITEM_IDS.filter((id) => (levels[id] || 0) < maxLevel(id));
 
 export function createItems(ctx) {
   const saved = [];   // [object, key, oldValue]

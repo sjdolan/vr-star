@@ -70,6 +70,14 @@ export function createLasers(scene, ship, warmMeshes = []) {
     if (t && !t.dead && t.velocity) { shipVel.copy(ctx.flight.state.velocity); if (solveLead(lead, gun, shipVel, t.position, t.velocity, CONFIG.bomb.speed, CONFIG.bomb.life) > 0 && nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize(); }
     ctx.turretGuns.fireBomb(gun, dir, ctx.flight.state.velocity, damage, null);
   }
+  // The Sidechain upgrade: a PERFECT hit throws the target off course, then leaves it alone for a few beats.
+  function knockOff(t, ctx) {
+    const T = CONFIG.rhythm.tricks, rh = ctx.rhythm;
+    if (!T.sidechain || !rh || !rh.started) return;
+    const { m, spb } = rh.clock();
+    if (t.knockedAt !== undefined && m >= t.knockedAt && m - t.knockedAt < (T.sidechainRest[T.sidechain - 1] - 0.5) * spb) return;   // (half a beat of slack: shots do not land exactly on the beat)
+    if (t.knock(T.sidechainTime, T.sidechainPush)) t.knockedAt = m;
+  }
   function launch(gunPos, d, inherit, damage, scale, heavy, grade) {
     const b = free.pop() || makeBolt();
     gun.copy(gunPos); dir.copy(d);
@@ -140,6 +148,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
             closest.copy(b.prev).addScaledVector(seg, u);
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player });
+            if (b.grade === 'perfect' && t.knock && !t.dead) knockOff(t, ctx);
             ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect' });
             look.hit(closest, ctx.sparks, b.mesh.scale.x);
             hit = true;

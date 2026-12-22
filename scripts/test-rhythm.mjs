@@ -1,5 +1,5 @@
 // Checks the rhythm timing maths. Run with: npm test
-import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit } from '../src/rhythm/judge.js';
+import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots } from '../src/rhythm/judge.js';
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 import { FACTION_VOICES } from '../src/rhythm/factionVoices.js';
@@ -40,6 +40,21 @@ check('window fits inside half a beat', R.window < spb / 2);
   const casual = share(Array.from({ length: 2000 }, (_, k) => (k + gauss() * 0.06 / spb) * spb));
   check('a casual player keeps their damage', casual > 0.88, casual.toFixed(2));
   for (const hz of [3, 4, 6, 8]) { const v = share(Array.from({ length: Math.floor(2000 * spb * hz) }, (_, i) => (i + rnd() * 0.3) / hz)); check(`mashing ${hz} times a second pays badly`, v < 0.35, v.toFixed(2)); }
+}
+// Upgrades that change how you play
+{
+  const T = { ...R.tricks }, at = (b) => t0 + b * spb, near = (a, b) => Math.abs(a - b) < 1e-9;
+  check('no upgrades: no extra shots', extraShots(3, 4, t0, spb, T).length === 0);
+  let x = extraShots(7, 2, t0, spb, { ...T, repeat: 1 });
+  check('Offbeat Repeater: beat 4 fires again on the next offbeat', x.length === 1 && near(x[0].at, at(7.5)) && x[0].share === 1);
+  check('...and beats 1 to 3 do not', [4, 5, 6].every((k) => extraShots(k, 2, t0, spb, { ...T, repeat: 1 }).length === 0));
+  check('Arpeggiator: only every 4th PERFECT in a row bursts', [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => extraShots(4, n, t0, spb, { ...T, burst: 1 }).length).join('') === '000020002');
+  x = extraShots(7, 4, t0, spb, { ...T, burst: 2, repeat: 2 });
+  check('both together: three extra shots, in order, before the next beat can be played', x.length === 3 && x[0].at < x[1].at && x[1].at < x[2].at && x[2].at < at(8) - R.window);
+  const S = { ...R, tricks: { ...T, stabiliser: 1 } }, J = createJam();
+  check('Laser Stabiliser: the first miss in a bar is let off', addMiss(J, at(4.5), t0, spb, S) === 'free' && !(J.until > at(4.5)));
+  check('...the second jams as usual', addMiss(J, at(5.5), t0, spb, S) === 'short' && addMiss(J, at(6.5), t0, spb, S) === 'bar');
+  check('...and the next bar has a new one', addMiss(J, at(8.5), t0, spb, S) === 'free');
 }
 // Every track: BPM close to the original 84, the timing window still fits, and two loops of its pattern play cleanly.
 for (const tr of TRACKS) {

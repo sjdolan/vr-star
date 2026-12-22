@@ -3,7 +3,7 @@
 //
 // ctx.rhythm = {
 //   enabled     true while a sortie is using rhythm mode (the launch-screen switch)
-//   takeShot()  lasers.js calls this each frame: null, or { damage, mult, grade, perfect, bar } for one heavy shot to fire now
+//   takeShot()  lasers.js calls this each frame: null, or { damage, mult, grade, perfect, bar, extra } for one heavy shot to fire now (extra = added by an upgrade)
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
 //   begin(on, track) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle')
 //   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
@@ -18,7 +18,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { judgePress, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit } from './judge.js';
+import { judgePress, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit, extraShots } from './judge.js';
 import { createMusic } from './music.js';
 import { TRACKS } from './tracks.js';
 
@@ -43,6 +43,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, jam = createJam(), combo = 0;
+  let perfectRow = 0;        // PERFECT shots in a row (Arpeggiator)
+  const extras = [];         // extra shots still to come: { at: model time, shot }
   let wasFire = false, fireArmed = false, lastTickK = -1;
   let shot = null;
 
@@ -139,7 +141,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (!music) music = createMusic(rig);
       music.start(t0, track);
     }
-    lastUsed = -1; jam = createJam(); combo = 0; lastTickK = -1; shot = null;
+    lastUsed = -1; jam = createJam(); combo = 0; perfectRow = 0; extras.length = 0; lastTickK = -1; shot = null;
     fireArmed = false; wasFire = true;      // the trigger that launched the game is probably still down: it must be let go first
     api.started = true;
     hud.visible = true;
@@ -161,7 +163,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       applyPace();
     },
     stop() {
-      api.enabled = false; api.started = false; pending = false; shot = null;
+      api.enabled = false; api.started = false; pending = false; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
       hud.visible = false;
@@ -245,6 +247,10 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       // haptic tick as each beat lands
       if (k >= 0 && k !== lastTickK) { lastTickK = k; tickHaptics(bar === 0); }
 
+      // --- Extra shots from upgrades (Arpeggiator, Offbeat Repeater) ---
+      if (ctx.player.dead) extras.length = 0;
+      if (extras.length && !shot && m >= extras[0].at) shot = extras.shift().shot;
+
       // --- Trigger ---
       const fire = ctx.controls.fire;
       if (!fire) fireArmed = true;
@@ -252,18 +258,19 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (fire && !wasFire && fireArmed && !unarmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
         const jammedForBar = () => { say('GUNS JAMMED', '#ff3a2a', '2 misses: wait for the next bar'); audio.misfire(); xrInput.pulse('right', 1, 160); desktopInput.rumble(0.8, 0.2, 180); };
         if (m < jam.until) {
+          perfectRow = 0;
           const res = addMiss(jam, m, t0, spb, R);
           if (res === 'bar') { jammedForBar(); ctx.entities.emit('rhythmMiss', { bar: true }); } else { say('GUNS JAMMED', '#ff3a2a', res === 'held' ? 'wait for the next bar' : ''); audio.misfire(); }
         }
         else {
           const j = judgePress(m, t0, spb, lastUsed, R);
           if (j.grade === 'miss') {
-            combo = 0;
+            combo = 0; perfectRow = 0;
             const res = addMiss(jam, m, t0, spb, R);
             const used = j.k === lastUsed && Math.abs(j.err) <= R.window;
             if (res === 'bar') jammedForBar();
             else {
-            say(used ? 'ONE SHOT PER BEAT' : j.err < 0 ? 'TOO EARLY' : 'TOO LATE', '#ff3a2a', `${Math.round(Math.abs(j.err) * 1000)} ms off`);
+            say(used ? 'ONE SHOT PER BEAT' : j.err < 0 ? 'TOO EARLY' : 'TOO LATE', '#ff3a2a', res === 'free' ? 'STABILISED: no jam' : `${Math.round(Math.abs(j.err) * 1000)} ms off`);
             audio.misfire();
             xrInput.pulse('right', 0.7, 80); desktopInput.rumble(0.5, 0, 90);
             }
@@ -273,8 +280,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
             const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R);
             const bar = (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
             shot = { grade: j.grade, perfect, bar, mult, damage: R.damageMult * mult };
+            perfectRow = perfect ? perfectRow + 1 : 0;
+            const TR = R.tricks, burst = TR.burst && perfect ? perfectRow % TR.burstEvery || TR.burstEvery : 0;   // where you are in the run of PERFECTs (the last one bursts)
+            extras.length = 0;
+            for (const e of extraShots(j.k, perfectRow, t0, spb, TR)) extras.push({ at: e.at, shot: { grade: j.grade, perfect, bar: false, extra: true, mult: mult * e.share, damage: R.damageMult * mult * e.share } });
             const ms = Math.round(j.err * 1000);
-            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (burst === TR.burstEvery ? 'BURST' : burst ? `burst ${burst}/${TR.burstEvery}` : perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
           }
         }
       }

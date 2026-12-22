@@ -19,7 +19,7 @@ import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
-import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult } from './items.js';
+import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
 import { createHangar } from './hangar.js';
 
@@ -399,11 +399,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     g.fillStyle = 'rgba(53,224,255,0.07)'; rrect(660, 150, 580, 680, 16); g.fill();
     text('UPGRADES', 690, 182, 26, '#35e0ff', 'left');
     ITEM_IDS.forEach((id, i) => {
-      const y = 228 + i * 54, l = (d.items || {})[id] || 0, it = ITEMS[id];
+      const y = 222 + i * 41, l = (d.items || {})[id] || 0, it = ITEMS[id];
       g.globalAlpha = l ? 1 : 0.45;
-      text(it.name, 690, y - 8, 20, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
-      for (let k = 0; k < R.maxLevel; k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 20, 46, 20, 8); g.fill(); }
-      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 14, 16, '#cfe8ff', 'left', 'normal');
+      text(it.name, 690, y - 6, 18, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
+      for (let k = 0; k < maxLevel(id); k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 15, 46, 16, 7); g.fill(); }
+      text(l ? `${levelName(l)}: ${it.blurb(l)}` : 'not fitted', 690, y + 13, 15, '#cfe8ff', 'left', 'normal');
       g.globalAlpha = 1;
     });
     button(backBtn, 'BACK TO HANGAR', '#35e0ff', false, 30);

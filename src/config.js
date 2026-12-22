@@ -1178,6 +1178,13 @@ export const CONFIG = {
     boltScale: 2.0,         // heavy bolts are this much fatter
     aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
     aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
+    // Campaign upgrades that change how you play (run/items.js sets the levels for a mission; 0 = not fitted). Lists: Mk I, Mk II.
+    tricks: {
+      burst: 0, burstEvery: 4, burstAt: [1 / 6, 1 / 3], burstShare: [0.5, 1],   // ARPEGGIATOR: every 4th PERFECT in a row fires 2 more shots, this many beats later, each doing this share of the damage
+      repeat: 0, repeatAt: 0.5, repeatShare: [1, 2],                            // OFFBEAT REPEATER: a shot on beat 4 fires again half a beat later, doing this share of the damage
+      sidechain: 0, sidechainRest: [4, 2], sidechainTime: 0.7, sidechainPush: 32,   // SIDECHAIN: a PERFECT hit throws a fighter off course for this many seconds (push in m/s); beats before the same ship can be thrown again
+      stabiliser: 0,                                                            // LASER STABILISER: the first miss in each bar does not jam the guns
+    },
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
     haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)

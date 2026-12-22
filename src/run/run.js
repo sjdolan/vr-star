@@ -23,7 +23,7 @@ import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
 import { missionSpec, missionDef } from './missions.js';
 import { placeFor } from './places.js';
-import { upgradable, priceOf, creditMult } from './items.js';
+import { upgradable, priceOf, creditMult, maxLevel } from './items.js';
 import { createFleet, shipLabel } from './fleet.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors; an older save starts a fresh run)
@@ -231,7 +231,7 @@ export function createRun(ctx) {
     return run.itemPrice(e.id);
   };
   run.repairPrice = () => Math.round(R.repairPrice * run.priceMult() / 5) * 5;
-  const give = (id) => { data.items[id] = Math.min(R.maxLevel, (data.items[id] || 0) + 1); };
+  const give = (id) => { data.items[id] = Math.min(maxLevel(id), (data.items[id] || 0) + 1); };
   const clearPending = () => { data.pending = null; save(); };
 
   // the reward after a won mission: take one (id), or skip (null) for a few credits
@@ -271,8 +271,8 @@ export function createRun(ctx) {
     data.money -= run.repairPrice(); run.repairFleet(R.repairShare); p.repairSold = true; save(); return true;
   };
   run.dockRepair = () => { const p = data.pending; if (!p || p.type !== 'dock' || p.used) return false; run.repairFleet(R.dockRepairShare); clearPending(); return true; };
-  run.dockUpgrade = (id) => { const p = data.pending; if (!p || p.type !== 'dock' || p.used || !data.items[id] || data.items[id] >= R.maxLevel) return false; give(id); clearPending(); return true; };
+  run.dockUpgrade = (id) => { const p = data.pending; if (!p || p.type !== 'dock' || p.used || !data.items[id] || data.items[id] >= maxLevel(id)) return false; give(id); clearPending(); return true; };
   run.leave = () => { if (data && data.pending && data.pending.type !== 'reward') clearPending(); };
-  run.upgradableOwned = () => Object.keys(data.items).filter((id) => data.items[id] < R.maxLevel);
+  run.upgradableOwned = () => Object.keys(data.items).filter((id) => data.items[id] < maxLevel(id));
   return run;
 }

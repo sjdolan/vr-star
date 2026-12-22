@@ -552,7 +552,12 @@ export function createObjectives(ctx, { scene, ship }) {
         const score = (near * 0.6 + nearer * 1) * (s.nearBias || 1) + Math.random() * 0.8;   // tight gaps: spots with rock, hull or station close by win
         if (score > bestScore) { bestScore = score; best = { cand, d }; }
       }
-      if (!best) { const d = dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
+      // Boxed in (usually heading down at a planet): look in every direction, then straight up. Never a ring below the safe height.
+      for (let k = 0; !best && k < 80; k++) {
+        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), cand = pos.clone().addScaledVector(d, 450);
+        if (ringAltOk(cand) && !ctx.solids.blocked(cand, radius + 30) && ctx.solids.segmentHit(pos, cand, null) < 0) best = { cand, d };
+      }
+      if (!best) { const d = ctx.planet ? ctx.planet.up(pos, new THREE.Vector3()).clone() : dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
       const ring = makeRing(radius, 0x35e0ff);
       ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip;
       ring.normal = best.cand.clone().sub(pos).normalize();

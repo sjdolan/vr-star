@@ -108,6 +108,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (r.hullHit) hullFlash = 0.12;
       if (r.destroyed) destroy(extra.source);
     },
+    // Thrown off course for `time` seconds (the Sidechain upgrade): shoved sideways at `push` m/s, nose dragged the same way, guns silent.
+    // Big ships do not feel it. Returns true if it worked.
+    knock(time, push) {
+      if (f.dead || f.route || isBig(f.cls)) return false;
+      const a = rand(0, Math.PI * 2);
+      dazeDir.set(Math.cos(a), Math.sin(a), 0).applyQuaternion(root.quaternion);
+      if (ctx.solids && ctx.solids.segmentHit(root.position, v1.copy(root.position).addScaledVector(dazeDir, push * 2)) >= 0) dazeDir.negate();   // never into a rock
+      f.nudge.addScaledVector(dazeDir, push); f.daze = time;
+      return true;
+    },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
@@ -129,6 +139,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       }
     },
   };
+  const dazeDir = new THREE.Vector3(), dazeWant = new THREE.Vector3();
   const fwdOut = new THREE.Vector3(), lodCam = new THREE.Vector3();
   if (!possess) ctx.targets.push(f);
 
@@ -219,7 +230,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   function resetMotion() {
     f.boosting = false; f.boostCharge = 1; f.boostSpent = false;
-    f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.ctl.thrustX = f.ctl.thrustY = 0;
+    f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.daze = 0; f.ctl.thrustX = f.ctl.thrustY = 0;
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
     angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
   }
@@ -1218,6 +1229,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
     if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt' || f.state === 'siege') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
+    if (f.daze > 0) return;                        // thrown off course: no shot
     if (E.noGuns) return;                          // a destroyer: turrets only (turrets.js)
     const rh = ctx.rhythm && ctx.rhythm.enabled;   // rhythm mode: shots only on the beat (no bursts / fire rate)
     if (dist > E.fireRange || (!rh && (burstClock > E.burstTime || fireCool > 0))) return;
@@ -1344,7 +1356,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
       if (!(confined || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
       separate();
-      steer(dt);
+      if (f.daze > 0) {   // thrown off course (knock): the nose is dragged aside, unless it has to dodge something
+        f.daze -= dt; dazeWant.copy(desired);
+        if (!(f.avoidUrgency > 0.3)) desired.addScaledVector(dazeDir, 1.2).normalize();
+        steer(dt); desired.copy(dazeWant);
+      } else steer(dt);
     }
     nearClock -= dt;
     if (nearClock <= 0 && ctx.solids && tgt && dist < 600) { nearClock = 0.25; f.stats.fightT = (f.stats.fightT || 0) + 0.25; if (ctx.solids.contact(root.position, 70, nearHit)) f.stats.fightNearT = (f.stats.fightNearT || 0) + 0.25; }
