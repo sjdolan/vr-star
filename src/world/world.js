@@ -28,8 +28,8 @@ import { stationCentre } from './keepout.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 // Copy values into a CONFIG section in place, its inner groups too (modules keep references to all of them);
-// whatever the last map added goes.
-function lay(to, from) { for (const k of Object.keys(to)) if (!(k in from)) delete to[k]; for (const [k, v] of Object.entries(from)) { if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) lay(to[k], v); else to[k] = v; } }
+// whatever the last map added goes. Groups are copied, never shared with MAPS: the next map's lay() would change them there.
+function lay(to, from) { for (const k of Object.keys(to)) if (!(k in from)) delete to[k]; for (const [k, v] of Object.entries(from)) { if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) lay(to[k], v); else to[k] = v && typeof v === 'object' ? clone(v) : v; } }
 
 export function createWorld(scene, ctx) {
   const base = {};
