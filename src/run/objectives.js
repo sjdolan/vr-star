@@ -332,6 +332,7 @@ export function createObjectives(ctx, { scene, ship }) {
         if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
         else if (bossShip) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(220, 380)));   // launched out of the boss's bays
+        else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
         else pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(O.waveDistance * rand(0.9, 1.2)));
@@ -444,6 +445,7 @@ export function createObjectives(ctx, { scene, ship }) {
       cur.nextB++;
       if (cur.nextB >= B.length) { say('ALL BEACONS!', '#5dff8a', 3); return finish('win'); }
       say(`BEACON ${cur.nextB}/${B.length}`, '#5dff8a', 2);
+      for (const w of s.waves || []) if (w.beacon === cur.nextB) releaseGroup(w.group, 'beacon', w.msg);
       return;
     }
     const n = enemies().length;
@@ -626,7 +628,7 @@ export function createObjectives(ctx, { scene, ship }) {
       say(`${medal[0]}  ${clock(cur.t)}`, '#ffd34a', 4);
       return finish('win');
     }
-    if (left <= 0) { say('TIME UP', '#ff9a3a', 3); return finish('win'); }
+    if (left <= 0) { say('TIME UP', '#ff9a3a', 3); return s.failLate ? finish('fail', `Out of time: ${cur.passed} of ${R.length} rings`) : finish('win'); }
     drawPanel('RING TRIAL', [`${cur.passed}/${R.length}  ${clock(left)}`, ''], `${Math.round(nx.pos.distanceTo(pos))} m: ${aimHint(nx.pos)}` + (cur.boostWindow > 0 && !cur.boostUsed ? '  FIRE ON THE BEAT!' : `   par ${clock(cur.par)}`));
   }
 
