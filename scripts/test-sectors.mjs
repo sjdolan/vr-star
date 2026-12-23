@@ -14,7 +14,7 @@ const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fai
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
 // (a new screen takes a moment to accept input: longer on a busy machine)
 const enter = async () => { await p.waitForFunction(() => window.__vrstar.game.state !== 'run' || window.__vrstar.runScreen.armed, null, { timeout: 20000 }).catch(() => {}); await p.keyboard.press('Enter'); };
-await p.goto('http://127.0.0.1:5199/?lobby');
+await p.goto('http://127.0.0.1:5199/?lobby&once');
 await p.evaluate(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);

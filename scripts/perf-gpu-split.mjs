@@ -6,7 +6,7 @@ const size = +(process.argv[4] || 900);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: size, height: size } });
 const map = process.argv[2] || 'garrison', key = process.argv[3] || '4';
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
 await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('Digit' + key); await p.waitForTimeout(300); await p.keyboard.press('Space');
 await p.waitForTimeout(9000);   // let the fight start (bolts, explosions)

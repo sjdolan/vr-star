@@ -5,7 +5,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 for (const s of (process.argv[2] || 'garrisonfleet,ice,rings').split(',')) {
   const map = s.startsWith('ice') ? 'ice' : s.startsWith('garrison') ? 'garrison' : 'orbit';
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
   await p.reload(); await p.waitForTimeout(3500);
   if (s === 'rings') await p.evaluate(() => { const c = window.__vrstar; c.run.newRun(); c.run.startMission({ id: 't', kind: 'timetrial', row: 2 }); });
   else { await p.keyboard.press(s.endsWith('fleet') ? 'Digit5' : 'Digit1'); await p.waitForTimeout(300); await p.keyboard.press('Space'); }

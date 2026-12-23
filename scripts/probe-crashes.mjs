@@ -3,7 +3,7 @@ import { runMatch } from './sim/runMatch.mjs';
 const { chromium } = await import(process.env.PW_PATH);
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
-await p.goto('http://127.0.0.1:5199/?lobby');
+await p.goto('http://127.0.0.1:5199/?lobby&once');
 const all = [];
 for (const id of (process.env.MAPS || 'orbit,ice,neutron').split(',')) {
   await p.evaluate((id) => localStorage.setItem('vrstar.map', id), id); await p.reload(); await p.waitForTimeout(3000);

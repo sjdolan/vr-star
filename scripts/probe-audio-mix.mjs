@@ -8,7 +8,7 @@ await p.addInitScript(() => {
   const cdc = BaseAudioContext.prototype.createDynamicsCompressor;
   BaseAudioContext.prototype.createDynamicsCompressor = function () { const c = cdc.call(this); window.__comps.push(c); return c; };
 });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => { localStorage.setItem('vrstar.map', 'orbit'); localStorage.removeItem('vrstar.run'); });
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => { localStorage.setItem('vrstar.map', 'orbit'); localStorage.removeItem('vrstar.run'); });
 await p.reload(); await p.waitForTimeout(3000); await p.mouse.click(100, 100);
 await p.keyboard.press('Digit0'); await p.waitForTimeout(300); await p.keyboard.press('Space'); await p.waitForTimeout(5000);
 const r = await p.evaluate(async () => {

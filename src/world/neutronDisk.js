@@ -9,7 +9,7 @@
 // The plasma streams round the star (inner parts faster), slowly: about 10 m/s under the arena (VR comfort).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { paintDetail, cached } from './planet.js';
+import { surface } from './surfaces.js';
 
 const DISK_VERT = `
 varying vec3 vPw; varying vec3 vVp;
@@ -87,7 +87,7 @@ export function buildDisk(root, P, sunDir, S) {
   const center = h.clone().multiplyScalar(D.distance).setY(-P.startAlt);   // the star (and the disk's middle), true metres
   const a = h.clone().negate(), b = new THREE.Vector3(0, 1, 0).cross(a).normalize();
 
-  const detail = cached('detail', () => paintDetail(512));
+  const detail = surface('detail');
   const uniforms = { uScale: { value: S }, uStar: { value: new THREE.Vector3() }, uA: { value: a }, uB: { value: b }, uIn: { value: D.inner }, uOut: { value: D.outer },
     uArena: { value: D.distance }, uTime: { value: 0 }, uSpin: { value: D.spin }, uDetail: { value: detail }, uTint: { value: new THREE.Vector3(...(D.tint || [1, 1, 1])) }, uMix: { value: D.tintMix || 0 } };
   const geo = new THREE.RingGeometry(D.inner, D.outer, 256, 1);

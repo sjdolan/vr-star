@@ -9,18 +9,26 @@
 // ---------------------------------------------------------------------------
 import { CONFIG, factionOf, shipMarker, withMarker } from './config.js';
 
+import { drain } from './steps.js';
+
 export function createModes(ctx) {
   const L = CONFIG.lobby;
   ctx.ships = [ctx.player];
-  ctx.applyLobby = (lobby) => {
+  // The same pilots in the same order, only to have their ships built: one step each, then all off again (loading.js).
+  ctx.lobbyShips = function* (lobby) {
+    const run = seatPilots(lobby); let r; do { r = run.next(); if (!r.done) yield; } while (!r.done);
+    for (const f of ctx.fighters.all) { f.configure(null); f.held = null; }
+  };
+  ctx.applyLobby = (lobby) => { drain(seatPilots(lobby)); ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)]; };   // (ships held back for a later wave are not in the list yet)
+  function* seatPilots(lobby) {
     for (const f of ctx.fighters.all) { f.configure(null); f.startLives = 0; f.held = null; f.scale = 0; f.runTag = null; f.aceId = null; f.order = null; }
     const me = lobby.slots[0];
     ctx.player.startLives = me.lives || 0;   // each card can carry its own lives (launch screen)
     ctx.player.team = lobby.ffa ? 'ffa0' : 'team' + me.team;
     ctx.player.faction = factionOf(me.ship, me.faction || 'collective');   // (an Authority flight forms up on you if you fly one of theirs)
     let n = 0;
-    lobby.slots.forEach((s, i) => {
-      if (i === 0 || !s.on || n >= ctx.fighters.all.length) return;
+    for (const [i, s] of lobby.slots.entries()) {
+      if (i === 0 || !s.on || n >= ctx.fighters.all.length) continue;
       const f = ctx.fighters.all[n++];
       const team = lobby.ffa ? 'ffa' + i : 'team' + s.team;
       const friendly = !lobby.ffa && s.team === me.team;
@@ -35,8 +43,8 @@ export function createModes(ctx) {
       f.order = s.order || null;   // your standing order for it (campaign hangar; run/objectives.js carries it out)
       if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
-    });
-    ctx.ships = [ctx.player, ...ctx.fighters.all.filter((f) => f.active)];   // (ships held back for a later wave are not in the list yet)
-  };
+      yield;
+    }
+  }
   return { presets: Object.keys(L.presets) };
 }

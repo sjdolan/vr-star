@@ -28,6 +28,7 @@ import { CONFIG, shipMarker, withMarker } from '../config.js';
 import { rockGeometry } from '../world/space.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSabre } from '../enemies/shipModels.js';
+import { drain } from '../steps.js';
 import { createObjectiveArrows } from './objectiveArrows.js';
 import { createTutorial } from './tutorial.js';
 import { createDive } from './dive.js';
@@ -39,7 +40,7 @@ const ACE_NAMES = ['CRESCENDO', 'STACCATO', 'FALSETTO', 'VIBRATO', 'SYNCOPE', 'A
 
 export function createObjectives(ctx, { scene, ship }) {
   const O = CONFIG.run.objectives;
-  const api = { active: false, get state() { return cur; }, begin, end, update };
+  const api = { active: false, get state() { return cur; }, begin, end, update, finishBegin };   // finishBegin(): the slow rest of begin(), in steps (loading.js)
   // the objectives the arrows point at right now (the cockpit radar shows them too)
   api.marks = () => (missionOn() ? aims() : []);
   ctx.objective = api;
@@ -536,7 +537,11 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- RING TIME TRIAL ----------------
-  function startRings(s) {
+  // Finding room for every ring takes a while: a step per ring. While a mission loads (loading.js) that is spread out, otherwise it is done at once.
+  let later = null;
+  function startRings(s) { later = ringSteps(s); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); }
+  function* finishBegin() { const job = later; later = null; if (job) yield* job; }
+  function* ringSteps(s) {
     const P = ctx.ship.position;
     let pos = P.clone(), dir = tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
     const rings = [];
@@ -579,6 +584,7 @@ export function createObjectives(ctx, { scene, ship }) {
       group.add(ring.group);
       rings.push(ring);
       dir = best.d.clone(); pos = best.cand;
+      yield;
     }
     cur.rings = rings; cur.next = 0; cur.passed = 0; cur.prev = P.clone();
     for (const r of rings) r.group.updateMatrixWorld(true);

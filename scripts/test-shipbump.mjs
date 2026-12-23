@@ -13,7 +13,7 @@ const CASES = [
 for (const cs of CASES) {
   const p = await b.newPage({ viewport: { width: 320, height: 180 } });
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(4500);
+  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(4500);
   const r = await p.evaluate(async (cs) => {
     const c = window.__vrstar;
     const { CONFIG } = await import('/src/config.js');

@@ -11,7 +11,7 @@
 //   - below damageAlt: your hull burns; damage per second rises the deeper and longer you stay
 //   - at the surface: you burn up
 // Every ship (the AI too) obeys the same rules. Tuning: CONFIG.planet.
-// The surface is painted once at start-up into small textures (plus a tiling detail texture for close-up
+// The surface is painted once into small textures (surfaces.js) (plus a tiling detail texture for close-up
 // cloud structure), so it costs one draw call plus one thin glow shell (~14k triangles in all).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -19,122 +19,12 @@ import { CONFIG } from '../config.js';
 import { buildDisk } from './neutronDisk.js';
 import { buildMega } from './megastructures.js';
 import { SKINS } from './planetSkins.js';
+import { surface } from './surfaces.js';
 
 const P = CONFIG.planet;
 const DEG = Math.PI / 180;
-export const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, t) => a + (b - a) * t;
-
-// --- tiny 3D value noise (sampled on the sphere so the texture has no seam) ---
-function hash3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
-export function vnoise(x, y, z) {
-  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
-  return lerp(lerp(lerp(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), lerp(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
-              lerp(lerp(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), lerp(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v), w);
-}
-export function fbm(x, y, z, oct) {
-  let a = 0.5, f = 1, s = 0, n = 0;
-  for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.3, y * f - i * 5.1, z * f + i * 9.7); n += a; a *= 0.5; f *= 2.03; }
-  return s / n;
-}
-export const mix3 = (out, a, b, t) => { out[0] = lerp(a[0], b[0], t); out[1] = lerp(a[1], b[1], t); out[2] = lerp(a[2], b[2], t); };
-
-// Tileable 2D value noise (for the detail texture the shader repeats over the surface).
-function pnoise(x, y, per) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const h = (a, b) => hash3(((a % per) + per) % per, ((b % per) + per) % per, 3.7);
-  return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
-}
-export function paintDetail(n) {
-  const d = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let a = 0.5, per = 4, s1 = 0, s2 = 0, nrm = 0;
-    for (let o = 0; o < 6; o++) {
-      const nv = pnoise(x / n * per, y / n * per, per);
-      s1 += a * nv; s2 += a * Math.abs(nv * 2 - 1); nrm += a; a *= 0.55; per *= 2;
-    }
-    const i = (y * n + x) * 4;
-    const st = (v) => Math.round(255 * clamp01((v - 0.5) * 2.6 + 0.5)); // stretch the contrast: raw noise is a narrow band
-    d[i] = st(s1 / nrm); d[i + 1] = st(1 - s2 / nrm); d[i + 2] = 0; d[i + 3] = 255;
-  }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  return t;
-}
-
-// The world's look: deep blue seas, green and rust continents, ice caps. RGB = surface, A = cloud cover
-// (the shader adds fine cloud detail from the tiling texture, so it stays crisp from low orbit).
-function paintTexture(w, h) {
-  const data = new Uint8Array(w * h * 4);
-  const deep = [8, 44, 108], shallow = [22, 100, 140], beach = [200, 182, 128], green = [58, 112, 60], dry = [128, 118, 72], rock = [112, 98, 92], ice = [240, 246, 255];
-  const col = [0, 0, 0], tmp = [0, 0, 0];
-  for (let y = 0; y < h; y++) {
-    const lat = (0.5 - (y + 0.5) / h) * Math.PI, cy = Math.sin(lat), cr = Math.cos(lat);
-    const row = h - 1 - y; // texture row 0 is the south pole
-    for (let x = 0; x < w; x++) {
-      const lon = ((x + 0.5) / w) * Math.PI * 2, nx = cr * Math.cos(lon), nz = cr * Math.sin(lon), ny = cy;
-      const land = fbm(nx * 2.2 + 3, ny * 2.2, nz * 2.2, 5) + 0.12 * (fbm(nx * 9, ny * 9, nz * 9, 3) - 0.5);
-      const sea = 0.565;
-      if (land < sea) { mix3(col, deep, shallow, clamp01((land - (sea - 0.14)) / 0.14)); }
-      else {
-        const e = (land - sea) / 0.25;
-        const dryness = fbm(nx * 3 + 40, ny * 3, nz * 3, 3);
-        mix3(tmp, green, dry, clamp01((dryness - 0.62) * 3 + Math.abs(ny) * 0.2));
-        mix3(col, beach, tmp, clamp01(e * 16));
-        mix3(col, col, rock, clamp01((e - 0.6) * 2.5));
-      }
-      const cap = clamp01((Math.abs(ny) - 0.93 - 0.04 * fbm(nx * 6, ny * 6, nz * 6, 3)) * 12);
-      if (cap > 0) mix3(col, col, ice, cap);
-      const cl = fbm(nx * 2.6 + 11, ny * 6.5, nz * 2.6 - 7, 5);
-      const i = (row * w + x) * 4;
-      data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = Math.round(255 * clamp01((cl - 0.42) * 3));
-    }
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
-  return tex;
-}
-
-// The ICE GIANT: no land, just cyan and teal cloud bands that wobble and swirl, a few pale storm ovals,
-// darker belts, a whiter polar haze. RGB = band colour, A = high haze (the shader turns it into cloud tops).
-function paintIce(w, h) {
-  const data = new Uint8Array(w * h * 4);
-  const deep = [22, 86, 122], teal = [52, 150, 168], pale = [150, 214, 226], white = [222, 244, 248], dark = [18, 58, 98];
-  const col = [0, 0, 0];
-  const storms = [[0.35, 1.2, 0.05, 0.12], [-0.22, 4.1, 0.04, 0.09], [0.12, 2.6, 0.025, 0.06]]; // lat (sin), lon, size lat, size lon
-  for (let y = 0; y < h; y++) {
-    const lat = (0.5 - (y + 0.5) / h) * Math.PI, cy = Math.sin(lat), cr = Math.cos(lat);
-    const row = h - 1 - y;
-    for (let x = 0; x < w; x++) {
-      const lon = ((x + 0.5) / w) * Math.PI * 2, nx = cr * Math.cos(lon), nz = cr * Math.sin(lon), ny = cy;
-      const turb = fbm(nx * 3 + 5, ny * 3, nz * 3, 4) - 0.5;
-      const b = cy * 9 + turb * 1.6 + 0.35 * Math.sin(lon * 3 + cy * 20) * (fbm(nx * 6, ny * 6, nz * 6, 3) - 0.3);
-      const fine = Math.sin(cy * 70 + turb * 9 + 2 * (fbm(nx * 12, ny * 30, nz * 12, 3) - 0.5));   // thin bands you can see from low orbit
-      const band = clamp01(0.5 + 0.5 * Math.sin(b * 2.3) * Math.cos(b * 0.9 + 1.3) + 0.22 * fine);
-      mix3(col, deep, teal, clamp01(band * 1.3));
-      mix3(col, col, pale, clamp01((band - 0.55) * 2.2));
-      mix3(col, col, dark, clamp01((0.18 - band) * 3) * 0.7);
-      mix3(col, col, white, clamp01((Math.abs(cy) - 0.82) * 4) * 0.6);
-      let haze = clamp01((fbm(nx * 2 + 21, ny * 14, nz * 2 - 3, 5) - 0.5) * 2.4) * 0.6;
-      for (const [sl, so, a1, a2] of storms) {
-        let dl = lon - so; dl = Math.atan2(Math.sin(dl), Math.cos(dl));
-        const e = ((cy - sl) / a1) ** 2 + (dl / a2) ** 2;
-        if (e < 1.6) { const k = clamp01(1.6 - e) * (0.7 + 0.3 * vnoise(nx * 40, ny * 40, nz * 40)); mix3(col, col, white, k); haze = Math.max(haze, k * 0.5); }
-      }
-      const i = (row * w + x) * 4;
-      data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = Math.round(255 * haze);
-    }
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
-  return tex;
-}
-
 const BODY_VERT = `
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
 void main() {
@@ -266,13 +156,6 @@ void main() {
   gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
 }`;
 
-// Painting the surfaces takes a while (CPU), so each is painted once and kept (a map swap reuses it).
-const texCache = {};
-export function cached(key, make) {
-  if (!texCache[key]) { texCache[key] = make(); texCache[key].userData.shared = true; }
-  return texCache[key];
-}
-
 export function createPlanet(scene, ctx) {
   if (!P.enabled) { ctx.planet = null; return { update() {}, dispose() {} }; }
   const SUN_DIR = new THREE.Vector3(...CONFIG.world.sunDir).normalize();
@@ -297,11 +180,11 @@ export function createPlanet(scene, ctx) {
   center = dir.clone().multiplyScalar(R + P.startAlt);   // true centre, in world metres
   const ice = P.palette === 'ice';
   const color = new THREE.Color(P.atmosphereColor);
-  const skin = SKINS[P.palette] || (ice ? { paint: paintIce, clouds: 0.4, stretch: [0.35, 3.5] } : { paint: paintTexture, clouds: 0.95 });   // (the newer worlds: planetSkins.js)
-  const surfTex = cached(P.palette, () => skin.paint(P.textureSize[0], P.textureSize[1]));
+  const skin = SKINS[P.palette] || (ice ? { clouds: 0.4, stretch: [0.35, 3.5] } : { clouds: 0.95 });   // (the newer worlds: planetSkins.js)
+  const surfTex = surface(P.palette);
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
-    uniforms: { uMap: { value: surfTex }, uDetail: { value: cached('detail', () => paintDetail(512)) },
+    uniforms: { uMap: { value: surfTex }, uDetail: { value: surface('detail') },
       uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 },
       uCloud: { value: new THREE.Vector3(...P.cloudColor) }, uCloudAmt: { value: skin.clouds }, uStretch: { value: new THREE.Vector2(...(skin.stretch || [1, 1])) },
       uMode: { value: skin.mode || 0 }, uGlowA: { value: new THREE.Vector3(...(skin.glowA || [0, 0, 0])) }, uGlowB: { value: new THREE.Vector3(...(skin.glowB || [0, 0, 0])) }, uDay: { value: skin.day === undefined ? 1 : skin.day } } });

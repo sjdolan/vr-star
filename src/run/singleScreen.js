@@ -57,7 +57,7 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
     if (!placesOf(setup.kind, setup.sector).includes(setup.place)) setup.place = null;
     saveSetup(setup);
   }
-  function launch() { P.mesh.visible = false; audio.start(); run.startSingle(setup); }
+  function launch() { P.mesh.visible = false; audio.start(); run.startSingle(setup, true); }
 
   const label = (k) => CONFIG.classes.list[k].label;
   function lines(str, x, y, px, w, color) {   // wrapped text; returns the y below it

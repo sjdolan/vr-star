@@ -11,7 +11,7 @@ await p.addInitScript(() => {
   window.requestAnimationFrame = (f) => { q.push(f); return q.length; };
   window.__step = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(); now += 1000 / 60; const r = q; q = []; for (const f of r) f(now); } };
 });
-await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby');
+await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby&once');
 await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG, null, { timeout: 60000 });
 await p.evaluate(() => {
   const c = window.__vrstar; c.CONFIG.audio.enabled = false;

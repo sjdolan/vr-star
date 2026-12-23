@@ -170,31 +170,39 @@ export function createRun(ctx) {
   // --- Mission life-cycle ---
   run.placeOf = (node) => data.place || placeFor(node, run.sectorDef, data.seed);
   run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces);
-  run.startMission = (node) => {
-    mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
-    run.inMission = true;
-    mission.spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
-    ctx.fighters.ensure(mission.spec.lobby.slots.length - 1);
-    if (node.caller) for (const s of mission.spec.lobby.slots) if (s.role === 'caller') s.paint = node.caller;   // (whose freighter called)
-    mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
+  // flyMission = the way in for a player: loads in small steps first (loading.js). startMission = at once (the test scripts).
+  run.flyMission = (node) => { const spec = planMission(node); ctx.loadMission(spec, () => begin(node, spec)); };
+  run.startMission = (node) => begin(node, planMission(node));
+  function planMission(node) {
+    const spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
+    if (node.caller) for (const s of spec.lobby.slots) if (s.role === 'caller') s.paint = node.caller;   // (whose freighter called)
+    spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
-    if (!Number.isInteger(mission.spec.track)) {
+    if (!Number.isInteger(spec.track)) {
       data.songsPlayed = data.songsPlayed || 0;
-      mission.spec.track = R.songs[(data.seed + data.songsPlayed++) % R.songs.length];
+      spec.track = R.songs[(data.seed + data.songsPlayed++) % R.songs.length];
       save();
     }
     // with the TELEPORTER every other ship of yours that flies with you is one more "life" (match.js asks ctx.teleport where to put you)
-    const me = mission.spec.lobby.slots[0];
-    me.lives = R.playerLives + (run.hasTeleporter() ? mission.spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
-    ctx.launchMission({ ...mission.spec, tempo: run.rules.tempo, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    const me = spec.lobby.slots[0];
+    me.lives = R.playerLives + (run.hasTeleporter() ? spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
+    spec.tempo = run.rules.tempo;
+    return spec;
+  }
+  function begin(node, spec) {
+    mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
+    run.inMission = true;
+    mission.spec = spec;
+    ctx.fighters.ensure(mission.spec.lobby.slots.length - 1);
+    ctx.launchMission({ ...spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
     run.fleetBegin(mission); run.people.missionStart(mission.spec.aces); run.codex.missionStart();
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
-  };
+  }
 
   // SINGLE MISSION (run/single.js): a throwaway run of one mission. The campaign you have in progress is on disk, and stays as it is.
-  run.startSingle = (setup) => {
+  run.startSingle = (setup, smooth = false) => {
     const s = singleData(setup);
-    data = s.data; run.last = null; run.initFleet(data); run.startMission(s.node);
+    data = s.data; run.last = null; run.initFleet(data); (smooth ? run.flyMission : run.startMission)(s.node);
   };
   function endSingle(result) {   // no pay, XP, codex, losses or standing: only what happened
     const m = mission, lost = [...m.lost].filter((t) => t !== 'ship:' + m.flag).map((t) => ctx.fighters.all.find((f) => f.runTag === t)).filter(Boolean).map((f) => f.name);

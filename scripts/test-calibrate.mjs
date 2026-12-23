@@ -19,7 +19,7 @@ if (process.argv[2] !== 'unit') {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage({ viewport: { width: 320, height: 200 } });
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-  await p.goto(process.env.URL || 'http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.calibrate);
+  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.calibrate);
   const LATE = 0.12;
   const got = await p.evaluate(async (late) => {
     const c = window.__vrstar, key = (t, code) => window.dispatchEvent(new KeyboardEvent(t, { code })), wait = (ms) => new Promise((r) => setTimeout(r, ms));

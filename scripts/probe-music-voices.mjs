@@ -3,7 +3,7 @@
 const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/playwright/index.js'); const { chromium } = PWM.default || PWM;
 const b = await chromium.launch({ args: ['--no-sandbox'] });
 const p = await b.newPage();
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(2500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(2500);
 const secs = +(process.argv[2] || 240);
 const r = await p.evaluate(async (secs) => {
   const { createMusic } = await import('/src/rhythm/music.js');

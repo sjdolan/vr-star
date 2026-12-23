@@ -31,7 +31,7 @@ export function setMultiview(on) {
 
 // A stand-in ink style: the look stays classic, nothing is patched.
 export function noInk() {
-  return { on: false, set() {}, toggle() { return false; }, scan() {}, update() {}, hideOutlines() { return () => {}; }, stats() { return { outlines: 0, visible: 0, materials: 0 }; }, trial: true };
+  return { on: false, set() {}, toggle() { return false; }, scan() {}, * scanSteps() {}, update() {}, hideOutlines() { return () => {}; }, stats() { return { outlines: 0, visible: 0, materials: 0 }; }, trial: true };
 }
 
 // The new renderer cannot draw ShaderMaterial (raw GLSL). Swap each one for a plain material of a similar colour.

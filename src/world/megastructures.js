@@ -12,7 +12,7 @@
 //   buildMega(root, P, S) returns { planet, center, update(dt) }.   P = CONFIG.planet, with P.mega = the structure's sizes (src/maps.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { paintDetail, cached } from './planet.js';
+import { surface } from './surfaces.js';
 
 const VERT = `
 varying vec2 vM; varying vec3 vL; varying vec3 vVp; varying vec3 vPw;
@@ -245,7 +245,7 @@ const BUILD = {
 };
 
 export function buildMega(root, P, sunDir, S) {
-  const M = P.mega, shared = { uScale: { value: S }, uTime: { value: 0 }, uDetail: { value: cached('detail', () => paintDetail(512)) }, uTint: { value: new THREE.Color(...(M.haze || M.glow)) } };   // (uTint: the flat colour the BOTH EYES trial renderer shows instead)
+  const M = P.mega, shared = { uScale: { value: S }, uTime: { value: 0 }, uDetail: { value: surface('detail') }, uTint: { value: new THREE.Color(...(M.haze || M.glow)) } };   // (uTint: the flat colour the BOTH EYES trial renderer shows instead)
   const b = BUILD[M.kind](root, P, M, shared, sunDir);
   const planet = { center: b.center, radius: P.radius, mega: M.kind, entryAlt: P.entryAlt, damageAlt: P.damageAlt, altitude: b.altitude, up: b.up };
   return { planet, center: b.center, update(dt) { shared.uTime.value += dt; if (b.tick) b.tick(); } };

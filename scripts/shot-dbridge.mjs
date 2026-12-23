@@ -5,10 +5,10 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 1100, height: 680 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
 const slot = (ship, team, on = true) => ({ on, ship, team, pilot: 'ace' });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(1500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(1500);
 for (const cls of (process.env.CLS || 'lance,bastion').split(',')) {
   await p.evaluate((cls) => { localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [slot0(cls), { on: true, ship: 'talon', team: 2, pilot: 'ace' }, ...Array(8).fill({ on: false, ship: 'talon', team: 2, pilot: 'ace' })] })); function slot0(c) { return { on: true, ship: c, team: 1, pilot: 'ace' }; } }, cls);
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(3500);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(3500);
   await p.keyboard.press('Space'); await p.waitForTimeout(1500);
   // keep the enemy far off (so it cannot end the match) and you unhittable
   await p.evaluate(() => { const c = window.__vrstar; c.player.hit = () => {}; setInterval(() => { for (const f of c.fighters.all) if (f.active) f.position.copy(c.ship.position).add({ x: 0, y: 3000, z: 0 }); }, 50); });

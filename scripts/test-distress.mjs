@@ -11,7 +11,7 @@ let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
 const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), shot = (n) => p.screenshot({ path: `${out}/distress-${n}.png` });
 const until = async (f, a, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f, a)) return true; await wait(300); } return false; };
-await p.goto('http://127.0.0.1:5199/?lobby'); await ev(() => localStorage.clear()); await p.reload(); await wait(3500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await ev(() => localStorage.clear()); await p.reload(); await wait(3500);
 
 // --- the odds and the maps ---
 const st = await ev(async () => {

@@ -16,7 +16,7 @@ const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
 const key = async (...ks) => { for (const k of ks) { await until(() => window.__vrstar.runScreen.armed); await p.keyboard.press(k); await wait(900); } };   // (a new screen takes a moment to accept input)
 const until = async (f, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(300); } return false; };
 const st = () => ev(() => { const c = window.__vrstar, d = c.run.data; return { mode: c.runScreen.mode, sel: c.runScreen.sel, ships: d.fleet.map((s) => s.ship), flag: d.ship, hull: d.hullFrac, money: d.money, pending: d.pending }; });
-await p.goto('http://127.0.0.1:5199/?lobby');
+await p.goto('http://127.0.0.1:5199/?lobby&once');
 await ev(() => ['vrstar.run', 'vrstar.vault'].forEach((k) => localStorage.removeItem(k)));
 await p.reload(); await wait(3500);
 await p.keyboard.press('KeyU'); await wait(1200);

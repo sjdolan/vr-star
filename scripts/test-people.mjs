@@ -10,7 +10,7 @@ const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), J = 
 const until = async (f, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(150); } return false; };
 const flying = () => until(() => window.__vrstar.game.state === 'playing' && window.__vrstar.fighters.all.some((f) => f.active && !f.dead));
 const landed = () => until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run');
-await p.goto('http://127.0.0.1:5199/?lobby'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1000);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1000);
 await ev(() => {
   window.__xp = (xp) => { localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp })); window.__vrstar.run.career.reload(); };
   window.__fresh = (sector = 0) => { const c = window.__vrstar, d0 = c.run; d0.abandon(); d0.newRun(); const d = d0.data; d.story = []; d.pending = null; if (sector) d.sectorIdx = sector; d0.save(); if (c.game.state === 'run') c.runScreen.show('map'); return d; };

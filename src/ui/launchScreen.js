@@ -253,6 +253,14 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     if (missionOver) ctx.run.endMission(result);   // (run/run.js, then run/runScreen.js shows the results)
   }
   // spec = a campaign mission (run/missions.js): its own lobby, map and rules, flown in Rhythm mode. No spec = the lobby as set up.
+  const songOf = (spec, mixMode) => [spec && Number.isInteger(spec.track) ? spec.track : game.track, ((spec && spec.tempo) || 1) * (mixMode ? ctx.mix.value(mixMode, 'tempo') : 1)];   // [track, speed] (a campaign sector has its own track)
+  const mixModeOf = (spec) => (!spec ? 'skirmish' : spec.kind === 'tutorial' ? null : 'campaign');   // the mixing deck's faders (the lesson is always flown as tuned)
+  // The way in for a player: load in small steps with the cockpit live round you (loading.js), then launch. go = the launch, if there is more to it.
+  function loadThenLaunch(spec, go = () => launch(spec)) {
+    audio.start(); panel.visible = false; mapTimer = 0;
+    ctx.loading.start({ map: spec ? spec.map : game.map, lobby: spec ? spec.lobby : lobby, label: spec ? spec.label : 'SKIRMISH', music: spec || game.rhythm ? songOf(spec, mixModeOf(spec)) : null }, go);
+  }
+  ctx.loadMission = loadThenLaunch;
   function launch(spec) {
     audio.start(); // a click / key press is the browser's cue that sound is allowed
     const lb = spec ? spec.lobby : lobby, map = spec ? spec.map : game.map, rhythmOn = spec ? true : game.rhythm;
@@ -266,8 +274,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.player.respawn();                         // full shields + hull
     match.endOnPlayerOut = !!(spec && spec.endOnPlayerOut);
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
-    const mixMode = !spec ? 'skirmish' : lesson ? null : 'campaign';   // the mixing deck's faders (the lesson is always flown as tuned)
-    ctx.rhythm.begin(rhythmOn, spec && Number.isInteger(spec.track) ? spec.track : game.track, ((spec && spec.tempo) || 1) * (mixMode ? ctx.mix.value(mixMode, 'tempo') : 1));   // (a campaign sector has its own track)                // rhythm mode: start the music and the beat clock (or leave it off)
+    const mixMode = mixModeOf(spec);
+    ctx.rhythm.begin(rhythmOn, ...songOf(spec, mixMode));                // rhythm mode: start the music and the beat clock (or leave it off)
     ctx.mix.begin(mixMode);                       // (after the pacing, before the upgrades: they come off in the opposite order)
     ctx.classes.apply(lb.slots[0].ship, lb.slots[0].faction);   // your ship's class numbers go on top of the pacing (faction: the big ships' paint)
     if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
@@ -369,7 +377,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   element.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || game.state !== 'menu' || !armed) return;
     const p = panelPoint(e);
-    if (!p) { launch(); return; }
+    if (!p) { loadThenLaunch(); return; }
     clickAt(p);
   });
   // A click at canvas point p (from the mouse, or the Quest pointer laser: vrPointer.js).
@@ -401,7 +409,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(mixRect, p)) openDeck();
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
     else if (inR(trackRect, p)) cycleTrack();
-    else if (p.y > 700) launch();   // the launch button area (or below it)
+    else if (p.y > 700) loadThenLaunch();   // the launch button area (or below it)
   }
   // The Quest pointer resting on a pilot card (or the launch button) moves the highlight there.
   function hoverAt(p) {
@@ -472,9 +480,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       // Launch: Quest trigger, or keyboard / mouse. On the Xbox pad A is a CLICK: on LAUNCH it launches, on a pilot card it changes that pilot's ship (or adds the pilot).
       const pressed = inVR ? false : c.keyLaunch;   // (Quest: A / right trigger click, like the Xbox A, or point and pull the trigger)
       if (!pressed && !c.menuA && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
-      if (armed && pressed) { launch(); return false; }
+      if (armed && pressed) { loadThenLaunch(); return true; }
       if (armed && c.menuA && !lastA) {
-        if (cursor === GO) { launch(); return false; }
+        if (cursor === GO) { loadThenLaunch(); return true; }
         if (cursor === TITLE) { openTitle(); return true; }
         if (cursor === MIX) { openDeck(); return true; }
         if (lobby.slots[cursor] && lobby.slots[cursor].on) cycleShip(cursor); else toggleOn(cursor);

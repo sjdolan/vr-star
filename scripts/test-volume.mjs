@@ -10,7 +10,7 @@ const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), J = 
 const until = async (f, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(150); } return false; };
 const flying = () => until(() => window.__vrstar.game.state === 'playing' && window.__vrstar.fighters.all.some((f) => f.active && !f.dead));
 const landed = () => until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run');
-await p.goto('http://127.0.0.1:5199/?lobby'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1000);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1000);
 await ev(() => {
   window.__fresh = (volume = 6, sector = 0) => {
     const { run } = window.__vrstar; run.career.openVolume(volume); run.career.setVolume(volume); run.abandon(); run.newRun();

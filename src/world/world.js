@@ -2,6 +2,8 @@
 // world.js - builds the arena for the chosen map (src/maps.js) and can swap it for another one in place,
 // from the lobby, without reloading the page (a reload would throw you out of VR).
 //
+//   world.steps(id)  the same in small steps (steps.js), out of sight until it is finished: loading.js. The old sun keeps shining on
+//                    the cockpit until then. beforeSwap(group) = more steps just before the new world takes over.
 //   world.load(id)   put the base CONFIG world values back, lay the map's values on top, throw the old world
 //                    away and build the new one: sun + rocks (space.js), wrecks + station (hulks.js), debris,
 //                    arches and the big body below you (planet.js: a planet, the ice giant or the neutron disk).
@@ -16,13 +18,15 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS, WORLD_SECTIONS, deep } from '../maps.js';
 import { createSpace } from './space.js';
-import { createHulks } from './hulks.js';
+import { hulkSteps } from './hulks.js';
+import { drain } from '../steps.js';
 import { createDebris } from './debris.js';
 import { createArches } from './arches.js';
 import { createShapes } from './shapes.js';
 import { createMines } from './mines.js';
 import { createGates } from './gates.js';
 import { createPlanet } from './planet.js';
+import { surfaceSteps } from './surfaces.js';
 import { createSolids } from './solids.js';
 import { stationCentre } from './keepout.js';
 
@@ -62,14 +66,19 @@ export function createWorld(scene, ctx) {
     group = null;
   }
 
-  function load(id) {
+  const load = (id) => drain(steps(id));
+  function* steps(id, beforeSwap = null) {
     if (!MAPS[id]) id = 'orbit';
-    dispose();
+    const old = new THREE.Group(); if (group) group.traverse((o) => { if (o.isLight) old.add(o.clone()); });
+    scene.add(old);
+    dispose(); current = null; parts = []; planetSys = null;
     applyConfig(id);
     group = new THREE.Group();
     group.name = 'world:' + id;
-    scene.add(group);
-    const space = createSpace(group), hulks = createHulks(group), debris = createDebris(group), arches = createArches(group);
+    group.visible = false; scene.add(group);
+    const space = createSpace(group), hulks = yield* hulkSteps(group); yield;
+    const debris = createDebris(group); yield;
+    const arches = createArches(group); yield;
     ctx.asteroids = space.asteroids;
     ctx.hulks = hulks.solid;
     ctx.arches = arches;
@@ -79,17 +88,24 @@ export function createWorld(scene, ctx) {
     pr.length = 0; pr.push(space.asteroids, arches, debris.field, hulks.solid);
     // The newer obstacles look for clear spots among everything that is already there, so they go last (mines last of all).
     const shapes = createShapes(group, ctx); if (shapes.solid.list.length) pr.push(shapes.solid);
+    yield;
     const gates = createGates(group, ctx); if (gates.solid.list.length) pr.push(gates.solid);
+    yield;
     const mines = createMines(group, ctx); if (mines.solid.list.length) pr.push(mines.solid);
+    yield;
     ctx.shapes = shapes; ctx.gates = gates; ctx.mines = mines;
     parts = [space, hulks, debris, arches, shapes, gates, mines];
+    if (beforeSwap && CONFIG.planet.enabled) { if (!['disk', 'mega'].includes(CONFIG.planet.kind)) yield* surfaceSteps(CONFIG.planet.palette); yield* surfaceSteps('detail'); }
     planetSys = createPlanet(group, ctx);
+    if (beforeSwap) { yield; yield* beforeSwap(group); }
+    scene.remove(old); group.visible = true;
     current = id;
     ctx.map = id;
   }
 
   return {
-    load,
+    load, steps,
+    get group() { return group; },
     get current() { return current; },
     entity: { update(dt, c) { for (const p of parts) p.update(dt, c); } },
     planetEntity: { update(dt, c) { if (planetSys) planetSys.update(dt, c); } },

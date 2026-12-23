@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { inkTwin } from '../ship/textures.js';
+import { drain } from '../steps.js';
 
 const STORE = 'vrstar.look';
 
@@ -121,21 +122,26 @@ export function createInkStyle(scene, renderer) {
   // Outline geometry shares the mesh's positions/index and adds smoothed normals, so hard
   // corners (boxes) still get an unbroken rim.
   const outlineGeo = new WeakMap();
-  function getOutlineGeometry(geo) {
+  function* outlineGeometry(geo) {
     if (outlineGeo.has(geo)) return outlineGeo.get(geo);
-    const pos = geo.attributes.position, n = pos.count;
-    const key = (i) => `${Math.round(pos.getX(i) * 1e3)},${Math.round(pos.getY(i) * 1e3)},${Math.round(pos.getZ(i) * 1e3)}`;
-    const nrm = geo.attributes.normal;
-    const acc = new Map(), keys = new Array(n);
+    const pos = geo.attributes.position, nrm = geo.attributes.normal, n = pos.count;
+    // Corners at the same spot (to the millimetre) share one normal: the sum of theirs. A hash table in typed arrays: a station has 100 000 corners.
+    let size = 16; while (size < n * 2) size *= 2;
+    const slot = new Int32Array(size).fill(-1), at = new Int32Array(n * 3), of = new Int32Array(n), sum = new Float32Array(n * 3);   // slot -> first corner there
     for (let i = 0; i < n; i++) {
-      const k = keys[i] = key(i);
-      let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]);
-      a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i);
+      if (i % 4000 === 3999) yield;
+      const x = at[i * 3] = Math.round(pos.getX(i) * 1e3), y = at[i * 3 + 1] = Math.round(pos.getY(i) * 1e3), z = at[i * 3 + 2] = Math.round(pos.getZ(i) * 1e3);
+      let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)); h = (h ^ (h >>> 15)) & (size - 1);
+      let f; while ((f = slot[h]) >= 0 && (at[f * 3] !== x || at[f * 3 + 1] !== y || at[f * 3 + 2] !== z)) h = (h + 1) & (size - 1);
+      if (f < 0) f = slot[h] = i;
+      of[i] = f;
+      sum[f * 3] += nrm.getX(i); sum[f * 3 + 1] += nrm.getY(i); sum[f * 3 + 2] += nrm.getZ(i);
     }
+    yield;
     const out = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      const a = acc.get(keys[i]), l = Math.hypot(a[0], a[1], a[2]) || 1;
-      out[i * 3] = a[0] / l; out[i * 3 + 1] = a[1] / l; out[i * 3 + 2] = a[2] / l;
+      const f = of[i] * 3, l = Math.hypot(sum[f], sum[f + 1], sum[f + 2]) || 1;
+      out[i * 3] = sum[f] / l; out[i * 3 + 1] = sum[f + 1] / l; out[i * 3 + 2] = sum[f + 2] / l;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', pos);
@@ -150,10 +156,10 @@ export function createInkStyle(scene, renderer) {
     return g;
   }
 
-  function addOutline(mesh) {
+  function* addOutline(mesh) {
     const geo = mesh.geometry;
     if (!geo.attributes.normal || !geo.attributes.position) return;
-    const og = getOutlineGeometry(geo);
+    const og = yield* outlineGeometry(geo);
     let line;
     if (mesh.isInstancedMesh) {
       line = new THREE.InstancedMesh(og, outlineMat, mesh.instanceMatrix.count);
@@ -177,15 +183,17 @@ export function createInkStyle(scene, renderer) {
     const m = o.material;
     return !Array.isArray(m) && m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial);   // Phong (shiny ice) gets outlines only
   }
-  function scan(root = scene) {
+  const scan = (root = scene) => drain(scanSteps(root));
+  function* scanSteps(root) {
     const found = [];
     root.traverse((o) => { if (wantsInk(o)) found.push(o); });
     for (const o of found) {
+      if (o.userData.inkDone) continue;   // (done meanwhile)
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
       if (o.material.isMeshLambertMaterial) patchMaterial(o.material, geo.boundingSphere.radius);
       const m = o.material;
-      if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) addOutline(o);   // inkNoOutline: shells you sit inside
+      if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) yield* addOutline(o);   // inkNoOutline: shells you sit inside
     }
   }
 
@@ -204,6 +212,7 @@ export function createInkStyle(scene, renderer) {
     set(v) { on = !!v; apply(); },
     toggle() { on = !on; apply(); return on; },
     scan: () => scan(),
+    scanSteps: (root = scene) => scanSteps(root),   // (the same, a little at a time: loading.js)
     // Ink a model that is not in the scene (a hangar picture). Returns a function that drops its outlines again.
     dress(root) {
       const n = outlines.length;

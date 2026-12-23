@@ -148,19 +148,46 @@ function greeble(out, lights, m, w, h, d, base, budget) {
   return made;
 }
 
-// Builds one hulk: merged visual geometry + collision parts (all in hulk space).
-function buildHulk(design, scale) {
+// What a hulk is made of, for flying into (all in hulk space): its collision boxes and how far out they reach. Cheap: spots are tried out with it.
+function hulkShape(design, scale) {
+  const parts = [];
+  let boundR = 0;
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const samples = []; // points inside every box (centre + corners), used to check wrecks do not overlap when placed
+  const corner = new THREE.Vector3();
+  for (const p of design.parts) {
+    if (p.glow || p.drum) continue;   // (looks only)
+    pos.set(p.x * scale, p.y * scale, p.z * scale);
+    q.setFromEuler(e.set(p.rx, p.ry, p.rz));
+    m.compose(pos, q, one);
+    // Collision box: the same box you see (cylinders collide as a slightly smaller box).
+    const k = p.cyl ? 0.85 : 1;
+    const half = new THREE.Vector3(p.w * scale * 0.5 * k, p.h * scale * 0.5 * k, p.d * scale * 0.5);
+    parts.push({ half, rot: q.clone(), inv: m.clone().invert(), c: pos.clone(), r: half.length() });   // (c, r: a sphere round the box, for focus())
+    samples.push(pos.clone());
+    for (let k = 0; k < 8; k++) samples.push(corner.set(k & 1 ? half.x : -half.x, k & 2 ? half.y : -half.y, k & 4 ? half.z : -half.z).multiplyScalar(0.95).applyQuaternion(q).add(pos).clone());
+    boundR = Math.max(boundR, pos.length() + half.length());
+  }
+  return { parts, boundR, samples };
+}
+
+// Many small geometries into one, a few hundred at a time.
+function* mergeSteps(list) {
+  const some = [];
+  for (let i = 0; i < list.length; i += 250) { some.push(mergeGeometries(list.slice(i, i + 250))); yield; }
+  return some.length > 1 ? mergeGeometries(some) : some[0];
+}
+
+// What you see of it: merged geometry, and the lit windows and strips. Slow, so only for wrecks that have found their spot (in steps: steps.js).
+function* hulkModel(design, scale) {
   const gmax = design.greeb || H.greebles;   // visual-only detail pieces per wreck (they are not collidable)
   const geos = [];
   const lights = [];
   let greebCount = 0;
-  const parts = [];
-  let boundR = 0;
   const e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const col = new THREE.Color();
-  const samples = []; // points inside every box (centre + corners), used to check wrecks do not overlap when placed
-  const corner = new THREE.Vector3();
   for (const p of design.parts) {
+    yield;
     pos.set(p.x * scale, p.y * scale, p.z * scale);
     q.setFromEuler(e.set(p.rx, p.ry, p.rz));
     m.compose(pos, q, one);
@@ -175,31 +202,22 @@ function buildHulk(design, scale) {
       col.copy(TONES[p.tone]); paint(g, col.clone().multiplyScalar(1.5)); geos.push(g.index ? g.toNonIndexed() : g);
       continue;
     }
+    if (p.hidden) continue;   // collision only: nothing to draw
     const minDim = Math.min(w, h, d);
-    if (p.hidden) { /* collision only: nothing to draw */ }
-    else if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
+    if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
     else if (minDim > 5) g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, minDim * 0.05)); // chamfered edges on the big plates
     else g = new THREE.BoxGeometry(w, h, d);
     col.copy(TONES[p.tone]).offsetHSL(rnd(-0.01, 0.01), 0, rnd(-0.04, 0.04));
-    if (!p.hidden) {
-      g.applyMatrix4(m);
-      paint(g, col.clone().multiplyScalar(1.5));
-      geos.push(g.index ? g.toNonIndexed() : g);
-    }
-    if (!p.cyl && !p.hidden && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
-    // Collision box: the same box (cylinders collide as a slightly smaller box).
-    const k = p.cyl ? 0.85 : 1;
-    const half = new THREE.Vector3(w * 0.5 * k, h * 0.5 * k, d * 0.5);
-    parts.push({ half, rot: q.clone(), inv: m.clone().invert(), c: pos.clone(), r: half.length() });   // (c, r: a sphere round the box, for focus())
-    samples.push(pos.clone());
-    for (let k = 0; k < 8; k++) samples.push(corner.set(k & 1 ? half.x : -half.x, k & 2 ? half.y : -half.y, k & 4 ? half.z : -half.z).multiplyScalar(0.95).applyQuaternion(q).add(pos).clone());
-    boundR = Math.max(boundR, pos.length() + half.length());
+    g.applyMatrix4(m);
+    paint(g, col.clone().multiplyScalar(1.5));
+    geos.push(g.index ? g.toNonIndexed() : g);
+    if (!p.cyl && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
   }
-  const geometry = mergeGeometries(geos);
-  projectUV(geometry, 12);
-  geometry.computeBoundingSphere();
-  const lightGeo = lights.length ? mergeGeometries(lights) : null;
-  return { geometry, lightGeo, parts, boundR, samples };
+  const geometry = yield* mergeSteps(geos);
+  yield; projectUV(geometry, 12);
+  yield; geometry.computeBoundingSphere();
+  const lightGeo = lights.length ? yield* mergeSteps(lights) : null;
+  return { geometry, lightGeo };
 }
 
 // Is a point (in a wreck's own space) inside any of its boxes, or within `margin` of one?
@@ -213,7 +231,8 @@ function nearParts(h, lp, margin) {
   return false;
 }
 
-export function createHulks(scene) {
+// (in steps: world.js runs them all at once, or a few every frame)
+export function* hulkSteps(scene) {
   const field = H.fieldSize, half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), vertexColors: true, emissive: 0x20283a });
@@ -244,13 +263,14 @@ export function createHulks(scene) {
   // Build one wreck of `design` at `center` / `quat`. Returns it (not yet added) so the caller can test the spot first.
   function make(design, center, quat) {
     const sc = (design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax)) * H.sizeFactor;
-    const built = buildHulk(design, sc);
-    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, geometry: built.geometry, lightGeo: built.lightGeo, hollow: design.hollow !== false };
+    const built = hulkShape(design, sc);
+    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, design, hollow: design.hollow !== false };
   }
-  function add(h) {
-    h.mesh = new THREE.Mesh(h.geometry, mat);
+  function* add(h) {
+    const { geometry, lightGeo } = yield* hulkModel(h.design, h.scale); h.design = null;
+    h.mesh = new THREE.Mesh(geometry, mat);
     h.mesh.quaternion.copy(h.quat);
-    if (h.lightGeo) h.mesh.add(new THREE.Mesh(h.lightGeo, lightMat));
+    if (lightGeo) h.mesh.add(new THREE.Mesh(lightGeo, lightMat));
     scene.add(h.mesh);
     hulks.push(h);
   }
@@ -267,17 +287,18 @@ export function createHulks(scene) {
   const fixed = [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];
   // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km). Which one depends on the map.
   const kind = CONFIG.station.kind;
-  if (kind === 'tunnels') add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
-  else if (kind === 'cylinder') add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
-  else if (kind === 'hub') { const q = new THREE.Quaternion(); if (CONFIG.planet.mega) q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmp.set(...CONFIG.planet.mega.towardStar).normalize()); add(make(hubRing(), stationCentre.clone(), q)); }   // (its axis along the tube)
-  else if (kind === 'port') add(make(spaceport(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0))));
-  else if (kind === 'frame') add(make(panelFrame(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0.1))));
-  for (let i = 0; i < Math.min(fixed.length, H.count); i++) add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
+  if (kind === 'tunnels') yield* add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
+  else if (kind === 'cylinder') yield* add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
+  else if (kind === 'hub') { const q = new THREE.Quaternion(); if (CONFIG.planet.mega) q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmp.set(...CONFIG.planet.mega.towardStar).normalize()); yield* add(make(hubRing(), stationCentre.clone(), q)); }   // (its axis along the tube)
+  else if (kind === 'port') yield* add(make(spaceport(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0))));
+  else if (kind === 'frame') yield* add(make(panelFrame(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0.1))));
+  for (let i = 0; i < Math.min(fixed.length, H.count); i++) yield* add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
   // 2) Loose wrecks scattered around.
   for (let i = fixed.length; i < H.count; i++) {
     for (let t = 0; t < 40; t++) {
       const h = make(nextDesign(), new THREE.Vector3(rnd(-half, half), rnd(-half, half), rnd(-half, half)), randQuat());
-      if (placeOk(h)) { add(h); break; }
+      yield;
+      if (placeOk(h)) { yield* add(h); break; }
     }
   }
   // 3) Clusters: several wrecks lined up roughly alike, with lanes between them (at least laneClearance wide).
@@ -291,7 +312,8 @@ export function createHulks(scene) {
       const off = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(H.clusterRadius);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3))).premultiply(base);
       const h = make(nextDesign(), cc.clone().add(off), q);
-      if (placeOk(h)) { add(h); placed++; }
+      yield;
+      if (placeOk(h)) { yield* add(h); placed++; }
     }
   }
 

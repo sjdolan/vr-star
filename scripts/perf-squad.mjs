@@ -5,7 +5,7 @@ const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pl
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const secs = +(process.argv[2] || 7), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.runScreen, null, { timeout: 30000 }); await p.waitForTimeout(1500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.runScreen, null, { timeout: 30000 }); await p.waitForTimeout(1500);
 for (const ships of [10, 14, 10, 14]) {
   await p.evaluate((ships) => {
     const c = window.__vrstar, R = c.CONFIG.run; R.maxShips = ships; R.fleet.squad = ships === 10 ? 4 : 6;

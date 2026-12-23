@@ -25,7 +25,7 @@ const click = async (id) => {   // on the real button, through the camera
 const open = async () => { await ev(() => window.__vrstar.openPatchbay()); await frames(6); return st(); };
 const ready = () => until(() => window.__vrstar && window.__vrstar.patchbay);
 
-await p.goto('http://127.0.0.1:5199/'); await ready();
+await p.goto('http://127.0.0.1:5199/?once'); await ready();
 await ev(() => localStorage.clear()); await p.reload(); await ready(); await wait(1500);
 
 // --- a new pilot ---

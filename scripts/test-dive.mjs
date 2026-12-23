@@ -11,7 +11,7 @@ let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
 const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), shot = (n) => p.screenshot({ path: `${out}/dive-${n}.png` });
 const until = async (f, a, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f, a)) return true; await wait(200); } return false; };
-await p.goto('http://127.0.0.1:5199/?lobby'); await ev(() => localStorage.clear()); await p.reload(); await wait(3500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await ev(() => localStorage.clear()); await p.reload(); await wait(3500);
 
 const places = await ev(async () => {
   const { placeFor } = await import('/src/run/places.js'), { MAPS } = await import('/src/maps.js'), C = window.__vrstar.CONFIG, bad = [], seen = new Set();

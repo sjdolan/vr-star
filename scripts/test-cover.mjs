@@ -12,7 +12,7 @@ await p.addInitScript(() => {   // hand-cranked frames on a clock of our own
   window.__step = (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; const r = q; q = []; for (const f of r) f(now); } };
   localStorage.setItem('vrstar.look', 'ink');
 });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
 await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; const c = window.__vrstar; c.CONFIG.audio.enabled = false; const real = c.renderer.render.bind(c.renderer); c.renderer.render = (s, cam) => { if (s !== c.scene) real(s, cam); }; window.__step(60); });   // (only the ship pictures are really drawn)
 const press = async (...ks) => { for (const k of ks) { await p.evaluate(() => window.__step(60)); await p.keyboard.down(k); await p.evaluate(() => window.__step(3)); await p.keyboard.up(k); await p.evaluate(() => window.__step(3)); } return p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, mode: c.runScreen.mode, sel: c.runScreen.sel, inMission: c.run.inMission, story: c.runScreen.story && c.runScreen.story.id }; }); };
 const type = () => p.evaluate(() => { const P = CanvasRenderingContext2D.prototype, real = P.fillText; window.__min = 99; P.fillText = function (...a) { const px = parseFloat((/([\d.]+)px/.exec(this.font) || [])[1]); if (/Comic Neue/.test(this.font) && window.__vrstar.runScreen.mode === 'cover') window.__min = Math.min(window.__min, px); return real.apply(this, a); }; });

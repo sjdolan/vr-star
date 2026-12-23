@@ -7,7 +7,7 @@ const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftsha
 const p = await b.newPage({ viewport: { width: 1100, height: 650 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' || /THREE/.test(m.text())) errs.push(m.text().slice(0, 400)); });
 await p.addInitScript((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink, null, { timeout: 60000 });
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.ink, null, { timeout: 60000 });
 for (const v of views.split(',')) {
   const url = await p.evaluate((v) => {
     const c = window.__vrstar, s = c.ship, V = s.position.constructor; c.renderer.setAnimationLoop(null);
