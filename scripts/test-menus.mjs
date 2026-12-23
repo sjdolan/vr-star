@@ -43,6 +43,7 @@ async function look(name, set, arg) {   // set the screen up, draw it, check its
   if (out && r.u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(r.u.split(',')[1], 'base64'));
   const bad = [...new Set(r.words.filter((w) => w.px < LEAST || w.off || w.c < CONTRAST || !/Comic Neue|Bangers/.test(w.font)).map((w) => `\n       "${w.s}" ${w.px.toFixed(0)}px${w.off ? ' OFF THE PAGE' : ''}${w.c < CONTRAST ? ` contrast ${w.c.toFixed(1)}` : ''}${/Comic Neue|Bangers/.test(w.font) ? '' : ' plain font'}`))];
   ok(r.u && r.words.length > 3 && !bad.length, `${name}: ${r.words.length} pieces of text${bad.join('')}`);
+  return r.words.map((w) => w.s);
 }
 
 await look('lobby', (c) => { c.openMenu(null); });
@@ -50,6 +51,11 @@ await look('lobby-result', (c) => { c.openMenu({ outcome: 'win', names: 'CYAN TE
 await press('Digit5'); await press('KeyG'); await look('lobby-ffa', () => { window.__vrstar.game.lives++; });
 await look('sound', (c) => { c.calibrate.open(); });
 await press('Escape');
+
+// the mixing deck, with each of its faders and buttons chosen
+await p.evaluate(() => window.__vrstar.openLobby());
+for (let i = 0; i < 13; i++) { const words = await look(`deck-${i}`, (c, i) => { if (!c.deck.isOpen) { c.deck.open(i % 2 ? 'campaign' : 'skirmish', () => {}); window.__step(10); } if (i > 7) c.mix.setPreset(c.deck.mode, 4); for (let k = 0; k < (i ? 1 : 0); k++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); window.__step(3); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' })); } window.__step(60); }, i); ok(words.includes('ACCURACY') && words.includes('MASTER'), `deck-${i} is the deck`); }
+await press('Escape'); await p.evaluate(() => window.__vrstar.openLobby());
 
 await look('patchbay-new', (c) => { ['run', 'vault', 'career'].forEach((k) => localStorage.removeItem('vrstar.' + k)); c.openPatchbay(); });
 const RUN = (c) => {   // a well-stocked run

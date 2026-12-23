@@ -72,6 +72,39 @@ export const CONFIG = {
     danger: ['CALM', 'FAIR', 'TOUGH', 'HARD', 'DEADLY'],   // the whole mission's rating on the campaign map, 1-5
   },
 
+  // --- The mixing deck (src/mix.js, src/ui/mixingDeck.js): difficulty faders, one mix for skirmish and one for the campaign ---
+  //   stops   the values from the bottom of the fader to the top; normal = the one that changes nothing
+  //   harder  how much pushing it UP matters to the needle (a rough guess): + = up is harder, - = up is easier
+  mix: {
+    groups: [{ id: 'foe', label: 'THE OPPOSITION', color: '#ff7a5a' }, { id: 'you', label: 'YOUR SIDE', color: '#7dff9a' }, { id: 'song', label: 'THE SONG', color: '#ff8af0' }],
+    channels: [
+      { id: 'skill', group: 'foe', label: 'SKILL', stops: [-2, -1, 0, 1, 2], normal: 0, harder: 1.2, about: 'How well enemy fighter pilots aim, turn and keep the beat. Levels run from 1 to 5.' },
+      { id: 'accuracy', group: 'foe', label: 'ACCURACY', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 0.8, about: 'How straight enemies shoot, on top of their skill. Turrets already aim perfectly, so they only get worse.' },
+      { id: 'guns', group: 'foe', label: 'GUNS', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 1, about: 'How hard enemy shots hit, from fighters and big ships alike.' },
+      { id: 'armour', group: 'foe', label: 'ARMOUR', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 0.6, about: 'How much enemy ships can take before they blow up.' },
+      { id: 'self', group: 'you', label: 'ARMOUR', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: -1, about: 'How much your own ship can take, crashes included.' },
+      { id: 'wingmen', group: 'you', label: 'WINGMEN', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: -0.5, about: 'How hard your allies hit and how much they can take. Ships you escort count too.' },
+      { id: 'timing', group: 'song', label: 'TIMING', stops: [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3], normal: 1, harder: -0.7, about: 'How close to the beat a shot has to be. Up is more forgiving.' },
+      { id: 'tempo', group: 'song', label: 'TEMPO', stops: [0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15], normal: 1, harder: 0.3, about: 'How fast the songs play. Everyone fires on the beat, so faster songs mean more shots.' },
+    ],
+    // two switches, one at a time: what the trigger does (rhythm/rhythm.js). `harder` counts towards the needle like a whole mix (0 .. 1).
+    triggers: [
+      { id: 'auto', label: 'AUTO-TUNE', harder: -0.35, about: 'Hold the trigger down and your guns fire on every beat by themselves. Each shot counts as GOOD, never PERFECT.' },
+      { id: 'loose', label: 'CACOPHONY', harder: -0.3, about: 'Every pull of the trigger fires, on the beat or not, and nothing jams. Off the beat, shots hit as FAIR (half strength).' },
+    ],
+    turretSpreadDeg: 2.5,    // ACCURACY at half: how far an enemy turret's shots may stray (at normal and above they do not)
+    looseGap: 0.3,           // CACOPHONY: seconds between shots at the very least (hammering the trigger then does about the damage of near-perfect timing)
+    xp: { slope: 0.9, least: 0.25 },   // campaign: a mix easier than normal earns 1 - slope x (how far the needle is to the left) of the XP, never under `least`
+    // the MASTER fader's stops: where each fader goes, counted from normal, in the order above
+    presets: [
+      { label: 'SOUNDCHECK', at: [-2, -2, -2, -2, 2, 1, 2, -1] },
+      { label: 'WARM-UP ACT', at: [-1, -1, -1, -1, 1, 1, 1, 0] },
+      { label: 'STANDARD', at: [0, 0, 0, 0, 0, 0, 0, 0] },
+      { label: 'HEADLINER', at: [1, 1, 1, 1, -1, 0, -1, 1] },
+      { label: 'WALL OF SOUND', at: [2, 2, 2, 2, -2, -1, -2, 2] },
+    ],
+  },
+
   // --- Cornering (src/ship/cornering.js): a slow ship turns badly, so crawling is not the best tactic in a close fight ---
   cornering: {
     enabled: true,

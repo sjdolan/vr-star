@@ -151,8 +151,11 @@ entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
 import { createDifficulty } from './difficulty.js';
+import { createMix } from './mix.js';
+import { createMixingDeck } from './ui/mixingDeck.js';
 import { createAvoidService } from './enemies/avoidService.js';
 ctx.difficulty = createDifficulty();   // how good the foe pilots are (lobby DIFFICULTY button / campaign row)
+createMix(ctx);                          // the mixing deck's faders: ctx.mix
 ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
 entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
@@ -305,9 +308,10 @@ const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, 
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
+const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, titleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -368,7 +372,7 @@ renderer.setAnimationLoop(() => {
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
-  if (calibrate.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay: everything waits
+  if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }

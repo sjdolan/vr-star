@@ -66,7 +66,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   let E = E0;
   let isAlly = kind === 'ally';   // (can change between matches: anyone on your team flies as a friend)
   const AI = CONFIG.ai;
-  const skill = () => ctx.difficulty.vals(f.level);   // difficulty.js: this pilot's level 1-5 (3 = as tuned)
+  const skill = () => ctx.difficulty.vals(f.level + ctx.mix.skill(f));   // difficulty.js: this pilot's level 1-5 (3 = as tuned), plus the mixing deck's SKILL fader
   const defenses = possess ? ctx.player.defenses : createDefenses();
   const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
   const root = possess ? ctx.ship : new THREE.Group();
@@ -110,6 +110,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
       if (f.dead) return;
+      damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
       const r = defenses.damage(damage);
       f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
       if (f.dmgBy) f.dmgBy.set(extra.source || null, (f.dmgBy.get(extra.source || null) || 0) + damage);   // who did how much (cargo missions: was it YOUR kill?)
@@ -390,7 +391,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     playerVel.copy(who.velocity);
 
     // Lead the shot: which way must the bolt point to meet the target? (leadAccuracy < 1 = a lazier lead)
-    const sk = skill(), leadAcc = Math.min(1, E.leadAccuracy * sk.lead);
+    const sk = skill(), miss = ctx.mix.miss(f), leadAcc = Math.min(1, E.leadAccuracy * sk.lead);
     const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, leadAcc);
     if (tHit > 0) aim.copy(root.position).add(leadV);
     else aim.copy(p).addScaledVector(playerVel, (dist / (E.boltSpeed + f.speed)) * leadAcc); // too far for a bolt: just aim ahead of it
@@ -399,8 +400,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }
     err.lerp(errGoal, Math.min(1, dt * 4));
     trueAim.copy(aim);   // the gimbal swings the bolts onto the real lead point, like the player's (only a small error left)
-    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg * sk.aim + AI.aimLooseDeg) * DEG));
-    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * DEG));
+    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg * sk.aim + AI.aimLooseDeg) * miss * DEG));
+    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * miss * DEG));
     f.aimPoint = aim;
   }
 
