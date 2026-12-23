@@ -1,6 +1,6 @@
 // Node check of phase 5b data: every sector's missions build, foes are the owner's ships, bosses thin out with standing.
 import { CONFIG } from '../src/config.js';
-import { missionSpec, missionDef, factionText, bossStandingText } from '../src/run/missions.js';
+import { missionSpec, missionDef, factionText, bossStandingText, defectChance } from '../src/run/missions.js';
 import { makeSector, makeRng } from '../src/run/map.js';
 import { MAPS, MAP_KEYS } from '../src/maps.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
@@ -59,17 +59,23 @@ R.sectors.forEach((sec, si) => {
   }
   console.log(`squad of six, ${sec.id}: ${lines.join(', ')}`);
 });
-// The Fat Cat's offer: paid = one sure defector at the Syndicate boss, two with good standing; nothing bought at the other bosses. The free wingman stays.
+// Defectors: every escort of the Syndicate boss rolls on CONFIG.run.standing.defect, the launched ones too; at the Authority boss only the ones
+// there from the start. The free wingman stays beside your first own ship.
 {
-  const st = (syndicate, paid) => ({ authority: 0, syndicate, paid }), boss = (si, s, extras) => missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, s, () => 0.99, extras);
+  const st = (v) => ({ authority: v, syndicate: v }), boss = (si, s, rnd, extras) => missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, s, rnd, extras);
   const count = (sp, team) => sp.lobby.slots.filter((x) => x.on && x.team === team).length;
-  for (const [s, n] of [[st(0, false), 0], [st(-1, true), 1], [st(0.5, true), 1], [st(2, true), 2], [st(5, true), 2]]) {
-    const sp = boss(0, s), turned = sp.lobby.slots.filter((x) => x.defector);
-    if (sp.defectors !== n || turned.length !== n || turned.some((x) => x.hold || x.team !== 1) || count(sp, 2) !== 7 - n) fail(`offer: ${JSON.stringify(s)} gave ${sp.defectors} defectors, ${count(sp, 2)} foes`);
-    console.log(`offer ${JSON.stringify(s)}: ${sp.defectors} defect, ${count(sp, 1)} v ${count(sp, 2)}: ${bossStandingText(R.sectors[0], s)}`);
+  for (const [v, want] of [[-1, 0], [0, 0], [0.5, 0.075], [2.5, 0.375], [4, 0.6], [5, 0.6]]) if (Math.abs(defectChance(Math.max(0, v)) - want) > 1e-9) fail(`defect chance at ${v}: ${defectChance(v)}`);
+  for (const v of [-1, 0, 0.5, 1, 2, 2.5, 4]) {
+    let n = 0; const N = 3000; for (let i = 0; i < N; i++) n += boss(0, st(v), Math.random).defectors;
+    const drop = Math.max(0, Math.floor(v / 2)), want = (6 - drop) * defectChance(Math.max(0, v));
+    if (Math.abs(n / N - want) > 0.12) fail(`standing ${v}: ${n / N} defectors on average, expected ${want}`);
+    console.log(`Syndicate boss, standing ${v}: ${(n / N).toFixed(2)} defectors on average. ${bossStandingText(R.sectors[0], st(v))}`);
   }
-  if (boss(1, st(5, true)).defectors || boss(2, st(5, true)).defectors) fail('offer: defectors at another boss');
-  const mine = boss(0, st(0, false), squad.slice(2, 3)); if (count(mine, 1) !== 3 || mine.moreFoes) fail('your first own ship should come as well as the free wingman');
+  const all = boss(0, st(1), () => 0), some = boss(2, st(1), () => 0);
+  if (all.defectors !== 6 || all.lateDefectors !== 4 || count(all, 2) !== 1) fail(`all six can turn: ${all.defectors}, ${all.lateDefectors} late`);
+  if (some.defectors !== 4 || some.lateDefectors) fail(`Authority boss: only the four at the start, got ${some.defectors}`);
+  if (boss(1, st(5), () => 0).defectors) fail('the Choir never defects');
+  const mine = boss(0, st(0), () => 0, squad.slice(2, 3)); if (count(mine, 1) !== 3 || mine.moreFoes) fail('your first own ship should come as well as the free wingman');
 }
 console.log(factionText('2 ARP scavengers + a SAWTOOTH claim-jumper', 'syndicate'));
 console.log(factionText('three BOOTLEG freighters', 'authority'));

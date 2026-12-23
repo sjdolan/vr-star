@@ -187,7 +187,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const lw = S.title(M.label, 70, 694, 40, col); text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
       const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
-      const bossNote = M.boss ? bossStandingText(sector(), run.bossStanding()) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
+      const bossNote = M.boss ? bossStandingText(sector(), run.data.standing) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = joinText(n);
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
@@ -552,7 +552,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
-    const bossNote = M.boss ? bossStandingText(sec, run.bossStanding()) : ''; if (bossNote) lines.push(`${bossNote}.`);
+    const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
     cover = { n, from: sel, art: { key: `${d.seed}|${d.sectorIdx}|${n.id}|${d.stats.missions}|${d.flag}|${d.ship}|${lines.join()}`, kind: n.kind, label: M.label, place: MAPS[run.placeOf(n)].label, issue: d.stats.missions + 1, danger: { level, of: names.length, name: names[level - 1] },
       bonus: spec.bonus + (spec.squadPay || 0), lines, owner: owner(), ...coverCast(spec), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };

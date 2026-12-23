@@ -167,8 +167,7 @@ export function createRun(ctx) {
 
   // --- Mission life-cycle ---
   run.placeOf = (node) => placeFor(node, run.sectorDef, data.seed);
-  run.bossStanding = () => ({ ...data.standing, paid: !!data.flags.paid });   // (what counts at a boss: missions.js)
-  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, run.bossStanding(), Math.random, run.fleetExtras(), aces);
+  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces);
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;

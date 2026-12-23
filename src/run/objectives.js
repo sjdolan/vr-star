@@ -293,8 +293,9 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
     cur.kills = 0;
     say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
-    const sp = cur.spec, fac = sp && sp.owner && CONFIG.factions[sp.owner];
-    if (sp && (sp.defectors || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !sp.defectors ? 'ALLIED WING JOINS YOU' : `${sp.defectors} ${fac ? fac.short : ''} SHIP${sp.defectors === 1 ? '' : 'S'} DEFECT${sp.defectors === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
+    const sp = cur.spec;
+    const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
+    if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
   }
   function updateBoss(dt, s) {
     timedWaves();
@@ -340,7 +341,8 @@ export function createObjectives(ctx, { scene, ship }) {
       f.deployAt(pos, cen);
       assignRole(f);
     });
-    if (msg) say(msg, '#ff5a4a', 3.5);
+    const turned = from === 'boss' ? fs.filter((f) => f.team === playerTeam()).length : 0;   // (defectors in the boss's wave)
+    if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }
   function updateWaves(dt, s) {

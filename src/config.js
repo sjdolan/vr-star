@@ -1071,13 +1071,13 @@ export const CONFIG = {
     standing: {
       min: -5, max: 5,
       onWin: { syndicate: { authority: 1, syndicate: -0.5 }, authority: { authority: -0.5 }, choir: {} },
-      // Paid the Fat Cat: `defectors` of the escorts are sure to fly for you at the Syndicate boss, and one more if your Syndicate standing
-      // is `goodAt` or better by then. (This takes the place of the two chances below at that boss.)
-      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 }, defectors: 1, goodAt: 2 },
+      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 } },
       // After any other win against the Syndicate's ships in its sector (never the boss) there is this chance that the Fat Cat offers to
       // overlook it: pay `cut` of what the mission paid you, and the Syndicate standing it cost comes back. Refuse: nothing more happens.
       overlook: { chance: 0.5, cut: 0.25 },
-      defectPerPoint: 0.15, defectMax: 0.6,   // each escort's chance to defect, per point of standing above 0
+      // Each boss escort's chance to defect, by your standing with its faction: 0, 1, 2, 3, 4, 5 (in between: in proportion; below 0: none).
+      // Ships there from the start roll; a boss marked `wavesDefect` lets the ones it launches later roll too.
+      defect: [0, 0.15, 0.3, 0.45, 0.6, 0.6],
       dropPerPoints: 2,                       // one escort fewer per this many points (always at least one left)
       finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
     },
@@ -1138,7 +1138,7 @@ export const CONFIG = {
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
-      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 700,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],

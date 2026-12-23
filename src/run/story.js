@@ -34,11 +34,11 @@ export const STORY = {
     ...((d && d.stats && d.stats.missions) % 2 ? ['Those were my ships, kid. My boys are upset.'] : ['You owe me some paint, kid. And some ships to put it on.']),
     `But I hear the job paid well. ${(d && d.overlook && d.overlook.price) || 100} credits, and I never saw a thing.`,
   ] },
-  boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => ((d && d.flags && d.flags.paid) || st(d, 'syndicate') > 0 ? [
+  boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => (st(d, 'syndicate') > 0 ? [
     'Business is business, kid. The lane through my pulsar is not for sale.',
     'Some of my boys like you, though. Do not count on all of them.',
   ] : [
-    'You should have paid, kid.',
+    d && d.flags && d.flags.paid ? 'You paid once, kid. Then you shot up my boys.' : 'You should have paid, kid.',
     'Boys! Open the Honky-Tonk. Let us show this one what the beat really costs.',
   ]) },
   beaten_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: [
