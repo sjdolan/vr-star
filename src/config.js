@@ -1065,7 +1065,7 @@ export const CONFIG = {
     // Missions grow with the squad you bring (run/missions.js): each pilot of yours counts `weight` points (1 if not listed), less the
     // wingmen the mission gives anyway. Every point brings `foes` more enemy fighters, and each of those adds `pay` credits to the win bonus.
     // At a boss with no room left for more ships, each missing one makes the boss `bossTough` tougher instead.
-    scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.6, pay: 50, bossTough: 0.08, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },
+    scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.4, pay: 50, bossTough: 0.08, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)
