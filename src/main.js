@@ -50,6 +50,9 @@ import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
+import { createRadio } from './radio/radio.js';
+import { createChatter } from './radio/chatter.js';
+import { createSingleScreen } from './run/singleScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
@@ -170,6 +173,8 @@ ctx.fighters = { all: pool.map((x) => x.enemy) };
 ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
 ctx.enemy = ctx.fighters.all[0];
 for (const x of pool) entities.add(x);
+// A mission with more ships than that (a station's parts are ships too: run/assault.js) adds pilots the first time it is flown.
+ctx.fighters.ensure = (n) => { while (ctx.fighters.all.length < n) { const x = createFighter(scene, ctx, { kind: 'foe', accent: CONFIG.foeColors[ctx.fighters.all.length % CONFIG.foeColors.length] }); ctx.fighters.all.push(x.enemy); entities.add(x); } };
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
 const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
 const turretCams = createTurretCams({ renderer, scene, ship, ctx }); ctx.turretCams = turretCams;   // video windows of the turret views (corvette bridge)
@@ -290,6 +295,8 @@ const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
 createItems(ctx);               // campaign upgrades: ctx.items.apply / restore
+createRadio(ctx, audio);        // the voices on the radio: ctx.radio
+entities.add(createChatter(ctx));   // ...and what your wingmen say
 const run = createRun(ctx);   // the campaign run: state, money, saving (src/run/)
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---
@@ -311,7 +318,8 @@ const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, 
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -394,6 +402,7 @@ renderer.setAnimationLoop(() => {
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
+  if (singleScreen.update(dt, inVR)) inMenu = true;          // ...or the single mission screen
   if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim

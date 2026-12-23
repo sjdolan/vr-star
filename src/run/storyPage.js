@@ -39,7 +39,7 @@ export function createStoryPage(ctx, W, H) {
       b.fillStyle = L.back; b.fillRect(0, 0, W, H);
       rays(b, cx, cy, L.ray);
       dots(b, 0, 0, W, bottom, 16, L.dot, (x, y) => (Math.hypot(x - cx, y - cy) - 270) / 430);
-      const pic = pictures.get(L.ship, card.faction);
+      const pic = pictures.get(card.ship || L.ship, card.faction);
       if (pic) { b.save(); b.translate(cx + 20, cy + 6); b.rotate(-0.07); b.shadowColor = 'rgba(13,7,22,0.6)'; b.shadowOffsetX = 12; b.shadowOffsetY = 15; const k = n > 1 ? 0.92 : 1.25; b.drawImage(pic, -380 * k, -240 * k, 760 * k, 480 * k); b.restore(); }
     });
     for (let i = 1; i < n; i++) {
@@ -53,7 +53,7 @@ export function createStoryPage(ctx, W, H) {
 
   return {
     draw(g, { card, place, lines, shown, buttons, note }) {
-      const n = lines.length, L = LOOK[card.faction] || LOOK.collective, look = ctx.ink && ctx.ink.on ? 'ink' : '', key = `${card.faction}|${n}|${look}`;
+      const n = lines.length, L = LOOK[card.faction] || LOOK.collective, look = ctx.ink && ctx.ink.on ? 'ink' : '', key = `${card.faction}|${card.ship || ''}|${n}|${look}`;
       if (key !== painted) { painted = key; paint(card, n); }
       g.clearRect(0, 0, W, H); g.drawImage(back, 0, 0);
       const bottom = split(n);

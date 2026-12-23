@@ -73,13 +73,13 @@ export function createTitleArt(W, H, title, onReady = () => {}) {
   function fit(c, s, x, y, px, max, family, weight = 'normal') { c.font = `${weight} ${px}px ${family}`; const w = c.measureText(s).width; if (w > max) c.font = `${weight} ${px * max / w}px ${family}`; c.fillText(s, x, y); }
   function box(c, r, label, sub, on, tilt) {
     c.save(); c.translate(r.x + r.w / 2 + (on ? 14 : 0), r.y + r.h / 2); c.rotate((on ? 0 : tilt) * DEG); if (on) c.scale(1.05, 1.05);
-    const x = -r.w / 2, y = -r.h / 2;
+    const x = -r.w / 2, y = -r.h / 2, k = r.h / 96;   // (the words are laid out for a box 96 high)
     c.fillStyle = INK; c.fillRect(x + 10, y + 10, r.w, r.h);
     c.fillStyle = on ? '#ffe93b' : '#fffbe8'; c.fillRect(x, y, r.w, r.h);
     c.strokeStyle = INK; c.lineWidth = 6; c.lineJoin = 'miter'; c.strokeRect(x + 3, y + 3, r.w - 6, r.h - 6);
     c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    fit(c, label, x + 24, y + 52, 50, r.w - 48, FONT);
-    fit(c, sub, x + 24, y + 81, 25, r.w - 44, 'system-ui, "Segoe UI", Roboto, sans-serif', 'bold');
+    fit(c, label, x + 24, y + 52 * k, 50 * k, r.w - 48, FONT);
+    fit(c, sub, x + 24, y + 81 * k, 25 * k, r.w - 44, 'system-ui, "Segoe UI", Roboto, sans-serif', 'bold');
     c.restore();
   }
 

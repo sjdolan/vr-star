@@ -26,7 +26,7 @@ import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { volumeText } from './volume.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText } from './missions.js';
-import { STORY, storyLines, factionColour, radioLine } from './story.js';
+import { STORY, storyLines, storyCard, factionColour, lineVoice } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
 import { unlockName } from './patchbay.js';
@@ -38,8 +38,8 @@ import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a' };
-const KIND_MARK = { ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L' };
+const KIND_COL = { hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
+const KIND_MARK = { hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -204,9 +204,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const M = R.nodes[n.kind], col = KIND_COL[n.kind];
       S.title(M.label, 70, 702, 42, col);
       text(M.blurb, 70, 740, 22, '#d6ecfa', 'left', 'normal');
-      text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
+      text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : n.kind === 'distress' ? 'It may be a pilot who joins you, a ship in trouble, or a trap. Listen closely.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
-    button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', null, true);
+    button(launchBtn, av[sel] && !combat(av[sel].kind) ? (av[sel].kind === 'distress' ? 'LISTEN' : 'VISIT') : 'FLY MISSION', null, true);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     S.button(mixBtn, 'MIXING DECK', { sub: ctx.mix.word('campaign').toLowerCase(), tint: '#ffe93b' });
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
@@ -507,9 +507,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
 
   // --- Story cards (run/story.js): a radio message, one line at a time; Enter / A shows the rest, then goes on ---
-  let story = null;           // { ids, i, id, lines, shown, t, then }
+  let story = null;           // { ids, i, id, lines, shown, wait (seconds to the next line), then }
   const payBtn = { x: 330, y: 800, w: 300, h: 84 }, refuseBtn = { x: 650, y: 800, w: 300, h: 84 }, storyBtn = { x: 440, y: 800, w: 400, h: 84 };
-  const LINE_GAP = 1.5;       // seconds between lines
+  const LINE_GAP = 1.5;       // seconds between lines, at least (a line waits until the one before it has been spoken)
   function playStory(ids, then) {
     ids = ids.filter((id) => STORY[id]);
     if (!ids.length) { then(); return; }
@@ -517,16 +517,24 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     openCard();
     show('story');
   }
-  function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.t = LINE_GAP; }
+  function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.wait = 0; for (const ln of story.lines) { const v = lineVoice(storyCard(id, run.data), ln); ctx.radio.prepare(v.voice, v.text); } }
   function storyTick(dt) {
     if (!story || story.shown >= story.lines.length) return;
-    story.t += dt;
-    if (story.t >= LINE_GAP) { story.t = 0; story.shown++; radioLine(audio.rig && audio.rig(), story.shown >= story.lines.length); }
+    story.wait -= dt;
+    if (story.wait > 0) return;
+    const v = lineVoice(storyCard(story.id, run.data), story.lines[story.shown++]);
+    story.wait = Math.max(LINE_GAP, ctx.radio.say(v.voice, v.text) + 0.2);
   }
   function storyOk(skip = false) {
     if (!story) return;
-    if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; radioLine(audio.rig && audio.rig(), true); return; }   // show the rest at once
+    ctx.radio.stop();
+    if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; tick(); return; }   // show the rest at once
     const card = STORY[story.id];
+    if (card.choice === 'distress') {   // answer: straight into it, whatever it is; fly on: back to the map
+      tick(); story = null;
+      if (sel === 0) { panel.visible = false; audio.start(); run.startMission(run.answerCall()); } else { run.ignoreCall(); showNext(); }
+      return;
+    }
     if (card.choice) {
       if (!run.answerOffer(sel === 0, card.choice)) { audio.misfire && audio.misfire(); return; }   // (not enough credits to pay)
     }
@@ -535,10 +543,13 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const then = story.then; story = null; then();
   }
   function drawStory() {
-    const card = STORY[story.id];
+    const card = storyCard(story.id, run.data);
     const at = /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
     let buttons = [{ r: storyBtn, label: all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', on: true }], note = '';
-    if (card.choice && all) {
+    if (card.choice === 'distress' && all) {
+      buttons = [{ r: payBtn, label: 'ANSWER IT', on: sel === 0 }, { r: refuseBtn, label: 'FLY ON', on: sel === 1 }];
+      note = 'A pilot, a ship in trouble, or a trap?   |   fly on: nothing happens';
+    } else if (card.choice && all) {
       const O = run.offerTerms(card.choice), can = run.data.money >= O.price;
       buttons = [{ r: payBtn, label: `PAY ${O.price} CR`, on: sel === 0, usable: can }, { r: refuseBtn, label: 'REFUSE', on: sel === 1 }];
       note = `credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   ${O.note}`;

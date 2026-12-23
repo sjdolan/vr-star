@@ -85,7 +85,7 @@ export function createCollisions(ctx) {
   }
 
   function updateEnemy(e, dt) {
-    if (!e || e.dead) return;
+    if (!e || e.dead || e.mount) return;   // (a station's own parts sit in its hull)
     e.grace -= dt;
     const hit = touching(e.position, e.radius * 0.8);
     if (!hit) return;
@@ -120,7 +120,7 @@ export function createCollisions(ctx) {
   // corvette feels a nudge.
   const S = CONFIG.shipCollisions;
   const bodies = [];
-  for (let i = 0; i < 12; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
+  for (let i = 0; i < 32; i++) bodies.push({ pos: null, quat: null, shape: null, mass: 1, e: null, vel: new THREE.Vector3() });
   const hitOut = { depth: 0, normal: new THREE.Vector3(), point: new THREE.Vector3() }, nb = new THREE.Vector3();
   const massOf = (cls) => S.mass[cls] || S.mass[(CONFIG.classes.list[cls] || {}).base] || 1;
   function gather() {

@@ -3,13 +3,15 @@
 //
 //   STORY[id] = { speaker, faction, lines: [...] | (data) => [...], choice? }
 //     speaker  who is on the radio;  faction  their colour (CONFIG.factions; 'collective' = the Patchbay, your side)
-//     lines    shown one at a time, each with a short burst of radio static and a blip (radioLine below)
+//     lines    shown one at a time, each spoken by its character's radio voice (radio/voices.js); the next one waits for it
+//     of(data) (optional) parts of the card that depend on the run (the distress call: whose ship it is)
 //     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
 //              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
 //   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the taunt before a boss), beaten_<sector>, ending.
-//   Voices may come in phase 8, once the script is settled; until then: text + radio sound.
+//   A line that opens with somebody else's name ("SYNDICATE WING: ...") is spoken by them (lineVoice below).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { callLines } from './distress.js';
 
 const st = (d, k) => (d && d.standing ? d.standing[k] || 0 : 0);
 
@@ -34,6 +36,8 @@ export const STORY = {
     ...((d && d.stats && d.stats.missions) % 2 ? ['Those were my ships, kid. My boys are upset.'] : ['You owe me some paint, kid. And some ships to put it on.']),
     `But I hear the job paid well. ${(d && d.overlook && d.overlook.price) || 100} credits, and I never saw a thing.`,
   ] },
+  distress: { speaker: 'UNKNOWN CALLER', faction: 'collective', choice: 'distress', lines: (d) => callLines(d && d.distress, CONFIG.run.sectors[d ? d.sectorIdx : 0]),
+    of: (d) => (d && d.distress && d.distress.faction ? { speaker: `${CONFIG.factions[d.distress.faction].short} FREIGHTER`, faction: d.distress.faction, ship: 'freighter' } : null) },
   boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => (st(d, 'syndicate') > 0 ? [
     'Business is business, kid. The lane through my pulsar is not for sale.',
     'Some of my boys like you, though. Do not count on all of them.',
@@ -89,22 +93,12 @@ export const STORY = {
 };
 
 export const storyLines = (id, data) => { const c = STORY[id]; if (!c) return []; return typeof c.lines === 'function' ? c.lines(data) : c.lines; };
+export const storyCard = (id, data) => { const c = STORY[id]; return c && c.of ? { ...c, ...c.of(data) } : c; };
 export const factionColour = (f) => '#' + ((CONFIG.factions[f] || CONFIG.factions.collective).badge).toString(16).padStart(6, '0');
 
-// A line of radio chatter: a crackle of static, then a short blip (WebAudio, no sound files). rig = audio.rig()
-export function radioLine(rig, last = false) {
-  if (!rig) return;
-  const { ac, master, noise } = rig, t = ac.currentTime;
-  const n = ac.createBufferSource(); n.buffer = noise;
-  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.8;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.015); g.gain.exponentialRampToValueAtTime(0.02, t + 0.16); g.gain.linearRampToValueAtTime(0, t + 0.22);
-  n.connect(bp); bp.connect(g); g.connect(master);
-  n.start(t, Math.random() * 0.5, 0.25);
-  const o = ac.createOscillator(), og = ac.createGain();
-  o.type = 'square'; o.frequency.setValueAtTime(last ? 1250 : 1650, t + 0.18); if (last) o.frequency.setValueAtTime(950, t + 0.26);
-  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
-  og.gain.setValueAtTime(0, t + 0.18); og.gain.linearRampToValueAtTime(0.05, t + 0.19); og.gain.setValueAtTime(0.05, t + (last ? 0.33 : 0.24)); og.gain.linearRampToValueAtTime(0, t + (last ? 0.35 : 0.26));
-  o.connect(lp); lp.connect(og); og.connect(master);
-  o.start(t + 0.17); o.stop(t + 0.4);
+// Whose voice a line is spoken in -> { voice, text } (radio/voices.js). A distress caller sounds the same whoever it is: the voice must not give a trap away.
+const VOICE_OF = { PATCHBAY: 'patchbay', 'THE FAT CAT': 'cat', 'THE PRECENTOR': 'precentor', 'IL MAESTRO': 'maestro' };
+export function lineVoice(card, line) {
+  const other = /^[A-Z][A-Z ]+(, [a-z ]+)?: /.exec(line);
+  return other ? { voice: 'wing', text: line.slice(other[0].length) } : { voice: VOICE_OF[card.speaker] || 'caller', text: line };
 }

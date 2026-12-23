@@ -104,7 +104,7 @@ export function createPeople(ctx, run) {
     missionStart(aces) { fight = { aces: aces.map((a) => a.id), beaten: new Set(), killer: null, call: C.callAfter }; },
     missionEnd(m) {
       const news = [], f = fight, d = run.data; fight = null;
-      if (!f || !f.aces.length) return news;
+      if (!f || !f.aces.length || d.trial) return news;   // (a single mission: nobody remembers it)
       d.acesOut = d.acesOut || [];
       for (const id of f.aces) {
         const s = data.aces[id], name = aceDef(id).name; s.met++;

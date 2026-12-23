@@ -12,6 +12,8 @@ export function placeFor(node, sectorDef, seed = 0) {
   const PL = CONFIG.run.places, rows = PL[sectorDef.id];
   if (!rows) return sectorDef.map;
   let list = rows[Math.min(node.row || 0, rows.length - 1)].filter((id) => MAPS[id]);
+  if (PL.planet.includes(node.kind)) { const over = (id) => ({ ...CONFIG.planet, ...MAPS[id].config.planet }).kind === 'planet'; list = list.filter(over); if (!list.length) list = PL.worlds; }
+  if (PL.stations.kinds.includes(node.kind)) list = PL.stations[sectorDef.id] || PL.stations.choir;   // (only where there is a station)
   if (PL.long.includes(node.kind)) list = list.filter((id) => !MAPS[id].narrow);
   return list.length ? list[((node.col || 0) + (node.row || 0) + (seed % 6)) % list.length] : sectorDef.map;
 }

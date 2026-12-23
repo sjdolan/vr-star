@@ -7,6 +7,7 @@
 //   - ctx.planet: { center, radius, altitude(pos), up(pos, out) } (the AI reads these to steer clear)
 //   - above CONFIG.planet.entryAlt: nothing happens
 //   - below entryAlt: "ATMOSPHERIC ENTRY" warning in the cockpit, heat glow, a little shake
+//     (planet.calm = you are meant to be here, run/dive.js: no sign, no shake and a faint glow until you burn)
 //   - below damageAlt: your hull burns; damage per second rises the deeper and longer you stay
 //   - at the surface: you burn up
 // Every ship (the AI too) obeys the same rules. Tuning: CONFIG.planet.
@@ -417,13 +418,13 @@ export function createPlanet(scene, ctx) {
 
       // heat glow follows how deep you are; flicker like flames
       flashT += dt;
-      const target = inside ? Math.min(1, 0.3 + 0.8 * clamp01((P.entryAlt - alt) / P.entryAlt)) * P.heatMax : 0;
+      const target = inside ? Math.min(1, 0.3 + 0.8 * clamp01((P.entryAlt - alt) / P.entryAlt)) * P.heatMax * (planet.calm && !burning ? 0.35 : 1) : 0;
       heatLevel += (target - heatLevel) * Math.min(1, dt * 3);
       heat.visible = heatLevel > 0.01;
       heatMat.opacity = heatLevel * (0.9 + 0.1 * Math.sin(flashT * 3)); // a slow pulse, no fast flicker
       heatMat.color.setHSL(burning ? 0.02 : 0.06, 1, 0.5);
-      if (inside) { player.shake = Math.max(player.shake, heatLevel * 0.35); }
-      sign.visible = inside;
+      if (inside && (burning || !planet.calm)) { player.shake = Math.max(player.shake, heatLevel * 0.35); }
+      sign.visible = inside && (burning || !planet.calm);
       if (inside) {
         const altTxt = `ALTITUDE ${Math.max(0, Math.round(alt))} m   -   CLIMB AWAY`;
         if (burning) { drawSign(P.burnText, altTxt, '#ff4a3a'); sign.material.opacity = 0.8 + 0.2 * Math.sin(flashT * 5); }

@@ -9,12 +9,15 @@
 //     'run'    ASTEROID RUN: fly through a dense belt of solid rocks to a beacon while hunters chase you
 //     'rings'  RING TIME TRIAL: rings pulse on the beat; pass them all against the clock. Fire ON the beat just after a ring = a short speed boost.
 //     'mine'   TIMED MINING: shoot as many ore rocks as you can before the clock runs out (credits per rock)
+//     'assault' HARDPOINTS: crack a station open, part by part (run/assault.js)
+//     'dive'   PLANET DIVE: shake off your hunters in the atmosphere and follow the markers out (run/dive.js)
 //     'tutorial' the flying lesson from the title screen (run/tutorial.js)
 //   Phase 4, cargo (the freighter flies f.route to a jump gate, fighter.js routeFly; 'fail' = the job failed but you got away, the run goes on):
 //     'escort'  CARGO ESCORT: your freighter flies straight to its gate; raiders come in waves. Win = it jumps out (pay by its hull)
 //     'raid'    CONVOY RAID: three enemy freighters run for their gate; each one destroyed pays its cargo. Win = at least one
 //     'salvage' SALVAGE RACE: cargo pods in the wrecks; rival scavengers race you for them (fighter.js gotoFly). Win = most pods
 //     'rescue'  RESCUE: fly through a stranded pilot's beacon; they join the fight. Win = clear the hunters (pay more if they live)
+//     (script.title names the mission on the panel; rescue with script.trap = nobody is there: the waves come once you are that close. Both: distress calls)
 //   The director ends the mission with ctx.match.conclude('win' | 'lose'): the campaign then pays the node's bonus and what you earned.
 //   Credits from the script go through ctx.run.award(amount). A death still ends the run (the usual rule).
 // Draws its own small panel (top left of your view): the goal, the clock, a hint and short toasts; and the HUD arrows that point at
@@ -27,6 +30,8 @@ import { createSphereField } from '../world/sphereField.js';
 import { buildSabre } from '../enemies/shipModels.js';
 import { createObjectiveArrows } from './objectiveArrows.js';
 import { createTutorial } from './tutorial.js';
+import { createDive } from './dive.js';
+import { createAssault } from './assault.js';
 
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -249,16 +254,17 @@ export function createObjectives(ctx, { scene, ship }) {
     group = new THREE.Group(); scene.add(group);
     api.active = true;
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
-    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, tutorial: () => tutorial.start(cur) })[s.type](s);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { cleanup(false); }
   function cleanup(keepLobby) {
     if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
     if (!cur && !group) return;
+    dive.end(); assault.end();
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
     if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
     if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
-    if (!keepLobby) for (const f of ctx.fighters.all) { f.held = null; f.scale = 0; f.route = null; f.goto = null; f.noRecall = false; }
+    if (!keepLobby) for (const f of ctx.fighters.all) { f.held = null; f.scale = 0; f.route = null; f.goto = null; f.gotoMul = 0; f.noRecall = false; }
     tutorial.end();
     cur = null; api.active = false; panel.visible = false;
     if (ctx.match) ctx.match.scripted = false;
@@ -778,7 +784,7 @@ export function createObjectives(ctx, { scene, ship }) {
       say(`JUMPED OUT  +${pay}`, '#5dff8a', 4);
     }
     const n = enemies().filter((e) => !e.dead).length, d = w.position.distanceTo(cur.gate.pos);
-    drawPanel('CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
+    drawPanel(s.title || 'CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
   }
 
   // ---------------- CONVOY RAID ----------------
@@ -955,7 +961,7 @@ export function createObjectives(ctx, { scene, ship }) {
       f.guard = { position: pos.clone() }; f.noRecall = true;
       f.deployAt(pos.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(s.picketRange)), pos);
     }
-    say(lost ? `YOUR LOST WINGMAN ${cur.name} IS ALIVE` : `FIND PILOT ${cur.name}`, '#9dff6a', 4);
+    say(s.title ? 'FIND THE CALLER' : lost ? `YOUR LOST WINGMAN ${cur.name} IS ALIVE` : `FIND PILOT ${cur.name}`, '#9dff6a', 4);
   }
   function updateRescue(dt, s) {
     const pulse = pulseOf();
@@ -964,6 +970,12 @@ export function createObjectives(ctx, { scene, ship }) {
       cur.beacon.pulse(pulse, 1); cur.beacon.group.lookAt(ctx.ship.position);
       cur.marker.position.copy(cur.pod); markerScale(cur.marker);
       const d = ctx.ship.position.distanceTo(cur.pod);
+      if (s.trap && d < s.trap && !ctx.player.dead) {   // nobody was ever there
+        cur.picked = cur.sprung = true; cur.beacon.group.visible = false; cur.marker.visible = false;
+        ctx.explosions.spawn(cur.pod, 1.6); cur.wreck.root.visible = false;
+        for (const w of cur.waves) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
+        return;
+      }
       if (d < s.pickRadius && !ctx.player.dead) {
         cur.picked = true; cur.wreck.root.visible = false; cur.beacon.group.visible = false; cur.marker.visible = false;
         // the rescued pilot's fighter comes back to life and joins you
@@ -981,7 +993,7 @@ export function createObjectives(ctx, { scene, ship }) {
         return;
       }
       const n = enemies().filter((e) => !e.dead).length;
-      drawPanel('RESCUE', [`PILOT ${cur.name}`, `${(d / 1000).toFixed(2)} km`], `fly through the beacon  |  ${n} hostile${n === 1 ? '' : 's'}  |  ${aimHint(cur.pod)}`);
+      drawPanel(s.title || 'RESCUE', [s.title ? 'UNKNOWN CALLER' : `PILOT ${cur.name}`, `${(d / 1000).toFixed(2)} km`], `fly through the beacon  |  ${n} hostile${n === 1 ? '' : 's'}  |  ${aimHint(cur.pod)}`);
       return;
     }
     const sv = cur.saved;
@@ -991,7 +1003,8 @@ export function createObjectives(ctx, { scene, ship }) {
       if (sv && !cur.lost) { award(s.savedPay, 'rescue'); if (ctx.run && ctx.run.noteRescued) ctx.run.noteRescued(cur.name); say(`${cur.name} IS SAFE  +${s.savedPay}`, '#5dff8a', 4); }
       return finish('win');
     }
-    drawPanel('RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
+    if (cur.sprung) return drawPanel('AMBUSH', [`${left} hostile${left === 1 ? '' : 's'}`, ''], 'the call was a trap: clear them');
+    drawPanel(s.title || 'RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
   }
 
   // ---------------- the HUD arrows ----------------
@@ -1010,9 +1023,11 @@ export function createObjectives(ctx, { scene, ship }) {
       case 'rings': { const r = cur.rings[cur.next]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; }
       case 'mine': { const o = nearest(cur.ore.filter((x) => !x.dead), (x) => x.position); return o ? [{ pos: o.position, label: 'ORE', color: PICKUP, ship: o }] : []; }
       case 'salvage': { const c = nearest(cur.pods.filter((x) => !x.taken), (x) => x.pos); return c ? [{ pos: c.pos, label: 'SALVAGE', color: PICKUP }] : []; }
-      case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: 'PILOT', color: '#9dff6a' }];
+      case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: cur.script.title ? 'CALLER' : 'PILOT', color: '#9dff6a' }];
       case 'escort': return [...shipAim(cur.ward, 'FREIGHTER', GUARD), ...(cur.gate ? [{ pos: cur.gate.pos, label: 'GATE', color: GATE }] : [])];
       case 'raid': return shipAim(nearest((cur.frs || []).filter((f) => alive(f) && !f.jumping), (f) => f.position), 'FREIGHTER', '#ffcf4a');
+      case 'dive': return dive.aims();
+      case 'assault': return assault.aims();
       case 'tutorial': return tutorial.aims();
       default: return [];
     }
@@ -1032,12 +1047,14 @@ export function createObjectives(ctx, { scene, ship }) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
     panel.visible = cur.script.type !== 'tutorial';   // (the lesson has a bigger card of its own)
     const s = cur.script;
-    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, tutorial: tutorial.update })[s.type](dt, s);
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, dive: dive.update, assault: assault.update, tutorial: tutorial.update })[s.type](dt, s);
   }
   function updateDuel() {
     const n = enemies().length;
     drawPanel('ELITE DUEL', [cur.name ? `ACE ${cur.name}` : 'ACE', ''], n ? '' : '');
   }
+  const dive = createDive(ctx, { makeRing, makeMarker, markerScale, finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup, pulse: pulseOf, group: () => group });
+  const assault = createAssault(ctx, { finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup });
   const tutorial = createTutorial(ctx, ship, {
     makeRing, makeMarker, markerScale, clearSpot, finish, pulse: pulseOf, group: () => group,
     addOre: (p, r) => cur.ore.push(makeOre(p, r, cur.script)),

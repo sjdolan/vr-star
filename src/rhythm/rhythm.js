@@ -187,6 +187,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       hud.visible = false;
       glowMat.color.copy(baseGlow);
     },
+    duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
     // lasers.js: one heavy shot to fire this frame, or null.
     takeShot() { const s = shot; shot = null; return s; },

@@ -42,7 +42,7 @@ await p.screenshot({ path: out + '/result.png' });
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
 ok((await mode()) === 'story' && (await p.evaluate(() => window.__vrstar.runScreen.story.id)) === 'offer_syndicate', "first Syndicate-sector win: the Fat Cat's offer");
-for (let i = 0; i < 20 && !(await p.evaluate(() => { const y = window.__vrstar.runScreen.story; return y.shown >= y.lines.length; })); i++) { await p.waitForTimeout(500); }   // (all lines shown: slow headless frames made one timed key press unreliable)
+for (let i = 0; i < 90 && !(await p.evaluate(() => { const y = window.__vrstar.runScreen.story; return y.shown >= y.lines.length; })); i++) { await p.waitForTimeout(500); }   // (all lines shown: slow headless frames made one timed key press unreliable)
 await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.waitForTimeout(900);   // REFUSE
 ok((await p.evaluate(() => window.__vrstar.run.data.standing.syndicate)) < 0, 'refusing costs Syndicate standing');
 ok((await mode()) === 'reward', 'a win offers a reward pick');

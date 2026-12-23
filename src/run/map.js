@@ -2,7 +2,7 @@
 // map.js - builds one sector's branching map (Slay the Spire style), from a seed.
 //
 //   makeSector(sectorDef, rand) -> { rows: [[node, ...], ...], boss: node }
-//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact', next: [ids], done: false }
+//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact' | 'distress', next: [ids], done: false }
 //   Rows run left to right on screen; each node leads to 1-2 nodes in the next row; the last row is the boss.
 //   Every node can be reached from the start and leads on to the boss (no dead ends).
 // Also: a tiny seeded random number generator (so a saved run rebuilds the same map).

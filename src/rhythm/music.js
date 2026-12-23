@@ -25,7 +25,8 @@ export function createMusic({ ac, master, noise }) {
   let bus = ac.createGain(); bus.gain.value = 0;
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -20; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
-  bus.connect(comp); comp.connect(master);
+  const dip = ac.createGain();   // (dipped under a voice on the radio: duck())
+  bus.connect(comp); comp.connect(dip); dip.connect(master);
 
   // Reverb: a synthetic room (decaying noise). Convolution is the heaviest thing on the audio
   // thread, so the tails are kept short: 1.6 s for the room, 0.4 s for the gated snare (its gate
@@ -336,6 +337,8 @@ export function createMusic({ ac, master, noise }) {
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
     prepare,
+    // A voice on the radio for `secs` seconds: the music steps back a little, and comes up again after it.
+    duck(secs, level) { const t = ac.currentTime, g = dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(level, t, 0.06); g.setTargetAtTime(1, t + secs, 0.25); },
     recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
     recordedBytes: () => bakedBytes,
     // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.

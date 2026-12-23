@@ -334,7 +334,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
+    mass: { stgen: 500, stgun: 500, stvent: 500, stcore: 500, talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -476,7 +476,7 @@ export const CONFIG = {
   // then the class code below: F fighter (1 light, 2 medium, 3 heavy), G gunboat, C corvette, D destroyer (1 = 4 turrets, 2 = 6), T cargo
   // freighter, B battleship (bosses: `mark` in their mission entry). Faction fighters use their base class's code.
   // Names are written WITHOUT the marker in this file; applyMarkers at the bottom puts it on.
-  markers: { kestrel: 'F1', talon: 'F2', bassdrop: 'F3', hihat: 'G1', tamburo: 'G1', canticle: 'G1', corvette: 'C1', lance: 'D1', bastion: 'D2', freighter: 'T1' },
+  markers: { kestrel: 'F1', talon: 'F2', bassdrop: 'F3', hihat: 'G1', tamburo: 'G1', canticle: 'G1', corvette: 'C1', lance: 'D1', bastion: 'D2', freighter: 'T1', stgen: 'S', stgun: 'S', stvent: 'S', stcore: 'S' },
   classes: {
     default: 'talon',
     list: {
@@ -633,6 +633,11 @@ export const CONFIG = {
           abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 6.5, orbitK: 0, noGuns: true },
         },
       },
+      // The parts of a station you can shoot (run/assault.js; models: enemies/stationParts.js). `fixed`: they are bolted on.
+      stgen: { label: 'SHIELD GENERATOR', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 15, crashRadius: 15, defenses: { maxShield: 0.35, maxHull: 0.6 }, ai: { mult: {}, abs: { hitRadius: 15, boomScale: 3.5, orbitK: 0, noGuns: true } } },
+      stgun: { label: 'GUN BATTERY', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 11, crashRadius: 11, defenses: { maxShield: 0.2, maxHull: 0.5 }, ai: { mult: {}, abs: { hitRadius: 11, boomScale: 2.6, orbitK: 0, noGuns: true } } },
+      stvent: { label: 'WEAK POINT', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 15, crashRadius: 15, defenses: { maxShield: 0.05, maxHull: 0.8 }, ai: { mult: {}, abs: { hitRadius: 15, boomScale: 4, orbitK: 0, noGuns: true } } },
+      stcore: { label: 'STATION CORE', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 20, crashRadius: 20, defenses: { maxShield: 0.05, maxHull: 1.9 }, ai: { mult: {}, abs: { hitRadius: 20, boomScale: 8, orbitK: 0, noGuns: true } } },
     },
   },
 
@@ -1017,12 +1022,15 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
-    services: ['trader', 'repair', 'contact'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
+    services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
       trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
       repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
       contact: { label: 'FACTION CONTACT', blurb: 'do a job for the Authority or the Syndicate: standing, and fighters on loan' },
+      distress: { label: 'DISTRESS CALL', blurb: 'somebody is calling for help. Listen, then answer it or fly on' },
     },
+    // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
+    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2 },
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
@@ -1096,7 +1104,9 @@ export const CONFIG = {
       choir: [['lava', 'neutron'], ['neutron', 'moon'], ['neutron', 'gas'], ['neutron', 'colony'], ['colony', 'neutron']],
       authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
       core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
-      long: ['escort', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+      long: ['escort', 'sosShip', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+      stations: { kinds: ['hardpoints'], choir: ['orbit', 'ice'], authority: ['orbit', 'ring'], core: ['orbit', 'dyson'] },   // orbit = the station with tunnels: its last weak point is deep inside
+      planet: ['dive'], worlds: ['lava', 'colony', 'neon'],   // these need a world below: worlds = where, if none of the row's places has one
     },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission against a faction's ships in its sector changes it (onWin; ring trials and mining do not count); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
@@ -1170,6 +1180,36 @@ export const CONFIG = {
                   easy: { info: '1 SAWTOOTH circles the wreck; 2 hunters jump in when you reach it',
                           foes: [['talon', 'ace', null, { role: 'picket' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      // --- Phase 8: HARDPOINTS (run/assault.js says what each number does). From sector 2, on a map with a station (places.stations). ---
+      hardpoints: { danger: 4, label: 'HARDPOINTS', blurb: 'break a station open: shield generators first, then its weak points, then the core', info: '3 GENERATORS, 2 GUN BATTERIES + 2 fighters, more later. Bombers and corvettes shine here', bonus: 650, maxShips: 24,
+                  allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 1' }], ['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 2' }], ['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 3' }],
+                         ['stgun', 'ace', 1, { role: 'gun', name: 'BATTERY 1' }], ['stgun', 'ace', 1, { role: 'gun', name: 'BATTERY 2' }], ['talon', 'ace'], ['kestrel', 'hunter'],
+                         ['stvent', 'ace', 1, { role: 'vent', name: 'WEAK POINT 1', hold: 'vents' }], ['stvent', 'ace', 1, { role: 'vent', name: 'WEAK POINT 2', hold: 'vents' }], ['stcore', 'ace', 1, { role: 'core', name: 'THE CORE', hold: 'core' }],
+                         ['talon', 'ace', null, { hold: 'b' }], ['talon', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'assault', apart: 260, gunNear: 170, perPart: 40, corePay: 150, perfectCore: 1, escapeTime: 20, escapeFar: 620, escapeFarOpen: 380, blastLeaves: 0.2,
+                            waves: [{ group: 'b', from: 'behind', msg: 'SHIELD DOWN! FIGHTERS!' }] } },
+      // --- Phase 8: the PLANET DIVE (run/dive.js says what each number does). Always over a world with an atmosphere (places.planet). ---
+      dive:     { danger: 3, solo: true, label: 'PLANET DIVE', blurb: 'too many to fight: hide in the atmosphere and follow the markers to the escape point', info: 'you alone v 7 hunters. Low = hidden, too low = burning. Best in a light, fast ship', bonus: 260, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
+                         ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'dive', alts: [0.7, 0.4, 0.25, 1.4, 1.4, 0.35, 0.2, 0.3, 1.4, 1.5, 1.4, 0.2, 0.12, 0.25], hideTo: 0.45, leg: 620, bendDeg: 24, radius: 34, exitRadius: 60, pace: 130, spare: 15,
+                            loseAfter: 1.5, flashSeconds: 3, sink: 20, boostBack: 0.35, shadowAbove: 260, shadowSpread: 160, shadowSpeed: 2, perGate: 15,
+                            waves: [{ group: 'a', at: 1.5, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
+      // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
+      sosPilot: { danger: 2, label: 'DISTRESS CALL', blurb: 'fly through the beacon to jump-start the pilot, then get them out alive', bonus: 160,
+                  allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'rescue', title: 'DISTRESS CALL', distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 100, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      sosShip:  { danger: 2, label: 'DISTRESS CALL', blurb: 'see the freighter to its jump point', bonus: 160, roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1],
+                  allies: [['freighter', 'ace', 1, { role: 'caller', strike: true }], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }]],
+                  easy: { foes: [['kestrel', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }]] },
+                  script: { type: 'escort', title: 'DISTRESS CALL', routeTime: 65, turnDeg: 35, startAhead: 260, cargoPay: 200, basePay: 0.4, gateRadius: 70, waves: [{ group: 'a', at: 28, from: 'ahead', msg: 'MORE RAIDERS' }] } },
+      sosTrap:  { danger: 3, label: 'DISTRESS CALL', blurb: 'it was a trap: fight your way out', bonus: 260, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  easy: { foes: [['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
+                  script: { type: 'rescue', title: 'DISTRESS CALL', trap: 320, distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 0, waves: [{ group: 'a', from: 'behind', msg: "IT'S A TRAP!" }] } },   // trap = sprung when you are this close (m)
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
@@ -1196,9 +1236,10 @@ export const CONFIG = {
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
+    // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'dive', 'hardpoints'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'hardpoints']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
@@ -1209,6 +1250,14 @@ export const CONFIG = {
       // the yellow target arrow), hideDeg = hidden when the objective is this close to your nose, spreadDeg = kept this far apart round the ring
       arrows: { max: 2, ringDeg: 13, hideDeg: 12, sizeDeg: 1.1, labelDeg: 13, spreadDeg: 28 },
     },
+  },
+
+  // --- The radio: a wordless voice for whoever speaks (src/radio/) ---
+  radio: {
+    volume: 0.7, fightVolume: 0.6,   // on the story pages / in a fight
+    duck: 0.65,                      // the music drops to this share of its level under a voice in a fight
+    // What your wingmen say (radio/chatter.js), in seconds. gap = quiet after any message before small talk; urgentGap = before a warning.
+    chatter: { on: true, seconds: 2.6, hello: 5, gap: 13, urgentGap: 5, tailEvery: 18, hurtEvery: 45, killChance: 0.55, praiseChance: 0.45, tailRange: 450, tailDeg: 110, lowHull: 0.35 },
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---

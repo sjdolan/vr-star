@@ -133,7 +133,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -357,7 +357,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   function chooseTarget(dt) {
     retarget -= dt;
-    if (tgt && (tgt.dead || tgt.team === f.team)) { tgt = null; retarget = 0; }
+    if (tgt && (tgt.dead || tgt.unseen || tgt.team === f.team)) { tgt = null; retarget = 0; }
     const G = guardOf(), ES = AI.escort, leash = G ? (G.anchor ? ES.anchorLeash : f.guardClose ? ES.closeLeash : ES.leash) : 0;
     if (tgt && G && tgt.position.distanceTo(G.position) > leash * ES.dropMul && !(tgt.target === f && tgt.position.distanceTo(root.position) < ES.selfDefence)) { tgt = null; retarget = 0; }   // the chase ran too far from what I guard: go back
     if (tgt && retarget > 0) return;
@@ -366,7 +366,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const FA = factionAI(), lead = FA && FA.focus ? flightLeader() : null;
     let best = null, bestScore = Infinity;
     for (const s of ctx.ships) {
-      if (s === f || s.dead || s.team === f.team) continue;
+      if (s === f || s.dead || s.unseen || s.inner || s.team === f.team) continue;   // (unseen: hidden in the atmosphere, run/dive.js; inner: deep inside a station, yours to shoot, run/assault.js)
       const d = s.position.distanceTo(root.position);
       let score = d;
       if (G) {
@@ -1206,7 +1206,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
   function speedTarget0(dist) {
-    if (gotoNow) return E.maxSpeed * AI.goto.speed;
+    if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
@@ -1349,7 +1349,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     desired.copy(f.goto).sub(root.position).normalize();
     return true;
   }
+  // A part of a station (run/assault.js): f.mount(f) pins it to its place, and only its turret moves.
+  function mounted(dt) {
+    defenses.update(dt);
+    f.mount(f); f.speed = 0; f.vel.set(0, 0, 0); f.velocity.set(0, 0, 0); f.nudge.set(0, 0, 0); f.target = null;
+    f.hitAge += dt;
+    if (turretSys) turretSys.update(dt);
+    hitEffects(dt);
+  }
   function live(dt) {
+    if (f.mount) { mounted(dt); return; }
     if (!possess) defenses.update(dt);
     gotoNow = false;
     if (f.route) routeFly(dt); else chooseTarget(dt);
@@ -1391,8 +1400,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (tgt && !gotoNow) shoot(dt, dist);
     if (turretSys) turretSys.update(dt);
     if (possess) return;
+    const pd = hitEffects(dt);
 
-    // Hit effects: hull flashes white, shield bubble flashes blue.
+    // You flew far away: bring this ship back near you (keeps its health).
+    if (pd > E.leaveDistance && !ctx.player.dead && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+  }
+  // Hit effects: hull flashes white, shield bubble flashes blue. Also the bracket and the far copy. Returns how far you are.
+  function hitEffects(dt) {
     hullFlash = Math.max(0, hullFlash - dt);
     shieldFlash = Math.max(0, shieldFlash - dt);
     for (const m of hullMats) m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
@@ -1408,9 +1422,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const pd = root.position.distanceTo(ctx.ship.position);
     marker.visible = pd > 40;
     marker.scale.setScalar(pd * Math.tan(E.markerSizeDeg * DEG) * (f.selected ? 1.25 : 1));
-
-    // You flew far away: bring this ship back near you (keeps its health).
-    if (pd > E.leaveDistance && !ctx.player.dead && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+    return pd;
   }
 
   // Autopilot (possess mode): take over from the player's flight model for one frame. The flight state is copied in
