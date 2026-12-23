@@ -6,7 +6,7 @@
 //     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'wingman:1', 'offers')
 //     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
 //     volume, volumeOpen   how hard the next run is, and the hardest you may choose (run/volume.js); setVolume(v); openVolume(v) -> was it new?
-//     earn(outcome, kind, mission) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
+//     earn(outcome, kind, last, mission, share) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
 //   }
 //   Ranks only ADD things: whatever is not named in a rank's `unlocks` was always there.
 //   Saved in localStorage 'vrstar.career': { v, xp, starter, volume, volumeOpen }. Fields it does not know are kept; migrate, never wipe.
@@ -18,14 +18,15 @@ import { readSave, writeSave } from './saves.js';
 const KEY = 'vrstar.career';
 
 // XP for a mission: outcome 'win' | 'fail' | 'lose' (quitting earns nothing), m = { shots: { perfect, good, fair }, misses }.
-export function missionXp(outcome, kind, last, m, C = CONFIG.run.career.xp) {
+// share = how much of it this difficulty mix earns (src/mix.js: under 1 only when the game was made easier).
+export function missionXp(outcome, kind, last, m, C = CONFIG.run.career.xp, share = 1) {
   const parts = [];
   if (outcome === 'win') parts.push(kind !== 'boss' ? ['mission', C.mission] : last ? ['the Core', C.core] : ['sector boss', C.boss]);
   const s = m.shots, pressed = s.perfect + s.good + s.fair + m.misses;
   const quality = pressed ? (s.perfect + s.good * C.good + s.fair * C.fair) / pressed : 0;
   const timing = Math.round(C.timing * quality * Math.min(1, pressed / C.timingShots));   // (a few lucky shots do not count in full)
   if (outcome !== 'retreat' && timing > 0) parts.push(['timing', timing]);
-  return { parts, total: parts.reduce((a, p) => a + p[1], 0) };
+  return { parts, share, total: Math.round(parts.reduce((a, p) => a + p[1], 0) * share) };
 }
 
 export function createCareer() {
@@ -53,8 +54,8 @@ export function createCareer() {
     get volume() { return level(data.volume, career.volumeOpen); },
     setVolume(v) { data.volume = level(v, career.volumeOpen); save(); },
     openVolume(v) { if (level(v, VOLUME_MAX) <= career.volumeOpen) return false; data.volumeOpen = level(v, VOLUME_MAX); save(); return true; },
-    earn(outcome, kind, last, m) {
-      const out = missionXp(outcome, kind, last, m), from = data.xp, r0 = career.rank;
+    earn(outcome, kind, last, m, share = 1) {
+      const out = missionXp(outcome, kind, last, m, C.xp, share), from = data.xp, r0 = career.rank;
       if (out.total) { data.xp += out.total; save(); }
       return { ...out, from, to: data.xp, ranks: C.ranks.slice(r0 + 1, career.rank + 1) };
     },

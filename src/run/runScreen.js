@@ -14,6 +14,8 @@
 //   MUSTER      the start of a run, if there are ships in storage: choose which of them come along.
 //   CONTACT     (phase 6) a faction contact: do a job for the Authority or the Syndicate (standing + fighters on loan).
 //
+//   MIXING DECK the difficulty faders (ui/mixingDeck.js): X, pad / Quest Y, or its button on the map.
+//
 //   Keyboard: arrows / Tab choose a node, Enter / Space fly it, Esc back to the lobby (the run stays saved). Click works too.
 //   Xbox:     d-pad / left stick choose, A fly it / continue, Start or B back to the lobby.
 //   Quest:    stick choose, A or trigger fly it, B back; or point the right controller and pull the trigger.
@@ -52,7 +54,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   let ask = null, taking = [];   // a follow-up question on the card screens; the stored ships picked for a new run
   let mode = 'map', sel = 0, sinceShow = 0, armed = false, confirmAbandon = false, drawnKey = '';
-  let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true;
+  let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true, lastMix = true;
   const tick = () => audio.select();
 
   function size(inVR) {
@@ -66,10 +68,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const button = (r, label, color, on) => S.button(r, label, { on, tint: color });
 
   // --- Layout (canvas pixels) ---
-  const launchBtn = { x: 520, y: 820, w: 370, h: 76 };
-  const lobbyBtn = { x: 40, y: 820, w: 220, h: 76 };
-  const abandonBtn = { x: 910, y: 820, w: 330, h: 76 };
-  const shipBtn = { x: 280, y: 820, w: 220, h: 76 };   // the HANGAR
+  const launchBtn = { x: 640, y: 820, w: 320, h: 76 };
+  const lobbyBtn = { x: 40, y: 820, w: 180, h: 76 };
+  const abandonBtn = { x: 980, y: 820, w: 260, h: 76 };
+  const shipBtn = { x: 240, y: 820, w: 160, h: 76 };   // the HANGAR
+  const mixBtn = { x: 420, y: 820, w: 200, h: 76 };   // the mixing deck (difficulty)
   const backBtn = { x: 490, y: 850, w: 300, h: 70 };
   const contBtn = { x: 390, y: 800, w: 500, h: 84 };
   const newBtn = { x: 330, y: 800, w: 300, h: 84 };
@@ -193,7 +196,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
       text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
-      if (hasLevel(n.kind)) { const lv = difficultyFor(n.kind, n.row, sector()); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
+      if (hasLevel(n.kind)) { const lv = ctx.difficulty.clamp(difficultyFor(n.kind, n.row, sector()) + ctx.mix.value('campaign', 'skill')); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
@@ -205,8 +208,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? 'VISIT' : 'FLY MISSION', null, true);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
+    S.button(mixBtn, 'MIXING DECK', { sub: ctx.mix.word('campaign').toLowerCase(), tint: '#ffe93b' });
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
-    S.note('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16);
+    S.note('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  X / pad Y mixing deck  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16);
   }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
@@ -215,6 +219,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawXp(xp) {
     const C = run.career, up = xp.ranks.length > 0, x = 300, w = 680, y = 216;
     text(`+${xp.total} XP`, x, y, 26, '#ff8af0', 'left');
+    if (xp.share < 1) { const w0 = g.measureText(`+${xp.total} XP`).width; text(`${Math.round(xp.share * 100)}%: easier mix`, x + w0 + 14, y, 18, '#ffd34a', 'left', 'normal'); }
     text(up ? `NEW RANK: ${C.title}` : C.next ? `${C.title}   ${C.xp} / ${C.next.xp}` : C.title, x + w, y, 22, up ? '#ffe27a' : '#e8c8f4', 'right');
     g.fillStyle = 'rgba(255,255,255,0.14)'; rrect(x, y + 17, w, 8, 4); g.fill();
     g.fillStyle = up ? '#ffe27a' : '#ff8af0'; rrect(x, y + 17, Math.max(8, w * C.progress), 8, 4); g.fill();
@@ -569,6 +574,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const showNext = () => {
     if (run.data.muster) { taking = []; ask = null; show('muster'); return; }   // (ships in storage: who comes along?)
     const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } if (!run.data.pending && run.data.crossroads) { openCamp(); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
+  function openDeck() { tick(); panel.visible = false; const at = sel; ctx.deck.open('campaign', () => { show('map'); sel = at; }); }
   function toLobby() { panel.visible = false; ctx.openPatchbay(); }   // (the home screen between runs)
   function startNew() { run.abandon(); run.newRun(); showNext(); }   // (story cards and the free starting upgrade first, as from the lobby)
   function fly() {
@@ -683,6 +689,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const n = nodeAt(p), av = run.available();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
       if (inR(shipBtn, p)) { tick(); show('hangar'); return; }
+      if (inR(mixBtn, p)) { openDeck(); return; }
       if (inR(launchBtn, p)) fly();
       else if (inR(lobbyBtn, p)) toLobby();
       else if (inR(abandonBtn, p)) { if (confirmAbandon) { run.abandon(); toLobby(); } else { confirmAbandon = true; tick(); } }
@@ -751,6 +758,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const shipKey = q ? q.x : c.helpToggle;   // H / pad Back / Quest X: the ship overview
       if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship' || mode === 'hangar')) { tick(); show(mode === 'map' ? 'hangar' : 'map'); lastShip = true; return true; }
       lastShip = !!shipKey;
+      const mixKey = q ? q.y : c.weaponSwap || c.targetNext;   // X / pad Y / Quest Y: the mixing deck
+      if (armed && mixKey && !lastMix && mode === 'map') { lastMix = true; openDeck(); return true; }
+      lastMix = !!mixKey;
       if (game.state !== 'run') return false;   // (a button just took us away)
       if (mode === 'story') storyTick(dt);
       size(inVR);

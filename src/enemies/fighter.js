@@ -66,7 +66,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   let E = E0;
   let isAlly = kind === 'ally';   // (can change between matches: anyone on your team flies as a friend)
   const AI = CONFIG.ai;
-  const skill = () => ctx.difficulty.vals(f.level);   // difficulty.js: this pilot's level 1-5 (3 = as tuned)
+  const skill = () => ctx.difficulty.vals(f.level + ctx.mix.skill(f));   // difficulty.js: this pilot's level 1-5 (3 = as tuned), plus the mixing deck's SKILL fader
   const defenses = possess ? ctx.player.defenses : createDefenses();
   const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
   const root = possess ? ctx.ship : new THREE.Group();
@@ -110,6 +110,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
       if (f.dead) return;
+      damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
       const r = defenses.damage(damage);
       f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
       if (f.dmgBy) f.dmgBy.set(extra.source || null, (f.dmgBy.get(extra.source || null) || 0) + damage);   // who did how much (cargo missions: was it YOUR kill?)

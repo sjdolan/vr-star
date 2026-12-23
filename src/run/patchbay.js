@@ -3,7 +3,7 @@
 //
 //   ctx.openPatchbay() shows it (the title's CAMPAIGN, the sector map's and the results screen's PATCHBAY button); ctx.game.state is
 //   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in, the volume (how hard the next
-//   run is: run/volume.js), the people who remember you, the codex (run/codexPage.js),
+//   run is: run/volume.js), the people who remember you, the codex (run/codexPage.js), the mixing deck (difficulty: ui/mixingDeck.js),
 //   continue / new run, and the backup file (run/saves.js).
 //   Up / down / left / right and Enter / A / trigger, or click / point at a button. Esc / B: the title screen.
 // ---------------------------------------------------------------------------
@@ -46,6 +46,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     const low = [
       { id: 'people', label: page === 'people' ? 'RANKS AND SHIPS' : 'PEOPLE', col: PINK, do: () => { page = page === 'people' ? 'home' : 'people'; } },
       { id: 'codex', label: `CODEX ${run.codex.found}/${run.codex.total}`, col: CYAN, do: () => { page = 'codex'; codex.open(); sel = codex.first; } },
+      { id: 'mix', label: 'MIXING DECK', sub: ctx.mix.word('campaign').toLowerCase(), col: GOLD, do: () => leave(() => ctx.deck.open('campaign', () => ctx.openPatchbay('mix'))) },
       { id: 'save', label: 'SAVE BACKUP', col: DIM, do: saveFile },
       { id: 'load', label: backup ? 'REPLACE EVERYTHING?' : 'LOAD BACKUP', col: backup ? RED : DIM, do: loadFile },
       { id: 'title', label: 'TITLE MENU', col: DIM, do: () => leave(() => ctx.openTitle()) },
@@ -229,8 +230,8 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
 
   fontsReady.then(() => { key = ''; });
-  ctx.openPatchbay = () => {
-    game.state = 'patchbay'; sel = 'go'; page = 'home'; sure = note = backup = null; key = ''; up = true;
+  ctx.openPatchbay = (at = 'go') => {   // at = the button to start on
+    game.state = 'patchbay'; sel = at; page = 'home'; sure = note = backup = null; key = ''; up = true;
     P.rearm(); P.mesh.visible = true;
     protect().then((ok) => { safe = ok; });   // (asked here, not at page load: by now there is something worth keeping)
     ctx.entities.emit('menuOpen', {});

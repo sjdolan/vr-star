@@ -13,11 +13,23 @@ export function nearestBeat(m, t0, spb) {
 }
 
 // Judge one trigger press. Returns { grade: 'perfect' | 'good' | 'fair' | 'miss', k, err }.
-// A beat can only be used once: a second press on the same beat is a miss.
+// A beat can only be used once: a second press on the same beat is a miss. The window stops short of half way to the next beat
+// (a fast song with everything that widens it), so there is always such a thing as off the beat.
 export function judgePress(m, t0, spb, lastUsed, cfg) {
   const { k, err } = nearestBeat(m, t0, spb);
-  if (k < 0 || k === lastUsed || Math.abs(err) > cfg.window) return { grade: 'miss', k, err };
+  if (k < 0 || k === lastUsed || Math.abs(err) > Math.min(cfg.window, spb * 0.45)) return { grade: 'miss', k, err };
   return { grade: gradeOf(Math.abs(err), cfg), k, err };
+}
+
+// AUTO-TUNE (the mixing deck): the trigger is held, so is there a beat to fire on now? Just after each beat lands, once: a GOOD shot. Else null.
+export function judgeAuto(m, t0, spb, lastUsed) {
+  const { k, p } = beatPhase(m, t0, spb), err = p * spb;
+  return k >= 0 && k !== lastUsed && err <= 0.12 ? { grade: 'good', k, err } : null;
+}
+// CACOPHONY (the mixing deck): every pull fires. On a fresh beat it is graded as always; anywhere else it is a FAIR shot (`loose`).
+export function judgeLoose(m, t0, spb, lastUsed, cfg) {
+  const j = judgePress(m, t0, spb, lastUsed, cfg);
+  return j.grade === 'miss' ? { ...j, grade: 'fair', loose: true } : j;
 }
 
 // The grade for a press this many seconds off the beat (inside the outer window).

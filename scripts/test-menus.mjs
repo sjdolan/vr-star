@@ -51,6 +51,10 @@ await press('Digit5'); await press('KeyG'); await look('lobby-ffa', () => { wind
 await look('sound', (c) => { c.calibrate.open(); });
 await press('Escape');
 
+// the mixing deck, with each of its faders and buttons chosen
+for (let i = 0; i < 12; i++) await look(`deck-${i}`, (c, i) => { if (!c.deck.isOpen) { c.deck.open(i % 2 ? 'campaign' : 'skirmish', () => {}); window.__step(10); } if (i > 6) c.mix.setPreset(c.deck.mode, 4); for (let k = 0; k < (i ? 1 : 0); k++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); window.__step(3); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' })); } window.__step(60); }, i);
+await press('Escape'); await p.evaluate(() => window.__vrstar.openLobby());
+
 await look('patchbay-new', (c) => { ['run', 'vault', 'career'].forEach((k) => localStorage.removeItem('vrstar.' + k)); c.openPatchbay(); });
 const RUN = (c) => {   // a well-stocked run
   const r = c.run; r.newRun(); const d = r.data; d.story = []; d.pending = null; d.muster = false; d.money = 1640; d.hullFrac = 0.55; d.sectorIdx = 1; d.stats.missions = 7; d.stats.kills = 31; d.stats.earned = 4210;

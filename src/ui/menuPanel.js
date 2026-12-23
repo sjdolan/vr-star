@@ -14,7 +14,7 @@ import { createComicMenu } from './comicMenu.js';
 
 const DEG = Math.PI / 180;
 
-export function createMenuPanel({ ship, camera, element, W, H, distance, widthDeg = 56, fill = 0.88, order = 5000, isOpen, onClick, onHover = () => {} }) {
+export function createMenuPanel({ ship, camera, element, W, H, distance, widthDeg = 56, fill = 0.88, order = 5000, isOpen, onClick, onHover = () => {}, onDrag = null }) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -44,7 +44,7 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
   }
   let armed = false, lastX = 0, lastY = 0, lastOk = true, lastBack = true;
   element.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !isOpen() || !armed) return; const p = pointAt(e); if (p) onClick(p); });
-  element.addEventListener('pointermove', (e) => { if (e.buttons || !isOpen()) return; const p = pointAt(e); if (p) onHover(p); });
+  element.addEventListener('pointermove', (e) => { if (e.buttons && !(onDrag && e.buttons === 1) || !isOpen()) return; const p = pointAt(e); if (p) (e.buttons ? onDrag : onHover)(p); });
 
   const edge = (v, last) => { const n = Math.abs(v || 0) > 0.6 ? Math.sign(v) : 0; return [n && n !== last ? n : 0, n]; };
   return {

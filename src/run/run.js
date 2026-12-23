@@ -243,7 +243,7 @@ export function createRun(ctx) {
       out.fleet.push(...finishRun(false));
     }
     out.fleet.push(...run.codex.missionEnd());
-    out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m);
+    out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m, ctx.mix.missionXp);   // (an easier mix earns less)
     out.total = data.money; out.volume = run.volume;
     if (out.victory && run.career.openVolume(run.volume + 1)) out.louder = run.volume + 1;
     run.last = out; mission = null;

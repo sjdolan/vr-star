@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // launchScreen.js - the title / lobby screen, and the game's simple state.
 //
-//   ctx.game.state is 'title' (title screen, titleScreen.js), 'menu' (this screen showing, ship parked), 'run' (the campaign's screens) or 'playing'.
+//   ctx.game.state is 'title' (title screen, titleScreen.js), 'menu' (this screen showing, ship parked), 'run' (the campaign's screens), 'patchbay', 'deck' (mixingDeck.js) or 'playing'.
 //   This is the SKIRMISH lobby: Esc or the TITLE MENU button goes back to the title screen.
 //   The LOBBY (Smash-style): 10 pilot cards in two rows of five, you first and up to 9 AI. Each card has a ship (Talon or
 //   Kestrel fighter, corvette, or a Lance / Bastion destroyer) and a team (4 teams), or switch free-for-all on and everyone fights alone. Presets fill the cards.
@@ -9,9 +9,9 @@
 //   fades back in with the result.
 //
 //   Keyboard: Left / Right move between cards, C ship, K faction (or click the faction line on a card), T team, P AI personality (Ace / Hunter), O pilot on / off, 1-5 presets, G teams / free-for-all,
-//             Up / Down (or + / -) lives for everyone, L (shift+L down) the selected card's own lives, R rhythm, M music track, N map. Click anything.
+//             Up / Down (or + / -) lives for everyone, L (shift+L down) the selected card's own lives, R rhythm, M music track, N map, X mixing deck (difficulty). Click anything.
 //   Map (src/maps.js): N key, Xbox Start, Quest left stick click, or click the MAP button. The world is rebuilt a moment after you stop changing it.
-//   Xbox:     d-pad left / right cards then LAUNCH, A click (ship / launch), B team, Y ship, X AI personality, R stick click on / off, LB / RB presets, d-pad up / down lives (on a card: that card; on LAUNCH: everyone), Back rhythm, Start map.
+//   Xbox:     d-pad left / right cards then MIXING DECK, LAUNCH and TITLE MENU, A click (ship / launch), B team, Y ship, X AI personality, R stick click on / off, LB / RB presets, d-pad up / down lives (on a card: that card; on LAUNCH: everyone), Back rhythm, Start map.
 //   Quest:    as the Xbox pad: either stick moves (cards, LAUNCH, lives), A or right trigger clicks, B team, Y ship, X AI personality,
 //             right stick click on / off, grips presets, left stick click map. Or point the right controller and pull the trigger.
 //   Launch: Enter / Space / F / Ctrl / mouse click, Xbox / Quest A on the LAUNCH button, or point at LAUNCH and pull the Quest trigger.
@@ -110,9 +110,12 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const ffaRect = { x: 370, y: 640, w: 250, h: 64 };
   const rhythmRect = { x: 780, y: 640, w: 240, h: 64 };
   const trackRect = { x: 1030, y: 640, w: 210, h: 64 };
-  const mapRect = { x: 40, y: 722, w: 330, h: 76 };   // beside the launch button
-  const titleRect = { x: 910, y: 722, w: 330, h: 76 };   // back to the title screen
+  const mapRect = { x: 40, y: 722, w: 290, h: 76 };
+  const mixRect = { x: 345, y: 722, w: 235, h: 76 };   // the mixing deck, beside the launch button
+  const goRect = { x: 595, y: 722, w: 390, h: 76 };
+  const titleRect = { x: 1000, y: 722, w: 240, h: 76 };   // back to the title screen
   const perfRect = { x: 630, y: 640, w: 140, h: 64 };   // FPS readout switch (src/perf.js), in the row above LAUNCH
+  const MIX = N, GO = N + 1, TITLE = N + 2;   // the cursor: the pilot cards, then these buttons
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   // Parts of a card: the strip on top (on / off), the ship, the team chips along the bottom.
   const pilotRect = (i) => { const c = cardRect(i); return { x: c.x + 20, y: c.y + 103, w: c.w - 40, h: 26 }; };   // the AI personality strip
@@ -126,7 +129,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   let drawnKey = '';
   fontsReady.then(() => { drawnKey = ''; });
   function draw(pulse) {
-    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${ctx.perf && ctx.perf.on}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}|${ctx.run && ctx.run.hasSave()}`;
+    const key = `${JSON.stringify(lobby)}|${cursor}|${preset}|${game.rhythm}|${game.track}|${ctx.perf && ctx.perf.on}|${game.map}|${game.lives}|${game.result && game.result.outcome}|${game.kills}|${game.best}|${Math.round(game.sortieTime)}|${pulse}|${ctx.run && ctx.run.hasSave()}|${ctx.mix.word('skirmish')}`;
     if (key === drawnKey) return;
     drawnKey = key;
     const R = game.result;
@@ -195,10 +198,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     const tr = game.track === 'shuffle' ? null : TRACKS[game.track], m = MAPS[game.map];
     S.button(trackRect, tr ? tr.name.toUpperCase() : 'SHUFFLE', { sub: `${tr ? tr.bpm + ' BPM  |  ' : 'music  |  '}M key  |  click`, tint: '#ff5cf0', usable: game.rhythm, px: 30 });
     S.button(mapRect, `MAP: ${m.label}`, { sub: `${m.blurb}  |  N  |  Start`, tint: '#50e0a8', px: 38 });
-    S.button(titleRect, 'TITLE MENU', { sub: 'campaign, tutorial, sound  |  Esc', on: cursor === N + 1, tint: '#ff5cf0', px: 38 });
+    S.button(titleRect, 'TITLE MENU', { sub: 'campaign, tutorial  |  Esc', on: cursor === TITLE, tint: '#ff5cf0', px: 38 });
     // launch button (always the yellow one; the white line = it is chosen, or the beat of the pulse)
-    S.button({ x: W / 2 - 250, y: 722, w: 500, h: 76 }, R ? 'LAUNCH AGAIN' : 'LAUNCH', { on: cursor === N || pulse, tint: '#ffd400', px: 60 });
-    S.note('Arrows move  |  C ship  |  K faction  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-9 presets  |  N map  |  Y fps   -   Launch: Enter / Space  |  pad: LAUNCH + A', W / 2, 816, 17, 'center', W - 60);
+    S.button(mixRect, 'MIXING DECK', { sub: `${ctx.mix.word('skirmish').toLowerCase()}  |  X`, on: cursor === MIX, tint: '#ffe93b', px: 38 });
+    S.button(goRect, R ? 'LAUNCH AGAIN' : 'LAUNCH', { on: cursor === GO || pulse, tint: '#ffd400', px: 60 });
+    S.note('Arrows move  |  C ship  |  K faction  |  T team  |  P pilot  |  V AI level  |  L lives  |  O on / off  |  1-9 presets  |  N map  |  X mix  |  Y fps   -   Launch: Enter / Space  |  pad: LAUNCH + A', W / 2, 816, 17, 'center', W - 60);
 
     // controls summary
     const cols = [
@@ -241,6 +245,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     }
     if (ctx.items) ctx.items.restore();           // (campaign upgrades come off first: they were applied last)
     if (ctx.classes) ctx.classes.restore();       // (before Rhythm mode puts its pacing back: they stack)
+    ctx.mix.end();
     if (ctx.rhythm) ctx.rhythm.stop();
     if (ctx.objective) ctx.objective.end();      // (a campaign mission's script: rings, ore, waves)
     if (ctx.match) ctx.match.endOnPlayerOut = false;
@@ -261,7 +266,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     ctx.player.respawn();                         // full shields + hull
     match.endOnPlayerOut = !!(spec && spec.endOnPlayerOut);
     match.start(game.lives);                      // everyone gets their lives; the AI ships appear (via matchStart)
-    ctx.rhythm.begin(rhythmOn, spec && Number.isInteger(spec.track) ? spec.track : game.track, (spec && spec.tempo) || 1);   // (a campaign sector has its own track)                // rhythm mode: start the music and the beat clock (or leave it off)
+    const mixMode = !spec ? 'skirmish' : lesson ? null : 'campaign';   // the mixing deck's faders (the lesson is always flown as tuned)
+    ctx.rhythm.begin(rhythmOn, spec && Number.isInteger(spec.track) ? spec.track : game.track, ((spec && spec.tempo) || 1) * (mixMode ? ctx.mix.value(mixMode, 'tempo') : 1));   // (a campaign sector has its own track)                // rhythm mode: start the music and the beat clock (or leave it off)
+    ctx.mix.begin(mixMode);                       // (after the pacing, before the upgrades: they come off in the opposite order)
     ctx.classes.apply(lb.slots[0].ship, lb.slots[0].faction);   // your ship's class numbers go on top of the pacing (faction: the big ships' paint)
     if (spec && spec.items && ctx.items) ctx.items.apply(spec.items);   // a run: the upgrades you bought go on top of the class numbers (before the hull share is set)
     if (spec && spec.hullFrac !== undefined) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * spec.hullFrac)); }   // a run: damage carries over
@@ -319,7 +326,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   const levelOf = (sl) => sl.level || DL.default;
   function stepLevel(i, d) { const sl = lobby.slots[i]; if (i === 0 || !sl || !sl.on || bigShip(sl.ship)) return; const n = levelOf(sl) + d; sl.level = n > DL.levels.length ? 1 : n < 1 ? DL.levels.length : n; if (sl.level === DL.default) delete sl.level; changed(); }
   function togglePerf() { if (ctx.perf) { ctx.perf.toggle(); tick(); } }
-  const moveCursor = (d) => { cursor = (cursor + d + N + 2) % (N + 2); tick(); };   // + the TITLE MENU button after LAUNCH   // the pilot cards, then the LAUNCH button (cursor === N)
+  const moveCursor = (d) => { cursor = (cursor + d + N + 3) % (N + 3); tick(); };
+  function openDeck() {
+    tick(); panel.visible = false;
+    ctx.deck.open('skirmish', () => { openLobby(); lastTarget = lastDrift = lastSeat = lastPilotBtn = lastHelp = true; });   // (B may still be held)
+  }
   window.addEventListener('keydown', (e) => {
     if (game.state !== 'menu' || e.repeat) return;
     const n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
@@ -337,6 +348,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (e.code === 'KeyL') stepLives(cursor, e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyO' || e.code === 'Backspace' || e.code === 'Delete') toggleOn(cursor);
     else if (e.code === 'KeyG') toggleFfa();
+    else if (e.code === 'KeyX') openDeck();
     else if (e.code === 'KeyU') openRun();   // (straight to the campaign)
     else if (e.code === 'Escape') openTitle();
     else if (e.code === 'ArrowLeft') moveCursor(-1);
@@ -386,6 +398,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     else if (inR(mapRect, p)) cycleMap();
     else if (inR(perfRect, p)) togglePerf();
     else if (inR(titleRect, p)) openTitle();
+    else if (inR(mixRect, p)) openDeck();
     else if (inR(rhythmRect, p)) setRhythm(!game.rhythm);
     else if (inR(trackRect, p)) cycleTrack();
     else if (p.y > 700) launch();   // the launch button area (or below it)
@@ -394,8 +407,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function hoverAt(p) {
     let c = -1;
     for (let i = 0; i < N; i++) if (inR(cardRect(i), p)) c = i;
-    if (c < 0 && inR(titleRect, p)) c = N + 1;
-    else if (c < 0 && p.y > 722) c = N;
+    if (c < 0 && inR(titleRect, p)) c = TITLE;
+    else if (c < 0 && inR(mixRect, p)) c = MIX;
+    else if (c < 0 && p.y > 722) c = GO;
     if (c !== lastHover && c >= 0) cursor = c;   // only when the beam moves onto a new card, so the sticks still work
     lastHover = c;
   }
@@ -420,7 +434,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
-      if (game.state === 'title' || game.state === 'patchbay') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js)
+      if (game.state === 'title' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
       if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;
@@ -460,8 +474,9 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (!pressed && !c.menuA && sinceMenu > L.armDelay) armed = true; // buttons must be let go first (you were probably firing)
       if (armed && pressed) { launch(); return false; }
       if (armed && c.menuA && !lastA) {
-        if (cursor === N) { launch(); return false; }
-        if (cursor === N + 1) { openTitle(); return true; }
+        if (cursor === GO) { launch(); return false; }
+        if (cursor === TITLE) { openTitle(); return true; }
+        if (cursor === MIX) { openDeck(); return true; }
         if (lobby.slots[cursor] && lobby.slots[cursor].on) cycleShip(cursor); else toggleOn(cursor);
       }
       lastA = !!c.menuA;
