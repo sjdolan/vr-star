@@ -78,3 +78,20 @@ if (MULTIVIEW && typeof document !== 'undefined') {
   };
   if (document.body) add(); else window.addEventListener('DOMContentLoaded', add);
 }
+
+// Write straight into the headset's image, with no extra full-screen pass.
+// By default the new renderer draws the whole frame into a separate half-float image and then copies it into the
+// headset's image just to convert the colours to sRGB. On the Quest's mobile graphics chip that extra full-size
+// image, its multisample resolve and the copy cost a lot every frame. Instead the output stays "linear" (so no
+// extra pass is needed) and every material converts its own colour to sRGB as it draws, which is also what our
+// standard renderer does. Drawing into an offscreen target (turret cameras) keeps linear colours as before.
+export function directOutput(renderer, WGPU, TSL) {
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const P = WGPU.NodeMaterial.prototype, orig = P.setupOutput;
+  P.setupOutput = function (builder, out) {
+    out = orig.call(this, builder, out);
+    const rt = builder.renderer.getRenderTarget();
+    if (rt !== null && !rt.isXRRenderTarget) return out;
+    return TSL.vec4(TSL.sRGBTransferOETF(out.rgb), out.a);
+  };
+}
