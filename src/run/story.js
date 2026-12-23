@@ -4,12 +4,14 @@
 //   STORY[id] = { speaker, faction, lines: [...] | (data) => [...], choice? }
 //     speaker  who is on the radio;  faction  their colour (CONFIG.factions; 'collective' = the Patchbay, your side)
 //     lines    shown one at a time, each with a short burst of radio static and a blip (radioLine below)
+//     of(data) (optional) parts of the card that depend on the run (the distress call: whose ship it is)
 //     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
 //              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
 //   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the taunt before a boss), beaten_<sector>, ending.
 //   Voices may come in phase 8, once the script is settled; until then: text + radio sound.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { callLines } from './distress.js';
 
 const st = (d, k) => (d && d.standing ? d.standing[k] || 0 : 0);
 
@@ -34,6 +36,8 @@ export const STORY = {
     ...((d && d.stats && d.stats.missions) % 2 ? ['Those were my ships, kid. My boys are upset.'] : ['You owe me some paint, kid. And some ships to put it on.']),
     `But I hear the job paid well. ${(d && d.overlook && d.overlook.price) || 100} credits, and I never saw a thing.`,
   ] },
+  distress: { speaker: 'UNKNOWN CALLER', faction: 'collective', choice: 'distress', lines: (d) => callLines(d && d.distress, CONFIG.run.sectors[d ? d.sectorIdx : 0]),
+    of: (d) => (d && d.distress && d.distress.faction ? { speaker: `${CONFIG.factions[d.distress.faction].short} FREIGHTER`, faction: d.distress.faction, ship: 'freighter' } : null) },
   boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => (st(d, 'syndicate') > 0 ? [
     'Business is business, kid. The lane through my pulsar is not for sale.',
     'Some of my boys like you, though. Do not count on all of them.',
@@ -89,6 +93,7 @@ export const STORY = {
 };
 
 export const storyLines = (id, data) => { const c = STORY[id]; if (!c) return []; return typeof c.lines === 'function' ? c.lines(data) : c.lines; };
+export const storyCard = (id, data) => { const c = STORY[id]; return c && c.of ? { ...c, ...c.of(data) } : c; };
 export const factionColour = (f) => '#' + ((CONFIG.factions[f] || CONFIG.factions.collective).badge).toString(16).padStart(6, '0');
 
 // A line of radio chatter: a crackle of static, then a short blip (WebAudio, no sound files). rig = audio.rig()

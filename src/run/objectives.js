@@ -15,6 +15,7 @@
 //     'raid'    CONVOY RAID: three enemy freighters run for their gate; each one destroyed pays its cargo. Win = at least one
 //     'salvage' SALVAGE RACE: cargo pods in the wrecks; rival scavengers race you for them (fighter.js gotoFly). Win = most pods
 //     'rescue'  RESCUE: fly through a stranded pilot's beacon; they join the fight. Win = clear the hunters (pay more if they live)
+//     (script.title names the mission on the panel; rescue with script.trap = nobody is there: the waves come once you are that close. Both: distress calls)
 //   The director ends the mission with ctx.match.conclude('win' | 'lose'): the campaign then pays the node's bonus and what you earned.
 //   Credits from the script go through ctx.run.award(amount). A death still ends the run (the usual rule).
 // Draws its own small panel (top left of your view): the goal, the clock, a hint and short toasts; and the HUD arrows that point at
@@ -778,7 +779,7 @@ export function createObjectives(ctx, { scene, ship }) {
       say(`JUMPED OUT  +${pay}`, '#5dff8a', 4);
     }
     const n = enemies().filter((e) => !e.dead).length, d = w.position.distanceTo(cur.gate.pos);
-    drawPanel('CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
+    drawPanel(s.title || 'CARGO ESCORT', [`${paintName(w)} ${hpOf(w)}%`, `GATE ${(d / 1000).toFixed(1)} km`], `${n} raider${n === 1 ? '' : 's'}  |  ${aimHint(w.position)}`);
   }
 
   // ---------------- CONVOY RAID ----------------
@@ -955,7 +956,7 @@ export function createObjectives(ctx, { scene, ship }) {
       f.guard = { position: pos.clone() }; f.noRecall = true;
       f.deployAt(pos.clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(s.picketRange)), pos);
     }
-    say(lost ? `YOUR LOST WINGMAN ${cur.name} IS ALIVE` : `FIND PILOT ${cur.name}`, '#9dff6a', 4);
+    say(s.title ? 'FIND THE CALLER' : lost ? `YOUR LOST WINGMAN ${cur.name} IS ALIVE` : `FIND PILOT ${cur.name}`, '#9dff6a', 4);
   }
   function updateRescue(dt, s) {
     const pulse = pulseOf();
@@ -964,6 +965,12 @@ export function createObjectives(ctx, { scene, ship }) {
       cur.beacon.pulse(pulse, 1); cur.beacon.group.lookAt(ctx.ship.position);
       cur.marker.position.copy(cur.pod); markerScale(cur.marker);
       const d = ctx.ship.position.distanceTo(cur.pod);
+      if (s.trap && d < s.trap && !ctx.player.dead) {   // nobody was ever there
+        cur.picked = cur.sprung = true; cur.beacon.group.visible = false; cur.marker.visible = false;
+        ctx.explosions.spawn(cur.pod, 1.6); cur.wreck.root.visible = false;
+        for (const w of cur.waves) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
+        return;
+      }
       if (d < s.pickRadius && !ctx.player.dead) {
         cur.picked = true; cur.wreck.root.visible = false; cur.beacon.group.visible = false; cur.marker.visible = false;
         // the rescued pilot's fighter comes back to life and joins you
@@ -981,7 +988,7 @@ export function createObjectives(ctx, { scene, ship }) {
         return;
       }
       const n = enemies().filter((e) => !e.dead).length;
-      drawPanel('RESCUE', [`PILOT ${cur.name}`, `${(d / 1000).toFixed(2)} km`], `fly through the beacon  |  ${n} hostile${n === 1 ? '' : 's'}  |  ${aimHint(cur.pod)}`);
+      drawPanel(s.title || 'RESCUE', [s.title ? 'UNKNOWN CALLER' : `PILOT ${cur.name}`, `${(d / 1000).toFixed(2)} km`], `fly through the beacon  |  ${n} hostile${n === 1 ? '' : 's'}  |  ${aimHint(cur.pod)}`);
       return;
     }
     const sv = cur.saved;
@@ -991,7 +998,8 @@ export function createObjectives(ctx, { scene, ship }) {
       if (sv && !cur.lost) { award(s.savedPay, 'rescue'); if (ctx.run && ctx.run.noteRescued) ctx.run.noteRescued(cur.name); say(`${cur.name} IS SAFE  +${s.savedPay}`, '#5dff8a', 4); }
       return finish('win');
     }
-    drawPanel('RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
+    if (cur.sprung) return drawPanel('AMBUSH', [`${left} hostile${left === 1 ? '' : 's'}`, ''], 'the call was a trap: clear them');
+    drawPanel(s.title || 'RESCUE', [`${left} hostile${left === 1 ? '' : 's'}`, sv ? (cur.lost ? 'PILOT LOST' : `${cur.name} ${hpOf(sv)}%`) : ''], cur.lost ? 'clear them anyway' : 'keep them alive');
   }
 
   // ---------------- the HUD arrows ----------------
@@ -1010,7 +1018,7 @@ export function createObjectives(ctx, { scene, ship }) {
       case 'rings': { const r = cur.rings[cur.next]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; }
       case 'mine': { const o = nearest(cur.ore.filter((x) => !x.dead), (x) => x.position); return o ? [{ pos: o.position, label: 'ORE', color: PICKUP, ship: o }] : []; }
       case 'salvage': { const c = nearest(cur.pods.filter((x) => !x.taken), (x) => x.pos); return c ? [{ pos: c.pos, label: 'SALVAGE', color: PICKUP }] : []; }
-      case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: 'PILOT', color: '#9dff6a' }];
+      case 'rescue': return cur.picked ? shipAim(cur.saved, 'PILOT', GUARD) : [{ pos: cur.pod, label: cur.script.title ? 'CALLER' : 'PILOT', color: '#9dff6a' }];
       case 'escort': return [...shipAim(cur.ward, 'FREIGHTER', GUARD), ...(cur.gate ? [{ pos: cur.gate.pos, label: 'GATE', color: GATE }] : [])];
       case 'raid': return shipAim(nearest((cur.frs || []).filter((f) => alive(f) && !f.jumping), (f) => f.position), 'FREIGHTER', '#ffcf4a');
       case 'tutorial': return tutorial.aims();

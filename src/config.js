@@ -1017,12 +1017,15 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
-    services: ['trader', 'repair', 'contact'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
+    services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
       trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
       repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
       contact: { label: 'FACTION CONTACT', blurb: 'do a job for the Authority or the Syndicate: standing, and fighters on loan' },
+      distress: { label: 'DISTRESS CALL', blurb: 'somebody is calling for help. Listen, then answer it or fly on' },
     },
+    // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
+    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2 },
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
@@ -1096,7 +1099,7 @@ export const CONFIG = {
       choir: [['lava', 'neutron'], ['neutron', 'moon'], ['neutron', 'gas'], ['neutron', 'colony'], ['colony', 'neutron']],
       authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
       core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
-      long: ['escort', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+      long: ['escort', 'sosShip', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
     },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission against a faction's ships in its sector changes it (onWin; ring trials and mining do not count); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
@@ -1170,6 +1173,20 @@ export const CONFIG = {
                   easy: { info: '1 SAWTOOTH circles the wreck; 2 hunters jump in when you reach it',
                           foes: [['talon', 'ace', null, { role: 'picket' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
+      sosPilot: { danger: 2, label: 'DISTRESS CALL', blurb: 'fly through the beacon to jump-start the pilot, then get them out alive', bonus: 160,
+                  allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  script: { type: 'rescue', title: 'DISTRESS CALL', distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 100, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      sosShip:  { danger: 2, label: 'DISTRESS CALL', blurb: 'see the freighter to its jump point', bonus: 160, roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1],
+                  allies: [['freighter', 'ace', 1, { role: 'caller', strike: true }], ['talon', 'ace']],
+                  foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }]],
+                  easy: { foes: [['kestrel', 'ace'], ['kestrel', 'hunter'], ['talon', 'ace', null, { hold: 'a' }]] },
+                  script: { type: 'escort', title: 'DISTRESS CALL', routeTime: 65, turnDeg: 35, startAhead: 260, cargoPay: 200, basePay: 0.4, gateRadius: 70, waves: [{ group: 'a', at: 28, from: 'ahead', msg: 'MORE RAIDERS' }] } },
+      sosTrap:  { danger: 3, label: 'DISTRESS CALL', blurb: 'it was a trap: fight your way out', bonus: 260, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  easy: { foes: [['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
+                  script: { type: 'rescue', title: 'DISTRESS CALL', trap: 320, distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 0, waves: [{ group: 'a', from: 'behind', msg: "IT'S A TRAP!" }] } },   // trap = sprung when you are this close (m)
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 800, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
@@ -1196,6 +1213,7 @@ export const CONFIG = {
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
+    // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
                ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],

@@ -19,7 +19,7 @@ export function createShipPictures(ctx, w, h) {
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x2a2440, 1.5));
     const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(-0.3, 0.9, -0.6); scene.add(sun);
-    const model = buildShipModel(cls, { ally: true, color: CONFIG.ally.boltColor, faction: faction && faction !== 'collective' ? faction : null });
+    const model = buildShipModel(cls, { ally: true, color: CONFIG.ally.boltColor, faction: faction && faction !== 'collective' ? faction : null, paint: faction });
     model.root.visible = true; scene.add(model.root); scene.updateMatrixWorld(true);
 
     // frame it by the ship's real outline as the camera sees it (its box would leave a small ship in a big empty frame)

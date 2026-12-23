@@ -31,6 +31,7 @@ import { createPeople } from './people.js';
 import { createCodex } from './codex.js';
 import { volumeRules, loudSector } from './volume.js';
 import { readSave } from './saves.js';
+import { makeCall } from './distress.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
 // How to bring an older save up to date: MIGRATE[2] = (d) => { ...; d.v = 3; }. Raising VERSION without a step here ends the run a player has in progress.
@@ -172,6 +173,7 @@ export function createRun(ctx) {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
+    if (node.caller) for (const s of mission.spec.lobby.slots) if (s.role === 'caller') s.paint = node.caller;   // (whose freighter called)
     mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
     if (!Number.isInteger(mission.spec.track)) {
@@ -196,6 +198,7 @@ export function createRun(ctx) {
     const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
+    endCall();   // (a distress call is dealt with, however it went)
     if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
     out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
     out.fleet.unshift(...run.people.missionEnd(m));
@@ -214,6 +217,7 @@ export function createRun(ctx) {
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
       if (node.kind !== 'boss') {   // standing: a win against a faction's ships in its sector shifts how the two "friend or foe" factions see you
+        if (node.caller) { shiftStanding({ [node.caller]: R.distress.standing }); out.fleet.unshift(`${CONFIG.factions[node.caller].short} standing +${R.distress.standing}`); }
         const had = data.standing.syndicate || 0;
         if (def.foes.length) shiftStanding((R.standing.onWin || {})[sec.faction]);
         data.sectorWins++;
@@ -293,6 +297,12 @@ export function createRun(ctx) {
     save(); return true;
   };
 
+  // --- The distress call (run/distress.js): the message is a story card that stays queued until you fly on, or the mission it led to is over ---
+  // (so a page closed in mid-flight comes back to the same message, with the same truth behind it)
+  function endCall() { if (data.distress) { data.distress = null; data.story = data.story.filter((id) => id !== 'distress'); } }
+  run.answerCall = () => { const n = nodeById(data.sector, data.distress.node); n.kind = data.distress.kind; n.caller = data.distress.faction; return n; };   // the mission to fly
+  run.ignoreCall = () => { const n = nodeById(data.sector, data.distress.node); n.kind = 'distress'; delete n.caller; n.done = true; data.current = n.id; endCall(); save(); };
+
   // --- Items: rewards, the trader and the repair dock ---
   const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
   function shuffled(arr) { const r = rng(), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -328,6 +338,10 @@ export function createRun(ctx) {
   };
   // choosing a non-combat node: its screen opens (saved, so a reload comes back to it)
   run.visit = (node) => {
+    if (node.kind === 'distress') {   // (the message first; you are not there until you answer it or fly on)
+      let h = data.seed; for (const c of node.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+      data.distress = { node: node.id, ...makeCall(makeRng(h >>> 0), run.sectorDef) }; data.story.push('distress'); save(); return;
+    }
     data.current = node.id; node.done = true;
     if (node.kind === 'trader') {
       const stock = pickOffers(R.shopItems - run.rules.shopLess).map((id) => ({ id, sold: false }));
