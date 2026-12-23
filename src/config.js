@@ -79,6 +79,7 @@ export const CONFIG = {
     groups: [{ id: 'foe', label: 'THE OPPOSITION', color: '#ff7a5a' }, { id: 'you', label: 'YOUR SIDE', color: '#7dff9a' }, { id: 'song', label: 'THE SONG', color: '#ff8af0' }],
     channels: [
       { id: 'skill', group: 'foe', label: 'SKILL', stops: [-2, -1, 0, 1, 2], normal: 0, harder: 1.2, about: 'How well enemy fighter pilots aim, turn and keep the beat. Levels run from 1 to 5.' },
+      { id: 'accuracy', group: 'foe', label: 'ACCURACY', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 0.8, about: 'How straight enemies shoot, on top of their skill. Turrets already aim perfectly, so they only get worse.' },
       { id: 'guns', group: 'foe', label: 'GUNS', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 1, about: 'How hard enemy shots hit, from fighters and big ships alike.' },
       { id: 'armour', group: 'foe', label: 'ARMOUR', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: 0.6, about: 'How much enemy ships can take before they blow up.' },
       { id: 'self', group: 'you', label: 'ARMOUR', stops: [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2], normal: 1, harder: -1, about: 'How much your own ship can take, crashes included.' },
@@ -91,15 +92,16 @@ export const CONFIG = {
       { id: 'auto', label: 'AUTO-TUNE', harder: -0.35, about: 'Hold the trigger down and your guns fire on every beat by themselves. Each shot counts as GOOD, never PERFECT.' },
       { id: 'loose', label: 'CACOPHONY', harder: -0.3, about: 'Every pull of the trigger fires, on the beat or not, and nothing jams. Off the beat, shots hit as FAIR (half strength).' },
     ],
+    turretSpreadDeg: 2.5,    // ACCURACY at half: how far an enemy turret's shots may stray (at normal and above they do not)
     looseGap: 0.3,           // CACOPHONY: seconds between shots at the very least (hammering the trigger then does about the damage of near-perfect timing)
     xp: { slope: 0.9, least: 0.25 },   // campaign: a mix easier than normal earns 1 - slope x (how far the needle is to the left) of the XP, never under `least`
     // the MASTER fader's stops: where each fader goes, counted from normal, in the order above
     presets: [
-      { label: 'SOUNDCHECK', at: [-2, -2, -2, 2, 1, 2, -1] },
-      { label: 'WARM-UP ACT', at: [-1, -1, -1, 1, 1, 1, 0] },
-      { label: 'STANDARD', at: [0, 0, 0, 0, 0, 0, 0] },
-      { label: 'HEADLINER', at: [1, 1, 1, -1, 0, -1, 1] },
-      { label: 'WALL OF SOUND', at: [2, 2, 2, -2, -1, -2, 2] },
+      { label: 'SOUNDCHECK', at: [-2, -2, -2, -2, 2, 1, 2, -1] },
+      { label: 'WARM-UP ACT', at: [-1, -1, -1, -1, 1, 1, 1, 0] },
+      { label: 'STANDARD', at: [0, 0, 0, 0, 0, 0, 0, 0] },
+      { label: 'HEADLINER', at: [1, 1, 1, 1, -1, 0, -1, 1] },
+      { label: 'WALL OF SOUND', at: [2, 2, 2, 2, -2, -1, -2, 2] },
     ],
   },
 

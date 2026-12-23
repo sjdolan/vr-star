@@ -391,7 +391,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     playerVel.copy(who.velocity);
 
     // Lead the shot: which way must the bolt point to meet the target? (leadAccuracy < 1 = a lazier lead)
-    const sk = skill(), leadAcc = Math.min(1, E.leadAccuracy * sk.lead);
+    const sk = skill(), miss = ctx.mix.miss(f), leadAcc = Math.min(1, E.leadAccuracy * sk.lead);
     const tHit = solveLead(leadV, root.position, f.velocity, p, playerVel, E.boltSpeed, E.boltLife, leadAcc);
     if (tHit > 0) aim.copy(root.position).add(leadV);
     else aim.copy(p).addScaledVector(playerVel, (dist / (E.boltSpeed + f.speed)) * leadAcc); // too far for a bolt: just aim ahead of it
@@ -400,8 +400,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (errNext <= 0) { errNext = 0.5; errGoal.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); }
     err.lerp(errGoal, Math.min(1, dt * 4));
     trueAim.copy(aim);   // the gimbal swings the bolts onto the real lead point, like the player's (only a small error left)
-    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg * sk.aim + AI.aimLooseDeg) * DEG));
-    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * DEG));
+    trueAim.addScaledVector(err, dist * Math.tan((AI.gimbalErrorDeg * sk.aim + AI.aimLooseDeg) * miss * DEG));
+    aim.addScaledVector(err, dist * Math.tan(E.aimErrorDeg * sk.aim * miss * DEG));
     f.aimPoint = aim;
   }
 

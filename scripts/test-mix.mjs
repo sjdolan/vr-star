@@ -24,7 +24,7 @@ const shot = async (name) => { if (!out) return; const u = await p.evaluate(() =
 const where = (x, y) => p.evaluate(([x, y]) => { const c = window.__vrstar, t = c.deck.pointerTarget, V = c.ship.position.constructor, v = new V(x / t.W - 0.5, (0.5 - y / t.H) * (t.H / t.W), 0); t.panel.updateMatrixWorld(true); let cam = null; c.scene.traverse((o) => { if (o.isPerspectiveCamera && !cam && o.parent && o.near < 1) cam = o; }); cam = c.camera || cam; v.applyMatrix4(t.panel.matrixWorld).project(cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }, [x, y]);
 
 await start(); await p.evaluate(() => localStorage.clear()); await start();
-let s = await st(); ok(s.sk === '0,0,0,0,0,0,0' && s.ca === s.sk && !s.ts, 'everything starts at normal');
+let s = await st(); ok(s.sk === '0,0,0,0,0,0,0,0' && s.ca === s.sk && !s.ts, 'everything starts at normal');
 await shot('lobby');
 s = await press('KeyX'); ok(s.open && s.mode === 'skirmish' && s.sel === 'skill', 'X in the lobby opens the deck');
 await shot('normal');
@@ -36,18 +36,18 @@ await start(); s = await st(); ok(s.sk.startsWith('1,0'), 'the mix is still ther
 // the pad: from card 1 to the left: TITLE MENU, LAUNCH, MIXING DECK
 s = await pad(14, 14, 14, 0); ok(s.open, 'the pad reaches the button: three to the left, A');
 s = await pad(14, 14, 14, 14, 14); ok(s.sel === 'master', 'left wraps round to the master');
-s = await pad(12); ok(s.sk !== '1,0,0,0,0,0,0', 'the master moves the faders ' + s.sk);
-s = await pad(12, 12, 12, 12); ok(s.sk === '2,2,2,-2,-1,-2,2' && s.word === 'MUCH HARDER', 'up to WALL OF SOUND: ' + s.word); await shot('wall');
-s = await pad(0); ok(s.sk === '0,0,0,0,0,0,0', 'A on the master: STANDARD');
-s = await pad(13, 13); ok(s.sk === '-2,-2,-2,2,1,2,-1' && s.word === 'MUCH EASIER', 'down to SOUNDCHECK: ' + s.word); await shot('soundcheck');
+s = await pad(12); ok(s.sk !== '1,0,0,0,0,0,0,0', 'the master moves the faders ' + s.sk);
+s = await pad(12, 12, 12, 12); ok(s.sk === '2,2,2,2,-2,-1,-2,2' && s.word === 'MUCH HARDER', 'up to WALL OF SOUND: ' + s.word); await shot('wall');
+s = await pad(0); ok(s.sk === '0,0,0,0,0,0,0,0', 'A on the master: STANDARD');
+s = await pad(13, 13); ok(s.sk === '-2,-2,-2,-2,2,1,2,-1' && s.word === 'MUCH EASIER', 'down to SOUNDCHECK: ' + s.word); await shot('soundcheck');
 s = await pad(15, 0); ok(s.ts === 'auto', 'AUTO-TUNE on'); s = await pad(15, 0); ok(s.ts === 'loose', 'CACOPHONY takes over from it'); s = await pad(0); ok(s.ts === null, 'and off again');
-s = await pad(0, 15, 0); ok(s.sel === 'reset' && s.sk === '0,0,0,0,0,0,0' && s.ts === null, 'BACK TO NORMAL clears everything');
+s = await pad(0, 15, 0); ok(s.sel === 'reset' && s.sk === '0,0,0,0,0,0,0,0' && s.ts === null, 'BACK TO NORMAL clears everything');
 const team = await p.evaluate(() => JSON.stringify(window.__vrstar.lobby().slots.map((x) => x.team)));
 s = await pad(1); await p.evaluate(() => window.__step(30)); ok(!s.open && await p.evaluate(() => JSON.stringify(window.__vrstar.lobby().slots.map((x) => x.team))) === team, 'pad B closes it, and changes nobody\'s team');
 // the mouse
 await press('KeyX'); await p.evaluate(() => window.__step(30));
-let q = await where(58 + 134 + 64, 268); await p.mouse.move(q.x, q.y); await p.mouse.down(); s = await st(); ok(s.sk === '0,3,0,0,0,0,0' && s.sel === 'guns', 'a click at the top of the GUNS fader ' + s.sk);
-q = await where(58 + 134 + 64, 590); await p.mouse.move(q.x, q.y, { steps: 5 }); s = await st(); ok(s.sk === '0,-3,0,0,0,0,0', 'drag it to the bottom ' + s.sk); await p.mouse.up();
+let q = await where(58 + 118 + 56, 268); await p.mouse.move(q.x, q.y); await p.mouse.down(); s = await st(); ok(s.sk === '0,3,0,0,0,0,0,0' && s.sel === 'accuracy', 'a click at the top of the ACCURACY fader ' + s.sk);
+q = await where(58 + 118 + 56, 590); await p.mouse.move(q.x, q.y, { steps: 5 }); s = await st(); ok(s.sk === '0,-3,0,0,0,0,0,0', 'drag it to the bottom ' + s.sk); await p.mouse.up();
 q = await where(1100, 845); await p.mouse.click(q.x, q.y); s = await st(); ok(!s.open, 'click DONE');
 
 // what the faders do in a sortie: real hits, both ways
@@ -67,6 +67,7 @@ const fly = await p.evaluate(() => {
   const table = ({ you, pal, foe, hit }) => ({ foeYou: hit(you, foe), foePal: hit(pal, foe), youFoe: hit(foe, you), palFoe: hit(foe, pal), crash: hit(you, null), window: c.CONFIG.rhythm.window / W0.window });
   out.normal = sortie({}, table); out.guns = sortie({ guns: 3 }, table); out.armour = sortie({ armour: 3 }, table); out.self = sortie({ self: 3 }, table); out.wing = sortie({ wingmen: 3 }, table); out.timing = sortie({ timing: 3 }, table);
   out.skill = sortie({ skill: 2 }, ({ pal, foe }) => [m.skill(foe), m.skill(pal)]);
+  out.miss = [2, 0.5].map((v) => sortie({ accuracy: v === 2 ? 3 : -3 }, ({ pal, foe }) => [m.miss(foe), m.miss(pal), m.spread(foe), m.spread(pal)]));
   const spb = (o) => sortie(o, () => { step(120); return 60 / c.rhythm.clock().spb; }); c.game.track = 0; out.bpm = [spb({}), spb({ tempo: 3 }), spb({ tempo: -3 })];
   // through the pause menu's deck: a change counts at once, and all is put back afterwards
   out.live = sortie({}, () => { const a = c.CONFIG.rhythm.window; m.set('skirmish', 'timing', 0); const k = c.CONFIG.rhythm.window / a; return +k.toFixed(3); });
@@ -91,6 +92,7 @@ ok(fly.self.foeYou === 2 && fly.self.crash === 2 && fly.self.foePal === 4 && fly
 ok(fly.wing.palFoe === 8 && fly.wing.foePal === 2 && fly.wing.foeYou === 4 && fly.wing.youFoe === 4, 'WINGMEN: their shots and their armour');
 ok(Math.abs(fly.timing.window - 1.3) < 1e-6 && fly.live === 0.7 && fly.back, 'TIMING, also mid-flight, and it is put back afterwards');
 ok(fly.skill.join() === '2,0', 'SKILL is for the enemy only');
+ok(JSON.stringify(fly.miss) === '[[0.5,1,0,0],[2,1,2.5,0]]', 'ACCURACY: half or twice the error, for the enemy only');
 ok(fly.bpm[1] > fly.bpm[0] * 1.13 && fly.bpm[2] < fly.bpm[0] * 0.87, 'TEMPO ' + fly.bpm.map(Math.round));
 ok(Math.abs(fly.hold.good - fly.hold.beats) <= 1.5 && !fly.hold.perfect && !fly.hold.fair && !fly.hold.misses, 'AUTO-TUNE: one GOOD shot per beat while the trigger is held');
 ok(!fly.hammer.misses && fly.hammer.fair > 20 && (fly.hammer.fair + (fly.hammer.good || 0) + (fly.hammer.perfect || 0)) <= 20 / 0.3 + 1, 'CACOPHONY: pulls off the beat fire, nothing jams, and there is a top speed');

@@ -93,6 +93,14 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
     out.addScaledVector(t.aim, T.muzzleLength * t.scale).addScaledVector(w, side * 0.85 * t.scale);
     return out.applyQuaternion(host.quaternion).add(host.position);
   }
+  // The mixing deck's ACCURACY fader below normal: an enemy gunner's shot goes off by up to this much, any way round.
+  function stray(d) {
+    const deg = ctx.mix.spread(host); if (!deg) return d;
+    const a = Math.random() * Math.PI * 2, r = Math.tan(deg * DEG) * Math.sqrt(Math.random());
+    side.set(d.y, d.z, d.x).cross(d).normalize(); over.crossVectors(d, side);
+    return d.addScaledVector(side, Math.cos(a) * r).addScaledVector(over, Math.sin(a) * r).normalize();
+  }
+  const side = new THREE.Vector3(), over = new THREE.Vector3();
   const aimWorld = (t, out) => out.copy(t.aim).applyQuaternion(host.quaternion);
 
   // Swing the turret toward a ship-space direction at a limited rate. Returns the angle still to go (radians).
@@ -167,7 +175,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
           const D = CONFIG.destroyer.heavy;
           t.cooldown = rh ? 0.2 : D.cooldown;
           muzzleWorld(t, 0, v).lerp(muzzleWorld(t, 1, w), 0.5);
-          aimWorld(t, w);
+          stray(aimWorld(t, w));
           fireHeavy(v.clone(), w.clone(), hv, rh ? D.rhythmDamage : D.damage);
           t.firing = true;
           ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });
@@ -176,7 +184,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
         t.cooldown = rh ? 0.2 : 1 / T.fireRate;
         t.side = -t.side;
         muzzleWorld(t, t.side < 0 ? 0 : 1, v);
-        aimWorld(t, w);
+        stray(aimWorld(t, w));
         fire(v.clone(), w.clone(), hv, (rh ? R.aiDamageMult : 1) * (t.rules ? CONFIG.destroyer.turretDamage : 1) * t.dmg, rh && shotScale ? shotScale() : 1);
         t.firing = true;
         ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });

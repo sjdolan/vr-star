@@ -12,6 +12,7 @@
 //     begin(mode) / end()      the launch screen, around a sortie. mode null = the plain game (the tutorial)
 //     damage(target, source)   what to multiply a hit by (ship/player.js and enemies/fighter.js ask for every hit)
 //     skill(ship)              levels to add to this pilot's own (enemies only)
+//     miss(ship)               what to multiply this pilot's aiming error by; spread(ship) degrees its turrets' shots may stray (enemies only)
 //   }
 // Armour is done as less damage per hit, not as bigger shields: so every bar, upgrade, repair and hull share works as before.
 // Saved in localStorage 'vrstar.mix': { skirmish: { id: pos }, campaign: { id: pos }, trigger: { mode: id } }; only what is not normal is stored.
@@ -45,6 +46,7 @@ export function createMix(ctx) {
   const changed = () => { save(); if (live) leastXp = Math.min(leastXp, mix.xp(live)); };   // (turning it down for the hard part and up again at the end does not pay)
   function scaleWindow(k) { for (const w of WINDOW) CONFIG.rhythm[w] *= k / windowNow; windowNow = k; }
 
+  const enemy = (ship) => live && ship !== ctx.player && ship.team !== ctx.player.team;
   const mix = {
     channels: M.channels, presets: M.presets,
     get live() { return live; },
@@ -92,12 +94,14 @@ export function createMix(ctx) {
     },
     damage(target, source) {
       if (!live) return 1;
-      const you = ctx.player, v = (id) => mix.value(live, id), foe = (s) => s !== you && s.team !== you.team;
+      const you = ctx.player, v = (id) => mix.value(live, id), foe = enemy;
       let k = 1;
       if (source && source !== you) k *= foe(source) ? v('guns') : v('wingmen');
       return k / (target === you ? v('self') : foe(target) ? v('armour') : v('wingmen'));
     },
-    skill: (ship) => (live && ship.team !== ctx.player.team ? mix.value(live, 'skill') : 0),
+    skill: (ship) => (enemy(ship) ? mix.value(live, 'skill') : 0),
+    miss: (ship) => (enemy(ship) ? 1 / mix.value(live, 'accuracy') : 1),
+    spread: (ship) => Math.max(0, mix.miss(ship) - 1) * M.turretSpreadDeg,
   };
   ctx.mix = mix;
   return mix;

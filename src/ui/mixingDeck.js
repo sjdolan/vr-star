@@ -17,7 +17,7 @@ import { middle } from '../mix.js';
 const W = 1280, H = 960;
 const RED = '#ff5a4a', GREEN = '#5dff8a', CREAM = '#fffbe8', GOLD = '#ffe93b';
 const DESK = { x: 40, y: 118, w: 1200, h: 588 }, TOP = 268, BOTTOM = 590;   // the ends of a fader's slot
-const STRIP = 134, MASTER = { x: 1006, w: 216 };
+const STRIP = 118, MASTER = { x: 1006, w: 216 };
 
 export function createMixingDeck({ ship, camera, element, ctx, audio }) {
   const M = CONFIG.mix, mix = ctx.mix, CH = M.channels, N = CH.length;
