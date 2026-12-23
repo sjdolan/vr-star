@@ -59,6 +59,20 @@ export function factionText(str, faction) {
   return str.replace(new RegExp(`\\b(${Object.keys(names).join('|')})\\b`, 'g'), (n) => names[n]);
 }
 
+// How many escorts are sure to defect at this sector's boss: the ones the Fat Cat's offer bought (CONFIG.run.standing.offer).
+export function sureDefectors(sectorDef, standing) {
+  const O = CONFIG.run.standing.offer;
+  if (!standing || !standing.paid || !sectorDef || sectorDef.faction !== 'syndicate') return 0;
+  return O.defectors + ((standing.syndicate || 0) >= O.goodAt ? 1 : 0);
+}
+// What your standing does at this sector's boss, in words for the map and the mission cover ('' = nothing).
+export function bossStandingText(sectorDef, standing) {
+  const fac = sectorDef && sectorDef.faction, sure = sureDefectors(sectorDef, standing);
+  if (sure) return `You paid the Fat Cat: ${sure} of the escorts will fly for you`;
+  const good = fac && fac !== 'choir' ? Math.max(0, (standing || {})[fac] || 0) : 0;
+  return good > 0 ? `${CONFIG.factions[fac].short} standing +${good}: fewer escorts, and some may defect to you` : '';
+}
+
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
 
 // The mission grows with the squad you bring (CONFIG.run.scaling): more enemy fighters, spread over the start and the mission's own waves.
@@ -86,9 +100,11 @@ function growFoes(slots, M, joined, given, level, owner, max) {
 //   level  added to the foe level
 //   paint  a faction paint (CONFIG.paints) for a reskinnable ship (the freighter); cargo = what a freighter carries (CONFIG.run.cargo)
 //   role   a job in the mission script ('scavenger', 'rescued', 'boss', ...: run/objectives.js)
+//   keep   this wingman always flies: your own ships come as well instead of taking its place
 //   mark   a class code for its marker instead of its own (a battleship: 'B1');  name  a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
 // Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull by sector to its ships marked { strike: true }.
-// standing = { authority, syndicate } (run.data.standing): at a boss, good standing with the owner thins out and turns its escorts.
+// standing = { authority, syndicate } (run.data.standing), and paid: true if you took the Fat Cat's offer: at a boss, good standing with
+//   the owner thins out and turns its escorts; at the Syndicate boss a paid offer turns a sure number of them instead (sureDefectors).
 // extras = your own pilots for this mission (phase 6, run/fleet.js): [{ ship, pilot, faction, name, tag, level, lives, order }] in priority order.
 //   They take a generic mission wingman's place first (a plain SAWTOOTH / ARP on your side), then any free slot; the rest sit it out.
 //   A solo mission (M.solo: duels, races, mining) takes none.
@@ -98,7 +114,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;
-  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark });
+  for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark, keep: o.keep });
   const foeLevel = difficultyFor(kind, row, sectorDef);
   const foes = [], comers = [...aces];
   for (const [s0, pilot0, lives, o0 = {}] of M.foes) {
@@ -113,7 +129,11 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   if (M.boss && standing) {
     const S = R.standing, fac = owner;
     const good = fac && fac !== 'choir' ? Math.max(0, standing[fac] || 0) : 0;
-    if (good > 0) {
+    const sure = sureDefectors(sectorDef, standing);
+    if (sure) {   // bought and paid for: escorts that are there from the start first, then the first of a later wave (which comes early, on your side)
+      const escorts = foes.filter((f) => f.role !== 'boss'), light = escorts.find((f) => f.hold);
+      for (const f of [escorts.find((e) => !e.hold), light].filter(Boolean).slice(0, sure)) { f.team = 1; f.defector = true; f.level = 3; f.hold = undefined; defectors++; }
+    } else if (good > 0) {
       const escorts = foes.filter((f) => f.role !== 'boss');
       dropped = Math.min(Math.max(0, escorts.length - 1), Math.floor(good / S.dropPerPoints));
       for (let i = 0; i < dropped; i++) { const j = foes.lastIndexOf(escorts[escorts.length - 1 - i]); if (j >= 0) foes.splice(j, 1); }
@@ -132,7 +152,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   if (extras && extras.length) {
     const list = M.solo ? [] : extras.slice(0, R.fleet.squad - 1);
     for (const e of extras) if (!list.includes(e)) benched.push(e);
-    const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && (sl.ship === 'talon' || sl.ship === 'kestrel');
+    const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && !sl.keep && (sl.ship === 'talon' || sl.ship === 'kestrel');
     for (const e of list) {
       const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true };
       const gi = slots.findIndex(generic);
