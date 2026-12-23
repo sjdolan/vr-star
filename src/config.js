@@ -1252,6 +1252,14 @@ export const CONFIG = {
     },
   },
 
+  // --- The radio: a wordless voice for whoever speaks (src/radio/) ---
+  radio: {
+    volume: 0.7, fightVolume: 0.6,   // on the story pages / in a fight
+    duck: 0.65,                      // the music drops to this share of its level under a voice in a fight
+    // What your wingmen say (radio/chatter.js), in seconds. gap = quiet after any message before small talk; urgentGap = before a warning.
+    chatter: { on: true, seconds: 2.6, hello: 5, gap: 13, urgentGap: 5, tailEvery: 18, hurtEvery: 45, killChance: 0.55, praiseChance: 0.45, tailRange: 450, tailDeg: 110, lowHull: 0.35 },
+  },
+
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
   maps: { default: 'orbit' },
 

@@ -98,7 +98,7 @@ export function createHud(view, entities) {
   }
 
   // A line on the radio (run/people.js): who speaks, then their words on up to three lines
-  function showRadio({ speaker, text, color }) {
+  function showRadio({ speaker, text, color, seconds = 4.5 }) {
     mg.clearRect(0, 0, 512, 128);
     mg.textAlign = 'center'; mg.textBaseline = 'middle';
     mg.fillStyle = color; mg.font = 'bold 28px system-ui, sans-serif'; mg.fillText(speaker, 256, 18);
@@ -106,7 +106,7 @@ export function createHud(view, entities) {
     const lines = ['']; for (const w of text.split(' ')) { const t = `${lines[lines.length - 1]} ${w}`.trim(); if (mg.measureText(t).width > 490) lines.push(w); else lines[lines.length - 1] = t; }
     lines.slice(0, 3).forEach((ln, i) => mg.fillText(ln, 256, 50 + i * 30));
     mtex.needsUpdate = true;
-    msg.visible = true; msgTime = 4.5; msgHold = false;
+    msg.visible = true; msgTime = seconds; msgHold = false;
   }
 
   // --- Drift mode: "DRIFT" label under the crosshair + a travel-direction marker ---

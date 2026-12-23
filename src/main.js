@@ -50,6 +50,8 @@ import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
+import { createRadio } from './radio/radio.js';
+import { createChatter } from './radio/chatter.js';
 import { createSingleScreen } from './run/singleScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
@@ -293,6 +295,8 @@ const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
 createItems(ctx);               // campaign upgrades: ctx.items.apply / restore
+createRadio(ctx, audio);        // the voices on the radio: ctx.radio
+entities.add(createChatter(ctx));   // ...and what your wingmen say
 const run = createRun(ctx);   // the campaign run: state, money, saving (src/run/)
 
 // --- Launch screen: the game starts on it, and returns to it when you are destroyed ---

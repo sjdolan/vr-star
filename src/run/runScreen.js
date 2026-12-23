@@ -26,7 +26,7 @@ import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { volumeText } from './volume.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText } from './missions.js';
-import { STORY, storyLines, storyCard, factionColour, radioLine } from './story.js';
+import { STORY, storyLines, storyCard, factionColour, lineVoice } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
 import { unlockName } from './patchbay.js';
@@ -507,9 +507,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
 
   // --- Story cards (run/story.js): a radio message, one line at a time; Enter / A shows the rest, then goes on ---
-  let story = null;           // { ids, i, id, lines, shown, t, then }
+  let story = null;           // { ids, i, id, lines, shown, wait (seconds to the next line), then }
   const payBtn = { x: 330, y: 800, w: 300, h: 84 }, refuseBtn = { x: 650, y: 800, w: 300, h: 84 }, storyBtn = { x: 440, y: 800, w: 400, h: 84 };
-  const LINE_GAP = 1.5;       // seconds between lines
+  const LINE_GAP = 1.5;       // seconds between lines, at least (a line waits until the one before it has been spoken)
   function playStory(ids, then) {
     ids = ids.filter((id) => STORY[id]);
     if (!ids.length) { then(); return; }
@@ -517,15 +517,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     openCard();
     show('story');
   }
-  function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.t = LINE_GAP; }
+  function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.wait = 0; for (const ln of story.lines) { const v = lineVoice(storyCard(id, run.data), ln); ctx.radio.prepare(v.voice, v.text); } }
   function storyTick(dt) {
     if (!story || story.shown >= story.lines.length) return;
-    story.t += dt;
-    if (story.t >= LINE_GAP) { story.t = 0; story.shown++; radioLine(audio.rig && audio.rig(), story.shown >= story.lines.length); }
+    story.wait -= dt;
+    if (story.wait > 0) return;
+    const v = lineVoice(storyCard(story.id, run.data), story.lines[story.shown++]);
+    story.wait = Math.max(LINE_GAP, ctx.radio.say(v.voice, v.text) + 0.2);
   }
   function storyOk(skip = false) {
     if (!story) return;
-    if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; radioLine(audio.rig && audio.rig(), true); return; }   // show the rest at once
+    ctx.radio.stop();
+    if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; tick(); return; }   // show the rest at once
     const card = STORY[story.id];
     if (card.choice === 'distress') {   // answer: straight into it, whatever it is; fly on: back to the map
       tick(); story = null;
