@@ -57,7 +57,8 @@ export function createTurretCams({ renderer, scene, ship, ctx }) {
     root,
     // call once a frame, before the main render
     render(dt) {
-      const show = ctx.classes && ctx.classes.big() && ctx.turrets && !ctx.seats.gunner && ctx.game.state === 'playing';
+      const show = ctx.classes && ctx.classes.big() && ctx.turrets && !ctx.seats.gunner && ctx.game.state === 'playing'
+        && !(ctx.multiview && renderer.xr.isPresenting);   // (both-eyes trial: one-eye renders in a two-eye frame break its shaders)
       root.visible = show;
       if (!show) return;
       acc += dt;

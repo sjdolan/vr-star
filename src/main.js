@@ -4,8 +4,9 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { WebGPURenderer } from 'three/webgpu';
-import { MULTIVIEW, noInk, standIns } from './render/multiview.js';
+import * as WGPU from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { MULTIVIEW, noInk, standIns, directOutput } from './render/multiview.js';
 import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
@@ -57,8 +58,9 @@ import { createDesktopInput } from './input/desktopInput.js';
 // --- Renderer (light settings for the Quest 3) ---
 // TRIAL (pause menu RENDERER): three.js's newer renderer on WebGL, which draws both VR eyes in one pass (src/render/multiview.js)
 const renderer = MULTIVIEW
-  ? new WebGPURenderer({ forceWebGL: true, multiview: true, antialias: true, powerPreference: 'high-performance' })
+  ? new WGPU.WebGPURenderer({ forceWebGL: true, multiview: true, antialias: true, powerPreference: 'high-performance' })
   : new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+if (MULTIVIEW) directOutput(renderer, WGPU, TSL);   // (trial) no extra full-screen colour pass
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDesktopPixelRatio));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -106,7 +108,7 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // view: where the head-up display hangs. The pilot's is fixed to the nose of the ship; in a turret it moves to the gunner's eye
 // and follows the gun (seats.js), so everything on it (crosshair readouts, mission text, hit glow) comes along.
 const view = new THREE.Group(); view.name = 'view'; ship.add(view);
-const ctx = { renderer, multiview: MULTIVIEW, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [] };
+const ctx = { renderer, multiview: MULTIVIEW, WGPU: MULTIVIEW ? WGPU : null, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [] };
 ctx.vrDetail = {
   get level() { return vrDetail; },
   get label() { return XD.levels[vrDetail].label; },
