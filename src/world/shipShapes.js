@@ -30,6 +30,8 @@ const shapes = {
     probes: [],
   },
 };
+// The parts of a station (enemies/stationParts.js)
+for (const [k, r] of [['stgen', 13], ['stgun', 9], ['stvent', 12], ['stcore', 18]]) shapes[k] = { probes: [[0, 0, 0, r]] };
 // The destroyers (destroyerModels.js), designed round their hull centre and then moved so the pilot's eye in the
 // bridge is the origin: boxes in design coordinates, shifted by the eye below.
 const DESTROYER_BOXES = {

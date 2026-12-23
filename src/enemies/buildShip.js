@@ -11,10 +11,13 @@ import { buildTalon, buildSabre, buildKestrel, buildBassDrop } from './shipModel
 import { buildCorvette } from './corvetteModel.js';
 import { buildDestroyer } from './destroyerModels.js';
 import { buildFreighter } from './freighterModel.js';
+import { buildStationPart } from './stationParts.js';
+import { CONFIG } from '../config.js';
 
 export function buildShipModel(cls, { ally = false, color, faction = null, paint = null }) {
   const side = ally ? 'ally' : 'foe';
   if (hasFactionModel(cls)) return buildFactionShip(cls, color);   // a faction's own fighter or gunboat
+  if ((CONFIG.classes.list[cls] || {}).fixed) return buildStationPart(cls, color, faction);
   if (cls === 'freighter') return buildFreighter(paint || faction || (ally ? 'collective' : 'syndicate'), color);
   if (cls === 'lance' || cls === 'bastion') return buildDestroyer(cls, side, color, faction);
   if (cls === 'corvette') return buildCorvette(side, color, faction);

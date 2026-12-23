@@ -334,7 +334,7 @@ export const CONFIG = {
   // the lighter ship takes most of the bounce and the damage. A fighter hitting a corvette bounces off hard; the corvette barely moves.
   shipCollisions: {
     enabled: true,
-    mass: { talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
+    mass: { stgen: 500, stgun: 500, stvent: 500, stcore: 500, talon: 1, kestrel: 0.6, bassdrop: 2.2, corvette: 12, lance: 45, bastion: 45, freighter: 30, hihat: 9, tamburo: 9, canticle: 9 },   // faction fighters use their base class's mass
     damageScale: 1,         // crash damage multiplier (on top of CONFIG.asteroids.damagePer100)
     minImpactSpeed: 12,     // closing speed share (m/s) below which a touch is only a harmless scrape
     bounce: 1.0,            // rebound push, as a fraction of each ship's share of the closing speed
@@ -476,7 +476,7 @@ export const CONFIG = {
   // then the class code below: F fighter (1 light, 2 medium, 3 heavy), G gunboat, C corvette, D destroyer (1 = 4 turrets, 2 = 6), T cargo
   // freighter, B battleship (bosses: `mark` in their mission entry). Faction fighters use their base class's code.
   // Names are written WITHOUT the marker in this file; applyMarkers at the bottom puts it on.
-  markers: { kestrel: 'F1', talon: 'F2', bassdrop: 'F3', hihat: 'G1', tamburo: 'G1', canticle: 'G1', corvette: 'C1', lance: 'D1', bastion: 'D2', freighter: 'T1' },
+  markers: { kestrel: 'F1', talon: 'F2', bassdrop: 'F3', hihat: 'G1', tamburo: 'G1', canticle: 'G1', corvette: 'C1', lance: 'D1', bastion: 'D2', freighter: 'T1', stgen: 'S', stgun: 'S', stvent: 'S', stcore: 'S' },
   classes: {
     default: 'talon',
     list: {
@@ -633,6 +633,11 @@ export const CONFIG = {
           abs: { hitRadius: 26, boomScale: 5, turnAccelDeg: 6.5, orbitK: 0, noGuns: true },
         },
       },
+      // The parts of a station you can shoot (run/assault.js; models: enemies/stationParts.js). `fixed`: they are bolted on.
+      stgen: { label: 'SHIELD GENERATOR', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 15, crashRadius: 15, defenses: { maxShield: 0.35, maxHull: 0.6 }, ai: { mult: {}, abs: { hitRadius: 15, boomScale: 3.5, orbitK: 0, noGuns: true } } },
+      stgun: { label: 'GUN BATTERY', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 11, crashRadius: 11, defenses: { maxShield: 0.2, maxHull: 0.5 }, ai: { mult: {}, abs: { hitRadius: 11, boomScale: 2.6, orbitK: 0, noGuns: true } } },
+      stvent: { label: 'WEAK POINT', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 15, crashRadius: 15, defenses: { maxShield: 0.05, maxHull: 0.8 }, ai: { mult: {}, abs: { hitRadius: 15, boomScale: 4, orbitK: 0, noGuns: true } } },
+      stcore: { label: 'STATION CORE', blurb: 'Part of a station.', fixed: true, capital: true, noGuns: true, npcOnly: true, hitRadius: 20, crashRadius: 20, defenses: { maxShield: 0.05, maxHull: 1.9 }, ai: { mult: {}, abs: { hitRadius: 20, boomScale: 8, orbitK: 0, noGuns: true } } },
     },
   },
 
@@ -1100,6 +1105,7 @@ export const CONFIG = {
       authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
       core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
       long: ['escort', 'sosShip', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+      stations: { kinds: ['hardpoints'], choir: ['orbit', 'ice'], authority: ['orbit', 'ring'], core: ['orbit', 'dyson'] },   // orbit = the station with tunnels: its last weak point is deep inside
       planet: ['dive'], worlds: ['lava', 'colony', 'neon'],   // these need a world below: worlds = where, if none of the row's places has one
     },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
@@ -1174,6 +1180,15 @@ export const CONFIG = {
                   easy: { info: '1 SAWTOOTH circles the wreck; 2 hunters jump in when you reach it',
                           foes: [['talon', 'ace', null, { role: 'picket' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      // --- Phase 8: HARDPOINTS (run/assault.js says what each number does). From sector 2, on a map with a station (places.stations). ---
+      hardpoints: { danger: 4, label: 'HARDPOINTS', blurb: 'break a station open: shield generators first, then its weak points, then the core', info: '3 GENERATORS, 2 GUN BATTERIES + 2 fighters, more later. Bombers and corvettes shine here', bonus: 650, maxShips: 24,
+                  allies: [['talon', 'ace'], ['talon', 'ace']],
+                  foes: [['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 1' }], ['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 2' }], ['stgen', 'ace', 1, { role: 'gen', name: 'GENERATOR 3' }],
+                         ['stgun', 'ace', 1, { role: 'gun', name: 'BATTERY 1' }], ['stgun', 'ace', 1, { role: 'gun', name: 'BATTERY 2' }], ['talon', 'ace'], ['kestrel', 'hunter'],
+                         ['stvent', 'ace', 1, { role: 'vent', name: 'WEAK POINT 1', hold: 'vents' }], ['stvent', 'ace', 1, { role: 'vent', name: 'WEAK POINT 2', hold: 'vents' }], ['stcore', 'ace', 1, { role: 'core', name: 'THE CORE', hold: 'core' }],
+                         ['talon', 'ace', null, { hold: 'b' }], ['talon', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'assault', apart: 260, gunNear: 170, perPart: 40, corePay: 150, perfectCore: 1, escapeTime: 20, escapeFar: 620, escapeFarOpen: 380, blastLeaves: 0.2,
+                            waves: [{ group: 'b', from: 'behind', msg: 'SHIELD DOWN! FIGHTERS!' }] } },
       // --- Phase 8: the PLANET DIVE (run/dive.js says what each number does). Always over a world with an atmosphere (places.planet). ---
       dive:     { danger: 3, solo: true, label: 'PLANET DIVE', blurb: 'too many to fight: hide in the atmosphere and follow the markers to the escape point', info: 'you alone v 7 hunters. Low = hidden, too low = burning. Best in a light, fast ship', bonus: 260, allies: [],
                   foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
@@ -1224,7 +1239,7 @@ export const CONFIG = {
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'dive'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'dive', 'hardpoints'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'hardpoints']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)

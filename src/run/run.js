@@ -173,6 +173,7 @@ export function createRun(ctx) {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;
     mission.spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
+    ctx.fighters.ensure(mission.spec.lobby.slots.length - 1);
     if (node.caller) for (const s of mission.spec.lobby.slots) if (s.role === 'caller') s.paint = node.caller;   // (whose freighter called)
     mission.spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).

@@ -22,7 +22,7 @@ R.sectors.forEach((sec, si) => {
     if (!R.missions[n.kind] && !R.nodes[n.kind] && n.kind !== 'boss') fail('kind ' + n.kind);
     if (!R.missions[n.kind] && n.kind !== 'boss') continue;
     const sp = missionSpec(n.kind, 'talon', sec, n.row, si, { authority: 0, syndicate: 0 });
-    if (sp.lobby.slots.length !== R.maxShips) fail('slots ' + n.kind);
+    if (sp.lobby.slots.length !== ((R.missions[n.kind] || {}).maxShips || R.maxShips)) fail('slots ' + n.kind);
     for (const sl of sp.lobby.slots.filter((x) => x.on && x.team === 2)) {
       const C = CONFIG.classes.list[sl.ship];
       if (!C) { fail('no class ' + sl.ship); continue; }
@@ -49,7 +49,7 @@ R.sectors.forEach((sec, si) => {
   for (const kind of [...Object.keys(R.missions).filter((k) => !R.missions[k].boss), 'boss']) {
     const M = missionDef(kind, sec), bare = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99), sp = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99, squad);
     const on = sp.lobby.slots.filter((x) => x.on), foes = (s) => s.lobby.slots.filter((x) => x.on && x.team === 2);
-    if (sp.lobby.slots.length !== R.maxShips) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
+    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips)) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
     if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
     if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
     if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);

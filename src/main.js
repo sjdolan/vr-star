@@ -170,6 +170,8 @@ ctx.fighters = { all: pool.map((x) => x.enemy) };
 ctx.fighters.ally = ctx.fighters.all[0]; ctx.fighters.foes = ctx.fighters.all.slice(1);   // (old names, used by the test scripts)
 ctx.enemy = ctx.fighters.all[0];
 for (const x of pool) entities.add(x);
+// A mission with more ships than that (a station's parts are ships too: run/assault.js) adds pilots the first time it is flown.
+ctx.fighters.ensure = (n) => { while (ctx.fighters.all.length < n) { const x = createFighter(scene, ctx, { kind: 'foe', accent: CONFIG.foeColors[ctx.fighters.all.length % CONFIG.foeColors.length] }); ctx.fighters.all.push(x.enemy); entities.add(x); } };
 const classes = createClasses(ctx, { ship, cockpit, lasers });   // which ship you fly (Talon / corvette): ctx.classes
 const seats = createSeats(ctx, { scene, ship, camera, rig, seatCal: seat, interior, classes, reticle, glowMat: cockpit.glowMat });   // pilot / turret seats and the autopilot
 const turretCams = createTurretCams({ renderer, scene, ship, ctx }); ctx.turretCams = turretCams;   // video windows of the turret views (corvette bridge)

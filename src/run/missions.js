@@ -109,7 +109,7 @@ function growFoes(slots, M, joined, given, level, owner, max) {
 //   A solo mission (M.solo: duels, races, mining) takes none.
 // aces = the Descant pilots who fly this one (run/people.js acesFor): they take the foes marked `ace`, first come first served.
 export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = []) {
-  const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = R.maxShips;
+  const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = M.maxShips || R.maxShips;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;

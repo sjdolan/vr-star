@@ -30,10 +30,11 @@ const BOSS_TEXT = {
 const nameOf = (cls, faction) => CONFIG.factions[faction].names[cls] || CONFIG.classes.list[cls].label;
 
 function contents() {   // every enemy the campaign can send at you, in the order the sectors bring them
-  const pages = Object.fromEntries(FACTIONS.map((f) => [f, { ships: new Map(), bosses: new Map() }])), R = CONFIG.run;
+  const pages = Object.fromEntries(FACTIONS.map((f) => [f, { ships: new Map(), bosses: new Map() }])), R = CONFIG.run, R2 = CONFIG.classes.list;
   const add = (sector, where) => {
     for (const kind of [...new Set(sector.kinds.flatMap((k) => R.rowKinds[k])), 'boss']) {
       for (const [s, , , o = {}] of missionDef(kind, sector).foes) {
+        if (R2[s] && R2[s].fixed) continue;   // (a part of a station)
         const { ship, faction } = o.faction ? { ship: s, faction: o.faction } : factionShip(s, sector.faction);
         const [into, key] = o.role === 'boss' ? [pages[faction].bosses, o.name] : [pages[faction].ships, ship];
         if (!into.has(key)) into.set(key, { ship, where, tough: o.role === 'boss' ? o.scale || 1 : 1 });
