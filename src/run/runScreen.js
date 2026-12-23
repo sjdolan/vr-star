@@ -25,7 +25,7 @@ import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { volumeText } from './volume.js';
-import { difficultyFor, dangerFor, missionDef, factionShip, factionText } from './missions.js';
+import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText } from './missions.js';
 import { STORY, storyLines, factionColour, radioLine } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
@@ -190,7 +190,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const lw = S.title(M.label, 70, 694, 40, col); text(`at  ${MAPS[run.placeOf(n)].label}`, 70 + lw + 22, 696, 22, '#ffd9a0', 'left');
       const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
-      if (M.boss) { const f = sector().faction, good = f && f !== 'choir' ? Math.max(0, (d.standing || {})[f] || 0) : 0; if (good > 0) text(`${CONFIG.factions[f].short} standing +${good}: fewer escorts, and some may defect to you`, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal'); }
+      const bossNote = M.boss ? bossStandingText(sector(), run.data.standing) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = joinText(n);
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
@@ -527,8 +527,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!story) return;
     if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; radioLine(audio.rig && audio.rig(), true); return; }   // show the rest at once
     const card = STORY[story.id];
-    if (card.choice === 'offer') {
-      if (!run.answerOffer(sel === 0)) { audio.misfire && audio.misfire(); return; }   // (not enough credits to pay)
+    if (card.choice) {
+      if (!run.answerOffer(sel === 0, card.choice)) { audio.misfire && audio.misfire(); return; }   // (not enough credits to pay)
     }
     tick();
     if (story.i + 1 < story.ids.length) { story.i++; openCard(); sel = 0; drawnKey = ''; return; }
@@ -538,10 +538,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const card = STORY[story.id];
     const at = /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
     let buttons = [{ r: storyBtn, label: all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', on: true }], note = '';
-    if (card.choice === 'offer' && all) {
-      const O = R.standing.offer, can = run.data.money >= O.price;
+    if (card.choice && all) {
+      const O = run.offerTerms(card.choice), can = run.data.money >= O.price;
       buttons = [{ r: payBtn, label: `PAY ${O.price} CR`, on: sel === 0, usable: can }, { r: refuseBtn, label: 'REFUSE', on: sel === 1 }];
-      note = `credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   pay: Syndicate +${O.pay.syndicate}, Authority ${O.pay.authority}   |   refuse: Syndicate ${O.refuse.syndicate}, Authority +${O.refuse.authority}`;
+      note = `credits ${Math.round(run.data.money)}${can ? '' : '  (not enough to pay)'}   |   ${O.note}`;
     }
     page.draw(g, { card, place: at, lines: story.lines, shown: story.shown, buttons, note });
   }
@@ -557,8 +557,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
-    const fac = owner(), good = M.boss && fac && fac !== 'choir' ? Math.max(0, (d.standing || {})[fac] || 0) : 0;
-    if (good > 0) lines.push(`${CONFIG.factions[fac].short} standing +${good}: fewer escorts, and some may defect to you.`);
+    const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
     cover = { n, from: sel, art: { key: `${d.seed}|${d.sectorIdx}|${n.id}|${d.stats.missions}|${d.flag}|${d.ship}|${lines.join()}`, kind: n.kind, label: M.label, place: MAPS[run.placeOf(n)].label, issue: d.stats.missions + 1, danger: { level, of: names.length, name: names[level - 1] },
       bonus: spec.bonus + (spec.squadPay || 0), lines, owner: owner(), ...coverCast(spec), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };

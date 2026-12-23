@@ -33,7 +33,7 @@ await ev(() => window.__vrstar.runScreen.show('map')); await wait(1200); await e
 await ev(() => { window.__setup(['talon', 'corvette', 'lance', 'talon', 'kestrel', 'bassdrop'], 1, 1); window.__vrstar.runScreen.show('map'); window.__vrstar.run.startMission({ id: 'b', kind: 'boss', row: 4, next: [] }); });
 await until(() => window.__vrstar.game.state === 'playing' && window.__vrstar.ships.length > 5); await wait(2500);
 r = await ev(() => { const c = window.__vrstar, F = c.fighters.all, sp = c.run.mission.spec; return { pool: F.length, mine: F.filter((f) => f.active && f.runTag).length, held: F.filter((f) => f.held).length, foes: F.filter((f) => f.active && f.team !== c.player.team).length, tougher: sp.tougher, pay: sp.squadPay, bonus: c.CONFIG.run.missions.bossSyndicate.bonus }; });
-ok(r.pool === 13 && r.mine === 5 && r.held === 5 && r.foes === 3 && r.tougher > 0, 'the first boss: five with you, all 8 of its ships there or still to launch, and a tougher boss: ' + JSON.stringify(r));
+ok(r.pool === 13 && r.mine === 5 && r.held === 4 && r.foes === 3 && r.tougher > 0, 'the first boss: five with you, all 7 of its ships there or still to launch, and a tougher boss: ' + JSON.stringify(r));
 await p.screenshot({ path: out + '/boss.png' });
 const paid = r.bonus + r.pay;
 await ev(() => { const c = window.__vrstar; c.fighters.all.filter((f) => f.active && f.runTag === 'ship:f3').forEach((f) => c.entities.emit('shipOut', { ship: f })); c.match.conclude('win'); });

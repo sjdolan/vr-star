@@ -213,10 +213,15 @@ export function createRun(ctx) {
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
-      if (node.kind !== 'boss') {   // standing: a win in a faction's sector shifts how the two "friend or foe" factions see you
-        shiftStanding((R.standing.onWin || {})[sec.faction]);
+      if (node.kind !== 'boss') {   // standing: a win against a faction's ships in its sector shifts how the two "friend or foe" factions see you
+        const had = data.standing.syndicate || 0;
+        if (def.foes.length) shiftStanding((R.standing.onWin || {})[sec.faction]);
         data.sectorWins++;
         if (sec.id === 'syndicate' && data.sectorWins === 1 && !data.flags.offer) { data.flags.offer = true; data.story.push('offer_syndicate'); }   // the Fat Cat calls
+        else if (sec.id === 'syndicate' && had > data.standing.syndicate && rng()() < R.standing.overlook.chance) {   // ...and may call again: a cut of this mission's pay, and he forgets it
+          data.overlook = { price: Math.max(1, Math.round((m.money + bonus) * R.standing.overlook.cut)), standing: had - data.standing.syndicate };
+          data.story.push('offer_overlook');
+        }
       }
       out.story = [];
       if (node.kind === 'boss') {
@@ -269,8 +274,19 @@ export function createRun(ctx) {
   // --- Story cards (run/story.js): queued in data.story, shown by the run screen before anything else ---
   run.nextStory = () => (data && data.story && data.story.length ? data.story[0] : null);
   run.doneStory = () => { if (data && data.story && data.story.length) { data.story.shift(); save(); } };
-  // the Fat Cat's offer: pay (credits for standing) or refuse
-  run.answerOffer = (pay) => {
+  // The Fat Cat's offers (story.js `choice`): pay (credits for standing) or refuse
+  //   'offer' = his deal after your first win;  'overlook' = he forgets the mission you just won (data.overlook) for a cut of its pay
+  run.offerTerms = (choice) => {
+    const O = R.standing.offer, sgn = (v) => (v > 0 ? '+' : '') + v;
+    if (choice === 'overlook') { const o = data.overlook || { price: 0, standing: 0 }; return { price: o.price, note: `pay: Syndicate ${sgn(o.standing)}   |   refuse: no change` }; }
+    return { price: O.price, note: `pay: Syndicate ${sgn(O.pay.syndicate)}, Authority ${sgn(O.pay.authority)}   |   refuse: Syndicate ${sgn(O.refuse.syndicate)}, Authority ${sgn(O.refuse.authority)}` };
+  };
+  run.answerOffer = (pay, choice = 'offer') => {
+    if (choice === 'overlook') {
+      const o = data.overlook;
+      if (pay && o) { if (data.money < o.price) return false; data.money -= o.price; shiftStanding({ syndicate: o.standing }); }
+      data.overlook = null; save(); return true;
+    }
     const O = R.standing.offer;
     if (pay) { if (data.money < O.price) return false; data.money -= O.price; shiftStanding(O.pay); data.flags.paid = true; }
     else shiftStanding(O.refuse);

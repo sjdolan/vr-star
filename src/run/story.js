@@ -4,8 +4,9 @@
 //   STORY[id] = { speaker, faction, lines: [...] | (data) => [...], choice? }
 //     speaker  who is on the radio;  faction  their colour (CONFIG.factions; 'collective' = the Patchbay, your side)
 //     lines    shown one at a time, each with a short burst of radio static and a blip (radioLine below)
-//     choice   'offer' = the Fat Cat's pay-per-beat deal: PAY or REFUSE (run.answerOffer)
-//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, boss_<sector> (the taunt before a boss), beaten_<sector>, ending.
+//     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
+//              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
+//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the taunt before a boss), beaten_<sector>, ending.
 //   Voices may come in phase 8, once the script is settled; until then: text + radio sound.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -29,11 +30,15 @@ export const STORY = {
     `${CONFIG.run.standing.offer.price} credits, and my crews treat you like family. Some of them might even fly for you.`,
     'Refuse, and every gun in the Syndicate comes after you. The Authority will like it, mind.',
   ] },
+  offer_overlook: { speaker: 'THE FAT CAT', faction: 'syndicate', choice: 'overlook', lines: (d) => [
+    ...((d && d.stats && d.stats.missions) % 2 ? ['Those were my ships, kid. My boys are upset.'] : ['You owe me some paint, kid. And some ships to put it on.']),
+    `But I hear the job paid well. ${(d && d.overlook && d.overlook.price) || 100} credits, and I never saw a thing.`,
+  ] },
   boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => (st(d, 'syndicate') > 0 ? [
     'Business is business, kid. The lane through my pulsar is not for sale.',
     'Some of my boys like you, though. Do not count on all of them.',
   ] : [
-    'You should have paid, kid.',
+    d && d.flags && d.flags.paid ? 'You paid once, kid. Then you shot up my boys.' : 'You should have paid, kid.',
     'Boys! Open the Honky-Tonk. Let us show this one what the beat really costs.',
   ]) },
   beaten_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: [
