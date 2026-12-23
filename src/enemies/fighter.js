@@ -133,7 +133,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.noRecall = false; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -357,7 +357,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   function chooseTarget(dt) {
     retarget -= dt;
-    if (tgt && (tgt.dead || tgt.team === f.team)) { tgt = null; retarget = 0; }
+    if (tgt && (tgt.dead || tgt.unseen || tgt.team === f.team)) { tgt = null; retarget = 0; }
     const G = guardOf(), ES = AI.escort, leash = G ? (G.anchor ? ES.anchorLeash : f.guardClose ? ES.closeLeash : ES.leash) : 0;
     if (tgt && G && tgt.position.distanceTo(G.position) > leash * ES.dropMul && !(tgt.target === f && tgt.position.distanceTo(root.position) < ES.selfDefence)) { tgt = null; retarget = 0; }   // the chase ran too far from what I guard: go back
     if (tgt && retarget > 0) return;
@@ -366,7 +366,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const FA = factionAI(), lead = FA && FA.focus ? flightLeader() : null;
     let best = null, bestScore = Infinity;
     for (const s of ctx.ships) {
-      if (s === f || s.dead || s.team === f.team) continue;
+      if (s === f || s.dead || s.unseen || s.team === f.team) continue;   // (unseen: hidden in the atmosphere, run/dive.js)
       const d = s.position.distanceTo(root.position);
       let score = d;
       if (G) {
@@ -1206,7 +1206,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
   function speedTarget0(dist) {
-    if (gotoNow) return E.maxSpeed * AI.goto.speed;
+    if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;

@@ -1100,6 +1100,7 @@ export const CONFIG = {
       authority: [['garrison', 'colony'], ['garrison', 'neon'], ['neon', 'ring'], ['ring', 'garrison', 'topo'], ['neon', 'topo', 'ring']],
       core: [['ring', 'topo', 'dyson'], ['dyson', 'neon', 'topo'], ['dyson', 'core']],
       long: ['escort', 'sosShip', 'raid', 'asteroidrun', 'timetrial'],   // these need kilometres of clear space ahead, so they are never flown inside the topopolis
+      planet: ['dive'], worlds: ['lava', 'colony', 'neon'],   // these need a world below: worlds = where, if none of the row's places has one
     },
     // Standing with the two factions that can be friend or foe (Choir: always an enemy). It goes from -5 to +5.
     //   Winning a mission against a faction's ships in its sector changes it (onWin; ring trials and mining do not count); the Fat Cat's offer in the Syndicate sector does too (run/story.js).
@@ -1173,6 +1174,13 @@ export const CONFIG = {
                   easy: { info: '1 SAWTOOTH circles the wreck; 2 hunters jump in when you reach it',
                           foes: [['talon', 'ace', null, { role: 'picket' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', distMin: 1100, distMax: 2000, pickRadius: 40, picketRange: 320, savedPay: 150, waves: [{ group: 'a', from: 'behind', msg: 'HUNTERS JUMP IN!' }] } },
+      // --- Phase 8: the PLANET DIVE (run/dive.js says what each number does). Always over a world with an atmosphere (places.planet). ---
+      dive:     { danger: 3, solo: true, label: 'PLANET DIVE', blurb: 'too many to fight: hide in the atmosphere and follow the markers to the escape point', info: 'you alone v 7 hunters. Low = hidden, too low = burning. Best in a light, fast ship', bonus: 260, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
+                         ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
+                  script: { type: 'dive', alts: [0.7, 0.4, 0.25, 1.4, 1.4, 0.35, 0.2, 0.3, 1.4, 1.5, 1.4, 0.2, 0.12, 0.25], hideTo: 0.45, leg: 620, bendDeg: 24, radius: 34, exitRadius: 60, pace: 130, spare: 15,
+                            loseAfter: 1.5, flashSeconds: 3, sink: 20, boostBack: 0.35, shadowAbove: 260, shadowSpread: 160, shadowSpeed: 2, perGate: 15,
+                            waves: [{ group: 'a', at: 1.5, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
       // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
       sosPilot: { danger: 2, label: 'DISTRESS CALL', blurb: 'fly through the beacon to jump-start the pilot, then get them out alive', bonus: 160,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
@@ -1215,8 +1223,8 @@ export const CONFIG = {
     },
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'dive'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
