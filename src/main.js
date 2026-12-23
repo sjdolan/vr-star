@@ -50,6 +50,7 @@ import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
+import { createSingleScreen } from './run/singleScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
@@ -313,7 +314,8 @@ const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, 
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -396,6 +398,7 @@ renderer.setAnimationLoop(() => {
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
+  if (singleScreen.update(dt, inVR)) inMenu = true;          // ...or the single mission screen
   if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim

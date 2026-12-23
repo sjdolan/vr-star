@@ -32,6 +32,7 @@ import { createCodex } from './codex.js';
 import { volumeRules, loudSector } from './volume.js';
 import { readSave } from './saves.js';
 import { makeCall } from './distress.js';
+import { singleData } from './single.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
 // How to bring an older save up to date: MIGRATE[2] = (d) => { ...; d.v = 3; }. Raising VERSION without a step here ends the run a player has in progress.
@@ -80,7 +81,7 @@ export function createRun(ctx) {
     // each sector's map comes from the run's seed + its index, so the same run always has the same maps
     data.sector = makeSector(R.sectors[data.sectorIdx], makeRng(data.seed + data.sectorIdx * 7919), data.sectorIdx);
   }
-  const save = () => store(KEY, JSON.stringify(data));
+  const save = () => { if (!data.trial) store(KEY, JSON.stringify(data)); };   // (a single mission is never saved: run/single.js)
   run.save = save;
   function validSave(d) {
     while (d && d.v < VERSION && MIGRATE[d.v]) MIGRATE[d.v](d);
@@ -145,7 +146,7 @@ export function createRun(ctx) {
   run.award = (amount) => pay(amount);
   // A pilot you rescued and brought home (rescue mission): kept on the run for the wingman roster (design doc phase 6, The Patch)
   run.noteRescued = (name) => {
-    if (!data) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name);
+    if (!data || data.trial) return; data.rescued = data.rescued || []; if (!data.rescued.includes(name)) data.rescued.push(name);
     const old = run.people.found(name);   // (a wingman you lost on an earlier run comes back in the ship they flew)
     if (mission && mission.recruits && !mission.recruits.some((w) => w.name === name)) mission.recruits.push({ name, ship: old ? old.ship : 'talon', pilot: old ? old.pilot : 'ace' });   // joins The Patch when the mission ends
   };   // credits from a mission script (run/objectives.js: rings, ore)
@@ -167,7 +168,7 @@ export function createRun(ctx) {
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
-  run.placeOf = (node) => placeFor(node, run.sectorDef, data.seed);
+  run.placeOf = (node) => data.place || placeFor(node, run.sectorDef, data.seed);
   run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces);
   run.startMission = (node) => {
     mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
@@ -190,11 +191,23 @@ export function createRun(ctx) {
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   };
 
+  // SINGLE MISSION (run/single.js): a throwaway run of one mission. The campaign you have in progress is on disk, and stays as it is.
+  run.startSingle = (setup) => {
+    const s = singleData(setup);
+    data = s.data; run.last = null; run.initFleet(data); run.startMission(s.node);
+  };
+  function endSingle(result) {   // no pay, XP, codex, losses or standing: only what happened
+    const m = mission, lost = [...m.lost].filter((t) => t !== 'ship:' + m.flag).map((t) => ctx.fighters.all.find((f) => f.runTag === t)).filter(Boolean).map((f) => f.name);
+    run.people.missionEnd(m); data = null; mission = null;
+    ctx.entities.emit('singleOver', { outcome: result ? result.outcome : 'quit', detail: (result && (result.detail || (result.outcome === 'fail' && result.names))) || '', label: m.spec.label, kills: m.kills, lost, time: ctx.game.sortieTime });
+  }
+
   let endHull = 1;
   run.noteHull = () => { endHull = Math.max(0, Math.min(1, ctx.player.defenses.hullFraction)); };
   run.endMission = (result) => {
     const m = mission, node = m.node;
     run.inMission = false;
+    if (data.trial) { endSingle(result); return; }
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);
