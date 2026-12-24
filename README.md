@@ -41,6 +41,16 @@ In the skirmish lobby there is a **RHYTHM MODE** switch (key **R**, Xbox **Back*
 
 With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot whose damage depends on your timing: PERFECT (within 70 ms) 4.5x, GOOD (170 ms) 3x, FAIR (230 ms) 1.5x, each with its own sound; off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Rhythm mode also slows every ship down and widens the cannon auto-aim cone (CONFIG.rhythm.overrides) so the fight matches the pulse. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
 
+## Duel against another player
+
+**DUEL A PLAYER** on the title screen is one against one with somebody on another machine (a PC and a Quest, for example). Both open the game.
+
+1. On the PC: **HOST**. Pick the arena, song and lives, and read out the 4-digit code.
+2. On the Quest: **JOIN**, enter the code with the number buttons, then **JOIN**.
+3. The host presses **START**. The song and the fight begin at the same moment on both. Afterwards you are back on the duel screen, still connected, for a rematch.
+
+Nobody can pause: the menu opens over the running duel. The mixing deck does not count in a duel. The two machines find each other through the free public PeerJS service, then talk directly to each other (or through its relay if a router will not allow that). The code is in `src/net/`, the numbers in `CONFIG.net`. Test: `scripts/test-duel.mjs`.
+
 ## Boost
 
 A full charge gives 4 seconds of boost and refills over 10. The BOOST gauge on the left cockpit panel shows what is left. If it runs dry, let go of the button and press again. AI ships have the same limit. Numbers: `boostSeconds` and `boostRefillSeconds` in `CONFIG.flight`.

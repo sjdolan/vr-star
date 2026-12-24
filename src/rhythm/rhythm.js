@@ -44,6 +44,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
 
   // --- State ---
   const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; } };
+  let held = false, startAt = null;          // a duel holds the song until both players are there (hold / startSongAt)
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, lastLoose = -1, jam = createJam(), combo = 0;
@@ -151,6 +152,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     track = pickTrack(trackChoice, tempo); shuffled = null;
     spb = 60 / track.bpm;
     t0 = rawNow() + R.startDelay;
+    if (startAt !== null) {   // a duel: beat 0 is HEARD at that moment on both machines, whatever their sound delay
+      t0 = modelNow() + (startAt - performance.now()) / 1000;
+      while (t0 < rawNow() + 0.05) t0 += 4 * spb;
+      startAt = null;
+    }
     if (ac) {
       if (!music) music = createMusic(rig);
       music.start(t0, track);
@@ -189,12 +195,15 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     stop() {
       jukebox = null; jukeboxOn = false;
-      api.enabled = false; api.started = false; pending = false; shot = null; extras.length = 0;
+      api.enabled = false; api.started = false; pending = false; held = false; startAt = null; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
       hud.visible = false;
       glowMat.color.copy(baseGlow);
     },
+    // A duel (src/net/duel.js): hold() after begin() keeps the song back; startSongAt(ms) lets go, with the first beat at that performance.now().
+    hold() { held = true; },
+    startSongAt(ms) { held = false; startAt = ms; },
     duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
     // lasers.js: one heavy shot to fire this frame, or null.
@@ -244,7 +253,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
         pendingFor += dt;
         const rig = audio.rig();
-        if ((rig && rig.ac.state === 'running') || pendingFor > 1.5) actuallyStart();
+        if (!held && ((rig && rig.ac.state === 'running') || pendingFor > 1.5)) actuallyStart();
         else return;
       }
       const m = modelNow();

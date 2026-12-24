@@ -110,6 +110,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
       if (f.dead) return;
+      if (f.remote) { f.remote.hit(damage, point, extra); return; }   // another player's ship: their machine keeps the score
       damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
       const r = defenses.damage(damage);
       f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
@@ -123,7 +124,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Thrown off course for `time` seconds (the Sidechain upgrade): shoved sideways at `push` m/s, nose dragged the same way, guns silent.
     // Big ships do not feel it. Returns true if it worked.
     knock(time, push) {
-      if (f.dead || f.route || isBig(f.cls)) return false;
+      if (f.dead || f.route || f.remote || isBig(f.cls)) return false;
       const a = rand(0, Math.PI * 2);
       dazeDir.set(Math.cos(a), Math.sin(a), 0).applyQuaternion(root.quaternion);
       if (ctx.solids && ctx.solids.segmentHit(root.position, v1.copy(root.position).addScaledVector(dazeDir, push * 2)) >= 0) dazeDir.negate();   // never into a rock
@@ -132,7 +133,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
+      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
       f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
@@ -1525,6 +1526,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
+  // Another player's ship (src/net/duel.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
+  f.flash = (hull) => { if (hull) hullFlash = 0.12; else shieldFlash = 0.3; };
+  f.blowUp = (killer) => { if (!f.dead) destroy(killer); };
+  f.showBolt = (from, dir, inherit, scale) => lasers.fire(from, dir, inherit, 0, scale);
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
   f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
@@ -1555,6 +1560,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       lasers.update(dt, ctx, possess ? ctx.player : f);
       if (possess) return;
       if (ctx.game && ctx.game.state !== 'playing') return; // a menu is up: nothing fights
+      if (f.active && f.remote) { if (!f.dead) { f.remote.fly(dt); hitEffects(dt); } return; }
       if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.dead) {

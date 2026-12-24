@@ -57,6 +57,8 @@ import { createChatter } from './radio/chatter.js';
 import { createSingleScreen } from './run/singleScreen.js';
 import { createProfiles } from './run/profiles.js';
 import { createPlayersScreen } from './run/playersScreen.js';
+import { createDuel } from './net/duel.js';
+import { createDuelScreen } from './net/duelScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
@@ -332,7 +334,9 @@ const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ct
 const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
 ctx.profiles = createProfiles(ctx);   // several players on one device, each with their own campaign
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
+const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -402,6 +406,8 @@ renderer.setAnimationLoop(() => {
   if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; renderer.render(scene, camera); return; }   // paused: everything stands still
+  if (duel.on && pauseMenu.paused) { controls.throttle = thrWas; controls.fire = controls.boost = controls.driftToggle = false; controls.pitch = controls.yaw = controls.roll = controls.thrustX = controls.thrustY = controls.thrustZ = 0; }   // (the menu is open but the duel goes on: hands off)
+  duel.update(dt);
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
@@ -422,10 +428,12 @@ renderer.setAnimationLoop(() => {
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
   if (singleScreen.update(dt, inVR)) inMenu = true;          // ...or the single mission screen
   if (playersScreen.update(dt, inVR)) inMenu = true;         // ...or the players
+  if (duelScreen.update(dt, inVR)) inMenu = true;            // ...or the duel screen
   if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
-  if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
+  if (duel.holding) { controls.fire = false; controls.throttle = thrWas; audio.engine(0, false, false); }   // (waiting for the other player: everything stands still)
+  else if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {
     if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
     reverseCue();

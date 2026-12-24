@@ -24,9 +24,10 @@ import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
 import { station, drumStation, hubRing, spaceport, panelFrame } from './stationDesign.js';
 import { stationCentre } from './keepout.js';
 import { hulkSegments } from './solidKernels.js';
+import { rand } from './random.js';
 
 const H = CONFIG.hulks;
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + rand() * (b - a);
 
 // --- Designs: lists of parts. Each part: box centre (x,y,z), size (w,h,d), optional rotation (rx,ry,rz), tone ---
 // Tones: 0 hull grey, 1 dark, 2 rust, 3 pale plating. cyl=true draws a cylinder (engine nozzle) but still collides as a box.
@@ -111,7 +112,7 @@ function greeble(out, lights, m, w, h, d, base, budget) {
     const n = Math.min(16, Math.floor(area[a] / 40) + 1);
     const t1 = (a + 1) % 3, t2 = (a + 2) % 3;
     for (let k = 0; k < n && made < budget; k++) {
-      const u = rnd(-0.42, 0.42) * dims[t1], v = rnd(-0.42, 0.42) * dims[t2], r = Math.random();
+      const u = rnd(-0.42, 0.42) * dims[t1], v = rnd(-0.42, 0.42) * dims[t2], r = rand();
       const pos = [0, 0, 0]; pos[t1] = u; pos[t2] = v;
       const place = (th, s1, s2, color, list = out) => {
         s1 = Math.min(s1, dims[t1] * 0.8); s2 = Math.min(s2, dims[t2] * 0.8);
@@ -132,15 +133,15 @@ function greeble(out, lights, m, w, h, d, base, budget) {
         if (a === 0) geo.rotateZ(Math.PI / 2); else if (a === 2) geo.rotateX(Math.PI / 2);
         put(out, c[0], c[1], c[2], 0, 0, 0, new THREE.Color(0x6a7280), geo);
         const lc = pos.slice(); lc[a] = sgn * (dims[a] / 2 + len + 0.2);
-        put(lights, lc[0], lc[1], lc[2], 0.5, 0.5, 0.5, new THREE.Color(Math.random() < 0.5 ? 0xff3a2a : 0x3aff6a));
+        put(lights, lc[0], lc[1], lc[2], 0.5, 0.5, 0.5, new THREE.Color(rand() < 0.5 ? 0xff3a2a : 0x3aff6a));
       } else { // a row of windows
-        const cnt = 4 + Math.floor(Math.random() * 6), gap = 1.7, tone = WARM[(Math.random() * WARM.length) | 0];
+        const cnt = 4 + Math.floor(rand() * 6), gap = 1.7, tone = WARM[(rand() * WARM.length) | 0];
         for (let q = 0; q < cnt && made < budget + 8; q++) {
-          if (Math.random() < 0.3) continue;
+          if (rand() < 0.3) continue;
           const pp = pos.slice(); pp[t1] = u + (q - cnt / 2) * gap; if (Math.abs(pp[t1]) > dims[t1] * 0.46) continue;
           const size = [0, 0, 0]; size[a] = 0.3; size[t1] = 1.4; size[t2] = 0.9;
           pp[a] = sgn * (dims[a] / 2 + 0.06);
-          put(lights, pp[0], pp[1], pp[2], size[0], size[1], size[2], tone.clone().multiplyScalar(0.6 + Math.random() * 0.5));
+          put(lights, pp[0], pp[1], pp[2], size[0], size[1], size[2], tone.clone().multiplyScalar(0.6 + rand() * 0.5));
         }
       }
     }
@@ -276,7 +277,7 @@ export function* hulkSteps(scene) {
   }
   const bag = []; // shuffled bag of designs so every kind turns up
   const nextDesign = () => {
-    if (!bag.length) bag.push(...DESIGNS.map((_, i) => i).sort(() => Math.random() - 0.5));
+    if (!bag.length) { for (const i of DESIGNS.keys()) bag.splice(Math.floor(rand() * (bag.length + 1)), 0, i); }
     return DESIGNS[bag.pop()]();
   };
   const randQuat = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.6, 0.6), rnd(0, 6.28), rnd(-0.6, 0.6)));

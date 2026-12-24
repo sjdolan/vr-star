@@ -12,10 +12,11 @@
 // Designs are rebuilt for every wreck, so the random bits (missing crates, ring breaks) differ each time.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { rand } from './random.js';
 
 export const part = (x, y, z, w, h, d, tone = 0, rx = 0, ry = 0, rz = 0, cyl = false) => ({ x, y, z, w, h, d, tone, rx, ry, rz, cyl });
-const rnd = (a, b) => a + Math.random() * (b - a);
-const pick = (...a) => a[Math.floor(Math.random() * a.length)];
+const rnd = (a, b) => a + rand() * (b - a);
+const pick = (...a) => a[Math.floor(rand() * a.length)];
 
 // Move and turn a group of parts as one (used to twist the broken-off bow of the dreadnought).
 export function moveGroup(parts, { x = 0, y = 0, z = 0, yaw = 0, roll = 0, pitch = 0 }) {
@@ -59,7 +60,7 @@ export function ring() {
   const P = [];
   const R = 80, n = 14, tang = 2 * R * Math.sin(Math.PI / n) * 1.04;
   const missing = [new Set(), new Set()];
-  for (let i = 0; i < 2; i++) while (missing[i].size < 3 + i) missing[i].add(Math.floor(Math.random() * n)); // 3 and 4 segments broken out
+  for (let i = 0; i < 2; i++) while (missing[i].size < 3 + i) missing[i].add(Math.floor(rand() * n)); // 3 and 4 segments broken out
   [-60, 60].forEach((z, ri) => {
     for (let k = 0; k < n; k++) {
       if (missing[ri].has(k)) continue;
@@ -70,7 +71,7 @@ export function ring() {
   for (let k = 0; k < n; k++) { // struts joining the rings and the odd wall panel
     const a = k * 2 * Math.PI / n;
     if (k % 4 === 0) P.push(part(R * Math.cos(a), R * Math.sin(a), 0, 3, 3, 120, 1, 0, 0, a));
-    else if (k % 2 === 1 && Math.random() < 0.6) P.push(part(R * Math.cos(a), R * Math.sin(a), 0, 2, tang, 100, pick(0, 2, 3), 0, 0, a));
+    else if (k % 2 === 1 && rand() < 0.6) P.push(part(R * Math.cos(a), R * Math.sin(a), 0, 2, tang, 100, pick(0, 2, 3), 0, 0, a));
   }
   const a0 = rnd(0, 6.28); // two broken spokes on the front ring
   for (const a of [a0, a0 + 2.1]) P.push(part(56 * Math.cos(a), 56 * Math.sin(a), -60, 44, 6, 6, 1, 0, 0, a));
@@ -82,7 +83,7 @@ export function containers() {
   const P = [];
   const nx = 4, ny = 3, nz = 3;
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
-    if (Math.random() < 0.38) continue; // missing crate = a lane through the stack
+    if (rand() < 0.38) continue; // missing crate = a lane through the stack
     P.push(part((i - (nx - 1) / 2) * 64, (j - (ny - 1) / 2) * 54, (k - (nz - 1) / 2) * 98, 24, 16, 60, pick(0, 1, 2, 2, 3)));
   }
   for (const sx of [-1, 1]) P.push(part(sx * 125, -78, 0, 3, 3, 290, 1)); // gantry rails the crates were clamped to

@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { createCompound } from './compound.js';
 import { beatNow } from './beat.js';
 import { rnd, randQuat, randomSpot, spotOk } from './placement.js';
+import { rand } from './random.js';
 
 const S = CONFIG.shapes;
 const TAU = Math.PI * 2;
@@ -146,7 +147,7 @@ export function createShapes(scene, ctx) {
     if (!k.items.length) { k.shape.geometry.dispose(); k.mat.dispose(); continue; }
     k.mesh = new THREE.InstancedMesh(k.shape.geometry, k.mat, k.items.length);
     k.mesh.name = 'shape:' + k.name; k.mesh.frustumCulled = false;
-    k.items.forEach((r, i) => k.mesh.setColorAt(i, k.name === 'crystal' ? col.copy(glow).offsetHSL(rnd(-0.05, 0.05), 0, 0.05) : col.setHSL(RC[0], RC[1], RC[2] + 0.05 + Math.random() * RC[3] * 0.8)));
+    k.items.forEach((r, i) => k.mesh.setColorAt(i, k.name === 'crystal' ? col.copy(glow).offsetHSL(rnd(-0.05, 0.05), 0, 0.05) : col.setHSL(RC[0], RC[1], RC[2] + 0.05 + rand() * RC[3] * 0.8)));
     scene.add(k.mesh);
   }
 
