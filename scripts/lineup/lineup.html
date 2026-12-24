@@ -1,12 +1,12 @@
 <!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d"><canvas id="c"></canvas>
 <script type="module">
 import * as THREE from 'three';
-import { buildKestrel, buildTalon, buildBassDrop } from '/src/enemies/shipModels.js';
+import { buildArp, buildSawtooth, buildBassDrop } from '/src/enemies/collectiveModels.js';
 const W = 1400, H = 560, cv = document.getElementById('c'); cv.width = W; cv.height = H;
 const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H, false);
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0x070a14);
 sc.add(new THREE.HemisphereLight(0x9fb4ff, 0x201830, 1.4)); const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(-0.5, 0.8, 0.6); sc.add(sun);
-const ships = [buildKestrel(0x3affb0), buildTalon(0x3affb0), buildBassDrop(0x3affb0)];
+const ships = [buildArp(0x3affb0), buildSawtooth(0x3affb0), buildBassDrop(0x3affb0)];
 ships.forEach((s, i) => { s.root.position.x = (i - 1) * 17; sc.add(s.root); });
 const cam = new THREE.PerspectiveCamera(15, W / H, 1, 500);
 window.shot = (view) => {
