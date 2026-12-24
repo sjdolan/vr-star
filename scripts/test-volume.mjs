@@ -42,7 +42,7 @@ ok(r.v === 6 && r.same, 'a run saved before there were volumes is a normal one')
 await ev(() => { window.__fresh(11, 0); window.__vrstar.run.data.hullFrac = 0.5; window.__fly('boss', 5); }); await flying(); await until(() => window.__vrstar.rhythm.started);
 r = await ev(() => { const c = window.__vrstar; return { bpm: c.rhythm.track.bpm, spb: c.rhythm.spb, plain: c.rhythm.tracks[4].bpm }; });
 ok(r.bpm === Math.round(r.plain * 1.08) && Math.abs(r.spb - 60 / r.bpm) < 1e-6, 'the boss song really plays faster: ' + J(r));
-await ev(() => { const c = window.__vrstar; c.player.protect = 999; c.objective.state.t = 79; });
+await ev(() => { const c = window.__vrstar; c.player.protect = 999; Object.assign(c.CONFIG.run.bossLaunch, { even: false, every: 1 }); c.objective.state.t = 119; });
 const came = await until(() => window.__vrstar.fighters.all.some((f) => f.active && !f.held && !f.dead && f.cls === 'hihat')); ok(came, 'the HI-HAT gunboat is launched after the boss\'s own waves');
 await ev(() => { const c = window.__vrstar; for (const f of c.fighters.all.filter((x) => x.active && !x.held && x.team !== c.player.team)) f.hit(1e6, f.position.clone(), { source: c.player }); }); await landed();
 r = await ev(() => { const { run } = window.__vrstar; return { out: run.last.outcome, repaired: run.last.repaired, news: run.last.fleet, found: run.codex.found, saved: JSON.parse(localStorage.getItem('vrstar.codex')).beaten }; });

@@ -153,9 +153,12 @@ export function createRun(ctx) {
   ctx.entities.on('hit', (e) => {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
     mission.hits++;
-    if (e.perfect) { mission.perfect++; mission.onBeat++; pay(R.money.perfect); }
-    else if (e.grade === 'fair') { mission.onBeat++; pay(R.money.fair); }
-    else if (e.heavy) { mission.onBeat++; pay(R.money.onBeat); }
+    if (e.perfect) mission.perfect++;
+    if (e.perfect || e.grade === 'fair' || e.heavy) mission.onBeat++;
+    if (e.target && e.target.noPay) return;   // (a fighter the boss launched again: run/objectives.js bossLaunches)
+    if (e.perfect) pay(R.money.perfect);
+    else if (e.grade === 'fair') pay(R.money.fair);
+    else if (e.heavy) pay(R.money.onBeat);
     else pay(R.money.hit);
   });
   // your timing, for the XP: every trigger press counts (a miss while jammed too)
@@ -163,7 +166,7 @@ export function createRun(ctx) {
   for (const miss of ['rhythmMiss', 'rhythmJammed']) ctx.entities.on(miss, () => { if (run.inMission && mission) mission.misses++; });
   ctx.entities.on('enemyDestroyed', (e) => {
     if (!run.inMission || !mission || !e.byPlayer) return;
-    mission.kills++; pay(R.money.kill);
+    mission.kills++; if (!(e.enemy && e.enemy.noPay)) pay(R.money.kill);
   });
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 

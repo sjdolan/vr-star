@@ -1152,10 +1152,20 @@ export const CONFIG = {
       // Help in a boss fight, from sector number `from` on: every `every` seconds each OTHER faction you stand well with (never the
       // boss's own, never the Choir) has this chance, by your standing 0, 1, 2, 3, 4, 5, to send fighters. Whole points only (2.5 counts
       // as 2). One faction at a time, and each comes once a fight. How many is luck: at most the enemies flying at that moment (the
-      // boss counts) less `fewer`; the first ship is sure and each further one has the same chance again. Too few enemies: they do not come yet.
+      // boss counts) less the ships on your side (you count), so help never takes you past even numbers; the first ship is sure and each
+      // further one has the same chance again. No room for them: they do not come yet.
       // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
-      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', fewer: 2, max: 5, level: 3 },
+      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
     },
+    // A boss goes on launching fighters for as long as its battleship flies (run/objectives.js bossLaunches), but only to even the numbers:
+    // never more enemies than there are ships on your side (`even`; the boss's own waves wait for room too). `every` = the least time between
+    // two launches, `most` = ships at a time once the waves are out. Those later ones are its shot-down fighters again, and pay no credits.
+    // `counts` = how many ships a big one counts for, on either side (a faction gunboat is a corvette; everything else is 1, and so is the boss itself).
+    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 45, most: 2, even: true, msg: 'MORE FIGHTERS LAUNCHED' },
+    // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
+    // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
+    // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
+    bossAlone: { after: 30, chance: 0.4, ships: 2 },
     // Mission types. A pilot entry is [ship, personality].
     // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)
     missions: {
