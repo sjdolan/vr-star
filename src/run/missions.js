@@ -195,6 +195,11 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
       help.push({ group, ships: most, ...h });
     }
   }
+  // The boss's reserve (CONFIG.run.bossLaunch): light fighters of its own that never change sides, launched when it is outnumbered (objectives.js bossLaunches)
+  if (M.boss) {
+    const x = factionShip('kestrel', owner);
+    for (let i = 0; i < R.bossLaunch.reserve; i++) slots.push({ on: true, ship: x.ship, faction: x.faction || undefined, team: 2, pilot: i % 2 ? 'hunter' : 'ace', lives: R.enemyLives, level: foeLevel, hold: 'reserve' });
+  }
   // ...and two more for when only you and the boss are left (CONFIG.run.bossAlone), from whoever likes you best
   let alone = null;
   if (M.boss) {
