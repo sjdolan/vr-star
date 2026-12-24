@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { CONFIG, factionOf } from '../config.js';
 import { buildShipModel } from './buildShip.js';
 import { avoidShips } from './shipAvoid.js';
-import { turnMul, cornerSpeed } from '../ship/cornering.js';
+import { turnMul } from '../ship/cornering.js';
 import { createDefenses } from '../ship/defenses.js';
 import { createEnemyLasers } from '../weapons/enemyLasers.js';
 import { markerTexture } from './drones.js';
@@ -1286,6 +1286,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     return Math.min(want, top);
   }
   function speedTarget(dist) { return speedTarget0(dist) * skill().speed; }
+  // The slowest it flies in a turning fight. Full turning comes back below this (cornering.js), but in tests a slower AI got far fewer shots in, and a faster one was hit more.
+  const fightSpeed = () => E.minSpeed + AI.corner.fightFrac * (E.maxSpeed - E.minSpeed);
   function speedTarget0(dist) {
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
@@ -1307,15 +1309,15 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.state === 'attack' && dist < P.closeDist) s = Math.min(s, ps * P.closeMul);
     if (f.state === 'attack' && dist > E.boostRange) s = Math.max(s, E.maxSpeed) * E.boostMultiplier;
     // Turning fight: the turn RATE is fixed, so the slower it flies the tighter it turns. When the target is well off the nose
-    // (or it is breaking away from a chaser), it throttles back to its corner speed to get its nose round first.
+    // (or it is breaking away from a chaser), it throttles back to its fighting speed to get its nose round first.
     if (f.smart && AI.corner && (f.state === 'attack' || f.state === 'evade')) {
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
       const off = Math.acos(clamp(fwd.dot(v1.copy(tgt.position).sub(root.position).normalize()), -1, 1)) / DEG;
       const k = f.state === 'evade' ? 1 : clamp((off - AI.corner.fromDeg) / (AI.corner.fullDeg - AI.corner.fromDeg), 0, 1);
-      if (dist < AI.corner.range) s += (Math.max(E.minSpeed * AI.corner.speedMul, cornerSpeed(E.minSpeed, E.maxSpeed)) - s) * k;
+      if (dist < AI.corner.range) s += (Math.max(E.minSpeed * AI.corner.speedMul, fightSpeed()) - s) * k;
     }
-    // Never slower than the speed it turns best at (a crawl turns badly: see cornering.js).
-    if (f.smart && (f.state === 'attack' || f.state === 'evade' || f.state === 'extend')) s = Math.max(s, cornerSpeed(E.minSpeed, E.maxSpeed));
+    // Never slower than its fighting speed (a crawl turns badly: see cornering.js).
+    if (f.smart && (f.state === 'attack' || f.state === 'evade' || f.state === 'extend')) s = Math.max(s, fightSpeed());
     return s;
   }
 

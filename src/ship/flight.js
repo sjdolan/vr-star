@@ -127,7 +127,8 @@ export function createFlight(ship, onToggle) {
         // It pushes the way the THROTTLE is set, whichever way the ship is moving: throttle below zero = harder into reverse.
         let tgt = speedAt(state.throttle);
         if (state.boosting) { const way = controls.throttle < 0 ? -1 : 1; tgt = way * Math.max(tgt * way, f.minSpeed) * f.boostMultiplier; }
-        state.speed += (tgt - state.speed) * ease(f.speedEase, dt);
+        // Past top speed (only boost gets there) the build-up and fall back are slower, so a boost covers the same ground however snappy the throttle is.
+        state.speed += (tgt - state.speed) * ease(Math.abs(state.speed) >= f.maxSpeed * 0.99 ? f.boostEase : f.speedEase, dt);
         target.copy(state.forward).multiplyScalar(state.speed);
         if (state.realigning) {
           // Swing the travel direction round to the nose, not an instant snap.

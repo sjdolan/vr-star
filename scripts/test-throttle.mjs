@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { createFlight } from '../src/ship/flight.js';
 import { CONFIG } from '../src/config.js';
 import { stepThrottle } from '../src/input/throttle.js';
+import { cornerSpeed, turnMul } from '../src/ship/cornering.js';
+import { throttleSteps } from '../src/ship/throttleArc.js';
 let fails = 0;
 const ok = (name, pass, extra = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!pass) fails++; };
 const ship = new THREE.Object3D(), f = createFlight(ship), s = f.state;
@@ -40,4 +42,18 @@ pull(0.7, -0.5); ok('it catches at zero', k.throttle === 0, k.throttle);
 pull(0.6, -0.5); ok('and goes on into reverse if you keep pulling', k.throttle < -0.1, k.throttle.toFixed(2));
 pull(5, -0.5); ok('no further than full reverse', k.throttle === -F.reverseMax);
 pull(1.05, 0.5); ok('it catches at zero on the way up too', k.throttle === 0); pull(0.05, 0); pull(0.1, -0.5); ok('let go and pull again: straight into reverse', k.throttle < 0);
+// Responsiveness (Stephen, 24 Dec: twice as quick): stick held forward from a stop reaches 90% of top speed in under 2 s; it took over 3.5 s.
+for (const [name, rate] of [['Quest', CONFIG.xr.throttleRate], ['PC', CONFIG.desktop.throttleRate]]) {
+  f.reset(); run(8, { throttle: 0, boost: false }); let t = 0;
+  while (t < 10 && s.velSpeed < F.maxSpeed * 0.9) { stepThrottle(c, rate, 1 / 60); f.update(1 / 60, c); t += 1 / 60; }
+  ok(`${name}: stop to 90% speed in under 2 s`, t < 2, t.toFixed(2));
+}
+// Turning: full rate from a third of top speed, and so well before full reverse (Stephen, 24 Dec)
+const corner = cornerSpeed(F.maxSpeed), tm = (v) => turnMul(v, F.minSpeed, F.maxSpeed);
+ok('full turning from a third of top speed', Math.abs(corner / F.maxSpeed - 0.33) < 0.01 && tm(corner) === 1 && tm(corner * 0.9) < 1 && tm(0) === CONFIG.cornering.slowMul, corner.toFixed(0));
+ok('and in reverse with throttle to spare', tm(-F.maxSpeed * F.reverseMax * 0.7) === 1);
+ok('an AI ship (higher lowest speed) turns by the same rule', [0, 15, 30, 36.3, 60].every((v) => Math.abs(turnMul(v, 40, 110) - turnMul(v, 20, 110)) < 0.02) && turnMul(0, 40, 110) === CONFIG.cornering.slowMul);
+// The throttle arc on the head-up display: full ahead and full reverse fill it, zero is empty, a touch of throttle always shows
+const A = CONFIG.hud.throttleArc, n = (t) => throttleSteps(t, A.step);
+ok('throttle arc: right number of steps', n(1) === 20 && n(-F.reverseMax) === -10 && n(0) === 0 && n(0.01) === 1 && n(-0.01) === -1);
 process.exit(fails ? 1 : 0);
