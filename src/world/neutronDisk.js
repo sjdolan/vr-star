@@ -5,11 +5,13 @@
 //
 // It plays by the planet's rules (planet.js): planet.altitude(pos) is your height above the disk, so the
 // warning sign, the burn damage, the ALT readout, AI avoidance and the respawn checks all just work.
-// Drawn like the planet: a copy scaled by S about the ship, writing true depth per pixel.
+// Drawn like the planet: a copy scaled by S about the ship, writing true depth per pixel (farDepth.js: the star is 40 km away and
+// more, and the disk in front must still hide the lower jet and the lower half of the black hole).
 // The plasma streams round the star (inner parts faster), slowly: about 10 m/s under the arena (VR comfort).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { surface } from './surfaces.js';
+import { FAR_DEPTH } from './farDepth.js';
 
 const DISK_VERT = `
 varying vec3 vPw; varying vec3 vVp;
@@ -44,9 +46,7 @@ void main() {
   vec3 col = rc * glowK * min(2.2, pow(T, 1.3) * 2.4) * gaps * edge;   // (linear light: dark stays really dark on screen)
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 // The black hole (the Core map): a sphere of pure black that hides the disk behind it (same true-depth trick)
 const HOLE_FRAG = `
@@ -57,9 +57,7 @@ void main() {
   float rim = pow(1.0 - abs(dot(normalize(vN), V)), 6.0);   // a thin glowing photon ring round the edge
   gl_FragColor = vec4(vec3(1.0, 0.86, 0.7) * rim * 0.9, 1.0);
   #include <colorspace_fragment>
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 const JET_VERT = `
 varying vec2 vUv; varying vec3 vN; varying vec3 vPw; varying vec3 vVp;
@@ -75,9 +73,7 @@ void main() {
   vec3 col = uJet * core * pow(along, 1.6) * knots * 0.3;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 
 // root: the scaled group (planet.js moves it every frame). Returns { planet, center, update(dt, time) }.

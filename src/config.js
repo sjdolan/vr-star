@@ -1061,6 +1061,7 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
+    bossTrader: true,        // every sector map ends with a trader, on every way to the boss (map.js)
     services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
       trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
@@ -1069,7 +1070,7 @@ export const CONFIG = {
       distress: { label: 'DISTRESS CALL', blurb: 'somebody is calling for help. Listen, then answer it or fly on' },
     },
     // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
-    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2 },
+    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2, rival: -1 },   // (rival = the other faction hears of it)
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
@@ -1103,7 +1104,7 @@ export const CONFIG = {
     //   Fighters on loan from a faction (faction contact node): how many depends on your standing with it after the job.
     loans: {
       missions: 2,               // combat missions a loan lasts
-      job: 2, rival: -1,         // standing for the faction you help / the other one
+      job: 2, rival: -2,         // standing for the faction you help / the other one
       byStanding: [[1, 1], [3, 2]],   // [standing at least, fighters lent]
       level: 3, lives: 1,
       priceStanding: 0.04,       // their sector's trader prices: -4% per point of standing with its owner (+4% per point below 0)
@@ -1152,8 +1153,9 @@ export const CONFIG = {
     //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
     standing: {
       min: -5, max: 5,
-      onWin: { syndicate: { authority: 1, syndicate: -0.5 }, authority: { authority: -0.5 }, choir: {} },
-      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 } },
+      // (24 Dec: what pleases one costs you nearly as much with the other, so staying friends with both is very hard)
+      onWin: { syndicate: { authority: 1, syndicate: -1 }, authority: { authority: -1 }, choir: {} },
+      offer: { price: 120, pay: { syndicate: 3, authority: -2 }, refuse: { syndicate: -1, authority: 0.5 } },
       // After any other win against the Syndicate's ships in its sector (never the boss) there is this chance that the Fat Cat offers to
       // overlook it: pay `cut` of what the mission paid you, and the Syndicate standing it cost comes back. Refuse: nothing more happens.
       overlook: { chance: 0.5, cut: 0.25 },
@@ -1165,10 +1167,20 @@ export const CONFIG = {
       // Help in a boss fight, from sector number `from` on: every `every` seconds each OTHER faction you stand well with (never the
       // boss's own, never the Choir) has this chance, by your standing 0, 1, 2, 3, 4, 5, to send fighters. Whole points only (2.5 counts
       // as 2). One faction at a time, and each comes once a fight. How many is luck: at most the enemies flying at that moment (the
-      // boss counts) less `fewer`; the first ship is sure and each further one has the same chance again. Too few enemies: they do not come yet.
+      // boss counts) less the ships on your side (you count), so help never takes you past even numbers; the first ship is sure and each
+      // further one has the same chance again. No room for them: they do not come yet.
       // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
-      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', fewer: 2, max: 5, level: 3 },
+      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
     },
+    // A boss goes on launching fighters for as long as its battleship flies (run/objectives.js bossLaunches), but only to even the numbers:
+    // never more enemies than there are ships on your side (`even`; the boss's own waves wait for room too). `every` = the least time between
+    // two launches, `most` = ships at a time once the waves are out. Those later ones are its shot-down fighters again, and pay no credits.
+    // `counts` = how many ships a big one counts for, on either side (a faction gunboat is a corvette; everything else is 1, and so is the boss itself).
+    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 45, most: 2, even: true, msg: 'MORE FIGHTERS LAUNCHED' },
+    // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
+    // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
+    // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
+    bossAlone: { after: 30, chance: 0.4, ships: 2 },
     // Mission types. A pilot entry is [ship, personality].
     // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)
     missions: {
@@ -1197,9 +1209,10 @@ export const CONFIG = {
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70,
                             waves: [{ group: 'b1', beacon: 1, msg: 'AMBUSH AHEAD' }, { group: 'b2', beacon: 2, msg: 'AMBUSH AHEAD' }] } },   // beacon = arrives across your way once you have passed this many
       timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+                  // countBySector = how many rings in sector 1, 2, 3, 4 (each course shrinks from radiusStart to radiusEnd); count = anywhere else
                   // dipAlts = the rings that dip into a planet's atmosphere, in metres over the height where it starts to burn (the middle one lies just under it)
                   // par (gold) = the path at parSpeed + startAllow seconds; silver by par x silverMul; out of time at par x limitMul: a fail if failLate
-                  script: { type: 'rings', count: 25, dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+                  script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
@@ -1241,7 +1254,7 @@ export const CONFIG = {
                          ['talon', 'ace', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }]],
                   // window = how tall the safe band is (metres over the burn) at the first and at the last marker. climbs = which markers lie up in the open, and how high
                   // (1 = the top of the atmosphere). hunters: aimLoose = their extra wobble (everyone else's is ai.aimLooseDeg), floor = how far over the band they dare to come
-                  script: { type: 'dive', markers: 14, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 9: 1.4, 10: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
+                  script: { type: 'dive', markers: 25, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 5: 1.4, 12: 1.4, 13: 1.4, 14: 1.4, 15: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
                             loseAfter: 1.5, flashSeconds: 3, sink: 10, boostBack: 0.35, shadowAbove: 200, shadowSpread: 160, shadowSpeed: 2, perGate: 15, hunters: { aimLoose: 1.5, floor: 60 },
                             waves: [{ group: 'a', at: 4, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
       // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
@@ -1287,7 +1300,7 @@ export const CONFIG = {
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'dive', 'hardpoints'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'hardpoints']],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'timetrial', 'dive', 'hardpoints'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'timetrial', 'hardpoints']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 120, FUEL: 180, TECH: 300 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
@@ -1342,6 +1355,8 @@ export const CONFIG = {
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
     glow: true,              // blue atmosphere glow around the limb and a blue edge on the surface. It is masked to the horizon and below, so the sky overhead stays black
+    glowRise: 0.055,         // how far the glow rises over the horizon (the sine of the angle: 0.055 = 3 degrees). It was 0.22: a haze over half the view
+    rimPower: 70,            // the edge of the surface takes the atmosphere's colour; higher = a thinner line (it was 9: it washed out the gas giant)
     haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
     damageAlt: 650,          // below this the hull starts burning
     damageMin: 1.2,          // damage per second just inside the burn zone...

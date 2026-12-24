@@ -91,6 +91,14 @@ s = await click('load'); r = await ev(() => { const run = window.__vrstar.run; r
 ok(r.xp === 2600 && r.ships === 6 && s.buttons[0] === 'CONTINUE RUN', 'a second press loads it: ' + JSON.stringify(r));
 s = await click('go'); ok(s.state === 'run', 'and the run goes on');
 
+// --- RESET PROGRESS: asks first, a double click is not a yes, moving away calls it off, settings stay ---
+const left = () => ev(async () => { const { SAVE_KEYS } = await import('/src/run/saves.js'), run = window.__vrstar.run; return { keys: SAVE_KEYS.filter((k) => localStorage.getItem(k) !== null).length, xp: run.career.xp, ships: run.vault.ships.length, mates: run.people.roster.length, sound: localStorage.getItem('vrstar.rhythmLatency') }; });
+await ev(() => localStorage.setItem('vrstar.rhythmLatency', '42')); await open();
+s = await click('reset'); ok(s.buttons.includes('WIPE IT ALL?') && (await left()).xp === 2600, 'RESET PROGRESS asks first: ' + s.note); await p.screenshot({ path: out + '/reset.png' });
+s = await click('people'); ok(!s.buttons.includes('WIPE IT ALL?') && (await left()).xp === 2600, 'another button calls it off'); await open();
+await ev(() => { const c = window.__vrstar; c.patchbay.press('reset'); c.patchbay.press('reset'); }); ok((await left()).xp === 2600, 'a double click wipes nothing');
+await wait(900); s = await click('reset'); r = await left(); ok(!r.keys && !r.xp && !r.ships && !r.mates && r.sound === '42' && s.buttons[0] === 'NEW RUN', 'pressed again: all progress is gone, the settings stay ' + JSON.stringify(r));
+
 // --- something unreadable in the browser's storage does not stop the game or get wiped ---
 await ev(() => ['vrstar.vault', 'vrstar.career', 'vrstar.runBest'].forEach((k) => localStorage.setItem(k, '{oops'))); await p.reload(); await ready(); await wait(1000);
 s = await press('Enter'); ok(s.state === 'patchbay' && await ev(() => localStorage.getItem('vrstar.vault.damaged')) === '{oops', 'damaged saves: the game starts, a copy is kept');
