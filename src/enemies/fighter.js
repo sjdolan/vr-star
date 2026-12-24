@@ -246,7 +246,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.boosting = false; f.boostCharge = 1; f.boostSpent = false;
     f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.daze = 0; f.ctl.thrustX = f.ctl.thrustY = 0;
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
-    angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5;
+    angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5; circleT = 0; trickCool = 2;
   }
   // Start of a match: every team in its own group, the groups well apart (src/spawns.js).
   function placeTeamStart() {
@@ -470,6 +470,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     tailTimer = chased ? tailTimer + dt : Math.max(0, tailTimer - dt * 2);
     calm -= dt;
     if (f.smart && siege(dt, dist, p)) return;
+    if (f.smart && breakCircle(dt, dist, p, chased)) return;
     // HUNTER personality: flies like the test bot (your own stick limits, bank-and-pull, a reaction lag), never breaks off. The script still gets it out of the station.
     if (f.pilot === 'hunter' && f.smart && E.hitRadius < 10) {
       if (!inStationVoid(ctx, root.position) && f.state !== 'leave') { hunterThink(dt, dist); return; }
@@ -734,12 +735,67 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     speedMode = along > -S.middle || lat > S.lined ? 'siege' : 'thread'; skipAvoid = Math.abs(along) < S.mouth + 40;
     return true;
   }
+  // CIRCLE BREAKER (CONFIG.ai.circle): two fighters turning round each other, neither able to bring its nose on. After a few seconds of it, either
+  //   'circle'  cut the engine, slide out of the circle on the thrusters and swing the nose round to shoot back on the drift, or
+  //   'back'    brake into reverse with the nose on the target, so that it overshoots (also when someone sits close on its tail).
+  // Works for the Ace and the Hunter. Returns true while it is flying one of them.
+  let circleT = 0, circleGoal = 5, trickCool = 0, tailClock = 0, trickTgt = null;
+  const canCircle = () => !possess && E.hitRadius < 10 && !f.brain && !f.route && !confined;
+  // Nothing solid (or burning) in the space behind it, straight back and a little to each side?
+  function clearBehind(metres) {
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    for (let k = -1; k <= 1; k++) {
+      v3.set(1, 0, 0).applyQuaternion(root.quaternion).multiplyScalar(k * 25).add(root.position).addScaledVector(fwd, -metres);
+      if (ctx.solids && losBlocked(root.position, v3)) return false;
+      if (ctx.planet && ctx.planet.altitude(v3) < ctx.planet.entryAlt + 120) return false;
+    }
+    return true;
+  }
+  function startTrick(kind, who) {
+    const C = AI.circle;
+    circleT = 0; circleGoal = C.after * (C.byLevel[(f.level || 3) - 1] || 1) * rand(1 - C.vary, 1 + C.vary); trickTgt = who;
+    if (kind === 'back') { if (f.drift) relight(); enter('back', C.reverse.time); f.stats.backs = (f.stats.backs || 0) + 1; }
+    else { cutEngine(); enter('circle', C.time); f.stats.circleDrifts = (f.stats.circleDrifts || 0) + 1; }
+  }
+  f.startTrick = startTrick;   // (also used by tests)
+  function breakCircle(dt, dist, p, chased) {
+    const C = AI.circle;
+    if (f.state !== 'circle' && f.state !== 'back') {
+      trickCool -= dt;
+      confined = inStationVoid(ctx, root.position);
+      const free = f.state === 'attack' || f.state === 'extend' || f.state === 'evade' || f.state === 'hunt';
+      if (!free || !canCircle() || isBig(tgt.cls)) { circleT = 0; return false; }
+      // round and round? (the target well off my nose, and me well off its nose)
+      v1.copy(p).sub(root.position).normalize(); tf.set(0, 0, -1).applyQuaternion(tgt.quaternion);
+      const turning = dist < C.range && fwd.dot(v1) < Math.cos(C.offDeg * DEG) && -tf.dot(v1) < Math.cos(C.foeOffDeg * DEG);
+      circleT = turning ? circleT + dt : Math.max(0, circleT - dt * 2);
+      if (turning) { f.stats.circleT = (f.stats.circleT || 0) + dt; if (circleT > 5) f.stats.circleLong = (f.stats.circleLong || 0) + dt; f.stats.circleMax = Math.max(f.stats.circleMax || 0, circleT); }
+      if (!C.on || trickCool > 0 || f.drift) return false;
+      if (circleT > circleGoal) startTrick(Math.random() < C.reverseChance && clearBehind(C.reverse.clear) ? 'back' : 'circle', tgt);
+      else if (chased && tailTimer > C.tailAfter && chaserShip && !isBig(chaserShip.cls) && (tailClock -= dt) <= 0) {
+        tailClock = 0.5;
+        if (chaserPos.distanceTo(root.position) < C.tailRange && Math.random() < C.tailChance && clearBehind(C.reverse.clear)) startTrick('back', chaserShip);
+      }
+      if (f.state !== 'circle' && f.state !== 'back') return false;
+    }
+    timer -= dt;
+    const who = trickTgt;
+    if (timer <= 0 || !who || who.dead) { trickCool = C.cooldown; endManoeuvre(1); return false; }
+    aimAt(who, who.position.distanceTo(root.position), who.position, dt);
+    desired.copy(aim).sub(root.position).normalize();
+    if (f.state === 'back') { speedMode = 'back'; skipAvoid = true; jink(dt, 0.6); return true; }   // (it checked behind; move() stops it if something turns up)
+    if (timer > C.time - C.slideSeconds) {   // out of the circle first, on the thrusters
+      v1.copy(root.position).sub(who.position).normalize().applyQuaternion(qTmp.copy(root.quaternion).invert());
+      f.ctl.thrustX = clamp(v1.x * 2, -1, 1); f.ctl.thrustY = clamp(v1.y * 2, -1, 1);
+    } else jink(dt, 0.8);
+    return true;
+  }
   function smartStates(dt, dist, p, chased) {
     const C = AI.cover, F = AI.flip, T = AI.thread;
     coverCool -= dt; rechargeCool -= dt; leaveCool -= dt; fleeCool -= dt;
     confined = inStationVoid(ctx, root.position);   // (really inside: the hub or a tunnel, not just close to the outside walls)
     // Pinned against a wall (barely moving while everything is blocked): a burst from the side thrusters shoves it off and swings the nose out.
-    stuckT = (f.speed < 8 && ((f.avoidUrgency || 0) > 0.8 || skipAvoid) && wallK > 0 && !f.drift) ? stuckT + dt : 0;
+    stuckT = (Math.abs(f.speed) < 8 && ((f.avoidUrgency || 0) > 0.8 || skipAvoid) && wallK > 0 && !f.drift) ? stuckT + dt : 0;
     if (stuckT > 0.6) {
       stuckT = 0; f.stats.unstuck = (f.stats.unstuck || 0) + 1;
       root.position.addScaledVector(wallN, 7);
@@ -1167,6 +1223,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.drift && relightWait > 0) { relightWait -= dt; if (relightWait <= 0 || relightSafe()) { relightWait = 0; relight(); } }
     f.velocity.copy(f.vel).add(f.nudge);
     root.position.addScaledVector(f.velocity, dt);
+    // Going backwards: stop if something solid (or the atmosphere) turns up behind.
+    if (!f.drift && f.speed < -4) {
+      v1.copy(f.velocity).multiplyScalar(1.6).add(root.position);
+      if ((ctx.planet && ctx.planet.altitude(v1) < ctx.planet.entryAlt + 60) || ctx.solids.segmentHit(root.position, v1, null) >= 0) {
+        f.speed = Math.min(0, f.speed + 160 * dt); f.stats.backAborts = (f.stats.backAborts || 0) + (f.state === 'back' ? 1 : 0);
+        if (f.state === 'back') { trickCool = AI.circle.cooldown; f.state = 'attack'; timer = 0; }
+      }
+    }
     // Never coast into something: if the drift path hits a solid (or the atmosphere) within 1.6 s, relight.
     if (f.drift) {
       v1.copy(f.velocity).multiplyScalar(1.6).add(root.position);
@@ -1208,6 +1272,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function speedTarget0(dist) {
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
+    if (speedMode === 'back') return -E.maxSpeed * AI.circle.reverse.speed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
     if (cvBrake && f.state === 'attack') return E.minSpeed;
@@ -1240,8 +1305,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function shoot(dt, dist) {
     burstClock = (burstClock + dt) % (E.burstTime + E.burstPause);
     fireCool -= dt; bombCool -= dt;
-    const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : tgt;
-    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt' || f.state === 'siege') || !gunTgt) return;
+    const gunTgt = f.state === 'flip' && flipTarget && !flipTarget.dead ? flipTarget : (f.state === 'circle' || f.state === 'back') && trickTgt && !trickTgt.dead ? trickTgt : tgt;
+    if (!(f.state === 'attack' || f.state === 'ambush' || f.state === 'flip' || f.state === 'brain' || f.state === 'hunt' || f.state === 'siege' || f.state === 'circle' || f.state === 'back') || !gunTgt) return;
     if (gunTgt !== tgt) dist = gunTgt.position.distanceTo(root.position);
     if (f.daze > 0) return;                        // thrown off course: no shot
     if (E.noGuns) return;                          // a destroyer: turrets only (turrets.js)

@@ -49,8 +49,11 @@ lp.axes[2] = 0; lp.axes[3] = -1;
 for (let i = 0; i < 60; i++) input.update(controls, 1 / 60);
 check('left stick forward raises throttle', controls.throttle > 0.4 && controls.pitch === 0, `(throttle=${controls.throttle.toFixed(2)})`);
 lp.axes[3] = 1;
+for (let i = 0; i < 65; i++) input.update(controls, 1 / 60);
+check('left stick back lowers throttle, and it catches at zero', controls.throttle === 0);
 for (let i = 0; i < 120; i++) input.update(controls, 1 / 60);
-check('left stick back lowers throttle', controls.throttle === 0);
+check('keep pulling back = reverse', controls.throttle === -0.5);
+controls.throttle = 0;
 lp.axes[3] = 0; input.update(controls, 0.016);
 
 // Right stick: pitch and yaw

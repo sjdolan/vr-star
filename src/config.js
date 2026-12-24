@@ -43,6 +43,8 @@ export const CONFIG = {
   flight: {
     idleSpeed: 0,           // speed at zero throttle (0 = the ship coasts to a stop)
     minSpeed: 40,           // "crawling": at or below this the ship turns worst (cornering), it is the launch speed, and boost from a standstill builds on it
+    reverseMax: 0.5,        // the throttle goes this far below zero: full reverse = this share of top speed (the boost then pushes backwards too)
+    throttleCatch: 0.3,     // seconds the throttle catches at zero on its way through, so you can still just stop
     launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
@@ -823,6 +825,18 @@ export const CONFIG = {
       minDist: 130, maxDist: 380, minSpeed: 45,
       time: 3.2, cooldown: 5, chance: 0.1,
       behindChance: 0.4, behindDeg: 110, behindMin: 70,   // target more than behindDeg off the nose, 70-380 m away: this chance per decision (0.35 s) to flip round on the drift
+    },
+    // Circle breaker (fighter.js breakCircle): two fighters chasing each other round and round, neither able to shoot. After `after` seconds of that
+    // (x byLevel for AI level 1-5, +- vary) it either cuts the engine, slides out and shoots back on the drift, or brakes into reverse so the other overshoots.
+    // Fighters only; Ace and Hunter pilots, not the neural ones.
+    circle: {
+      on: true,
+      after: 5, vary: 0.25, byLevel: [1.8, 1.3, 1, 0.8, 0.6],
+      range: 450, offDeg: 40, foeOffDeg: 25,        // a circle: closer than this, target this far off my nose, me this far off its nose
+      time: 3.6, slideSeconds: 0.8, cooldown: 4,    // the drift: how long, how long the thrusters push it out of the circle, seconds before the next trick
+      reverseChance: 0.5,                           // how often it reverses instead (only with clear space behind it)
+      tailAfter: 2.5, tailRange: 220, tailChance: 0.25,   // someone sitting this close on its tail this long: chance (per 0.5 s) to brake into reverse
+      reverse: { time: 3.6, speed: 0.5, clear: 220 },     // seconds, share of top speed, metres that must be free behind it
     },
     // Thread: dive through the hole of an arch to shake a pursuer.
     thread: {

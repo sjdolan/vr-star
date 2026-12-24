@@ -16,7 +16,7 @@ Tip: bookmark the page so you can open it again quickly.
 | Control | What it does |
 |---|---|
 | **Right thumbstick** | Steer: push forward = nose down, pull back = nose up, left / right = turn |
-| **Left thumbstick** | Up / down = throttle up / down (it stays where you leave it), left / right = roll |
+| **Left thumbstick** | Up / down = throttle up / down (it stays where you leave it; below zero = reverse), left / right = roll |
 | **Grips (squeeze)** | Thrusters: left grip slides left, right grip slides right (squeeze harder = stronger) |
 | **Y / X (hold)** | Thrusters: slide up / down |
 | **Left trigger** | Afterburner boost while held |
@@ -58,7 +58,7 @@ Open the address it prints (usually http://localhost:5173). The VR button will s
 
 | Key | Action |
 |---|---|
-| W / S | Throttle up / down |
+| W / S | Throttle up / down (below zero = reverse) |
 | Space | Boost |
 | V | Drift mode on / off |
 | Arrow keys, or drag the mouse | Pitch and yaw |
@@ -130,6 +130,12 @@ scripts/             test for the controller mapping
 ```
 
 All art is made from code: there are no model or image files, and all names and designs are original.
+
+## Reverse
+
+Pull the throttle back past zero and the ship flies backwards, up to half of its top speed (`flight.reverseMax`). The throttle catches at zero for a moment (`flight.throttleCatch`), so you can still just stop. A two-note beep tells you when it goes into reverse and another when it comes out, and the FLIGHT panel shows REVERSE. The boost pushes whichever way the throttle is set, whatever the ship is doing.
+
+Enemy fighters that end up circling with you break it off after about five seconds: they cut the engine and shoot back on the drift, or brake into reverse so that you overshoot. Numbers: `ai.circle`.
 
 ## Drift mode
 
