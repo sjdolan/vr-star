@@ -112,7 +112,8 @@ export const CONFIG = {
   cornering: {
     enabled: true,
     slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
-    cornerFrac: 0.4,        // full turn rate is back at this share of the way from min to max speed (the "corner speed")
+    slowFrac: 0.18,         // ...and that worst turning ends at the ship's lowest speed, or at this share of its top speed if that is less
+    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the throttle arc
   },
 
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
@@ -864,7 +865,7 @@ export const CONFIG = {
     strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },
     gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much (x the difficulty level's `aim`)
     aimLooseDeg: 2.5,      // ...plus this much for every AI at every level (22 Dec: Stephen wanted to die a little more slowly). Bigger = more misses
-    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
+    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875, fightFrac: 0.4 },   // turning fight: from fromDeg off the nose it eases off (all the way at fullDeg), so it turns tighter, but no slower than fightFrac of the way from its lowest to its top speed
     pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
     jinkInterval: 0.45,
     // HUNTER personality (lobby: P / pad X / click the pilot name): the test bot as an AI pilot. Works a stick like yours (your Rhythm-mode rates),
@@ -1391,6 +1392,7 @@ export const CONFIG = {
       notchDeg: 0.45,                                // how far the zero mark sticks out on each side
       labelDeg: 4.8, labelGapDeg: 6,                 // width of the word under it, and how far below the arc
       color: '#e8f4ff', reverseColor: '#ffd34a', opacity: 0.9, emptyOpacity: 0.18,
+      turnColor: '#3affb0', turnOff: 0.45,           // the two full-turning marks: green while the ship is fast enough for its full turn rate, else white and this faint
     },
     hitDirection: {
       seconds: 1.0,          // how long it shows

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createFlight } from '../src/ship/flight.js';
 import { CONFIG } from '../src/config.js';
 import { stepThrottle } from '../src/input/throttle.js';
+import { cornerSpeed, turnMul } from '../src/ship/cornering.js';
 import { throttleSteps } from '../src/ship/throttleArc.js';
 let fails = 0;
 const ok = (name, pass, extra = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!pass) fails++; };
@@ -47,6 +48,11 @@ for (const [name, rate] of [['Quest', CONFIG.xr.throttleRate], ['PC', CONFIG.des
   while (t < 10 && s.velSpeed < F.maxSpeed * 0.9) { stepThrottle(c, rate, 1 / 60); f.update(1 / 60, c); t += 1 / 60; }
   ok(`${name}: stop to 90% speed in under 2 s`, t < 2, t.toFixed(2));
 }
+// Turning: full rate from a third of top speed, and so well before full reverse (Stephen, 24 Dec)
+const corner = cornerSpeed(F.maxSpeed), tm = (v) => turnMul(v, F.minSpeed, F.maxSpeed);
+ok('full turning from a third of top speed', Math.abs(corner / F.maxSpeed - 0.33) < 0.01 && tm(corner) === 1 && tm(corner * 0.9) < 1 && tm(0) === CONFIG.cornering.slowMul, corner.toFixed(0));
+ok('and in reverse with throttle to spare', tm(-F.maxSpeed * F.reverseMax * 0.7) === 1);
+ok('an AI ship (higher lowest speed) turns by the same rule', [0, 15, 30, 36.3, 60].every((v) => Math.abs(turnMul(v, 40, 110) - turnMul(v, 20, 110)) < 0.02) && turnMul(0, 40, 110) === CONFIG.cornering.slowMul);
 // The throttle arc on the head-up display: full ahead and full reverse fill it, zero is empty, a touch of throttle always shows
 const A = CONFIG.hud.throttleArc, n = (t) => throttleSteps(t, A.step);
 ok('throttle arc: right number of steps', n(1) === 20 && n(-F.reverseMax) === -10 && n(0) === 0 && n(0.01) === 1 && n(-0.01) === -1);
