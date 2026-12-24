@@ -257,7 +257,7 @@ export function createRun(ctx) {
       }
       if (!out.victory) {
         data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
-        if (node.kind === 'boss' && R.fleet.bossShip) { const ks = shuffled(run.shipsForSale()); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship (no room for it? you may swap one of yours)
+        if (node.kind === 'boss' && R.fleet.bossShip) { const ks = shuffled(run.shipsForSale().filter((k) => R.fleet.bossShips.includes(k))); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship (no room for it? you may swap one of yours)
       }
       if (out.victory) out.fleet.push(...finishRun(true)); else save();
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on

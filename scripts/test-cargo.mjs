@@ -70,7 +70,7 @@ for (const kind of kinds) {
     await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/cargo-raid.png` });
     const m0 = (await state()).money;
     await p.evaluate(() => { const c = window.__vrstar, f = c.objective.state.frs.find((x) => x.cargo === 'TECH'); for (let i = 0; i < 5; i++) f.hit(99999, f.position, { source: c.player }); });
-    await p.waitForTimeout(500); const m1 = (await state()).money; ok(m1 - m0 >= 300, `TECH shot by you pays its full cargo (+${m1 - m0})`);
+    await p.waitForTimeout(500); const m1 = (await state()).money; ok(m1 - m0 >= 210, `TECH shot by you pays its full cargo (+${m1 - m0})`);
     // the other two reach the gate
     await p.evaluate(() => { for (const f of window.__vrstar.objective.state.frs) if (!f.dead) { f.position.copy(f.route[f.route.length - 1]); } });
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'one down, two escaped -> win: ' + s.result);
