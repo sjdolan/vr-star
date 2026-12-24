@@ -22,8 +22,8 @@ const merge = (list, scale) => { const g = mergeGeometries(list.map((x) => { con
 
 export function createGuns(ctx, s, paint, group) {
   const K = s.guns, U = s.hullGuns, list = [], TEAM = 'station', SELF = { team: TEAM }, WHITE = new THREE.Color(1, 1, 1);
-  const lasers = createEnemyLasers(ctx.scene, { boltColor: K.color, boltSpeed: K.boltSpeed, boltLife: K.boltLife, damage: 1 });
-  const quick = createEnemyLasers(ctx.scene, { boltColor: U.color, boltSpeed: U.boltSpeed, boltLife: U.range / U.boltSpeed * 1.15, damage: 1 });
+  const lasers = createEnemyLasers(ctx, { boltColor: K.color, boltSpeed: K.boltSpeed, boltLife: K.boltLife, damage: 1 });
+  const quick = createEnemyLasers(ctx, { boltColor: U.color, boltSpeed: U.boltSpeed, boltLife: U.range / U.boltSpeed * 1.15, damage: 1 });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3(), sc = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color(), eyeCol = new THREE.Color(K.color);
   let base = null, head = null, eye = null, lastBeat = null, lastHalf = null, seenFor = 0, dying = -1;
   const api = { list, lasers, onDown: null, add, addHull, ready, update, silence, end };
