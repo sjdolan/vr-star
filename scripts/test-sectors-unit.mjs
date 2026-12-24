@@ -49,7 +49,7 @@ R.sectors.forEach((sec, si) => {
   for (const kind of [...Object.keys(R.missions).filter((k) => !R.missions[k].boss), 'boss']) {
     const M = missionDef(kind, sec), bare = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99), sp = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99, squad);
     const on = sp.lobby.slots.filter((x) => x.on), foes = (s) => s.lobby.slots.filter((x) => x.on && x.team === 2);
-    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.length * R.standing.bossHelp.ships.length) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
+    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.length * R.standing.bossHelp.max) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
     if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
     if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
     if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
@@ -62,8 +62,8 @@ R.sectors.forEach((sec, si) => {
 // Help in a boss fight: other factions only, from the second sector on, at +2 or more; the ships wait outside the mission's own slots
 {
   const help = (si, authority, syndicate) => { const sp = missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, { authority, syndicate }); return { got: sp.help.map((h) => `${h.faction} ${h.chance}`).join(), held: sp.lobby.slots.filter((x) => /^help/.test(x.hold || '') && x.team === 1).length, bosses: sp.lobby.slots.filter((x) => x.hold && !/^help/.test(x.hold)).length }; };
-  for (const [si, a, y, want] of [[0, 5, 5, ''], [1, 0, 0, ''], [1, 1.5, -2, ''], [1, 0, 3, 'syndicate 0.45,syndicate 0.45'], [1, 2.5, 5, 'authority 0.3,syndicate 0.6'], [2, 5, 1, ''], [2, 5, 2, 'syndicate 0.3,syndicate 0.3'], [3, 4, 0, 'authority 0.6,authority 0.6']]) {
-    const h = help(si, a, y); if (h.got !== want || h.held !== (want ? 4 : 0)) fail(`help in sector ${si + 1} at authority ${a}, syndicate ${y}: "${h.got}", ${h.held} ships`);
+  for (const [si, a, y, want] of [[0, 5, 5, ''], [1, 0, 0, ''], [1, 1.5, -2, ''], [1, 0, 3, 'syndicate 0.45'], [1, 2.5, 5, 'authority 0.3,syndicate 0.6'], [2, 5, 1, ''], [2, 5, 2, 'syndicate 0.3'], [3, 4, 0, 'authority 0.6']]) {
+    const h = help(si, a, y); if (h.got !== want || h.held !== (want ? want.split(',').length * R.standing.bossHelp.max : 0)) fail(`help in sector ${si + 1} at authority ${a}, syndicate ${y}: "${h.got}", ${h.held} ships`);
     if (h.bosses !== help(si, si === 2 ? a : 0, si === 0 ? y : 0).bosses) fail(`sector ${si + 1}: help pushed out one of the boss's own waves`);
   }
   console.log('help:', bossHelpText(R.sectors[1], 1, { authority: 2, syndicate: 3 }));

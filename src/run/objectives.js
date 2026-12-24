@@ -306,19 +306,18 @@ export function createObjectives(ctx, { scene, ship }) {
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
     if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
   }
-  // Friends in other factions (CONFIG.run.standing.bossHelp): every minute each of them may send its fighters; the first who does, comes.
+  // Friends in other factions (CONFIG.run.standing.bossHelp): every minute each one that has not come yet may send its fighters; the first who does, comes.
   function bossHelp() {
     if (!cur.help.length || cur.t < cur.helpAt) return;
     cur.helpAt += CONFIG.run.standing.bossHelp.every;
-    const asked = new Set(), order = cur.help.slice().sort(() => Math.random() - 0.5);
-    for (const h of order) {
-      if (asked.has(h.faction)) continue;   // (one roll for each faction)
-      asked.add(h.faction);
+    const H = CONFIG.run.standing.bossHelp;
+    for (const h of cur.help.slice().sort(() => Math.random() - 0.5)) {
       if (Math.random() >= h.chance) continue;
-      cur.help.splice(cur.help.indexOf(h), 1);
-      releaseGroup(h.group, 'help', '');
+      cur.help.splice(cur.help.indexOf(h), 1);   // (each faction comes once)
+      const n = Math.max(H.min, Math.min(H.max, Math.round(enemies().length / H.perFoes)));
+      releaseGroup(h.group, 'help', '', n);
       const F = CONFIG.factions[h.faction];
-      say(`${F.short} FIGHTERS JOIN YOU`, '#7dff9a', 4);
+      say(`${n} ${F.short} SHIP${n === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);
       ctx.entities.emit('radio', { speaker: `${F.short} RELIEF`, text: HELP_CALL[h.faction], color: '#7dff9a', voice: 'wing' });
       return;
     }
@@ -343,8 +342,8 @@ export function createObjectives(ctx, { scene, ship }) {
     say(s.intro || '', '#ffd34a', 4);
   }
   ctx.entities.on('enemyDestroyed', () => { if (cur) cur.kills = (cur.kills || 0) + 1; });
-  function releaseGroup(name, from, msg) {
-    const fs = ctx.fighters.all.filter((f) => f.held && f.held.group === name);
+  function releaseGroup(name, from, msg, max = Infinity) {
+    const fs = ctx.fighters.all.filter((f) => f.held && f.held.group === name).slice(0, max);
     const w = cur.ward && !cur.ward.dead ? cur.ward : null;
     const bossShip = from === 'boss' && cur.bosses ? cur.bosses.find((b) => !b.dead && !b.out) : null;
     const cen = bossShip ? bossShip.position : from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;

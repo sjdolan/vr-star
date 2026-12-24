@@ -81,7 +81,7 @@ export function bossHelpers(sectorDef, sectorIdx, standing) {
 }
 export function bossHelpText(sectorDef, sectorIdx, standing) {
   const hs = bossHelpers(sectorDef, sectorIdx, standing);
-  return hs.length ? `May send you help, each minute: ${hs.map((h) => `${CONFIG.factions[h.faction].short} (${Math.round(100 * h.chance)}%)`).join(', ')}` : '';
+  return hs.length ? `May send you help, once each: ${hs.map((h) => `${CONFIG.factions[h.faction].short} (${Math.round(100 * h.chance)}%)`).join(', ')}` : '';
 }
 
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
@@ -174,10 +174,10 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   // Help on call (standing.bossHelp): extra slots beyond the mission's own, held back until a roll brings them in (objectives.js bossHelp).
   const help = [];
   if (M.boss) {
-    const H = R.standing.bossHelp, from = bossHelpers(sectorDef, sectorIdx, standing);
-    for (let k = 0; from.length && k < H.arrivals; k++) {
-      const h = from[k % from.length], group = `help${k + 1}`;
-      H.ships.forEach((s, i) => { const x = factionShip(s, h.faction); slots.push({ on: true, ship: x.ship, faction: x.faction || h.faction, team: 1, pilot: 'ace', lives: R.allyLives, level: H.level, defector: true, hold: group, name: `${CONFIG.factions[h.faction].short} RELIEF ${k * H.ships.length + i + 1}` }); });
+    const H = R.standing.bossHelp;
+    for (const h of bossHelpers(sectorDef, sectorIdx, standing)) {
+      const x = factionShip(H.ship, h.faction), group = `help-${h.faction}`;
+      for (let i = 0; i < H.max; i++) slots.push({ on: true, ship: x.ship, faction: x.faction || h.faction, team: 1, pilot: 'ace', lives: R.allyLives, level: H.level, defector: true, hold: group, name: `${CONFIG.factions[h.faction].short} RELIEF ${i + 1}` });
       help.push({ group, ...h });
     }
   }
