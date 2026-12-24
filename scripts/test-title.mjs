@@ -26,7 +26,7 @@ s = await press('Escape'); ok(s.paused && s.cal === 'closed', '...and comes back
 s = await press('Escape'); ok(!s.paused, 'Esc resumes');
 // fly the lesson: steer at the ring, the rock or the fighter's lead marker; fire on the beat (or mash, when told to)
 const seen = await p.evaluate(() => {
-  const c = window.__vrstar, pad = window.__pad, V = c.ship.position.constructor, v = new V(), seen = []; let k = -1, held = 0, n = 0;
+  const c = window.__vrstar, pad = window.__pad, V = c.ship.position.constructor, v = new V(), seen = []; let k = -1, held = 0, n = 0, drifted = false, reversed = false, tricked = false, turned = false;
   const set = (i, x) => { pad.buttons[i].value = x; pad.buttons[i].pressed = x > 0.5; }, stick = (x) => (Math.abs(x) < 0.02 ? 0 : Math.sign(x) * (0.15 + 0.85 * Math.min(1, Math.abs(x) * 2.2)));
   for (; n < 240 * 60 && c.game.state === 'playing'; n++) window.__step(1, () => {
     const st = c.objective.tutorial.step, aim = c.objective.aims()[0], t = c.targeting.selected; if (st && seen[seen.length - 1] !== st) seen.push(st);
@@ -35,13 +35,20 @@ const seen = await p.evaluate(() => {
     const x = Math.atan2(v.x, -v.z), y = Math.atan2(v.y, Math.hypot(v.x, v.z)), d = v.length();
     pad.axes[2] = stick(x); pad.axes[3] = stick(y); pad.axes[1] = c.controls.throttle > (Math.abs(x) > 0.6 || (!aim && d < 180) ? 0.4 : 0.8) ? 0.5 : -0.5;
     set(6, st === 'boost' ? 1 : 0);
+    if (st === 'slide' && aim) {   // nose level, thrusters only
+      set(15, v.x > 3 ? 1 : 0); set(14, v.x < -3 ? 1 : 0); set(12, v.y > 3 ? 1 : 0); set(13, v.y < -3 ? 1 : 0); pad.axes[2] = pad.axes[3] = 0;
+    } else for (const i of [12, 13, 14, 15]) set(i, 0);
+    const F = c.flight.state; if (F.drift) drifted = true; if (F.speed < -10) reversed = true; if (c.fighters.all.some((f) => f.state === 'circle')) tricked = true;
+    set(1, st === 'drift' && n % 20 < 4 && F.drift === (c.targets.filter((o) => o.ore).length === 0) ? 1 : 0);   // engine off for the rock behind, on again after
+    if (st === 'reverse') { if (F.speed < -40) turned = true; pad.axes[1] = turned ? -1 : 1; pad.axes[2] = pad.axes[3] = 0; }
     const ck = c.rhythm.clock(), beat = Math.floor((ck.m - ck.t0) / ck.spb);
     if (st === 'jam') set(7, n % 8 < 4 ? 1 : 0); else if (c.rhythm.started && beat !== k && beat >= 0 && st !== 'listen') { k = beat; held = 5; set(7, 1); } else if (--held <= 0) set(7, 0);
   });
-  return { seen, secs: Math.round(n / 60), state: c.game.state, hull: c.player.defenses.hullFraction, done: localStorage.getItem('vrstar.tutorialDone'), rocks: c.targets.filter((t) => t.ore).length };
+  return { seen, drifted, reversed, tricked, secs: Math.round(n / 60), state: c.game.state, hull: c.player.defenses.hullFraction, done: localStorage.getItem('vrstar.tutorialDone'), rocks: c.targets.filter((t) => t.ore).length };
 });
 console.log(JSON.stringify(seen));
-ok(seen.seen.join() === 'listen,fire,steer,boost,rocks,jam,fight', 'every step of the lesson comes up in order');
+ok(seen.seen.join() === 'listen,fire,steer,boost,slide,rocks,jam,drift,reverse,fight', 'every step of the lesson comes up in order');
+ok(seen.drifted && seen.reversed && seen.tricked, 'it drifted and reversed, and the trainer drifted back');
 ok(seen.state === 'title' && seen.done === '1' && seen.hull === 1 && !seen.rocks, 'it ends unhurt on the title screen, marked as done, with nothing left behind');
 ok(!errs.length, `no page errors ${errs.slice(0, 2)}`);
 await b.close(); process.exit(fails ? 1 : 0);
