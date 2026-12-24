@@ -26,16 +26,17 @@ const launch = async (sec, row, col = 0) => {
   await ev(() => { window.__vrstar.player.hit = () => {}; });
 };
 const route = () => ev(() => { const c = window.__vrstar, o = c.objective.state, P = c.planet; let prev = c.ship.position, clear = 0; const alts = [], legs = []; for (const g of o.gates) { alts.push(Math.round(P.altitude(g.pos))); legs.push(Math.round(g.pos.distanceTo(prev))); if (c.solids.blocked(g.pos, g.radius) || (prev !== c.ship.position && c.solids.segmentHit(prev, g.pos, null) >= 0)) { clear++; c.__hit = [alts.length - 1, c.solids.blocked(g.pos, g.radius), Math.round(prev.distanceTo(c.ship.position))]; } prev = g.pos; } return { alts, legs, blocked: clear, hit: c.__hit, limit: Math.round(o.limit), burn: P.damageAlt, map: c.run.data && c.map && c.map.id }; });
-for (const [sec, row, col] of [[0, 2, 0], [0, 3, 1], [2, 2, 1], [3, 1, 0]]) { await launch(sec, row, col); const r = await route(); ok(r.alts.length === 14 && Math.min(...r.alts) >= r.burn + 25 && !r.blocked, `sector ${sec + 1} row ${row}: ` + JSON.stringify(r)); }
+for (const [sec, row, col] of [[0, 2, 0], [0, 3, 1], [2, 2, 1], [3, 1, 0]]) { await launch(sec, row, col); const r = await route(); ok(r.alts.length === 14 && Math.min(...r.alts) >= r.burn + 15 && !r.blocked, `sector ${sec + 1} row ${row}: ` + JSON.stringify(r)); }
 
 await launch(0, 2); await shot('start');
 // at = a height over the burn line, beside the way to the next marker
 const place = (k) => ev((k) => { const c = window.__vrstar, P = c.planet, o = c.objective.state, u = P.up(c.ship.position, c.ship.position.clone()); c.ship.position.addScaledVector(u, P.damageAlt + k - P.altitude(c.ship.position)); o.prev.copy(c.ship.position); }, k);
-const hold = async (k, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { await place(k); await wait(80); } };
+const clock = () => ev(() => window.__vrstar.objective.state.t);
+const hold = async (k, ms) => { const t0 = await clock(), w0 = Date.now(); while ((await clock()) - t0 < ms / 1000 && Date.now() - w0 < 40000) { await place(k); await wait(60); } };   // (game time: a busy machine runs slow)
 const seen = () => ev(() => { const c = window.__vrstar; return { unseen: !!c.player.unseen, on: c.fighters.all.filter((f) => f.active && !f.held && !f.dead && f.target === c.player).length, up: c.fighters.all.filter((f) => f.active && !f.held && !f.dead).length }; });
-await hold(500, 4500); let s = await seen(); ok(!s.unseen && s.up >= 4 && s.on >= 2, 'up high: they hunt you ' + JSON.stringify(s));
-await hold(90, 4500); s = await seen(); ok(s.unseen && s.on === 0, 'low: they lost you ' + JSON.stringify(s)); await shot('hidden');
-await ev(() => window.__vrstar.entities.emit('fire', { linked: true })); await hold(120, 700); s = await seen(); ok(!s.unseen, 'a shot gives you away'); for (let i = 0; i < 12 && !s.unseen; i++) { await hold(120, 1000); s = await seen(); } ok(s.unseen, 'and then they lose you again');
+await hold(500, 6500); let s = await seen(); ok(!s.unseen && s.up >= 4 && s.on >= 2, 'up high: they hunt you ' + JSON.stringify(s));
+await hold(45, 4500); s = await seen(); ok(s.unseen && s.on === 0, 'low: they lost you ' + JSON.stringify(s)); await shot('hidden');
+await ev(() => window.__vrstar.entities.emit('fire', { linked: true })); await hold(45, 700); s = await seen(); ok(!s.unseen, 'a shot gives you away'); for (let i = 0; i < 12 && !s.unseen; i++) { await hold(45, 1000); s = await seen(); } ok(s.unseen, 'and then they lose you again');
 await hold(500, 700); s = await seen(); ok(!s.unseen, 'out in the open they see you');
 // through the markers: a jump from just before to just behind each
 const through = (off = 0) => ev((off) => { const c = window.__vrstar, o = c.objective.state, g = o.gates[o.next], side = c.planet.up(g.pos, g.pos.clone()).cross(g.normal).normalize().multiplyScalar(off); o.prev.copy(g.pos).addScaledVector(g.normal, -15).add(side); c.ship.position.copy(g.pos).addScaledVector(g.normal, 5).add(side); return o.next; }, off);

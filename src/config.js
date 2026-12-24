@@ -1198,12 +1198,14 @@ export const CONFIG = {
                   script: { type: 'assault', apart: 260, gunNear: 170, perPart: 40, corePay: 150, perfectCore: 1, escapeTime: 20, escapeFar: 620, escapeFarOpen: 380, blastLeaves: 0.2,
                             waves: [{ group: 'b', from: 'behind', msg: 'SHIELD DOWN! FIGHTERS!' }] } },
       // --- Phase 8: the PLANET DIVE (run/dive.js says what each number does). Always over a world with an atmosphere (places.planet). ---
-      dive:     { danger: 3, solo: true, label: 'PLANET DIVE', blurb: 'too many to fight: hide in the atmosphere and follow the markers to the escape point', info: 'you alone v 7 hunters. Low = hidden, too low = burning. Best in a light, fast ship', bonus: 260, allies: [],
-                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
-                         ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
-                  script: { type: 'dive', alts: [0.7, 0.4, 0.25, 1.4, 1.4, 0.35, 0.2, 0.3, 1.4, 1.5, 1.4, 0.2, 0.12, 0.25], hideTo: 0.45, leg: 620, bendDeg: 24, radius: 34, exitRadius: 60, pace: 130, spare: 15,
-                            loseAfter: 1.5, flashSeconds: 3, sink: 20, boostBack: 0.35, shadowAbove: 260, shadowSpread: 160, shadowSpeed: 2, perGate: 15,
-                            waves: [{ group: 'a', at: 1.5, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
+      dive:     { danger: 4, solo: true, label: 'PLANET DIVE', blurb: 'too many to fight: hide in a thin band of the atmosphere and follow the markers to the escape point', info: 'you alone v 7 hunters who shoot straight. Stay between the red and the blue; dodge on the thrusters', bonus: 260, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a', minLevel: 2, maxLevel: 2 }], ['talon', 'hunter', null, { hold: 'a', minLevel: 2, maxLevel: 2 }], ['kestrel', 'ace', null, { hold: 'a', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'a', minLevel: 2, maxLevel: 2 }],
+                         ['talon', 'ace', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }]],
+                  // window = how tall the safe band is (metres over the burn) at the first and at the last marker. climbs = which markers lie up in the open, and how high
+                  // (1 = the top of the atmosphere). hunters: aimLoose = their extra wobble (everyone else's is ai.aimLooseDeg), floor = how far over the band they dare to come
+                  script: { type: 'dive', markers: 14, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 9: 1.4, 10: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
+                            loseAfter: 1.5, flashSeconds: 3, sink: 10, boostBack: 0.35, shadowAbove: 200, shadowSpread: 160, shadowSpeed: 2, perGate: 15, hunters: { aimLoose: 1.5, floor: 60 },
+                            waves: [{ group: 'a', at: 4, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
       // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
       sosPilot: { danger: 2, label: 'DISTRESS CALL', blurb: 'fly through the beacon to jump-start the pilot, then get them out alive', bonus: 160,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
