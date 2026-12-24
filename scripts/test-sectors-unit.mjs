@@ -15,7 +15,7 @@ R.sectors.forEach((sec, si) => {
   if (!R.missions[sec.boss]) fail(`boss missing ${sec.id}`);
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id, 'beaten_' + sec.id]) if (!STORY[id]) fail('story ' + id);
   const m = makeSector(sec, makeRng(42 + si), si);
-  if (m.rows.length !== sec.rows + 1 || sec.levels.length > sec.rows) fail(`${sec.id}: ${m.rows.length - 1} rows before the boss`);
+  if (m.rows.length !== sec.rows + 2 || sec.levels.length > sec.rows) fail(`${sec.id}: ${m.rows.length - 1} rows before the boss`);
   const kinds = new Set();
   for (const row of m.rows) for (const n of row) {
     kinds.add(n.kind);
@@ -59,6 +59,14 @@ R.sectors.forEach((sec, si) => {
   }
   console.log(`squad of six, ${sec.id}: ${lines.join(', ')}`);
 });
+// Every way to a boss goes through its trader, with a mission (never the other trader) before it
+{
+  for (let seed = 1; seed <= 400; seed++) R.sectors.forEach((sec, i) => {
+    const { rows, boss } = makeSector(sec, makeRng(seed), i), last = rows[rows.length - 2], before = rows[rows.length - 3];
+    if (rows.length !== sec.rows + 2 || last.length !== 1 || last[0].kind !== 'trader' || last[0].next.join() !== boss.id || boss.row !== rows.length - 1) fail(`${sec.id}: no trader before the boss`);
+    if (before.some((n) => n.next.join() !== last[0].id || n.kind === 'trader')) fail(`${sec.id}: a way round the trader, or two in a row`);
+  });
+}
 // Help in a boss fight: other factions only, from the second sector on, at +2 or more; the ships wait outside the mission's own slots
 {
   const help = (si, authority, syndicate) => { const sp = missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, { authority, syndicate }, () => 0.99); return { ready: sp.help.reduce((n, x) => n + x.ships, 0), got: sp.help.map((h) => `${h.faction} ${h.chance}`).join(), held: sp.lobby.slots.filter((x) => /^help/.test(x.hold || '') && x.team === 1).length, bosses: sp.lobby.slots.filter((x) => x.hold && !/^help/.test(x.hold)).length }; };
