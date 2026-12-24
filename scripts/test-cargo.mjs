@@ -28,14 +28,22 @@ for (const kind of kinds) {
   let s = await state();
   ok(s.game === 'playing' && s.active, kind + ' launched');
   if (kind === 'escort') {
+    // a quiet start: nobody there for ten seconds, then the first group arrives and a wingman says so
+    ok(s.foes === 0 && s.held === 7, `quiet start: ${s.foes} enemies, ${s.held} to come`);
+    await p.evaluate(() => { const c = window.__vrstar; window.__said = []; if (!window.__hear) { window.__hear = true; c.entities.on('radio', (e) => window.__said.push(e.speaker + ': ' + e.text)); } });
+    if (s.t < 9) { await p.evaluate(() => { window.__vrstar.objective.state.t = 9; }); }
+    ok((await state()).foes === 0, 'still nobody after 9 s'); s = await waitFor((x) => x.foes > 0, 15000);
+    ok(s.foes > 0 && s.t >= 10 && s.held === 4, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
+    await waitFor(() => false, 6000); const said = await p.evaluate(() => window.__said);
+    ok(said.some((x) => /(ahead|behind|left|right|above|below|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, w = o.ward; return { cls: w && w.cls, name: w && w.name, route: w && w.route && w.route.length, len: Math.round(o.routeLen), speed: Math.round(w.speed), allyGuards: c.fighters.all.filter((f) => f.active && f.team === c.player.team && f.guard === w).length, d: Math.round(w.position.distanceTo(c.ship.position)) }; });
     console.log(JSON.stringify(r));
     ok(r.cls === 'freighter' && r.route === 2, 'freighter on its route');
     ok(r.allyGuards >= 1, 'wingman guards the freighter');
     const p0 = await p.evaluate(() => window.__vrstar.objective.state.ward.position.clone());
-    await p.waitForTimeout(4000);
+    const t0 = (await state()).t; await waitFor((x) => x.t >= t0 + 4);   // (mission seconds: a slow machine runs behind the wall clock)
     const moved = await p.evaluate((p0) => { const w = window.__vrstar.objective.state.ward; return Math.round(w.position.distanceTo(p0)); }, p0);
-    ok(moved > 60, 'freighter flies its route (moved ' + moved + ' m in 4 s)');
+    ok(moved > 60, 'freighter flies its route (moved ' + moved + ' m in 4 mission seconds)');
     await p.screenshot({ path: `${out}/cargo-escort.png` });
     await p.evaluate(() => { window.__vrstar.objective.state.t = 33; }); await p.waitForTimeout(800);
     s = await state(); ok(s.held === 2, 'wave a released ahead of the freighter (held ' + s.held + ')');
@@ -47,7 +55,7 @@ for (const kind of kinds) {
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'freighter jumped with only the wingman defending -> still a win: ' + s.result);
     const lowPay = s.money - m0;
     await backToMap();
-    await launch(kind); await p.waitForTimeout(2500); await protect();
+    await launch(kind); await p.waitForTimeout(2500); await protect(); await p.evaluate(() => { window.__vrstar.objective.state.t = 10; }); await waitFor((x) => x.foes > 0);
     const m1 = (await state()).money;
     await shootRaider(true); await p.waitForTimeout(300); await toGate();
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'you shot a raider, freighter jumped -> win: ' + s.result);

@@ -45,8 +45,17 @@ for (const kind of kinds) {
   if (kind === 'holdline') {
     const r = await p.evaluate(() => { const c = window.__vrstar; const g = c.objective.state.guard; return { guard: !!g, cls: g && g.cls }; });
     ok(r.guard && r.cls === 'corvette', 'guard corvette found');
-    ok(s.held === 4 && s.scripted, `waves held (${s.held})`);
-    await p.evaluate(() => { window.__vrstar.objective.state.t = 26; }); await p.waitForTimeout(800);
+    ok(s.scripted, 'scripted');
+    // a quiet start: nobody there for ten seconds, then the first group arrives and a wingman says so
+    ok(s.foes === 0 && s.held === 6, `quiet start: ${s.foes} enemies, ${s.held} to come`);
+    await p.evaluate(() => { const c = window.__vrstar; window.__said = []; if (!window.__hear) { window.__hear = true; c.entities.on('radio', (e) => window.__said.push(e.speaker + ': ' + e.text)); } });
+    if (s.t < 9) { await p.evaluate(() => { window.__vrstar.objective.state.t = 9; }); }
+    ok((await state()).foes === 0, 'still nobody after 9 s'); s = await waitFor((x) => x.foes > 0, 15000);
+    ok(s.foes > 0 && s.t >= 10 && s.held === 4, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
+    await waitFor(() => false, 6000); const said = await p.evaluate(() => window.__said);
+    ok(said.some((x) => /(ahead|behind|left|right|above|below|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
+    ok((await p.evaluate(() => window.__vrstar.objective.state.timeLeft)) > 75, 'the clock waited for them');
+    await p.evaluate(() => { window.__vrstar.objective.state.t = 36; }); await p.waitForTimeout(800);
     s = await state(); ok(s.held === 2, 'wave 2 released (held ' + s.held + ')');
     await p.screenshot({ path: `${out}/mission-holdline-wave2.png` });
     await p.evaluate(() => { window.__vrstar.objective.state.timeLeft = 0.2; });

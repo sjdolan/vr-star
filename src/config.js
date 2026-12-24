@@ -1197,6 +1197,7 @@ export const CONFIG = {
                   easy: { foes: [['bassdrop', 'ace'], ['kestrel', 'ace']], blurb: 'you + wingman v a heavy bomber and its light escort' } },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
+      // script.quiet = { seconds, from, msg }: nobody to fight at the start. The first enemies arrive after that long, as a wave of their own (Hold the Line's clock waits for them)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
       ambush:   { danger: 2, label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 210, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
@@ -1206,7 +1207,7 @@ export const CONFIG = {
       holdline: { danger: 3, label: 'HOLD THE LINE', blurb: 'keep your corvette alive for 90 seconds while waves of fighters hit it', info: 'your CORVETTE + wingman v 3 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 240, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }]],
                   easy: { foes: [['talon', 'ace'], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'b' }]] },
-                  script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', waves: [{ group: 'a', at: 25, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 55, from: 'guard', msg: 'FINAL WAVE' }] } },
+                  script: { type: 'waves', win: 'time', time: 90, guard: true, intro: 'PROTECT THE CORVETTE', quiet: { seconds: 10, from: 'guard', msg: 'FIRST WAVE' }, waves: [{ group: 'a', at: 35, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 65, from: 'guard', msg: 'FINAL WAVE' }] } },
       strike:   { danger: 4, label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and its escort', info: 'LANCE (weakened in sector 1) + 2 escorts', roles: { escort: 'foe', focus: 'ally' }, bonus: 350, allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }], ['talon', 'ace'], ['talon', 'hunter']], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
       asteroidrun: { danger: 3, solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons, past the hunters; more of them lie in wait on the way to the second and third', info: '3 fast ARP hunters (+20% speed), 2 more before beacons 2 and 3; rocks are solid', bonus: 250, allies: [],
@@ -1227,7 +1228,8 @@ export const CONFIG = {
                   allies: [['freighter', 'ace', 1, { paint: 'collective', strike: true }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['bassdrop', 'hunter', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'b' }]],
                   script: { type: 'escort', routeTime: 105, turnDeg: 35, startAhead: 260, cargoPay: 290, basePay: 0.2, gateRadius: 70,
-                            waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
+                            quiet: { seconds: 10, from: 'ahead', msg: 'RAIDERS INBOUND' },
+                            waves: [{ group: 'a', at: 32, from: 'ahead', msg: 'MORE RAIDERS INBOUND' }, { group: 'b', at: 66, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
       raid:     { danger: 4, label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more escorts after ~40 s', bonus: 40,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
@@ -1336,7 +1338,8 @@ export const CONFIG = {
     volume: 0.7, fightVolume: 0.6,   // on the story pages / in a fight
     duck: 0.65,                      // the music drops to this share of its level under a voice in a fight
     // What your wingmen say (radio/chatter.js), in seconds. gap = quiet after any message before small talk; urgentGap = before a warning.
-    chatter: { on: true, seconds: 2.6, hello: 5, gap: 13, urgentGap: 5, tailEvery: 18, hurtEvery: 45, killChance: 0.55, praiseChance: 0.45, tailRange: 450, tailDeg: 110, lowHull: 0.35 },
+    chatter: { on: true, seconds: 2.6, hello: 5, gap: 13, urgentGap: 5, tailEvery: 18, hurtEvery: 45, killChance: 0.55, praiseChance: 0.45, tailRange: 450, tailDeg: 110, lowHull: 0.35,
+      arriveWait: 2.2 },   // enemies arriving are ALWAYS called out, whatever `gap` says: only a message that began less than this many seconds ago is let finish first
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---
