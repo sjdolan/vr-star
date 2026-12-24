@@ -42,7 +42,7 @@ await hold(500, 700); s = await seen(); ok(!s.unseen, 'out in the open they see 
 const through = (off = 0) => ev((off) => { const c = window.__vrstar, o = c.objective.state, g = o.gates[o.next], side = c.planet.up(g.pos, g.pos.clone()).cross(g.normal).normalize().multiplyScalar(off); o.prev.copy(g.pos).addScaledVector(g.normal, -15).add(side); c.ship.position.copy(g.pos).addScaledVector(g.normal, 5).add(side); return o.next; }, off);
 await ev(() => { window.__vrstar.flight.state.boostCharge = 0.1; });
 await through(); await wait(300); let o = await ev(() => { const c = window.__vrstar, o = c.objective.state; return { next: o.next, passed: o.passed, boost: +c.flight.state.boostCharge.toFixed(2), money: c.run.mission.money }; });
-ok(o.next === 1 && o.passed === 1 && o.boost > 0.4 && o.money >= 15, 'a marker counts, pays and tops up the boost ' + JSON.stringify(o));
+ok(o.next === 1 && o.passed === 1 && o.boost > 0.4 && o.money >= 10, 'a marker counts, pays and tops up the boost ' + JSON.stringify(o));
 await through(150); await wait(300); o = await ev(() => { const o = window.__vrstar.objective.state; return { next: o.next, passed: o.passed }; }); ok(o.next === 2 && o.passed === 1, 'a missed one is skipped ' + JSON.stringify(o));
 for (let i = 2; i < 24; i++) { await through(); await wait(150); if (i === 4) await shot('low'); }
 await through(200); await wait(300); ok(await ev(() => !window.__vrstar.match.over && window.__vrstar.objective.state.next === 24), 'missing the escape point does not end it');

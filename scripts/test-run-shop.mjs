@@ -28,7 +28,7 @@ ok(during.dm > before.dm * 1.39, `heavy cells Mk II (${before.dm} -> ${during.dm
 ok(Math.abs(during.pitch - 85 * 1.12) < 0.01, 'nozzles +12% on the Rhythm-mode turn rate (' + during.pitch + ')');
 ok(Math.abs(during.shield - during.sh) < 0.01, 'shields start full');
 await ev(() => { const c = window.__vrstar; c.entities.emit('hit', { target: null, point: c.ship.position, heavy: true, perfect: false }); });
-ok((await ev(() => window.__vrstar.run.mission.money)) === 5, 'salvage rig: on-beat hit pays 4 x 1.25 = 5');
+ok((await ev(() => window.__vrstar.run.mission.money)) === 3.5, 'salvage rig: on-beat hit pays 2.8 x 1.25 = 3.5');
 await ev(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(800);   // quit to the menu (what the pause menu does)
 const after = await ev(() => { const c = window.__vrstar; return { st: c.game.state, sh: c.player.defenses.maxShield, dm: c.CONFIG.rhythm.damageMult, pitch: c.CONFIG.flight.maxPitchRate, mode: c.runScreen.mode }; });
 ok(after.st === 'run' && after.mode === 'result', 'quit returns to the run screens (' + JSON.stringify(after) + ')');
