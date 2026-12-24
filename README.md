@@ -41,15 +41,17 @@ In the skirmish lobby there is a **RHYTHM MODE** switch (key **R**, Xbox **Back*
 
 With it on, slow original synthwave plays (84 BPM, generated in the browser) and you can **only fire on the beat**. Pull the trigger as the ring closes on the crosshair: inside the window you fire one heavy shot whose damage depends on your timing: PERFECT (within 70 ms) 4.5x, GOOD (170 ms) 3x, FAIR (230 ms) 1.5x, each with its own sound; off the beat your guns misfire and jam for half a beat. Enemies fire on the beat too. Rhythm mode also slows every ship down and widens the cannon auto-aim cone (CONFIG.rhythm.overrides) so the fight matches the pulse. Cockpit lights pulse with the beat and the Quest controllers tick on every beat. If you feel called EARLY or LATE while pressing on the sound, press **[** or **]** to nudge the sync by 10 ms. All the numbers are in `CONFIG.rhythm` (`src/config.js`); the code is in `src/rhythm/`. To remove the feature, delete that folder and the few `rhythm` lines (search for `rhythm`).
 
-## Duel against another player
+## Two players
 
-**DUEL A PLAYER** on the title screen is one against one with somebody on another machine (a PC and a Quest, for example). Both open the game.
+**TWO PLAYERS** on the title screen connects you with somebody on another machine (a PC and a Quest, for example). Both open the game.
 
-1. On the PC: **HOST**. Pick the arena, song and lives, and read out the 4-digit code.
-2. On the Quest: **JOIN**, enter the code with the number buttons, then **JOIN**.
-3. The host presses **START**. The song and the fight begin at the same moment on both. Afterwards you are back on the duel screen, still connected, for a rematch.
+1. The host (best the PC) chooses **HOST** and reads out the 4-digit code.
+2. The other player chooses **JOIN** and types the code. Each picks a ship; the host picks the arena, the song and the kind of fight:
+   - **DUEL**: one against one, with a number of lives each.
+   - **SIDE BY SIDE**: both of you against AI ships, with up to three AI wingmen. The host's machine flies every AI ship. Shot down, you take over a wingman's ship, with the damage it has; if none is left, you watch.
+3. The host presses **START**. The song and the fight begin at the same moment on both. Afterwards you are back on the same screen, still connected, for a rematch.
 
-Nobody can pause: the menu opens over the running duel. The mixing deck does not count in a duel. The two machines find each other through the free public PeerJS service, then talk directly to each other (or through its relay if a router will not allow that). The code is in `src/net/`, the numbers in `CONFIG.net`. Test: `scripts/test-duel.mjs`.
+Nobody can pause: the menu opens over the running fight. The mixing deck does not count with two players. The two machines find each other through the free public PeerJS service, then talk directly to each other (or through its relay if a router will not allow that). The code is in `src/net/`, the numbers in `CONFIG.net`. Tests: `scripts/test-duel.mjs` and `scripts/test-coop.mjs`.
 
 ## Boost
 
