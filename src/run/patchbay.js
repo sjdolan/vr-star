@@ -4,7 +4,7 @@
 //   ctx.openPatchbay() shows it (the title's CAMPAIGN, the sector map's and the results screen's PATCHBAY button); ctx.game.state is
 //   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in, the volume (how hard the next
 //   run is: run/volume.js), the people who remember you, the codex (run/codexPage.js), the mixing deck (difficulty: ui/mixingDeck.js),
-//   continue / new run, and the backup file (run/saves.js).
+//   continue / new run, the backup file and RESET PROGRESS (run/saves.js).
 //   Up / down / left / right and Enter / A / trigger, or click / point at a button. Esc / B: the title screen.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -31,6 +31,7 @@ export function unlockName(u) {
 
 export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   const L = CONFIG.launch, game = ctx.game, C = CONFIG.run.career, V = CONFIG.run.volume;
+  let sureAt = 0;
   let sel = 'go', key = '', sure = null, note = null, backup = null, safe = null, up = false, page = 'home';   // sure = the button that waits for a second press; note = { text, col }
 
   // --- the buttons: rows of { id, label, sub, col, do } ---
@@ -49,6 +50,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
       { id: 'mix', label: 'MIXING DECK', sub: ctx.mix.word('campaign').toLowerCase(), col: GOLD, do: () => leave(() => ctx.deck.open('campaign', () => ctx.openPatchbay('mix'))) },
       { id: 'save', label: 'SAVE BACKUP', col: DIM, do: saveFile },
       { id: 'load', label: backup ? 'REPLACE EVERYTHING?' : 'LOAD BACKUP', col: backup ? RED : DIM, do: loadFile },
+      { id: 'reset', label: sure === 'reset' ? 'WIPE IT ALL?' : 'RESET PROGRESS', col: sure === 'reset' ? RED : DIM, do: resetAll },
       { id: 'title', label: 'TITLE MENU', col: DIM, do: () => leave(() => ctx.openTitle()) },
     ];
     const place = (list, y, h) => { const w = (W - 80 - (list.length - 1) * 18) / list.length; list.forEach((b, i) => { b.rect = { x: 40 + i * (w + 18), y, w, h }; }); return list; };
@@ -93,6 +95,14 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
         : { text: 'No file was saved. This page may not hand out files: use the game\'s own web address.', col: GOLD };
     });
   }
+  // Start again from nothing: everything a backup would hold goes. Settings (sound delay, mixing deck, detail) stay.
+  function resetAll() {
+    if (sure !== 'reset') { sure = 'reset'; sureAt = performance.now(); note = { text: 'Wipes your rank, stored ships, wingmen, codex and any run, for good. Press again to do it.', col: RED }; return; }
+    if (performance.now() - sureAt < 700) { note = { text: 'Take a moment: press once more to wipe everything, for good.', col: RED }; return; }   // (a double click is not a yes)
+    const done = applyBackup({});
+    if (done) run.reload();
+    sure = null; note = done ? { text: 'Progress reset. You start from the beginning.', col: GREEN } : { text: 'The browser would not clear it. Nothing was changed.', col: RED };
+  }
   function loadFile() {
     if (backup) {
       const done = applyBackup(backup.data);
@@ -112,12 +122,12 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
   function press(b) {
     audio.start(); audio.select();
-    if (b.id !== 'new') sure = null;
+    if (b.id !== sure) sure = null;
     if (b.id !== 'load') backup = null;
     note = null; sel = b.id; key = '';
     b.do();
   }
-  function choose(id) { if (id === sel) return; sel = id; sure = null; if (id !== 'load' && backup) { backup = null; note = null; } audio.select(); }
+  function choose(id) { if (id === sel) return; sel = id; if (sure === 'reset') note = null; sure = null; if (id !== 'load' && backup) { backup = null; note = null; } audio.select(); }
 
   const at = (p) => all().find((b) => P.inR(b.rect, p));
   const P = createMenuPanel({
@@ -236,7 +246,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     protect().then((ok) => { safe = ok; });   // (asked here, not at page load: by now there is something worth keeping)
     ctx.entities.emit('menuOpen', {});
   };
-  ctx.patchbay = { mesh: P.mesh, get sel() { return current().id; }, get note() { return note; }, get page() { return page; }, buttons: () => all().map((b) => ({ id: b.id, label: b.label, rect: b.rect })) };   // (for the tests)
+  ctx.patchbay = { mesh: P.mesh, press: (id) => press(all().find((b) => b.id === id)), get sel() { return current().id; }, get note() { return note; }, get page() { return page; }, buttons: () => all().map((b) => ({ id: b.id, label: b.label, rect: b.rect })) };   // (for the tests)
 
   return {
     pointerTarget: P.pointerTarget,
