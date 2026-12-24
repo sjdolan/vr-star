@@ -99,5 +99,11 @@ R.sectors.forEach((sec, si) => {
 }
 console.log(factionText('2 ARP scavengers + a SAWTOOTH claim-jumper', 'syndicate'));
 console.log(factionText('three BOOTLEG freighters', 'authority'));
+// Ring trials turn up in every sector, and grow
+{
+  const rings = R.sectors.map((sec, i) => { let n = 0; for (let seed = 1; seed <= 400; seed++) n += makeSector(sec, makeRng(seed), i).rows.flat().some((x) => x.kind === 'timetrial') ? 1 : 0; return n; });
+  console.log('maps with a ring trial, of 400:', rings.join(', ')); if (rings.some((n) => !n)) fail('a sector never has a ring trial');
+  if (R.missions.timetrial.script.countBySector.join() !== '25,30,35,40') fail('rings per sector');
+}
 console.log(bad ? `${bad} FAILURES` : 'ALL OK');
 process.exit(bad ? 1 : 0);

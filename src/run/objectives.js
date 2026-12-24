@@ -562,18 +562,19 @@ export function createObjectives(ctx, { scene, ship }) {
   function startRings(s) { later = ringSteps(s); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); }
   function* finishBegin() { const job = later; later = null; if (job) yield* job; }
   function* ringSteps(s) {
+    const count = (s.countBySector || [])[s.sectorIdx] || s.count;
     const P = ctx.ship.position;
     let pos = P.clone(), dir = tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
     const rings = [];
     let pathLen = 0;
     // a dip into the planet's atmosphere: a few rings inside the ATMOSPHERIC ENTRY zone, one of them just inside the burn (planet maps only)
     const PL = ctx.planet && CONFIG.planet.kind === 'planet' ? CONFIG.planet : null;
-    const dips = PL && s.dipAlts || [], dipFrom = Math.floor(s.count * 0.55);
+    const dips = PL && s.dipAlts || [], dipFrom = Math.floor(count * 0.55);
     const upV = new THREE.Vector3();
     const ringAltOk = (q) => !ctx.planet || ctx.planet.altitude(q) >= (PL ? PL.entryAlt + 120 : safeAlt());
-    for (let i = 0; i < s.count; i++) {
+    for (let i = 0; i < count; i++) {
       const over = dips[i - dipFrom], dip = over !== undefined, dipAlt = dip ? PL.damageAlt + over : 0;
-      const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (s.count > 1 ? i / (s.count - 1) : 0);
+      const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (count > 1 ? i / (count - 1) : 0);
       let best = null, bestScore = -1;
       for (let k = 0; k < 60; k++) {
         const leg = rand(s.legMin, s.legMax), spread = (k < 24 ? 55 : 120) * DEG;
