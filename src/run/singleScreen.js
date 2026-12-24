@@ -20,8 +20,9 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
 
   // --- the buttons: { id, i, r } ---
   const third = (W - 2 * X - 2 * GAP) / 3, sixth = (W - 2 * X - 5 * GAP) / 6;
+  const rowStep = Math.min(66, 462 / Math.ceil(KINDS.length / 3));   // the mission rows squeeze up to stay above the row of SECTOR
   const items = [
-    ...KINDS.map((kind, i) => ({ id: 'kind', i, r: { x: X + (i % 3) * 270, y: 146 + Math.floor(i / 3) * 66, w: 258, h: 54 } })),
+    ...KINDS.map((kind, i) => ({ id: 'kind', i, r: { x: X + (i % 3) * 270, y: 146 + Math.floor(i / 3) * rowStep, w: 258, h: rowStep - 10 } })),
     ...['sector', 'place', 'upgrades'].map((id, i) => ({ id, i, r: { x: X + i * (third + GAP), y: 620, w: third, h: 74 } })),
     ...setup.fleet.map((_, i) => ({ id: 'ship', i, r: { x: X + i * (sixth + GAP), y: 710, w: sixth, h: 134 } })),
     { id: 'back', i: 0, r: { x: X, y: 862, w: 270, h: 66 } }, { id: 'launch', i: 0, r: { x: X + 282, y: 862, w: W - 2 * X - 282, h: 66 } },

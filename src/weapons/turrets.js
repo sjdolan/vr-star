@@ -141,6 +141,10 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
       if (ctx.solids && ctx.solids.segmentHit(o, s.position, null) >= 0) continue;
       best = s; bestD = d2;
     }
+    if (host === ctx.player) for (const s of ctx.groundTargets) {   // (your own gunners also work on what is no ship: a reactor run's turrets and its reactor)
+      const d2 = s.position.distanceToSquared(o);
+      if (d2 < bestD && reach(t, s)) { best = s; bestD = d2; }
+    }
     return best;
   }
 

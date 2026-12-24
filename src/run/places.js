@@ -9,6 +9,7 @@ import { MAPS } from '../maps.js';
 
 export function placeFor(node, sectorDef, seed = 0) {
   if (node.kind === 'boss') return sectorDef.bossMap || sectorDef.map;
+  if (node.kind === 'trench') return 'fortress_' + sectorDef.faction;   // (its own map: a giant fortress station)
   const PL = CONFIG.run.places, rows = PL[sectorDef.id];
   if (!rows) return sectorDef.map;
   let list = rows[Math.min(node.row || 0, rows.length - 1)].filter((id) => MAPS[id]);

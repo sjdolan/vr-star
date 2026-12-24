@@ -322,4 +322,30 @@ MAPS.core = derive('neutron', {
   },
 });
 
+//   fortress_<faction>  THE FORTRESS   the armoured hull of a giant station, for the reactor run (run/trench.js): nothing else out there, the mission adds the rest
+const FORTRESS = {
+  authority: { dark: [0.075, 0.1, 0.17], inks: [[0.12, 0.18, 0.4], [1.0, 0.62, 0.14]], sky: 0x5a6fa8, ground: 0x2a2f48, moon: ['#cfd6e6', '#4a5676', '#ffb02a'] },
+  choir:     { dark: [0.085, 0.06, 0.13], inks: [[0.3, 0.14, 0.46], [0.9, 0.68, 0.24]], sky: 0x7a5ab0, ground: 0x33224a, moon: ['#d8c4f0', '#4a3a78', '#ffc93a'] },
+  syndicate: { dark: [0.1, 0.075, 0.06], inks: [[0.42, 0.2, 0.06], [0.55, 1.0, 0.2]], sky: 0x8a7050, ground: 0x3a2a18, moon: ['#d8b088', '#6a4430', '#9dff3a'] },
+};
+for (const [fac, T] of Object.entries(FORTRESS)) {
+  MAPS['fortress_' + fac] = {
+    label: 'THE FORTRESS', blurb: 'the hull of a giant battle station', campaign: true,
+    config: {
+      world: {
+        asteroidCount: 0, sunDir: [0.5, 0.42, -0.76],
+        light: { sun: 0xfff2e0, sunIntensity: 2.6, sky: T.sky, ground: T.ground, hemi: 1.05, glow: 0xffe8d0, glowSize: 900 },
+        sky: [{ kind: 'ringed', dir: [-0.55, 0.26, -0.8], size: 40, roll: 18, color: T.moon[0], dark: T.moon[1], ring: T.moon[2] }, { kind: 'moon', dir: [0.75, 0.3, 0.6], size: 8, color: '#cfc8d8', dark: '#5a5470' }],
+      },
+      planet: {
+        kind: 'mega', radius: 5900, visualScale: 1, startAlt: 420, entryAlt: 31, damageAlt: 30, damageMin: 2, damageMax: 12, rampSeconds: 5, glow: false,
+        warnText: 'SHIELD SURFACE', burnText: 'SHIELD BURN', atmosphereColor: 0xff5a3a,
+        mega: { kind: 'fortress', thick: 170, offset: 5600, yard: 900, dark: T.dark, inks: T.inks },
+      },
+      station: { kind: 'none' }, asteroids: {}, hulks: { count: 0, clusters: 0 }, arches: { count: 0 }, debris: { plates: 0, beams: 0, chunks: 0 },
+      shapes: { tunnels: { count: 0 }, spires: { groves: 0 }, crystals: { count: 0 } }, mines: { fields: 0 }, gates: { count: 0 },
+    },
+  };
+}
+
 export const MAP_KEYS = Object.keys(MAPS).filter((k) => !MAPS[k].campaign);   // (the lobby picker: campaign maps stay out)

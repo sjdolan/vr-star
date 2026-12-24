@@ -1265,6 +1265,18 @@ export const CONFIG = {
                   script: { type: 'dive', markers: 25, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 5: 1.4, 12: 1.4, 13: 1.4, 14: 1.4, 15: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
                             loseAfter: 1.5, flashSeconds: 3, sink: 10, boostBack: 0.35, shadowAbove: 200, shadowSpread: 160, shadowSpeed: 2, perGate: 10, hunters: { aimLoose: 1.5, floor: 60 },
                             waves: [{ group: 'a', at: 4, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
+      // --- The REACTOR RUN (run/trench.js, trenchTrack.js, trenchGuns.js say what each number does). From sector 2, on a map of its own (fortress_<faction>). ---
+      trench:   { danger: 4, solo: true, label: 'REACTOR RUN', blurb: 'fly down a trench in the hull of a giant fortress, in the thin band between its shield and its big guns, and put your shots into the reactor at the end', info: 'you alone v about 50 TURRETS, no fighters. Stay between the red and the blue. Take a small, quick ship', bonus: 220, allies: [], foes: [],
+                  // the trench: from = where it starts (share of the station's radius), bowl = radius of the open space round the reactor tower, turn = how far round it winds (radians)
+                  // floor = where the shield starts to burn (= the map's planet.damageAlt), window = how tall the safe band over it is at the start and at the end
+                  // towers = buildings on the hull beside the trench
+                  // gateEvery = metres between the rings, each with something in the way before it; coreHealth = per sector; pace + spare = the time allowed
+                  // guns: every = each fires on every 2nd beat; apart = metres between them at the start and at the end, x crowd per sector; loose = degrees of wobble
+                  script: { type: 'trench', from: 0.86, bowl: 900, turn: 1.7, half: 110, wall: 165, wallThick: 34, ribEvery: 130, crashDamage: 0.8, floor: 30, window: [95, 62], towers: 70, runUp: 1150, startAlt: 340, entry: [[-780, 255, 40], [-390, 165, 36], [30, 90, 30]],
+                            gateEvery: 640, gateRadius: 26, perGate: 8, boostBack: 0.3, coreAlt: 72, coreRadius: 21, coreHealth: [16, 20, 24, 28], corePay: 90, perGun: 5,
+                            pace: 0.6, spare: 35, seenAfter: 1.2, escapeTime: 14, escapeFar: 1000, blastLeaves: 0.2,
+                            guns: { every: 2, range: 720, behind: 60, lockAhead: 900, seenRange: 1300, tooClose: 60, track: 3, loose: 1.3, boltSpeed: 430, boltLife: 2.4, damage: 4, color: 0xff7a2a, health: 4, radius: 10,
+                                    apart: [165, 110], crowd: [1.1, 1.05, 0.97, 0.9], heavy: 1.5, heavyLoose: 0.6 } } },
       // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
       sosPilot: { danger: 2, label: 'DISTRESS CALL', blurb: 'fly through the beacon to jump-start the pilot, then get them out alive', bonus: 110,
                   allies: [['talon', 'ace', 1, { hold: 'rescued', role: 'rescued' }]],
@@ -1308,7 +1320,7 @@ export const CONFIG = {
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
     rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'timetrial', 'dive', 'hardpoints'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'timetrial', 'hardpoints']],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'timetrial', 'dive', 'hardpoints', 'trench'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'timetrial', 'hardpoints', 'trench']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 85, FUEL: 125, TECH: 210 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)

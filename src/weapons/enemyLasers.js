@@ -21,7 +21,8 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
     setColor(hex) { look.setColor(hex); },   // (a ship can change team colour between matches)
     // origin/dir in world space, inherit = the firing ship's velocity.
     // dmgMult / scale: rhythm mode makes the shots heavier (and fatter).
-    fire(origin, dir, inherit, dmgMult = 1, scale = 1) {
+    // owner: whose this one bolt is, if one pool serves many guns (run/trenchGuns.js); otherwise update()'s owner.
+    fire(origin, dir, inherit, dmgMult = 1, scale = 1, owner = null) {
       const b = free.pop() || (() => {
         const nb = { vel: new THREE.Vector3(), life: 0, dmg: 1 };
         nb.mesh = look.make(nb);
@@ -30,7 +31,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
       b.mesh.position.copy(origin);
       b.mesh.quaternion.setFromUnitVectors(FORWARD, dir);
       b.vel.copy(dir).multiplyScalar(opts.boltSpeed).add(inherit);
-      b.life = opts.boltLife;
+      b.life = opts.boltLife; b.owner = owner;
       b.dmg = opts.damage * dmgMult;
       b.mesh.scale.set(scale, scale, scale > 1 ? 1.3 : 1);
       scene.add(b.mesh);
@@ -38,9 +39,9 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
     },
     clear() { for (const b of live) scene.remove(b.mesh); free.push(...live); live.length = 0; },
     // owner = the ship these bolts belong to (its team decides who they can hurt).
-    update(dt, ctx, owner) {
+    update(dt, ctx, whose) {
       for (let i = live.length - 1; i >= 0; i--) {
-        const b = live[i];
+        const b = live[i], owner = b.owner || whose;
         b.life -= dt;
         const prevX = b.mesh.position.x, prevY = b.mesh.position.y, prevZ = b.mesh.position.z;
         b.mesh.position.addScaledVector(b.vel, dt);
