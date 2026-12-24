@@ -23,7 +23,7 @@ const SECOND = ['skirmish', 'bomber', 'aceduel', 'raid', 'rescue', 'asteroidrun'
 const STRAP = {
   patrol: 'ONE ON ONE!', skirmish: 'DOGFIGHT!', elite: 'HUNT THE HUNTERS!', bomber: 'STOP THE BOMBER!', ambush: "IT'S AN...", aceduel: 'TWO SHIPS, ONE WINNER!', holdline: '90 SECONDS!',
   strike: 'AIM FOR THE BIG ONE!', asteroidrun: 'MIND THE ROCKS!', timetrial: 'RACE THE CLOCK!', mining: 'STRIKE IT RICH!', escort: 'PRECIOUS CARGO!', raid: 'STOP THAT CONVOY!', salvage: 'FINDERS KEEPERS!',
-  hardpoints: 'CRACK IT OPEN!', dive: 'TOO HOT TO FOLLOW!', rescue: 'NO PILOT LEFT BEHIND!', sosPilot: 'ANYBODY OUT THERE?', sosShip: 'ANYBODY OUT THERE?', sosTrap: 'ANYBODY OUT THERE?', boss: 'SHOWDOWN WITH',
+  hardpoints: 'CRACK IT OPEN!', groove: 'DROP THE NEEDLE!', dive: 'TOO HOT TO FOLLOW!', rescue: 'NO PILOT LEFT BEHIND!', sosPilot: 'ANYBODY OUT THERE?', sosShip: 'ANYBODY OUT THERE?', sosTrap: 'ANYBODY OUT THERE?', boss: 'SHOWDOWN WITH',
 };
 // What to do, where the map's own line (config.js `blurb`) only counts the pilots: the caption's next line does that already
 export const COVER_BLURB = {
