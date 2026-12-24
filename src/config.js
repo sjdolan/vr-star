@@ -1177,9 +1177,12 @@ export const CONFIG = {
     },
     // A boss goes on launching fighters for as long as its battleship flies (run/objectives.js bossLaunches), but only to even the numbers:
     // never more enemies than there are ships on your side (`even`; the boss's own waves wait for room too). `every` = the least time between
-    // two launches, `most` = ships at a time once the waves are out. Those later ones are its shot-down fighters again, and pay no credits.
+    // two launches, `most` = ships at a time once the waves are out. Those later ones are its shot-down fighters again and a reserve of
+    // `reserve` light fighters nobody has seen yet (so it never runs out, however many escorts changed sides), and pay no credits.
+    // Behind by `far` ships or more it hurries: `everyFar` seconds between launches, and enough ships to close half the gap, up to `mostFar`,
+    // from `first` seconds into the fight, without waiting for its waves to come first.
     // `counts` = how many ships a big one counts for, on either side (a faction gunboat is a corvette; everything else is 1, and so is the boss itself).
-    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 45, most: 2, even: true, msg: 'MORE FIGHTERS LAUNCHED' },
+    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 45, most: 2, far: 3, everyFar: 25, mostFar: 3, first: 15, reserve: 4, even: true, msg: 'MORE FIGHTERS LAUNCHED' },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.

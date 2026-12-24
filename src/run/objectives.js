@@ -303,7 +303,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function startBoss(s) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
-    cur.kills = 0; cur.launchAt = 0; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
+    cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
     cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.every;
     say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
     const sp = cur.spec;
@@ -328,14 +328,15 @@ export function createObjectives(ctx, { scene, ship }) {
   const isCapital = (f) => !!(CONFIG.classes.list[f.cls] || {}).capital;
   const weigh = (list) => list.reduce((a, s) => a + shipCount(s === ctx.player ? ctx.shipClass : s.cls, s.role), 0);
   const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count)
-  // The boss's launches (CONFIG.run.bossLaunch): its own waves when their time comes, then its lost fighters again and again. Never past
+  // The boss's launches (CONFIG.run.bossLaunch): its own waves when their time comes, then its reserve and its lost fighters again and again. Never past
   // even numbers: a wave with no room for all of it sends what fits, and the rest later. (A defector in the wave counts for your side.)
   function bossLaunches() {
     const L = CONFIG.run.bossLaunch;
     for (const f of ctx.fighters.all) if (f.active && f.out && !cur.downAt.has(f)) cur.downAt.set(f, cur.t);
-    if (cur.t < cur.launchAt) return;
+    const far = lead() >= L.far;   // (badly outnumbered: it hurries)
+    if (cur.t < cur.launchedAt + (far ? L.everyFar : L.every)) return;
     const late = ctx.fighters.all.filter((f) => f.held && f.held.group === 'late').slice(0, Math.max(0, -lead()));
-    if (late.length) { cur.launchAt = cur.t + L.every; releaseGroup('late', 'boss', 'MORE OF THEM JOIN YOU', Infinity, late); return; }
+    if (late.length) { cur.launchedAt = cur.t; releaseGroup('late', 'boss', 'MORE OF THEM JOIN YOU', Infinity, late); return; }
     const w = cur.waves.find((x) => !x.fired && cur.t >= x.at);
     if (w) {   // (when nothing of it fits yet, a gunboat for instance, single fighters may still come: below)
       const all = ctx.fighters.all.filter((f) => f.held && f.held.group === w.group), pick = []; let room = lead();
@@ -348,15 +349,16 @@ export function createObjectives(ctx, { scene, ship }) {
       const rest = all.filter((f) => !pick.includes(f));
       w.fired = !rest.some((f) => f.held.slot.team !== playerTeam());
       if (w.fired) for (const f of rest) f.held.group = 'late';   // (deserters you have no room for yet: the enemy must be ahead first)
-      if (pick.length) { cur.launchAt = cur.t + L.every; releaseGroup(w.group, w.from || 'behind', w.msg, Infinity, pick); return; }
+      if (pick.length) { cur.launchedAt = cur.t; releaseGroup(w.group, w.from || 'behind', w.msg, Infinity, pick); return; }
     }
-    if (!L.most || cur.waves.some((x) => !x.fired && x.at > cur.t) || !cur.bosses.some((b) => isCapital(b) && !b.dead && !b.out)) return;
-    const back = ctx.fighters.all.filter((f) => f.active && f.out && f.slot && f.team !== playerTeam() && !f.role && !f.aceId && !isCapital(f) && shipCount(f.cls) === 1 && cur.t - cur.downAt.get(f) > 8);
-    const n = Math.min(L.most, lead(), back.length);
+    if (!L.most || (far ? cur.t < L.first : cur.waves.some((x) => !x.fired && x.at > cur.t)) || !cur.bosses.some((b) => isCapital(b) && !b.dead && !b.out)) return;
+    const back = ctx.fighters.all.filter((f) => (f.held && f.held.group === 'reserve') || (f.active && f.out && f.slot && f.team !== playerTeam() && !f.role && !f.aceId && !isCapital(f) && shipCount(f.cls) === 1 && cur.t - cur.downAt.get(f) > 8));
+    const flying = ctx.ships.filter((s) => !s.out).length, most = far ? Math.min(L.mostFar, Math.max(L.most, Math.ceil(lead() / 2))) : L.most;
+    const n = Math.min(most, lead(), back.length, CONFIG.run.maxShips - flying);   // (no more in the air than any mission has)
     if (n <= 0) return;
     const pick = back.sort(() => Math.random() - 0.5).slice(0, n);
-    for (const f of pick) { f.held = { slot: f.slot, group: 'again', lives: 1, scale: 0 }; cur.downAt.delete(f); }
-    cur.launchAt = cur.t + L.every;
+    for (const f of pick) { f.held = { slot: f.held ? f.held.slot : f.slot, group: 'again', lives: 1, scale: 0 }; cur.downAt.delete(f); }
+    cur.launchedAt = cur.t;
     releaseGroup('again', 'boss', L.msg, Infinity, pick);
     for (const f of pick) f.noPay = true;
   }

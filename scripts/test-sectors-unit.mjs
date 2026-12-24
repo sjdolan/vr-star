@@ -22,7 +22,7 @@ R.sectors.forEach((sec, si) => {
     if (!R.missions[n.kind] && !R.nodes[n.kind] && n.kind !== 'boss') fail('kind ' + n.kind);
     if (!R.missions[n.kind] && n.kind !== 'boss') continue;
     const sp = missionSpec(n.kind, 'talon', sec, n.row, si, { authority: 0, syndicate: 0 });
-    if (sp.lobby.slots.length !== ((R.missions[n.kind] || {}).maxShips || R.maxShips) + (sp.alone ? R.bossAlone.ships : 0)) fail('slots ' + n.kind);
+    if (sp.lobby.slots.length !== ((R.missions[n.kind] || {}).maxShips || R.maxShips) + (sp.alone ? R.bossAlone.ships + R.bossLaunch.reserve : 0)) fail('slots ' + n.kind);
     for (const sl of sp.lobby.slots.filter((x) => x.on && x.team === 2)) {
       const C = CONFIG.classes.list[sl.ship];
       if (!C) { fail('no class ' + sl.ship); continue; }
@@ -49,7 +49,7 @@ R.sectors.forEach((sec, si) => {
   for (const kind of [...Object.keys(R.missions).filter((k) => !R.missions[k].boss), 'boss']) {
     const M = missionDef(kind, sec), bare = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99), sp = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99, squad);
     const on = sp.lobby.slots.filter((x) => x.on), foes = (s) => s.lobby.slots.filter((x) => x.on && x.team === 2);
-    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.reduce((a, h) => a + h.ships, 0) + (sp.alone ? R.bossAlone.ships : 0)) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
+    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.reduce((a, h) => a + h.ships, 0) + (sp.alone ? R.bossAlone.ships + R.bossLaunch.reserve : 0)) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
     if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
     if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
     if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
@@ -110,7 +110,7 @@ R.sectors.forEach((sec, si) => {
     console.log(`Syndicate boss, standing ${v}: ${(n / N).toFixed(2)} defectors on average. ${bossStandingText(R.sectors[0], st(v))}`);
   }
   const all = boss(0, st(1), () => 0), some = boss(2, st(1), () => 0);
-  if (all.defectors !== 6 || all.lateDefectors !== 4 || count(all, 2) !== 1) fail(`all six can turn: ${all.defectors}, ${all.lateDefectors} late`);
+  if (all.defectors !== 6 || all.lateDefectors !== 4 || all.lobby.slots.filter((s) => s.on && s.team === 2 && s.hold !== 'reserve').length !== 1) fail(`all six can turn: ${all.defectors}, ${all.lateDefectors} late`);
   if (some.defectors !== 4 || some.lateDefectors) fail(`Authority boss: only the four at the start, got ${some.defectors}`);
   if (boss(1, st(5), () => 0).defectors) fail('the Choir never defects');
   const mine = boss(0, st(0), () => 0, squad.slice(2, 3)); if (count(mine, 1) !== 3 || mine.moreFoes) fail('your first own ship should come as well as the free wingman');
