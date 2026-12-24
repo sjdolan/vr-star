@@ -1057,7 +1057,7 @@ export const CONFIG = {
       distress: { label: 'DISTRESS CALL', blurb: 'somebody is calling for help. Listen, then answer it or fly on' },
     },
     // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
-    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2 },
+    distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2, rival: -1 },   // (rival = the other faction hears of it)
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
@@ -1091,7 +1091,7 @@ export const CONFIG = {
     //   Fighters on loan from a faction (faction contact node): how many depends on your standing with it after the job.
     loans: {
       missions: 2,               // combat missions a loan lasts
-      job: 2, rival: -1,         // standing for the faction you help / the other one
+      job: 2, rival: -2,         // standing for the faction you help / the other one
       byStanding: [[1, 1], [3, 2]],   // [standing at least, fighters lent]
       level: 3, lives: 1,
       priceStanding: 0.04,       // their sector's trader prices: -4% per point of standing with its owner (+4% per point below 0)
@@ -1140,8 +1140,9 @@ export const CONFIG = {
     //   At that faction's boss (and the finale) good standing means fewer escorts and a chance each escort DEFECTS to your side.
     standing: {
       min: -5, max: 5,
-      onWin: { syndicate: { authority: 1, syndicate: -0.5 }, authority: { authority: -0.5 }, choir: {} },
-      offer: { price: 120, pay: { syndicate: 3, authority: -1 }, refuse: { syndicate: -1, authority: 0.5 } },
+      // (24 Dec: what pleases one costs you nearly as much with the other, so staying friends with both is very hard)
+      onWin: { syndicate: { authority: 1, syndicate: -1 }, authority: { authority: -1 }, choir: {} },
+      offer: { price: 120, pay: { syndicate: 3, authority: -2 }, refuse: { syndicate: -1, authority: 0.5 } },
       // After any other win against the Syndicate's ships in its sector (never the boss) there is this chance that the Fat Cat offers to
       // overlook it: pay `cut` of what the mission paid you, and the Syndicate standing it cost comes back. Refuse: nothing more happens.
       overlook: { chance: 0.5, cut: 0.25 },

@@ -242,7 +242,7 @@ export function createRun(ctx) {
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
       if (node.kind !== 'boss') {   // standing: a win against a faction's ships in its sector shifts how the two "friend or foe" factions see you
-        if (node.caller) { shiftStanding({ [node.caller]: R.distress.standing }); out.fleet.unshift(`${CONFIG.factions[node.caller].short} standing +${R.distress.standing}`); }
+        if (node.caller) { const other = node.caller === 'authority' ? 'syndicate' : 'authority'; shiftStanding({ [node.caller]: R.distress.standing, [other]: R.distress.rival }); out.fleet.unshift(`${CONFIG.factions[node.caller].short} standing +${R.distress.standing}, ${CONFIG.factions[other].short} ${R.distress.rival}`); }
         const had = data.standing.syndicate || 0;
         if (def.foes.length) shiftStanding((R.standing.onWin || {})[sec.faction]);
         data.sectorWins++;
