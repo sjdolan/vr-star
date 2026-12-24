@@ -35,7 +35,7 @@ for (const map of process.argv[2] ? process.argv[2].split(',') : Object.keys(L.c
       for (const f of c.fighters.all) if (f.active && !f.held) { add(f.position); for (const q of f.route || []) add(q); }
       if (o.pod) add(o.pod.position || o.pod);
       const alts = pts.map((x) => c.planet.altitude(x)), low = Math.min(...alts), dips = (o.rings || []).filter((x) => x.dip).length;
-      const res = { got: c.map, state: c.game.state, pts: pts.length, low: Math.round(low), limit: dips || kind === 'dive' ? c.planet.damageAlt : c.planet.entryAlt, inside: pts.filter((x) => c.solids.blocked(x, 2)).length, ms: Math.round(ms) };
+      const res = { got: c.map, state: c.game.state, pts: pts.length, low: Math.round(low), limit: dips ? c.planet.damageAlt - 40 : kind === 'dive' ? c.planet.damageAlt : c.planet.entryAlt, inside: pts.filter((x) => c.solids.blocked(x, 2)).length, ms: Math.round(ms) };
       c.match.conclude('lose', ''); c.run.inMission = false; return res;
     }, { map, kind, sector });
     ms += r.ms; n++;

@@ -82,9 +82,9 @@ for (const kind of kinds) {
   }
   if (kind === 'timetrial') {
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; return { n: o.rings.length, par: o.par, limit: o.limit, len: o.rings.map((x) => Math.round(x.radius)).join(',') }; });
-    ok(r.n === 20, 'rings: ' + JSON.stringify(r));
+    ok(r.n === 25, 'rings: ' + JSON.stringify(r));
     const dips = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; return o.rings.filter((x) => x.dip).map((x) => Math.round(c.planet.altitude(x.pos))); });
-    ok(dips.length === 3 && dips.every((a) => a > 650 && a < 900), 'dip rings inside the atmosphere zone, above the burn: ' + dips);
+    ok(dips.length === 3 && Math.abs(dips[0] - 740) < 5 && Math.abs(dips[1] - 615) < 5 && Math.abs(dips[2] - 740) < 5, 'dip rings inside the atmosphere zone, the middle one just inside the burn: ' + dips);
     await p.waitForTimeout(500); await p.screenshot({ path: `${out}/mission-rings.png` });
     // fly through ring 0 by teleport, then fire on the beat
     await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, R = o.rings[0]; c.ship.position.copy(R.pos).addScaledVector(R.normal, -3); o.prev.copy(c.ship.position); });
@@ -95,14 +95,14 @@ for (const kind of kinds) {
     const boost = await p.evaluate(() => { const c = window.__vrstar; const f = c.flight.state; const b = f.impulse.length(); c.entities.emit('fire', { linked: true, heavy: true, perfect: false }); return { before: b, after: f.impulse.length(), boosts: c.objective.state.boosts }; });
     ok(boost.after > boost.before + 100 && boost.boosts === 1, 'on-beat shot after a ring boosts: ' + JSON.stringify(boost));
     // the rest
-    for (let i = 1; i < 20; i++) {
+    for (let i = 1; i < 25; i++) {
       await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, -3); o.prev.copy(c.ship.position); }, i);
       await p.evaluate(() => new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q))));
       await p.evaluate((i) => { const c = window.__vrstar, o = c.objective.state, R = o.rings[i]; c.ship.position.copy(R.pos).addScaledVector(R.normal, 3); }, i);
       await p.waitForFunction((i) => { const o = window.__vrstar.objective.state; return !o || o.passed > i; }, i, { timeout: 3000 }).catch(() => {});
     }
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'all rings -> win: ' + s.result);
-    ok(s.money >= 20 * 10 + 40, 'credits for rings + medal: ' + s.money);
+    ok(s.money >= 25 * 10 + 40, 'credits for rings + medal: ' + s.money);
   }
   if (kind === 'mining') {
     ok(s.mined === 0, 'mining starts');
