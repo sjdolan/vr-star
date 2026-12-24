@@ -28,7 +28,7 @@ await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__vrstar.r
 s = await st(); ok(s.state === 'playing' && s.inMission && s.mm, 'Enter flies the mission'); ok(s.rhythm, 'rhythm on'); ok(s.ships >= 2, 'ships: ' + s.ships);
 // on-beat hit pays
 await p.evaluate(() => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active); c.entities.emit('hit', { target: f, point: f.position, damage: 2, heavy: true, perfect: true }); });
-s = await st(); ok(s.money === 8, 'perfect hit pays 8 (money ' + s.money + ')');
+s = await st(); ok(s.money === 6, 'perfect hit pays 6 (money ' + s.money + ')');
 await p.screenshot({ path: out + '/mission.png' });
 // kill every foe (each has 2 lives: keep going until the match is decided)
 for (let i = 0; i < 30; i++) {
