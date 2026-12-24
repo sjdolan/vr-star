@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// fighter.js - the AI fighters: the "Talon" (hostile) and the "Sabre" (your wingman).
+// fighter.js - the AI fighters: hostile ones and your wingmen.
 // Every AI ship has the same shields, hull, speed, turn rate and cannons as the player.
 //
 // Teams: each ship has a `team`. An AI ship picks its target from the ships that are NOT on its
@@ -56,11 +56,15 @@ function tuned(E, u) {
 // a big ship (corvette or destroyer): scripted pilot, turrets, fighters attack it through its blind spots
 const isBig = (cls) => cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
 const DEG = Math.PI / 180;
+// The turns a big ship weighs up when it swivels (CONFIG.swivel): [axis in ship space, degrees]. Pitch / yaw in eight directions, and rolls.
+const SWIVELS = [];
+for (let k = 0; k < 8; k++) for (const deg of [30, 50, 75, 105]) SWIVELS.push([new THREE.Vector3(Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4), 0), deg]);
+for (const deg of [-150, -100, -60, -30, 30, 60, 100, 150]) SWIVELS.push([new THREE.Vector3(0, 0, 1), deg]);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 
-// kind: 'ally' (the Sabre) or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
+// kind: 'ally' or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
 // possess: this is not a ship of its own but the autopilot for the PLAYER's ship (the player is in a turret): ctx.ship is its body, drive(dt) flies it.
 export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor, possess = false } = {}) {
   let E = E0;
@@ -68,7 +72,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const AI = CONFIG.ai;
   const skill = () => ctx.difficulty.vals(f.level + ctx.mix.skill(f));   // difficulty.js: this pilot's level 1-5 (3 = as tuned), plus the mixing deck's SKILL fader
   const defenses = possess ? ctx.player.defenses : createDefenses();
-  const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
+  const lasers = createEnemyLasers(ctx, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent });
   const root = possess ? ctx.ship : new THREE.Group();
   let body = new THREE.Group(), hullMats = [], turretSys = null, lod = null, lodClock = Math.random() * 0.2;
   if (!possess) scene.add(root);
@@ -98,6 +102,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     nudge: new THREE.Vector3(),    // thruster velocity on top (like flight.state.nudge)
     drift: false, realigning: false,
     boosting: false, boostCharge: 1, boostSpent: false,   // the afterburner's charge, same limit as yours (limitBoost)
+    guns: 1,                       // its turrets' damage (a mission's `guns`: the first boss hits softer)
     tune: NO_TUNE,                 // campaign upgrades fitted to this ship (yours, flown by the AI); everyone else has none
     ctl: { thrustX: 0, thrustY: 0 }, // thruster inputs, the same names the player's controls use
     hitAge: 99, lastHitBy: null,
@@ -133,8 +138,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
+      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -172,8 +177,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!m) {
         m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint });
         models[key] = m; root.add(m.root);
-        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
-          fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg, f); } });
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, waitReady: isBig(cls) && !CONFIG.classes.list[cls].npcOnly, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg * f.guns; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
+          fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg * f.guns, f); } });
       }
       if (!m.lod && m.body && CONFIG.lod) { try { m.lod = createShipLod(m, E.hitRadius); } catch (e) { console.warn('ship LOD failed', cls, e); m.lod = null; } }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null; lod = m.lod || null;
@@ -247,7 +252,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.boosting = false; f.boostCharge = 1; f.boostSpent = false;
     f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.daze = 0; f.ctl.thrustX = f.ctl.thrustY = 0;
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
-    angVel.set(0, 0, 0); f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5; circleT = 0; trickCool = 2;
+    angVel.set(0, 0, 0); swOn = false; swBad = swGood = 0; f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5; circleT = 0; trickCool = 2;
   }
   // Start of a match: every team in its own group, the groups well apart (src/spawns.js).
   function placeTeamStart() {
@@ -1129,6 +1134,47 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     }
     if (avoidHeld) { desired.copy(avoidChoice); if (wallK > 0) desired.addScaledVector(wallN, wallK * 0.8).normalize(); }
   }
+  // --- SWIVEL: a big ship with an enemy in its blind spot (CONFIG.swivel) ---
+  // It cannot out-turn a fighter with its nose, so it looks for the smallest change of attitude (pitch, yaw, roll or a mix) that lets
+  // its turrets see the enemy, and turns to that. Fills `desired` and swUp (which way its roof should point); steerSmart rolls to swUp.
+  const swUp = new THREE.Vector3(), swQ = new THREE.Quaternion(), swTry = new THREE.Quaternion(), swInv = new THREE.Quaternion(), swTurn = new THREE.Quaternion(), swTo = new THREE.Vector3(), swDir = new THREE.Vector3();
+  let swOn = false, swBad = 0, swGood = 0, swPick = 0; const swWay = new THREE.Vector3();
+  const swiveller = () => turretSys && isBig(f.cls) && !f.route && !f.goto && !(CONFIG.classes.list[f.cls] || {}).npcOnly;
+  // where ship s will be, `sec` seconds on, as a direction in the frame of attitude q
+  const seenFrom = (s, q, sec) => swDir.copy(s.position).sub(root.position).addScaledVector(s.velocity, sec).addScaledVector(f.velocity, -sec).normalize().applyQuaternion(swInv.copy(q).invert());
+  function pickAttitude(foe) {
+    const W = CONFIG.swivel, others = ctx.ships.filter((s) => s !== foe && s !== f && !s.dead && !s.unseen && s.team !== f.team && s.position.distanceTo(root.position) < W.range);
+    let best = -Infinity;
+    const spin = swTo.copy(swWay).applyQuaternion(swInv.copy(root.quaternion).invert());   // the way it means to go on turning, in its own frame
+    for (const [axis, deg] of SWIVELS) {
+      swTry.copy(root.quaternion).multiply(swTurn.setFromAxisAngle(axis, deg * DEG));
+      let score = turretSys.coverage(seenFrom(foe, swTry, W.lookAhead)) - W.turnCost * Math.abs(deg) / 180 + W.keepOn * spin.dot(axis) * Math.sign(deg);
+      for (const s of others) score += W.othersWeight / others.length * turretSys.coverage(seenFrom(s, swTry, W.lookAhead));
+      if (score > best) { best = score; swQ.copy(swTry); }
+    }
+  }
+  function swivel(dt) {
+    const W = CONFIG.swivel;
+    const hitter = f.hitAge < W.hitMemory && f.lastHitBy && !f.lastHitBy.dead && f.lastHitBy.team !== f.team ? f.lastHitBy : null;
+    const foe = [hitter, tgt].find((s) => s && s.position && s.velocity && s.position.distanceTo(root.position) < W.range);
+    if (!W.enabled || !foe) { swOn = false; swBad = swGood = 0; return; }
+    const cov = turretSys.coverage(seenFrom(foe, root.quaternion, 0));
+    swBad = cov < W.startBelow ? swBad + dt : 0;
+    swGood = cov >= W.stopAbove ? swGood + dt : 0;
+    if (!swOn && swBad > W.startAfter) { swOn = true; swPick = 0; }
+    if (swOn && swGood > W.stopAfter) swOn = false;
+    if (!swOn) return;
+    f.stats.swivel = (f.stats.swivel || 0) + dt;
+    swPick -= dt;
+    if (swPick <= 0) {
+      swPick = W.pickEvery;
+      swWay.copy(angVel).divideScalar(Math.max(1e-3, E.turnRate * W.turnMul * DEG)); if (swWay.length() > 1) swWay.normalize();   // 1 = turning flat out
+      pickAttitude(foe);
+    }
+    desired.set(0, 0, -1).applyQuaternion(swQ);
+    swUp.set(0, 1, 0).applyQuaternion(swQ);
+  }
+
   // Destroyers are too big and slow to weave through rocks, wrecks or the station, so they simply keep away:
   // spheres probed now and along the flight path (1.5 s .. 9 s ahead) push the wanted heading out, harder the
   // deeper they reach into something. The push is smoothed so the heading never flickers (no shaking).
@@ -1184,18 +1230,18 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Smooth steering: the turn rate builds up and eases off (limited angular acceleration), and the ship
   // banks into the turn in proportion to how fast it is yawing.
   function steerSmart(dt) {
-    up.set(0, 1, 0).applyQuaternion(root.quaternion);
+    if (swOn) up.copy(swUp); else up.set(0, 1, 0).applyQuaternion(root.quaternion);
     m4.lookAt(ZERO, desired, up);
     qTarget.setFromRotationMatrix(m4);
     qErr.copy(root.quaternion).invert().premultiply(qTarget);          // qTarget * inverse(q): the turn still to make (world frame)
     if (qErr.w < 0) { qErr.x = -qErr.x; qErr.y = -qErr.y; qErr.z = -qErr.z; qErr.w = -qErr.w; }
     const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
-    const maxRate = E.turnRate * skill().turn * turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed) * DEG;
+    const maxRate = E.turnRate * skill().turn * (swOn ? CONFIG.swivel.turnMul : turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed)) * DEG;   // (swivelling is done on the jets, so its speed does not matter)
     wAxis.set(0, 0, 0);
     // Heavy ships have a fixed, slow angular acceleration (turnAccelDeg). The turn rate asked for is capped
     // so the ship can always brake to a stop exactly on target (rate <= sqrt(2 * accel * angle left));
     // without that cap a slow-accelerating ship overshoots, swings back, and shakes on the spot.
-    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * DEG;
+    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * (swOn ? CONFIG.swivel.accelMul : 1) * DEG;
     if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(Math.min(ang * AI.turnGain, maxRate, Math.sqrt(2 * acc * 0.8 * ang)));
     // Per-axis limits in the ship's own frame: yaw (and roll) are not faster than the player's would be.
     wLoc.copy(wAxis).applyQuaternion(qTmp.copy(root.quaternion).invert());
@@ -1291,6 +1337,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function speedTarget0(dist) {
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
+    if (swOn) return E.minSpeed * CONFIG.swivel.speed;
     if (speedMode === 'back') return -E.maxSpeed * AI.circle.reverse.speed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
@@ -1346,7 +1393,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3, (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1) * f.tune.dmg, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    const dmgMult = (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1) * f.tune.dmg, boltScale = rh ? CONFIG.rhythm.boltScale * 0.9 : 1;
+    lasers.fire(v2, onCone ? v1 : fwd, v3, dmgMult, boltScale);
+    if (f.onShot) f.onShot(v2, onCone ? v1 : fwd, v3, dmgMult, boltScale);   // (another player sees it too: src/net/coop.js)
     // a Bass Drop's bomb: on the bar line in Rhythm mode (else every few seconds), only inside bombing range and only when lined up
     if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && dist < CONFIG.bomb.aiRange) {
       const B = CONFIG.bomb;
@@ -1457,7 +1506,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     } else idle(dt);
     if (f.route) steerRoute(dt);
     else {
-      holdPost();
+      if (swiveller()) swivel(dt); else swOn = false;   // (before the steps that keep it off its post, rocks and other ships: those still win)
+      if (!swOn) holdPost();
       if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
       avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
@@ -1487,7 +1537,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const pd = hitEffects(dt);
 
     // You flew far away: bring this ship back near you (keeps its health).
-    if (pd > E.leaveDistance && !ctx.player.dead && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+    // (two players side by side: far from both of you)
+    const mate = ctx.duel && ctx.duel.mate, away = Math.min(ctx.player.dead ? Infinity : pd, mate && !mate.dead ? root.position.distanceTo(mate.position) : Infinity);
+    if (away < Infinity && away > E.leaveDistance && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
   }
   // Hit effects: hull flashes white, shield bubble flashes blue. Also the bracket and the far copy. Returns how far you are.
   function hitEffects(dt) {
@@ -1528,10 +1580,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
-  // Another player's ship (src/net/duel.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
+  // Another player's ship (src/net/duel.js), or an AI ship that another player's machine flies (src/net/coop.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
   f.flash = (hull) => { if (hull) hullFlash = 0.12; else shieldFlash = 0.3; };
   f.blowUp = (killer) => { if (!f.dead) destroy(killer); };
-  f.showBolt = (from, dir, inherit, scale) => lasers.fire(from, dir, inherit, 0, scale);
+  f.showBolt = (from, dir, inherit, scale, dmgMult = 0) => lasers.fire(from, dir, inherit, dmgMult, scale);
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
   f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
@@ -1563,6 +1615,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (possess) return;
       if (ctx.game && ctx.game.state !== 'playing') return; // a menu is up: nothing fights
       if (f.active && f.remote) { if (!f.dead) { f.remote.fly(dt); hitEffects(dt); } return; }
+      if (ctx.duel && ctx.duel.holding) return;         // (waiting for the other player: nobody moves yet)
       if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.dead) {

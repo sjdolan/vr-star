@@ -4,6 +4,8 @@
 //            on the belly. Bridge tower amidships.
 //   BASTION  a 90 m broadside brick (hex-section hull, armoured sponsons). Three turrets on each flank, the
 //            middle one of each side a heavy triple. Blind off the nose and the tail.
+// The hulls built here are worn by the Syndicate and the Authority; the Collective's own are in collectiveCapitals.js, the Choir's in
+// factionModels.js. All of them carry the same turrets in the same places (lanceTurrets, bastionTurrets).
 // Ship space: x right, y up, -z forward. Like the corvette, the origin is the pilot's eye in the bridge, so the
 // player's own destroyer sits round the camera; the bridge tower is its own mesh ('tower', no ink outline, roof
 // left off on the player's ship) so you see out of it.
@@ -20,22 +22,15 @@ import * as THREE from 'three';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { turretGroup } from './corvetteModel.js';
 import { CONFIG } from '../config.js';
+import * as collective from './collectiveCapitals.js';
 import { dressCapital, buildDiesIrae, buildDiesIraeWide } from './factionModels.js';
 
-const PALETTES = {
-  foe: { hull: 0xa29aa6, dark: 0x4f4650, emi: 0x2e2028 },
-  ally: { hull: 0xe9f2ee, dark: 0x3f8f7c, emi: 0x203c34 },
-  player: { hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x2a3648 },
-};
 export const DESTROYERS = ['lance', 'bastion'];
 
-// a faction's palette (CONFIG.factions, phase 5a) in place of the foe / ally / player one; the Collective keeps the old look
-export function factionPalette(faction, fallback) {
-  const F = faction && faction !== 'collective' && CONFIG.factions[faction];
-  return F ? { hull: F.hull, dark: F.dark, emi: F.emi, fire: F.fire } : fallback;
-}
-function materials(kind, accent, faction) {
-  const P = factionPalette(faction, PALETTES[kind] || PALETTES.foe);
+// a faction's palette (CONFIG.factions, phase 5a)
+export const factionPalette = (faction) => CONFIG.factions[faction] || CONFIG.factions.syndicate;
+function materials(accent, faction) {
+  const P = factionPalette(faction);
   return {
     hull: new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi }),
     dark: new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi }),
@@ -85,8 +80,19 @@ function done(b, M, eye, kind, turretDefs, length) {
 
 // ---- LANCE ----
 export const LANCE_EYE = new THREE.Vector3(0, 10.1, 2.1);
-export function buildLance(kind = 'foe', accent = 0xff4a3a, faction = null) {
-  const M = materials(kind, accent, faction), b = makeBuilder(), eye = LANCE_EYE;
+export function lanceTurrets() {
+  const aft = [0, 0, 1, 22];
+  return [
+    // the heavy triple forward on the back: the bridge tower blocks it low over the stern
+    { id: 'fore', label: 'FORE', mount: 'top', pos: [0, 5.8, -30], scale: 1.6, barrels: 3, heavy: true, rules: { elMin: -6, elMax: 90, cones: [aft], sectors: [[150, -150, -90, 12]] } },
+    // the twin aft on the back: the tower blocks it low over the bow
+    { id: 'aft', label: 'AFT', mount: 'top', pos: [0, 5.8, 28], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft], sectors: [[-30, 30, -90, 12]] } },
+    { id: 'belly1', label: 'BELLY 1', mount: 'belly', pos: [0, -6.2, -22], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft] } },
+    { id: 'belly2', label: 'BELLY 2', mount: 'belly', pos: [0, -6.2, 30], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft] } },
+  ];
+}
+function buildLance(kind, accent, faction) {
+  const M = materials(accent, faction), b = makeBuilder(), eye = LANCE_EYE;
   b.add('hull', lathe([[0, -55], [5, -54], [8, -48], [9.5, -30], [9, 0], [7.5, 25], [4.5, 45], [1.5, 55], [0, 58]], 22, 0.55), 0, 0, 0);
   b.add('dark', rbox(4, 2, 56, 0.3), 0, -5.0, 6);                    // keel
   b.add('hull', rbox(5, 1.2, 60, 0.2), 0, 5.2, 0);                   // spine
@@ -104,21 +110,23 @@ export function buildLance(kind = 'foe', accent = 0xff4a3a, faction = null) {
   }
   for (let k = 0; k < 6; k++) b.add('dark', rbox(3.0, 0.16, 1.4, 0.04), 0, 5.85, -16 + k * 2.4);   // vents along the spine
   engines(b, [[-5, 0, 53], [5, 0, 53], [0, 4.5, 52], [0, -4, 52]], 2.8);
-  const aft = [0, 0, 1, 22];
-  return done(b, M, eye, kind, [
-    // the heavy triple forward on the back: the bridge tower blocks it low over the stern
-    { id: 'fore', label: 'FORE', mount: 'top', pos: [0, 5.8, -30], scale: 1.6, barrels: 3, heavy: true, rules: { elMin: -6, elMax: 90, cones: [aft], sectors: [[150, -150, -90, 12]] } },
-    // the twin aft on the back: the tower blocks it low over the bow
-    { id: 'aft', label: 'AFT', mount: 'top', pos: [0, 5.8, 28], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft], sectors: [[-30, 30, -90, 12]] } },
-    { id: 'belly1', label: 'BELLY 1', mount: 'belly', pos: [0, -6.2, -22], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft] } },
-    { id: 'belly2', label: 'BELLY 2', mount: 'belly', pos: [0, -6.2, 30], scale: 1.4, rules: { elMin: -6, elMax: 90, cones: [aft] } },
-  ], 113);
+  return done(b, M, eye, kind, lanceTurrets(), 113);
 }
 
 // ---- BASTION ----
 export const BASTION_EYE = new THREE.Vector3(0, 10.6, 9.1);
-export function buildBastion(kind = 'foe', accent = 0xff4a3a, faction = null) {
-  const M = materials(kind, accent, faction), b = makeBuilder(), eye = BASTION_EYE;
+export function bastionTurrets() {
+  const ends = [[0, 0, -1, 25], [0, 0, 1, 25]];   // blind off the nose and the tail
+  const defs = [];
+  for (const [s, mount, name] of [[1, 'starboard', 'STBD'], [-1, 'port', 'PORT']]) {
+    for (const [z, k] of [[-16, 1], [4, 2], [24, 3]]) {
+      defs.push({ id: `${mount}${k}`, label: `${name} ${k}`, mount, pos: [s * 15.8, 0.5, z], scale: k === 2 ? 1.6 : 1.4, barrels: k === 2 ? 3 : 2, heavy: k === 2, rules: { elMin: -6, elMax: 90, cones: ends } });
+    }
+  }
+  return defs;
+}
+function buildBastion(kind, accent, faction) {
+  const M = materials(accent, faction), b = makeBuilder(), eye = BASTION_EYE;
   b.add('hull', lathe([[0, -48], [6, -46], [11, -36], [12, -20], [12, 30], [10, 40], [0, 42]], 6, 0.55), 0, 0, 0);   // hex-section hull, wedge bow
   b.add('dark', rbox(8, 2, 60, 0.3), 0, -6.8, 2);                  // keel
   for (const s of [-1, 1]) {
@@ -133,20 +141,14 @@ export function buildBastion(kind = 'foe', accent = 0xff4a3a, faction = null) {
   b.add('dark', rbox(1, 6, 1, 0.1), 0, 15, 18); b.add('accent', new THREE.SphereGeometry(0.4, 6, 4), 0, 18.3, 18);
   for (let k = 0; k < 4; k++) b.add('dark', rbox(6, 0.2, 1.6, 0.05), 0, 6.75, -14 + k * 3.2);   // deck plates ahead of the bridge
   engines(b, [[-7, 2, 39], [7, 2, 39], [-7, -3, 39], [7, -3, 39]], 2.6);
-  const ends = [[0, 0, -1, 25], [0, 0, 1, 25]];   // blind off the nose and the tail
-  const defs = [];
-  for (const [s, mount, name] of [[1, 'starboard', 'STBD'], [-1, 'port', 'PORT']]) {
-    for (const [z, k] of [[-16, 1], [4, 2], [24, 3]]) {
-      defs.push({ id: `${mount}${k}`, label: `${name} ${k}`, mount, pos: [s * 15.8, 0.5, z], scale: k === 2 ? 1.6 : 1.4, barrels: k === 2 ? 3 : 2, heavy: k === 2, rules: { elMin: -6, elMax: 90, cones: ends } });
-    }
-  }
-  return done(b, M, eye, kind, defs, 90);
+  return done(b, M, eye, kind, bastionTurrets(), 90);
 }
 
 // faction: a rival faction's dress (phase 5a): its palette, plus its touches on the hull (factionModels.js dressCapital)
 export function buildDestroyer(cls, kind, accent, faction = null) {
+  if (!faction || faction === 'collective') return (cls === 'bastion' ? collective.buildBastion : collective.buildLance)(kind, accent);
   if (faction === 'choir') return (cls === 'bastion' ? buildDiesIraeWide : buildDiesIrae)(kind, accent);   // the Choir's own hulls, with the same guns
   const out = cls === 'bastion' ? buildBastion(kind, accent, faction) : buildLance(kind, accent, faction);
-  if (faction && kind !== 'player') dressCapital(out, faction, cls === 'bastion' ? { len: 80, w: 15.6, h: 5.5, y: 0, z: 4 } : { len: 100, w: 9.2, h: 5, y: 0, z: -2 }, accent);
+  if (kind !== 'player') dressCapital(out, faction, cls === 'bastion' ? { len: 80, w: 15.6, h: 5.5, y: 0, z: 4 } : { len: 100, w: 9.2, h: 5, y: 0, z: -2 }, accent);
   return out;
 }

@@ -163,22 +163,22 @@ export const CONFIG = {
   },
 
   // --- Weapons: twin laser cannons ---
-  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js ---
+  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js + beams.js ---
   fx: {
     sparkBudget: 6000,      // sparks alive at once (one draw call); the oldest are reused when it runs out
-    bolt: {
-      core: 0.18,           // laser core thickness (m) (was 0.1)
-      glow: 0.9,            // coloured glow thickness (was 0.4)
-      glowTail: 2.4,        // glow length as a multiple of the bolt length: a long streak trailing behind the bolt
-      halo: 2.2,            // faint wide outer halo thickness
-      haloTail: 3.4,
-      pulseHz: 11, pulseAmp: 0.35,   // the glow throbs as it flies
-      trailRate: 40,        // sparks per second shed by each bolt
-      trailLife: 0.45, trailSize: 2.0,   // trail spark size (m)
+    bolt: {                   // src/effects/boltLook.js (drawn by beams.js)
+      radius: 1.9,          // how far the glow reaches from the middle of a bolt (m); the white core is about a tenth of it
+      length: 24,           // the bolt with its tapering tail (m): it grows to this as it leaves the gun
       farDist: 110,         // beyond this distance bolts are drawn proportionally thicker, so they stay visible
-      hitSize: 3.2,
+      rippleHz: 5,          // energy running back down the tail
+      perfectPower: 1.3,    // your PERFECT shots: this much brighter, with two strands wound around them
+      muzzleSize: 3.2, muzzleLife: 0.11, muzzleStreaks: 3,     // the flash at the gun
+      ownMuzzle: 0.45, ownMuzzleAhead: 9,    // your own guns' flash: size and brightness x this, and this far (m) ahead of the gun
+      streakWidth: 0.3, streakLength: 5, streakLife: 0.42,     // slivers of hot metal
+      trailRate: 45, trailLife: 0.5, trailSize: 0.9,           // fine sparks shed in flight (per second, s, m)
       fizzle: 7,            // sparks when a bolt burns out at the end of its range
-      hitSparks: 22,        // sparks sprayed where a bolt hits a ship
+      hitFlash: 5, hitRing: 7, hitStreaks: 9, hitSparks: 14, hitSize: 2,   // a hit on a ship: flash and ring (m), streaks, sparks and their size (m)
+      rockStreaks: 5, rockChips: 7,          // a splat on rock: streaks and glowing chips
     },
     plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
     flak: {
@@ -203,7 +203,6 @@ export const CONFIG = {
     convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
     boltSpeed: 850,         // bolt speed on top of the ship's own speed
     boltLife: 1.18,         // seconds before a bolt fizzles out
-    boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
     // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
@@ -716,6 +715,26 @@ export const CONFIG = {
     seatLabel: 'BRIDGE',
   },
 
+  // --- AI big ships (corvette, gunboats, destroyers) with an enemy in their blind spot: they stop chasing it with the nose and swivel,
+  // pitching, yawing and rolling, to bring their turrets round to it (src/enemies/fighter.js swivel). ---
+  swivel: {
+    enabled: true,
+    range: 650,             // only for an enemy this close (metres)
+    hitMemory: 4,           // whoever hit it in the last few seconds comes before the ship it is chasing
+    startBelow: 0.3,        // it starts when less than this share of its guns can reach the enemy...
+    startAfter: 0.5,        // ...for this long (seconds)
+    stopAbove: 0.5,         // it stops once this share can...
+    stopAfter: 1.2,         // ...for this long
+    pickEvery: 0.4,         // seconds between looks at which way to turn
+    keepOn: 0.35,           // how much it prefers to carry on the way it is already turning (share of its guns), so it does not dither
+    lookAhead: 0.8,         // it aims for where the enemy will be this many seconds on
+    turnCost: 0.4,          // how much it prefers a short turn (share of its guns that 180 degrees is worth)
+    othersWeight: 0.2,      // how much the other enemies in range count, next to the one it is turning for
+    // The manoeuvring jets help while it swivels: this much faster than its normal turn, and quicker into it
+    turnMul: 2.2, accelMul: 3,
+    speed: 0.5,             // share of its slowest fighting speed while it swivels, so whoever is behind it runs past
+  },
+
   // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
   turretGuns: {
     plasma: {
@@ -763,7 +782,7 @@ export const CONFIG = {
   // light and bolt colours for AI pilots in free-for-all (one each)
   foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // free-for-all: one per AI pilot of the lobby
 
-  // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
+  // --- Your wingman (same strength as you; shows in friendly green) ---
   ally: {
     hudColor: '#3affb0',    // bracket and squad-panel colour for friends
     boltColor: 0x3affb0,    // its shots are green so you can tell them from yours (red) and the Talons'
@@ -923,6 +942,9 @@ export const CONFIG = {
     joinSeconds: 20,        // give up joining after this long
     judgeSeconds: 0.6,      // after the last ship goes down, how long the host waits before calling it (both down in that time = a draw)
     ships: ['talon', 'kestrel'], livesDefault: 3,
+    // Side by side against the AI (src/net/coop.js): the host's machine flies every AI ship
+    aiHz: 20,               // how often it sends the other player where they all are
+    coop: { wingmen: 2, wingmenMax: 3, foes: 4, foesMin: 2, foesMax: 6, wings: ['kestrel', 'talon'], foes: ['talon', 'kestrel', 'talon'] },
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
@@ -1299,10 +1321,11 @@ export const CONFIG = {
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
+      // guns = its turrets' damage: the first boss hits softer, now that it brings its turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
       bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 30, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 75, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,

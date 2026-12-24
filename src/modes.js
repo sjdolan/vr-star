@@ -36,12 +36,12 @@ export function createModes(ctx) {
       const fac = factionOf(s.ship, s.faction || null), FN = fac && fac !== 'collective' ? CONFIG.factions[fac] : null, SC = CONFIG.classes.list[s.ship] || {};
       const base = SC.faction ? SC.label : FN && FN.names[s.ship] && s.ship !== 'freighter' ? FN.names[s.ship] : s.ship === 'freighter' ? ((CONFIG.paints[s.paint || (friendly ? 'collective' : 'syndicate')] || {}).name || 'FREIGHTER') + (s.cargo ? ' ' + s.cargo : '') : (CONFIG.factions.collective.names[s.ship] || SC.label || 'SAWTOOTH');
       const nm = s.name ? withMarker(s.name, shipMarker(s.ship, s.ship === 'freighter' ? s.paint : fac, s.mark)) : `${base} ${i + 1}`;   // (a boss or an ace carries its own call sign, behind its class marker)
-      f.configure({ team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac, items: s.items, remote: s.remote });
+      f.configure({ team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, guns: s.guns, faction: fac, items: s.items, remote: s.remote });
       f.startLives = s.lives || 0;
       f.runTag = s.tag || null;   // a campaign ship, wingman or loaner of yours (run/fleet.js keeps track of it)
       f.aceId = s.ace || null;     // one of the Descant (run/people.js)
       f.order = s.order || null;   // your standing order for it (campaign hangar; run/objectives.js carries it out)
-      if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, guns: s.guns, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
       yield;
     }

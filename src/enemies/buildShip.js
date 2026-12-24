@@ -7,7 +7,7 @@
 //     faction = whose ship (null = the Collective)   paint = a freighter's paint
 // ---------------------------------------------------------------------------
 import { hasFactionModel, buildFactionShip } from './factionModels.js';
-import { buildTalon, buildSabre, buildKestrel, buildBassDrop } from './shipModels.js';
+import { buildArp, buildSawtooth, buildBassDrop } from './collectiveModels.js';
 import { buildCorvette } from './corvetteModel.js';
 import { buildDestroyer } from './destroyerModels.js';
 import { buildFreighter } from './freighterModel.js';
@@ -21,7 +21,7 @@ export function buildShipModel(cls, { ally = false, color, faction = null, paint
   if (cls === 'freighter') return buildFreighter(paint || faction || (ally ? 'collective' : 'syndicate'), color);
   if (cls === 'lance' || cls === 'bastion') return buildDestroyer(cls, side, color, faction);
   if (cls === 'corvette') return buildCorvette(side, color, faction);
-  if (cls === 'kestrel') return buildKestrel(color);
+  if (cls === 'kestrel') return buildArp(color);
   if (cls === 'bassdrop') return buildBassDrop(color);
-  return ally ? buildSabre() : buildTalon(color);
+  return buildSawtooth(color);
 }

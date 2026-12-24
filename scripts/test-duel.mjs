@@ -1,58 +1,17 @@
-// DUEL A PLAYER (src/net/): two copies of the game in two browser windows, connected for real through a meeting service of our own.
-//   node scripts/test-duel.mjs      needs vite on :5199, PW_PATH, and PEER_PATH = the folder of the npm package "peer" (npm i peer, anywhere outside the repo)
-//   QUEST=1     the guest is an emulated Quest 3, in VR, joining with its controllers (needs the IWER bundle at /tmp/iw/iwer.js: see test-quest-emu.mjs); stops after the first shots
-//   SHOTS=dir   also saves pictures of the screens
-import { createRequire } from 'module';
-import fs from 'fs';
-const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
-const { PeerServer } = createRequire(import.meta.url)(process.env.PEER_PATH || 'peer');
-const PORT = process.env.QUEST ? 9112 : 9111; PeerServer({ host: '127.0.0.1', port: PORT, path: '/' });
-let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const errs = [], quest = !!process.env.QUEST;
-async function machine(name) {
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'] });
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-  p.on('pageerror', (e) => errs.push(name + ': ' + e)); p.on('console', (m) => { if (m.type() === 'error' || /failed|differ/i.test(m.text())) errs.push(name + ': ' + m.text()); });
-  if (quest && name === 'guest') await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
-  await p.goto(`http://127.0.0.1:5199/?broker=127.0.0.1:${PORT}`); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.openDuel);
-  // the software renderer is far too slow to play with: draw only when a picture is wanted
-  await p.evaluate(() => { const c = window.__vrstar, r = c.renderer.render.bind(c.renderer); c.CONFIG.audio.volume = 0; c.renderer.render = (s, cam) => { if (window.__draw) r(s, cam); }; });
-  const m = { b, p, ev: (f, a) => p.evaluate(f, a), frames: () => p.evaluate(() => new Promise((r) => { let n = 3; const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); })), key: async (...ks) => { for (const k of ks) { await p.keyboard.down(k); await m.frames(); await p.keyboard.up(k); await m.frames(); } }, until: (f, a, t = 15000) => p.waitForFunction(f, a, { timeout: t }).catch(async (e) => { console.log(name, 'waited too long for', String(f), JSON.stringify(await p.evaluate(() => { const c = window.__vrstar, d = c.duel; return [c.game.state, d.phase, d.note, d.code, c.duelScreen && c.duelScreen.where, c.duelScreen && c.duelScreen.sel, c.loading.fill, d.them]; })), errs.join(' | ')); throw e; }) };
-  m.shot = async (n) => { if (!process.env.SHOTS) return; await m.ev(() => { window.__draw = true; }); await wait(2500); await p.screenshot({ path: `${process.env.SHOTS}/duel-${n}.png` }); await m.ev(() => { window.__draw = false; }); };
-  return m;
-}
-const [A, B] = await Promise.all([machine('host'), machine('guest')]);
-const both = (f, a) => Promise.all([A.ev(f, a), B.ev(f, a)]);
+// TWO PLAYERS, one against one (src/net/duel.js): two copies of the game in two browser windows. What it needs, QUEST=1 and SHOTS=dir: see two-machines.mjs.
+//   node scripts/test-duel.mjs      (QUEST=1 stops after the first shots)
+import { A, B, both, ok, wait, connect, fire, done, quest } from './two-machines.mjs';
 
-// --- finding each other: the PC by its keys, an emulated Quest by its controllers ---
-if (quest) {
-  await B.ev(() => { const d = window.__iwer; d.controllers.right.quaternion.set(Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)); });   // (pointing up, away from the panel)
-  await B.p.click('#VRButton', { force: true }); await B.until(() => window.__vrstar.renderer.xr.isPresenting); await B.frames();
-  const push = async (x, y) => { await B.ev(([x, y]) => window.__iwer.controllers.right.updateAxes('thumbstick', x, y), [x, y]); await B.frames(); await B.ev(() => window.__iwer.controllers.right.updateAxes('thumbstick', 0, 0)); await B.frames(); };
-  const A_ = async () => { await B.ev(() => window.__iwer.controllers.right.updateButtonValue('a-button', 1)); await B.frames(); await B.ev(() => window.__iwer.controllers.right.updateButtonValue('a-button', 0)); await B.frames(); };
-  const KEYS = { ArrowRight: () => push(1, 0), ArrowLeft: () => push(-1, 0), ArrowUp: () => push(0, -1), ArrowDown: () => push(0, 1), Enter: A_ };
-  const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'join'];
-  B.key = async (...ks) => { for (const k of ks) {
-    if (KEYS[k]) { await KEYS[k](); continue; }
-    const to = PAD.indexOf(k === 'Backspace' ? 'del' : k.slice(5)), at = PAD.indexOf(await B.ev(() => window.__vrstar.duelScreen.sel.id));   // a digit: walk to its button on the number pad, then A
-    for (let c = at % 3; c !== to % 3; c += Math.sign(to % 3 - c)) await push(Math.sign(to % 3 - c), 0);
-    for (let c = Math.floor(at / 3); c !== Math.floor(to / 3); c += Math.sign(Math.floor(to / 3) - c)) await push(0, Math.sign(Math.floor(to / 3) - c));
-    await A_();
-  } };
-}
 await B.ev(() => window.__vrstar.setMap('lava'));   // (the guest has been elsewhere before: that must not change the arena it builds)
 await A.shot('title');
-for (const m of [A, B]) { await m.key('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'); await m.until(() => window.__vrstar.game.state === 'duel'); }
-ok(true, 'DUEL A PLAYER opens from the title screen');
-await A.shot('pick');
-await B.key('ArrowRight', 'Enter'); await B.key('Digit0', 'Digit0', 'Digit0', 'Digit1', 'Enter');
-await B.until(() => window.__vrstar.duel.note); ok(/No duel/.test(await B.ev(() => window.__vrstar.duel.note)), 'a wrong code says so');
+await connect({ async wrongCode() {
+  await A.shot('pick');
+  await B.key('Digit0', 'Digit0', 'Digit0', 'Digit1', 'Enter');
+await B.until(() => window.__vrstar.duel.note); ok(/No game/.test(await B.ev(() => window.__vrstar.duel.note)), 'a wrong code says so');
 await B.shot('join');
-await A.key('Enter'); await A.until(() => window.__vrstar.duel.code); const code = await A.ev(() => window.__vrstar.duel.code); ok(/^\d{4}$/.test(code), 'the host gets a code: ' + code);
-await A.shot('code');
-await B.key('Backspace', 'Backspace', 'Backspace', 'Backspace', ...code.split('').map((d) => 'Digit' + d), 'Enter');
-await Promise.all([A, B].map((m) => m.until(() => window.__vrstar.duel.phase === 'lobby'))); ok(true, 'the guest joins with it');
+await B.key('Backspace', 'Backspace', 'Backspace', 'Backspace');
+} });
+await A.ev(() => window.__vrstar.duel.change({ mode: 'duel' }));
 await B.key('Enter'); await wait(400); ok(await A.ev(() => window.__vrstar.duel.them.ship) === 'kestrel', 'the host sees the ship the guest picks');
 await A.ev(() => window.__vrstar.duel.change({ map: 'orbit', lives: 2 })); await wait(300); ok((await B.ev(() => window.__vrstar.duel.them.setup.lives)) === 2, 'the guest sees the host\'s rules');
 await A.shot('host'); await B.shot('guest');
@@ -86,15 +45,11 @@ const park = async (order = [0, 1]) => {
 };
 await park(); await wait(900);
 await B.ev(() => { window.__hits = []; window.__bolts = 0; const c = window.__vrstar; c.entities.on('playerHit', (e) => window.__hits.push(e.source === c.duel.foe)); c.entities.on('enemyFire', () => window.__bolts++); });
-const fire = (n) => A.ev(async (n) => {   // (n shots, each pressed right on the beat)
-  const c = window.__vrstar, u = c.rhythm.update, sees = { fire: false }; let left = n, last = -1;
-  await new Promise((done) => { c.rhythm.update = (dt, ctx) => { const k = c.rhythm.clock(), x = (k.m - k.t0) / k.spb, near = Math.round(x); sees.fire = Math.abs(x - near) < 0.12 && near !== last; if (sees.fire) { last = near; left--; } const was = ctx.controls.fire; ctx.controls.fire = sees.fire; u(dt, ctx); ctx.controls.fire = was; if (left <= 0 && !sees.fire) { c.rhythm.update = u; done(); } }; });
-}, n);
 const own = () => Promise.all([A.ev(() => ({ s: window.__vrstar.duel.foe.shield, h: window.__vrstar.duel.foe.hull, dead: window.__vrstar.duel.foe.dead, lives: window.__vrstar.duel.foe.lives, kills: window.__vrstar.game.kills })), B.ev(() => { const p = window.__vrstar.player; return { s: p.defenses.shield, h: p.defenses.hull, dead: p.dead, lives: p.lives, hits: window.__hits.length, credited: window.__hits.every(Boolean), bolts: window.__bolts, max: p.defenses.maxShield }; })]);
-await fire(2); await wait(700); let [sa, sb] = await own();
+await fire(A, 2); await wait(700); let [sa, sb] = await own();
 ok(sb.hits >= 2 && sb.credited && sb.s < sb.max && sb.bolts >= 2, `the guest sees the bolts and takes the damage ${JSON.stringify(sb)}`);
 ok(Math.abs(sa.s - sb.s) < 1.5 && Math.abs(sa.h - sb.h) < 0.5, 'the host\'s target display agrees');
-await fire(12); await B.until(() => window.__vrstar.player.dead, null, 5000).catch(() => {}); await wait(400);
+await fire(A, 12); await B.until(() => window.__vrstar.player.dead, null, 5000).catch(() => {}); await wait(400);
 [sa, sb] = await own(); ok(sb.dead && sa.dead && sb.lives === 1 && sa.lives === 1 && sa.kills === 1, `down it goes on both, one life left ${JSON.stringify([sa, sb])}`);
 await A.until(() => !window.__vrstar.duel.foe.dead, null, 15000); await wait(300); [a, b] = await look(); const d2 = Math.hypot(...b.at.map((v, k) => v - a.foe[k])); ok(d2 < 60, `back on a new life, in the same place on both (${d2.toFixed(1)} m)`);
 
@@ -105,8 +60,7 @@ if (quest) {
   const s0 = await A.ev(() => window.__vrstar.player.defenses.shield);
   await B.ev(async () => { const c = window.__vrstar, R = window.__iwer.controllers.right; let left = 3, last = -1; await new Promise((done) => { const f = () => { const k = c.rhythm.clock(), x = (k.m - k.t0) / k.spb, n = Math.round(x), on = Math.abs(x - n) < 0.12 && n !== last && left > 0; if (on) { last = n; left--; } R.updateButtonValue('trigger', on ? 1 : 0); if (left <= 0 && !on) done(); else requestAnimationFrame(f); }; f(); }); });
   await wait(800); const s1 = await A.ev(() => window.__vrstar.player.defenses.shield); ok(s1 < s0, `the Quest fires and the PC is hit (${s0} -> ${s1}) ${await B.ev(() => window.__log.join(' ') + ' dead ' + window.__vrstar.player.dead + ' foe at ' + window.__vrstar.ship.worldToLocal(window.__vrstar.duel.foe.position.clone()).toArray().map(Math.round) + (window.__vrstar.duel.foe.dead ? ' foe dead' : '') + ' bumps ' + window.__bumps)}`);
-  ok(!errs.length, 'no page errors ' + [...new Set(errs)].slice(0, 4).join(' | ')); console.log(fails ? `${fails} FAILED` : 'all ok');
-  await Promise.all([A.b.close(), B.b.close()]); process.exit(fails ? 1 : 0);
+  await done();
 }
 
 // --- the menu does not stop the duel, and the beat runs on ---
@@ -115,7 +69,7 @@ ok(a.beat > b0 + 0.8, 'the menu is open and the song plays on'); await A.shot('m
 await A.key('Escape');
 
 // --- the last life: the host calls the result ---
-await wait(3200); await park(); await wait(900); await B.ev(() => { window.__vrstar.player.protect = 0; }); await fire(16);
+await wait(3200); await park(); await wait(900); await B.ev(() => { window.__vrstar.player.protect = 0; }); await fire(A, 16);
 await Promise.all([A, B].map((m) => m.until(() => window.__vrstar.game.state === 'duel' && window.__vrstar.duel.phase === 'lobby', null, 30000)));
 const end = await both(() => ({ note: window.__vrstar.duel.note, wins: window.__vrstar.duel.wins }));
 ok(end[0].note === 'You won!' && /other player won/.test(end[1].note) && end[0].wins[0] === 1 && end[1].wins[1] === 1, 'the host wins, the guest loses, both are back on the duel screen ' + JSON.stringify(end));
@@ -130,6 +84,4 @@ await B.p.close({ runBeforeUnload: true }); await A.until(() => window.__vrstar.
 await A.key('Escape'); await A.ev(() => window.__vrstar.openLobby()); await A.ev(() => window.__vrstar.launchMission()); await wait(1500);
 ok(await A.ev(() => { const c = window.__vrstar; return c.game.state === 'playing' && !c.duel.on && !c.duel.holding && c.fighters.all[0].active && !c.fighters.all[0].remote; }), 'an ordinary skirmish afterwards has an AI in it again');
 
-ok(!errs.length, 'no page errors ' + [...new Set(errs)].slice(0, 4).join(' | '));
-console.log(fails ? `${fails} FAILED` : 'all ok');
-await Promise.all([A.b.close(), B.b.close()]); process.exit(fails ? 1 : 0);
+await done();

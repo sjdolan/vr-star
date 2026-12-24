@@ -100,7 +100,7 @@ export function createSpawns(ctx) {
     });
   }
   function startFor(ship, pos, quat) {
-    if (ctx.duel && ctx.duel.guest) ship = [...slots.keys()].find((s) => s !== ship) || ship;   // (in a duel both machines make the same plan, so the player who joined takes the other place)
+    if (ctx.duel && ctx.duel.guest && (ship === ctx.player || ship === ctx.fighters.all[0])) ship = ship === ctx.player ? ctx.fighters.all[0] : ctx.player;   // (two players: both machines make the same plan, so the one who joined takes the other's place)
     const sl = slots.get(ship);
     if (!sl) return false;
     pos.copy(sl.pos);

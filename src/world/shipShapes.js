@@ -55,6 +55,26 @@ const DESTROYER_BOXES = {
     [0, 20, 5.5, 1.3, 7, 2],       // the great spire
     [0, 6.2, -30, 3, 2.6, 3], [0, 6.2, 28, 3, 2.6, 3],   // deck gun mounts
   ] },
+  // the Collective's own (collectiveCapitals.js)
+  'lance|collective': { eye: [0, 10.1, 2.1], boxes: [
+    [0, 0, 8.5, 8.8, 5.5, 32],     // hull
+    [0, 0.2, -30, 7, 4.2, 7], [0, -0.4, -47, 3.2, 1.7, 11],   // the stepped bow
+    [0, 0.2, 47, 7.5, 5.4, 6],     // stern and the big engine
+    [-8.2, -1.6, 44, 3, 3, 6], [8.2, -1.6, 44, 3, 3, 6],   // side engines
+    [0, -0.6, 38, 18, 0.7, 11],    // stern wings
+    [-13.8, 4.2, 40, 1.2, 4.5, 6.5], [13.8, 4.2, 40, 1.2, 4.5, 6.5],   // fins
+    [0, 8.7, 5, 4, 3.3, 8],        // bridge
+  ] },
+  'bastion|collective': { eye: [0, 10.6, 9.1], boxes: [
+    [0, 0, 2, 8, 6.5, 36],         // hull
+    [0, 0, -38, 5.5, 3.6, 6], [0, -0.4, -47, 3, 1.5, 4],   // the stepped bow
+    [0, 0.3, 5.5, 15.8, 4.3, 32],  // gun decks
+    [-12.4, 0.3, -27.5, 5.5, 5.5, 3.6], [12.4, 0.3, -27.5, 5.5, 5.5, 3.6],   // subwoofers
+    [0, 0.3, 40, 11, 4.2, 4],      // engines
+    [0, 7.4, -14, 6, 1.4, 10],     // equaliser deck
+    [0, 9.7, 12.5, 5, 3.5, 9],     // bridge
+    [-13, 9, 32, 1.2, 5, 5], [13, 9, 32, 1.2, 5, 5],   // fins
+  ] },
   bastion: { eye: [0, 10.6, 9.1], boxes: [
     [0, 0, 0, 12, 6.6, 38],        // hex hull
     [0, 0, -42, 6, 3.5, 6],        // wedge bow
@@ -132,6 +152,17 @@ shapes['corvette|choir'] = { probes: shapes.corvette.probes, boxes: [
   [-4.2, 0.5, 15.9, 0.9, 5, 1.6], [4.2, 0.5, 15.9, 0.9, 5, 1.6], [0, 9, 17.6, 1.8, 4.5, 1.6],   // the stern arch and its spire
 ] };
 
+// the Collective's corvette, the Sequencer (collectiveCapitals.js)
+shapes['corvette|collective'] = { probes: shapes.corvette.probes, boxes: [
+  [0, -5.3, 4, 5.6, 3.4, 15], [0, -5.7, -19, 3.2, 1.8, 8],   // hull and bow
+  [0, -5.1, 4, 13.5, 0.6, 8],          // wings
+  [-7.4, -4.1, 11, 2.5, 2.5, 6.5], [7.4, -4.1, 11, 2.5, 2.5, 6.5],   // engines
+  [-3.9, -3, -8, 1.1, 1, 7.5], [3.9, -3, -8, 1.1, 1, 7.5],   // gun sponsons
+  [-8.5, 1.5, 13, 0.7, 3.6, 3], [8.5, 1.5, 13, 0.7, 3.6, 3],   // fins
+  [0, 0.1, 0.7, 2.9, 2.2, 5.3],        // bridge
+  [0, -0.8, 9.5, 1.8, 1.4, 1.8],       // turret mount
+] };
+
 // faction fighters (CONFIG.classes.list[k].base) use their base class's shape
 for (const [k, C] of Object.entries(CONFIG.classes.list)) if (C.base && !shapes[k] && shapes[C.base]) shapes[k] = shapes[C.base];
 for (const s of Object.values(shapes)) {
@@ -142,7 +173,7 @@ for (const s of Object.values(shapes)) {
   s.bound = r;   // everything fits inside this sphere round the origin
 }
 
-const ownShape = (cls, faction) => shapes[cls + '|' + faction] || shapes[cls];   // (a faction's own hull, else the class's)
+const ownShape = (cls, faction) => shapes[cls + '|' + (faction || 'collective')] || shapes[cls];   // (a faction's own hull, else the class's)
 export function shipShape(cls, faction = null) { return ownShape(cls, faction) || shapes.talon; }
 
 // Deepest overlap between two ships. a/b = { pos, quat, shape }. Fills out.depth, out.normal (pointing from b toward a)

@@ -41,7 +41,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       campaign: ['CAMPAIGN', save ? `Continue${sector && sector.name ? ': ' + sector.name : ' your run'}` : 'Fight your way to the galaxy\'s core'],
       skirmish: ['SKIRMISH', 'Pick the ships, teams and map'],
       single: ['SINGLE MISSION', 'Any mission, any fleet'],
-      duel: ['DUEL A PLAYER', 'You against another player, online'],
+      duel: ['TWO PLAYERS', 'Duel another player, or fight the AI together'],
       tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this'],
       player: [who, 'Playing now. Press to change player'],
       calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],

@@ -27,7 +27,7 @@ export function createChatter(ctx) {
   let coming = null, quiet = 0, clock = 0, hello = 0, most = 0, waits = {}, hurt = new Set(), mine = false;
 
   // who can speak: a pilot of yours who is flying (not a freighter, and not part of a station)
-  const canTalk = (s) => s && s !== ctx.player && s.team === ctx.player.team && s.active && !s.held && !s.route && !s.mount && s.cls !== 'freighter';
+  const canTalk = (s) => s && s !== ctx.player && s.team === ctx.player.team && s.active && !s.held && !(s.remote && !s.remote.ai) && !s.route && !s.mount && s.cls !== 'freighter';
   const mates = () => ctx.ships.filter((s) => canTalk(s) && !s.dead && !s.out);
   const callSign = (s) => s.name.replace(/^[A-Z]{1,2}\d /, '').replace(/^YOUR ([A-Z]{1,2}\d )?/, '');
   const playing = () => C.on && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over && !ctx.player.dead;

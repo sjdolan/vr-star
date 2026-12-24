@@ -37,6 +37,7 @@ import { createThrottleArc } from './ship/throttleArc.js';
 import { createExplosions } from './effects/explosions.js';
 import { createComicHits } from './effects/comicHits.js';
 import { createSparks } from './effects/sparks.js';
+import { createBeams } from './effects/beams.js';
 import { createComfort } from './effects/comfort.js';
 import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
@@ -159,10 +160,12 @@ const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
 ctx.explosions = explosions;
 ctx.sparks = createSparks(scene, renderer);     // the fireworks: bolt trails, hit sprays, flak star-shells (one draw call)
+ctx.beams = createBeams(scene);                // every laser bolt, and their flashes, rings and streaks (two draw calls)
 explosions.sparks = ctx.sparks;
 ctx.comicHits = createComicHits(scene, renderer, ctx);   // ZAP! POW! BOOM! beside your kills
 entities.add(ctx.comicHits);
 entities.add(ctx.sparks);
+entities.add(ctx.beams);
 ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
@@ -176,7 +179,7 @@ createMix(ctx);                          // the mixing deck's faders: ctx.mix
 ctx.rhythm = createRhythm({ audio, reticle, glowMat: cockpit.glowMat, xrInput, desktopInput });
 entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
-const lasers = createLasers(scene, ship, ctx.warmMeshes);
+const lasers = createLasers(ctx, ship);
 entities.add(lasers);
 entities.add(createDrones(scene, ctx));
 ctx.backingDrones = createBackingDrones(ship, ctx, lasers, audio); entities.add(ctx.backingDrones);   // the Backing Vocals upgrade
@@ -442,6 +445,7 @@ renderer.setAnimationLoop(() => {
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
   entities.update(dt, ctx);
+  ctx.beams.flush();   // (every bolt has moved: hand their places to the graphics card)
   foeEngineSound(dt, !inMenu);
   ctx.avoid.flush();   // this frame's AI obstacle checks, to the worker in one batch
 

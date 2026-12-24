@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0b0f1c;color:#eee;font:600 22px sans-serif"><div id="o"></div>
+<script type="module">
+import * as THREE from 'three';
+import { buildArp, buildSawtooth, buildBassDrop } from '/src/enemies/collectiveModels.js';
+import { buildCorvette } from '/src/enemies/corvetteModel.js';
+import { buildDestroyer } from '/src/enemies/destroyerModels.js';
+import { buildFreighter } from '/src/enemies/freighterModel.js';
+import { createInkStyle } from '/src/effects/inkStyle.js';
+const T = 0x35e0ff, f = null;
+const S = { kestrel: ['ARP · fighter', () => buildArp(T)], talon: ['SAWTOOTH · fighter', () => buildSawtooth(T)], bassdrop: ['BASS DROP · fighter', () => buildBassDrop(T)],
+ corvette: ['SEQUENCER · big ship', () => buildCorvette('foe', T, f)], lance: ['LANCE · big ship', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['BASTION · big ship', () => buildDestroyer('bastion', 'foe', T, f)], sustain: ['SUSTAIN · big ship', () => buildFreighter('collective', T)] };
+const V = { front: [-0.62, 0.36, -0.8], rear: [0.62, 0.36, 0.8], side: [-1, 0.08, 0], top: [-0.01, 1, 0.02], below: [-0.6, -0.6, -0.7] };
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+window.sheet = (keys, views, w, h, cols) => {
+  const o = document.getElementById('o'); o.innerHTML = ''; o.style.cssText = `display:grid;grid-template-columns:repeat(${cols},${w}px);gap:6px;width:max-content`;
+  r.setSize(w * 2, h * 2, false); const info = {};
+  for (const v of views) for (const k of keys) {
+    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1b2440);
+    sc.add(new THREE.HemisphereLight(0x9fb4ff, 0x201830, 1.4));
+    const d = new THREE.Vector3(...V[v]).normalize(), sun = new THREE.DirectionalLight(0xfff0dd, 2.6);
+    sun.position.copy(d).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.7).setY(0.8); sc.add(sun);
+    const s = S[k][1](); sc.add(s.root); sc.updateMatrixWorld(true);
+    const cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 9000), box = new THREE.Box3();
+    const pts = []; s.root.traverse((m) => { if (m.isMesh && m.visible) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) pts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); } });
+    box.setFromPoints(pts); const c = box.getCenter(new THREE.Vector3()); let D = box.getSize(new THREE.Vector3()).length() * 3;
+    for (let i = 0; i < 6; i++) { cam.position.copy(c).addScaledVector(d, D); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of pts) { const q = p.clone().project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      const R = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), U = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), hh = D * Math.tan(12 * Math.PI / 180);
+      c.addScaledVector(R, (x0 + x1) / 2 * hh * w / h).addScaledVector(U, (y0 + y1) / 2 * hh); D *= Math.max(x1 - x0, (y1 - y0)) / 2 / 0.88; }
+    cam.position.copy(c).addScaledVector(d, D); cam.lookAt(c);
+    const ink = createInkStyle(sc, r); ink.set(true); r.render(sc, cam);
+    const sz = box.getSize(new THREE.Vector3()); info[k] = { calls: r.info.render.calls, tris: r.info.render.triangles, size: sz.toArray().map((n) => +n.toFixed(1)) };
+    const e = document.createElement('div'); e.style.position = 'relative'; const im = new Image(w, h); im.src = r.domElement.toDataURL('image/jpeg', 0.95); im.style.display = 'block';
+    e.append(im); const t = document.createElement('div'); t.textContent = S[k][0]; t.style.cssText = 'position:absolute;left:14px;top:10px'; e.append(t); o.append(e);
+  }
+  return info;
+};
+window.ready = true;
+</script>

@@ -144,7 +144,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     const o = ace ? { ...o0, faction: null, name: ace.name, level: (o0.level || 0) + ace.level, speed: (o0.speed || 1) * ace.speed, scale: (o0.scale || 1) * ace.scale } : o0;
     const fs = o.faction || (CONFIG.classes.list[s] || {}).faction ? { ship: s, faction: o.faction || null } : factionShip(s, owner);
     const paint = s === 'freighter' && owner ? owner : o.paint;
-    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark, ace: ace ? ace.id : undefined });
+    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, guns: o.guns, name: o.name, mark: o.mark, ace: ace ? ace.id : undefined });
   }
   // --- standing at a boss: fewer escorts, and some of the rest defect to your side (never the Choir) ---
   let defectors = 0, lateDefectors = 0, dropped = 0, helpers = 0;
