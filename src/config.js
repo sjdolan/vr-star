@@ -1329,6 +1329,8 @@ export const CONFIG = {
     visualScale: 0.05,       // the planet is DRAWN at this fraction of its size and distance (same look, fits the depth buffer)
     entryAlt: 900,           // atmosphere top: "ATMOSPHERIC ENTRY" warning + heat effects start here
     glow: true,              // blue atmosphere glow around the limb and a blue edge on the surface. It is masked to the horizon and below, so the sky overhead stays black
+    glowRise: 0.055,         // how far the glow rises over the horizon (the sine of the angle: 0.055 = 3 degrees). It was 0.22: a haze over half the view
+    rimPower: 70,            // the edge of the surface takes the atmosphere's colour; higher = a thinner line (it was 9: it washed out the gas giant)
     haloAlt: 2200,           // the blue glow around the limb extends this high (looks, not rules)
     damageAlt: 650,          // below this the hull starts burning
     damageMin: 1.2,          // damage per second just inside the burn zone...

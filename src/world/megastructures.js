@@ -13,17 +13,11 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { surface } from './surfaces.js';
+import { FAR_DEPTH } from './farDepth.js';
 
 const VERT = `
 varying vec2 vM; varying vec3 vL; varying vec3 vVp; varying vec3 vPw;
 void main() { vM = uv; vL = position; vec4 w = modelMatrix * vec4(position, 1.0); vPw = w.xyz; vec4 mv = viewMatrix * w; vVp = mv.xyz; gl_Position = projectionMatrix * mv; }`;
-// True depth. These things reach far beyond the camera's range, so what lies past 6 km is squeezed into the last sliver of
-// the depth range: near parts still hide far ones.
-const DEPTH = `
-  float zt = vVp.z / uScale, zc = max(zt, -6000.0);
-  float dep = (projectionMatrix[2][2] * zc + projectionMatrix[3][2]) / (-zc) * 0.5 + 0.5;
-  if (zt < -6000.0) dep += (1.0 - dep) * (1.0 + 6000.0 / zt);
-  gl_FragDepth = clamp(dep, 0.0, 1.0);`;
 const HEAD = `
 uniform mat4 projectionMatrix; uniform float uScale; uniform sampler2D uDetail; uniform float uTime;
 varying vec2 vM; varying vec3 vL; varying vec3 vVp; varying vec3 vPw;
@@ -72,7 +66,7 @@ void main() {
   col = mix(col, uHaze * mix(1.0, 0.3, nightK), hz * (up > 0.5 ? mix(1.0, 0.45, smoothstep(0.0, 5000.0, up)) : 1.0));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  ${DEPTH}
+  ${FAR_DEPTH}
 }`;
 
 const TUBE = HEAD + `
@@ -109,7 +103,7 @@ void main() {
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  ${DEPTH}
+  ${FAR_DEPTH}
 }`;
 
 const SHELL = HEAD + `
@@ -153,7 +147,7 @@ void main() {
   col += uGlow * (1.0 - exp(-d / 60000.0)) * 0.3;                                    // hot dust over the shell
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  ${DEPTH}
+  ${FAR_DEPTH}
 }`;
 // The light standing up out of the open cells
 const SHAFT = `
@@ -162,7 +156,7 @@ varying vec2 vM; varying vec3 vL; varying vec3 vVp; varying vec3 vPw;
 void main() {
   float k = 1.0 - vM.y; gl_FragColor = vec4(uGlow * k * k * 0.13 * smoothstep(200.0, 900.0, length(vVp) / uScale) * smoothstep(20000.0, 5000.0, length(vVp) / uScale), 1.0);
   #include <colorspace_fragment>
-  ${DEPTH}
+  ${FAR_DEPTH}
 }`;
 
 const material = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, fog: false, toneMapped: false, ...extra });
