@@ -53,6 +53,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   ship.add(panel);
 
   let ask = null, taking = [];   // a follow-up question on the card screens; the stored ships picked for a new run
+  let hint = null;   // the HANGAR reminder over the map: { sel: 0 = open the hangar, 1 = later }. Once a run, the first time you have more ships than places
   let mode = 'map', sel = 0, sinceShow = 0, armed = false, confirmAbandon = false, drawnKey = '';
   let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true, lastMix = true;
   const tick = () => audio.select();
@@ -498,11 +499,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
+    const key = `${mode}|${sel}|${hint ? hint.sel : ''}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
     if (key === drawnKey) return;
     drawnKey = key;
     if (mode === 'map') S.page(owner() || 'collective'); else if (mode === 'ship' || mode === 'hangar') S.page('hangar'); else g.clearRect(0, 0, W, H);   // (the others paint their own page)
-    if (mode === 'map') drawMap(pulse); else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else if (mode === 'cover') drawCover(); else drawCards();
+    if (mode === 'map') { drawMap(pulse); if (hint) drawHint(); } else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else if (mode === 'cover') drawCover(); else drawCards();
     tex.needsUpdate = true;
   }
 
@@ -579,8 +580,19 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function closeCover() { const i = cover.from; cover = null; tick(); show('map'); sel = i; }
   const hangar = createHangar({ ctx, run, ui: { g, W, S, text, button, rrect, wrap, inR }, act: (what) => show(what === 'upgrades' ? 'ship' : 'map') });
   const cardMode = () => ['reward', 'shop', 'dock', 'contact', 'swap', 'fit', 'camp', 'stored', 'muster'].includes(mode);
+  const hintGo = { x: 640, y: 540, w: 330, h: 84 }, hintLater = { x: 310, y: 540, w: 290, h: 84 };
+  function drawHint() {
+    g.fillStyle = 'rgba(10,6,24,0.62)'; g.fillRect(0, 0, W, H);
+    S.panel(230, 270, 820, 400, '#b59bff');
+    S.title('CHOOSE YOUR SQUAD', 270, 330, 52, '#ffe27a');
+    text(`You now have more ships and wingmen than the ${R.fleet.squad} that can fly together.`, 270, 400, 25, '#ffffff', 'left', 'normal', 740);
+    text('Remember: in the HANGAR you choose who flies with you,', 270, 440, 25, '#d6ecfa', 'left', 'normal', 740);
+    text('who waits in reserve, and which ship you fly yourself.', 270, 474, 25, '#d6ecfa', 'left', 'normal', 740);
+    button(hintLater, 'LATER', '#7fb6d6', hint.sel === 1, 34); button(hintGo, 'OPEN HANGAR', '#b59bff', hint.sel === 0, 34);
+  }
+  function closeHint(open) { hint = null; tick(); if (open) show('hangar'); }
   // --- Actions ---
-  function show(m) { mode = m; sel = 0; sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
+  function show(m) { mode = m; sel = 0; hint = null; if (m === 'map' && run.data && !run.data.over && run.overflowing() && !(run.data.flags || {}).hangarHint) { hint = { sel: 0 }; run.data.flags = { ...run.data.flags, hangarHint: true }; run.save(); } sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => {
     if (run.data.muster) { taking = []; ask = null; show('muster'); return; }   // (ships in storage: who comes along?)
@@ -662,6 +674,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
   }
   function ok() {
+    if (hint) { closeHint(hint.sel === 0); return; }
     if (mode === 'story') { storyOk(); return; }
     if (mode === 'cover') { if (sel === 0) launch(); else closeCover(); return; }
     if (mode === 'ship') { tick(); show('hangar'); return; }
@@ -674,6 +687,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     } else pick();
   }
   function back() {
+    if (hint) { closeHint(false); return; }
     if (mode === 'story') { if (!STORY[story.id].choice) storyOk(true); return; }
     if (mode === 'cover') { closeCover(); return; }
     if (mode === 'ship') { tick(); show('hangar'); return; }
@@ -684,6 +698,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     else if (mode === 'shop' || mode === 'dock' || mode === 'contact') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
   }
   function move(dx, dy) {
+    if (hint) { hint.sel = 1 - hint.sel; tick(); return; }
     if (mode === 'hangar') { hangar.move(dx, dy); tick(); return; }
     const d = dx || dy;
     if (mode === 'cover') { sel = 1 - sel; tick(); return; }
@@ -693,6 +708,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     else if (cardMode()) { const n = entries().length; if (n) { sel = (sel + d + n) % n; if (mode === 'camp') ask = null; tick(); } }
   }
   function clickAt(p) {
+    if (hint) { if (inR(hintGo, p)) closeHint(true); else if (inR(hintLater, p)) closeHint(false); return; }
     if (mode === 'story') { if (story && STORY[story.id].choice && story.shown >= story.lines.length) { if (inR(payBtn, p)) { sel = 0; storyOk(); } else if (inR(refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
     if (mode === 'hangar') { if (hangar.click(p)) tick(); return; }
     if (mode === 'cover') { if (inR(coverGo, p)) launch(); else if (inR(coverBack, p)) closeCover(); return; }
@@ -740,14 +756,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
+  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {
       panel, W, H,
       active: () => game.state === 'run',
       click: (p) => { if (armed) clickAt(p); },
-      hover: (p) => { if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverBack, p)) sel = 1; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
+      hover: (p) => { if (hint) { if (inR(hintGo, p)) hint.sel = 0; else if (inR(hintLater, p)) hint.sel = 1; } else if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverBack, p)) sel = 1; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
     },
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {
@@ -770,7 +786,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship' || mode === 'hangar')) { tick(); show(mode === 'map' ? 'hangar' : 'map'); lastShip = true; return true; }
       lastShip = !!shipKey;
       const mixKey = q ? q.y : c.weaponSwap || c.targetNext;   // X / pad Y / Quest Y: the mixing deck
-      if (armed && mixKey && !lastMix && mode === 'map') { lastMix = true; openDeck(); return true; }
+      if (armed && mixKey && !lastMix && mode === 'map' && !hint) { lastMix = true; openDeck(); return true; }
       lastMix = !!mixKey;
       if (game.state !== 'run') return false;   // (a button just took us away)
       if (mode === 'story') storyTick(dt);
