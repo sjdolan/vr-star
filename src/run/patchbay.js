@@ -216,11 +216,11 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
   function draw() {
     const list = all(), cur = current();
-    const k = JSON.stringify([cur.id, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known(), page === 'codex' && codex.state, run.career.volume]);
+    const k = JSON.stringify([cur.id, ctx.profiles.current.name, list.map((b) => [b.label, b.sub]), note, safe, run.career.xp, run.vault.ships, run.best, page, run.people.roster, run.people.missing, run.people.known(), page === 'codex' && codex.state, run.career.volume]);
     if (k === key) return;
     key = k;
     S.page('patchbay'); S.heading(page === 'codex' ? 'THE CODEX' : 'THE PATCHBAY', 44, 60, 78, 'left', 480, 'pink');
-    S.note(page === 'codex' ? 'Every enemy you have beaten, the music, and your record' : 'Your ranks stay with you, and so do the ships and wingmen who get home', W - 36, 62, 20, 'right', 690);
+    S.note(page === 'codex' ? 'Every enemy you have beaten, the music, and your record' : `${ctx.profiles.current.name}: your ranks stay with you, and so do the ships and wingmen who get home`, W - 36, 62, 20, 'right', 690);
     if (page === 'codex') { if (codex.draw(cur.id)) key = ''; }   // (pictures still to take: again next frame)
     else if (page === 'people') drawPeople(); else { drawRanks(); drawStore(); }
     const say = page === 'codex' ? null : note || (cur.id === 'volume' ? volumeNote() : null) || (safe === false ? { text: 'This browser may clear saved games when it runs low on space: keep a backup file.', col: '#d8c08a' } : null);
