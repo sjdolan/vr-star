@@ -424,6 +424,8 @@ export function createObjectives(ctx, { scene, ship }) {
     });
     const turned = from === 'boss' ? fs.filter((f) => f.team === playerTeam()).length : 0;   // (defectors in the boss's wave)
     if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
+    const foes = fs.filter((f) => f.team !== playerTeam());
+    if (foes.length) ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }
   function updateWaves(dt, s) {
@@ -433,7 +435,7 @@ export function createObjectives(ctx, { scene, ship }) {
       if (byTime || byKill) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
     }
     if (s.win === 'time') {
-      cur.timeLeft -= dt;
+      if (!s.quiet || cur.t >= s.quiet.seconds) cur.timeLeft -= dt;   // (the clock starts when they arrive)
       if (cur.guard && (cur.guard.out || (cur.guard.dead && !cur.guard.lives))) { say('CORVETTE LOST', '#ff5a4a', 3); return finish('lose'); }
       if (cur.timeLeft <= 0) { say('LINE HELD', '#5dff8a', 3); return finish('win'); }
       const alive = enemies().filter((e) => !e.dead).length;

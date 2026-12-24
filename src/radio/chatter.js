@@ -2,6 +2,7 @@
 // chatter.js - your WINGMEN on the radio: short messages in a fight (every AI pilot on your team, in the campaign and in skirmish).
 // Most are useful (somebody is behind you, a wingman is in trouble, one enemy left), some are only good company.
 // They share the display and the voices with the enemy aces (event 'radio': ship/hud.js, radio.js) and always give way to them.
+// The one they never leave out: enemies arriving (event 'foesArrive'), how many and from where.
 // How often: CONFIG.radio.chatter.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -17,11 +18,13 @@ const LINES = {
   down: ['I am hit! Punching out!', 'That is me done. Finish it!'],
   last: ['One left.', 'Last one. Make it count.'],
 };
+const ARRIVE = ['Heads up! # @!', 'Contacts! # @!', 'Here they come! # @!'];
+const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 const URGENT = ['tail', 'you', 'down'];
 
 export function createChatter(ctx) {
   const C = CONFIG.radio.chatter, v = new THREE.Vector3(), said = {};
-  let quiet = 0, clock = 0, hello = 0, most = 0, waits = {}, hurt = new Set(), mine = false;
+  let coming = null, quiet = 0, clock = 0, hello = 0, most = 0, waits = {}, hurt = new Set(), mine = false;
 
   // who can speak: a pilot of yours who is flying (not a freighter, and not part of a station)
   const canTalk = (s) => s && s !== ctx.player && s.team === ctx.player.team && s.active && !s.held && !s.route && !s.mount && s.cls !== 'freighter';
@@ -35,10 +38,32 @@ export function createChatter(ctx) {
     mine = true; ctx.entities.emit('radio', { speaker: callSign(who), text: list[said[kind]], color: '#7dff9a', voice: 'wing', seconds: C.seconds }); mine = false;
     quiet = C.gap; return true;
   }
+  // Where a group is, as seen from your seat: one word for the lot, or 'all around us' when they come from everywhere.
+  function whereFrom(foes) {
+    const q = ctx.ship.getWorldQuaternion(new THREE.Quaternion()).invert(), sum = new THREE.Vector3();
+    for (const f of foes) sum.add(v.copy(f.position).sub(ctx.ship.position).normalize());
+    sum.multiplyScalar(1 / foes.length).applyQuaternion(q);
+    if (sum.length() < 0.6) return 'all around us';
+    const { x, y, z } = sum.normalize();
+    if (z < -0.8) return 'dead ahead';
+    if (z > 0.75) return 'behind us';
+    return Math.abs(x) >= Math.abs(y) ? (x < 0 ? 'on the left' : 'on the right') : y > 0 ? 'above us' : 'below us';
+  }
+  // Enemies arriving: always said, by the nearest wingman. All of them gone? Then by whoever is left on your side (the freighter's crew).
+  function callArrival() {
+    const up = coming.filter((f) => !f.dead && !f.out), who = near() || ctx.ships.find((s) => s !== ctx.player && s.team === ctx.player.team && !s.dead && !s.out && !s.mount);
+    coming = null;
+    if (!up.length || !who) return;
+    const k = said.arrive = ((said.arrive === undefined ? Math.floor(Math.random() * ARRIVE.length) : said.arrive) + 1) % ARRIVE.length;
+    const text = ARRIVE[k].replace('#', NUMBERS[up.length] || 'A swarm').replace('@', whereFrom(up));
+    mine = true; ctx.entities.emit('radio', { speaker: callSign(who), text, color: '#7dff9a', voice: 'wing', seconds: C.seconds }); mine = false;
+    quiet = C.gap;
+  }
   const near = () => mates().sort((a, b) => a.position.distanceTo(ctx.ship.position) - b.position.distanceTo(ctx.ship.position))[0];
 
   ctx.entities.on('radio', () => { if (!mine) quiet = C.gap; });   // (an ace is speaking)
-  ctx.entities.on('matchStart', () => { quiet = 0; clock = 0; hello = C.hello; most = 0; waits = {}; hurt = new Set(); });
+  ctx.entities.on('foesArrive', (e) => { coming = [...(coming || []), ...e.foes]; });
+  ctx.entities.on('matchStart', () => { coming = null; quiet = 0; clock = 0; hello = C.hello; most = 0; waits = {}; hurt = new Set(); });
   ctx.entities.on('enemyDestroyed', (e) => {
     if (e.byPlayer) { if (Math.random() < C.praiseChance) say('praise', near()); } else if (canTalk(e.killer) && !e.killer.dead && Math.random() < C.killChance) say('kill', e.killer);
   });
@@ -59,6 +84,7 @@ export function createChatter(ctx) {
     update(dt) {
       if (quiet > 0) quiet -= dt;
       if (!playing()) return;
+      if (coming && quiet <= C.gap - C.arriveWait) callArrival();
       for (const k of Object.keys(waits)) waits[k] -= dt;
       if (hello > 0 && (hello -= dt) <= 0) { const m = mates(); if (m.length) say('hello', m[Math.floor(Math.random() * m.length)]); }
       if ((clock -= dt) > 0) return;

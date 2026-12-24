@@ -184,6 +184,9 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const count = (t) => slots.reduce((a, s) => a + (s.on && s.team === t ? shipCount(s.ship, s.role) : 0), 0);
   for (let j; helpers && count(1) > count(2) && (j = slots.findLastIndex((s) => s.wing)) > 0; helpers--) slots.splice(j, 1);
   while (slots.length > N) { const j = slots.findIndex((x, i) => i > 0 && x.hold); slots.splice(j > 0 ? j : slots.length - 1, 1); }   // (the pilot pool is full: drop a late wave ship first)
+  // A quiet start (script.quiet): the enemies who would be there from the beginning come as the first wave instead
+  const quiet = M.script && M.script.quiet;
+  if (quiet) for (const s of slots) if (s.on && s.team === 2 && !s.hold) s.hold = 'first';
   while (slots.length < N) slots.push({ on: false, ship: 'talon', team: 2, pilot: 'ace' });
   // Help on call (standing.bossHelp): extra slots beyond the mission's own, held back until a roll brings them in (objectives.js bossHelp).
   const help = [];
@@ -210,5 +213,5 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;
   return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map, owner, track: kind === 'boss' && sectorDef ? sectorDef.bossTrack : null, level: foeLevel,
     defectors, lateDefectors, dropped, helpers, help, alone, joined, benched, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
-    script: M.script ? { ...M.script, sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
+    script: M.script ? { ...M.script, ...(quiet ? { waves: [{ group: 'first', at: quiet.seconds, from: quiet.from, msg: quiet.msg }, ...M.script.waves] } : {}), sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }
