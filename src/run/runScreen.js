@@ -38,8 +38,8 @@ import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
-const KIND_MARK = { hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?' };
+const KIND_COL = { trench: '#5ad8ff', hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
+const KIND_MARK = { trench: '\u25CE', hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;

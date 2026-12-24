@@ -4,6 +4,7 @@
 //                            and the land climbing ahead and behind you until it meets as an arch overhead, crossed by bands of night
 //   topopolis   TOPOPOLIS    you fly INSIDE a tube habitat thousands of kilometres long, coiled round its star: three strips of
 //                            land, three strips of window, and the tube's other coils outside
+//   fortress    THE FORTRESS you fly over the armoured hull of a giant six-sided battle station (the reactor run: run/trench.js)
 //   dyson       DYSON SPHERE you fly over a half-built shell round a star: steel hexagons, some still open, with starlight pouring out
 //
 // They play by the planet's rules (planet.js): planet.altitude(pos) is your distance to the nearest surface and planet.up(pos)
@@ -149,6 +150,42 @@ void main() {
   #include <colorspace_fragment>
   ${FAR_DEPTH}
 }`;
+// The hull of a battle station: vL is in metres from the middle of its face. Armour plates in three sizes, dark channels between the big ones, lit
+// windows, and power lines along the channels with light running to the reactor on the beat; round the reactor tower a bare yard inside a lit border.
+const FORTRESS = HEAD + `
+uniform float uR; uniform float uYard; uniform vec3 uDark; uniform vec3 uInkA; uniform vec3 uInkB; uniform float uBeat;
+float hex(vec2 p) { p = abs(p); return max(p.x, p.x * 0.5 + p.y * 0.8660254); }
+void main() {
+  vec2 p = vL.xz; float d = length(vVp), h = hex(p); vec3 col;
+  if (vL.y < -1.0) {   // the sides: decks and windows
+    vec2 c = vec2(atan(p.x, p.y) * uR / 46.0, vL.y / 13.0); float on = step(0.55, hb(floor(c))) * step(abs(fract(c.x) - 0.5), 0.36) * step(abs(fract(c.y) - 0.5), 0.28);
+    col = uDark * (0.5 + 0.5 * line(vL.y / 40.0, 0.06)) + on * vec3(1.0, 0.78, 0.45) * 0.9;
+  } else {
+    float near = 1.0 - smoothstep(500.0, 2600.0, d), close = 1.0 - smoothstep(150.0, 900.0, d);
+    vec2 a = p / vec2(420.0, 300.0); a.x += 0.5 * step(0.5, fract(a.y * 0.5)); vec2 ia = floor(a); float ta = hb(ia + 3.0);            // the big plates, laid like bricks
+    vec2 b = p / mix(vec2(84.0, 60.0), vec2(60.0, 100.0), step(0.5, ta)); float tb = hb(floor(b) + 11.0);                             // the middling ones: the way they lie changes from plate to plate
+    vec2 c = p / vec2(21.0, 15.0); float tc = hb(floor(c) + 29.0);
+    float la = max(line(a.x, 0.014), line(a.y, 0.02)), lb = max(line(b.x, 0.012), line(b.y, 0.012)), lc = max(line(c.x, 0.03), line(c.y, 0.03)), raised = step(0.72, tb);
+    col = uDark * (0.7 + 0.75 * ta) * mix(1.0, 0.7 + 0.6 * tb, near) * mix(1.0, 0.78 + 0.44 * tc, close * raised);
+    col = mix(col, uInkA * (0.35 + 0.25 * tb), step(0.9, ta) * step(0.35, tb));                                                        // here and there a plate in the owner's paint
+    col *= 1.0 - 0.7 * la - 0.45 * near * lb - 0.35 * close * raised * lc;
+    float lamps = step(0.8, tc) * step(0.62, tb) * step(tb, 0.72) * step(abs(fract(c.x) - 0.5), 0.3) * step(abs(fract(c.y) - 0.5), 0.2);
+    col += lamps * near * mix(vec3(1.0, 0.75, 0.4), uInkB, step(0.93, tc)) * 0.8;
+    // power lines, two ways across the hull
+    vec2 w = p / vec2(1260.0, 900.0); float run = fract(h / 1500.0 + uBeat), glow = 0.18 + 1.1 * smoothstep(0.8, 1.0, 1.0 - run);
+    col += uInkB * max(line(w.x, 0.0035), line(w.y, 0.005)) * glow * step(uYard, h);
+    if (h < uYard) {   // the yard: bare and dark, with cables in to the tower
+      float s = atan(p.x, p.y) / 6.2831853 * 12.0;
+      col = mix(col, uDark * (0.45 + 0.3 * tb), 0.75) + uInkB * line(s, 0.05 * 110.0 / max(h, 110.0)) * glow * 0.8;
+    }
+    col += uInkB * (1.0 - smoothstep(5.0, 8.0, abs(h - uYard))) * 0.8 + uInkB * smoothstep(uR - 60.0, uR - 20.0, h) * 0.7;
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+  ${FAR_DEPTH}
+}`;
+// How far (x, z) lies outside a six-sided station whose sides are r from its middle (below 0: over it). Its corners point along z.
+export const hexOut = (x, z, r) => { const a = Math.abs(x); return Math.max(a, a * 0.5 + Math.abs(z) * 0.8660254) - r; };
 // The light standing up out of the open cells
 const SHAFT = `
 uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uGlow;
@@ -206,6 +243,21 @@ const BUILD = {
       altitude(pos) { return R - off(pos).length(); },
       up(pos, out) { out.copy(off(pos)); return out.lengthSq() > 1 ? out.normalize() : out.copy(n); } };
   },
+  // A flat six-sided station, its face `startAlt` metres under the arena and level; P.radius = from the middle to a side, M.offset = how far its middle lies ahead (-z).
+  // planet.beat (counts the beats, run/trench.js) moves the light.
+  fortress(root, P, M, shared) {
+    const R = P.radius, D = M.thick, center = new THREE.Vector3(0, -P.startAlt, -M.offset), beat = { value: 0 }, rc = R / 0.8660254;
+    const geo = new THREE.CylinderGeometry(rc, rc * 0.985, D, 6, 1).translate(0, -D / 2, 0);
+    mesh(geo, material(FORTRESS, { ...shared, uR: { value: R }, uYard: { value: M.yard }, uDark: { value: new THREE.Vector3(...M.dark) }, uInkA: { value: new THREE.Vector3(...M.inks[0]) }, uInkB: { value: new THREE.Vector3(...M.inks[1]) }, uBeat: beat }), -10, root);
+    const out = (pos) => hexOut(pos.x - center.x, pos.z - center.z, R);
+    return { center, beat,
+      altitude(pos) { const y = pos.y - center.y, o = out(pos), v = y > -D / 2 ? y : -D - y; return o > 0 ? Math.hypot(o, Math.max(0, v)) : v; },
+      up(pos, o) {
+        const y = pos.y - center.y, k = out(pos);
+        if (k <= 0) return o.set(0, y > -D / 2 ? 1 : -1, 0);
+        const x = pos.x - center.x, z = pos.z - center.z, r = Math.hypot(x, z); return o.set(x / r * k, y > 0 ? y : Math.min(0, y + D), z / r * k).normalize();
+      } };
+  },
   dyson(root, P, M, shared, sunDir) {
     const R = P.radius, A = new THREE.Vector3(...P.direction).normalize().negate(), center = A.clone().multiplyScalar(-(R + P.startAlt));
     const U = new THREE.Vector3(1, 0, 0).addScaledVector(A, -A.x).normalize(), W = new THREE.Vector3().crossVectors(A, U);   // axes on the shell under the arena
@@ -239,8 +291,8 @@ const BUILD = {
 };
 
 export function buildMega(root, P, sunDir, S) {
-  const M = P.mega, shared = { uScale: { value: S }, uTime: { value: 0 }, uDetail: { value: surface('detail') }, uTint: { value: new THREE.Color(...(M.haze || M.glow)) } };   // (uTint: the flat colour the BOTH EYES trial renderer shows instead)
+  const M = P.mega, shared = { uScale: { value: S }, uTime: { value: 0 }, uDetail: { value: surface('detail') }, uTint: { value: new THREE.Color(...(M.haze || M.glow || M.dark)) } };   // (uTint: the flat colour the BOTH EYES trial renderer shows instead)
   const b = BUILD[M.kind](root, P, M, shared, sunDir);
-  const planet = { center: b.center, radius: P.radius, mega: M.kind, entryAlt: P.entryAlt, damageAlt: P.damageAlt, altitude: b.altitude, up: b.up };
+  const planet = { center: b.center, radius: P.radius, mega: M.kind, entryAlt: P.entryAlt, damageAlt: P.damageAlt, altitude: b.altitude, up: b.up, beat: b.beat };
   return { planet, center: b.center, update(dt) { shared.uTime.value += dt; if (b.tick) b.tick(); } };
 }

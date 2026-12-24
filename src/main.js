@@ -118,7 +118,7 @@ addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1
 // view: where the head-up display hangs. The pilot's is fixed to the nose of the ship; in a turret it moves to the gunner's eye
 // and follows the gun (seats.js), so everything on it (crosshair readouts, mission text, hit glow) comes along.
 const view = new THREE.Group(); view.name = 'view'; ship.add(view);
-const ctx = { renderer, multiview: MULTIVIEW, WGPU: MULTIVIEW ? WGPU : null, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [] };
+const ctx = { renderer, multiview: MULTIVIEW, WGPU: MULTIVIEW ? WGPU : null, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [], groundTargets: [] };
 ctx.vrDetail = {
   get level() { return vrDetail; },
   get label() { return XD.levels[vrDetail].label; },
