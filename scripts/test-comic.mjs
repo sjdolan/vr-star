@@ -14,7 +14,7 @@ await p.addInitScript(() => {   // hand-cranked frames on a clock of our own
   localStorage.setItem('vrstar.look', 'ink'); localStorage.setItem('vrstar.rhythmOn', '1'); localStorage.setItem('vrstar.map', 'orbit');
   localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [s('talon', 1), s('talon', 2), s('kestrel', 2), s('chorister', 2), s('corvette', 2), ...Array.from({ length: 5 }, () => ({ on: false, ship: 'talon', team: 2 }))] }));
 });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
 await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; window.__real = window.__vrstar.renderer.render; });
 
 // --- the story pages, straight from the drawing code ---

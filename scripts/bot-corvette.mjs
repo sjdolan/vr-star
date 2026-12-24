@@ -24,7 +24,7 @@ const SC = {
 async function run(name) {
   const p = await b.newPage({ viewport: { width: 480, height: 270 } });
   const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (/failed|rror/.test(m.text())) errs.push(m.text().slice(0, 300)); });
-  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(5000);
+  await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(5000);
   const r = await p.evaluate(({ spec, secs }) => {
     const c = window.__vrstar;
     c.renderer.setAnimationLoop(null);

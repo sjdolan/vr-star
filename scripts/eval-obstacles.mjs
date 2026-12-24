@@ -8,7 +8,7 @@ const CFG = JSON.parse(process.env.CFG || '{}');
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby');
+await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby&once');
 const rows = {};
 const add = (key, r, secs, nAI) => { const R = rows[key] || (rows[key] = { min: 0, crashes: 0, dmg: 0, shipCr: 0, covers: 0, reached: 0, hidden: 0, aiDeaths: 0, crashDeaths: 0, kinds: {}, states: {} });
   const s = r.stats; R.min += secs * nAI / 60; R.crashes += s.crashes || 0; R.dmg += s.crashDamage || 0; R.shipCr += s.shipCrashes || 0; R.covers += s.covers || 0; R.reached += s.coverReached || 0; R.hidden += s.hidden || 0; R.crashDeaths += r.crashDeaths;

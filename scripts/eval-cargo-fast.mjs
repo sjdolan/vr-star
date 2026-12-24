@@ -8,7 +8,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' && !/404|WebGL/.test(m.text())) errs.push(m.text()); });
 await p.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });   // (no sound: the beat then runs on the page clock, which this script drives)
-await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3000);
+await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3000);
 const all = [];
 for (let k = 0; k < +tries; k++) {
   const r = await p.evaluate(async ({ kind, sector, bot, own, scale, away }) => {

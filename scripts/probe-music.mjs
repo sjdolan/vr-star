@@ -4,7 +4,7 @@ const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pl
 const b = await chromium.launch({ args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage();
 p.on('console', (m) => { if (m.type() === 'error') console.log('page error:', m.text()); });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(2500); await p.evaluate(([a, b]) => { window.__from = a; window.__to = b; }, [process.argv[3] || 0, process.argv[4] || 99]);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(2500); await p.evaluate(([a, b]) => { window.__from = a; window.__to = b; }, [process.argv[3] || 0, process.argv[4] || 99]);
 const secs = +(process.argv[2] || 150);
 const r = await p.evaluate(async (secs) => {
   const { createMusic } = await import('/src/rhythm/music.js');

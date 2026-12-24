@@ -7,7 +7,7 @@ const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftsha
 const run = async (at, foe) => {
   const p = await b.newPage({ viewport: { width: 200, height: 120 } });
   await p.addInitScript(() => { let now = 1000, q = []; performance.now = () => now; window.requestAnimationFrame = (f) => q.push(f); window.__step = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(); now += 1000 / 60; const r = q; q = []; for (const f of r) f(now); } }; });
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
   const r = await p.evaluate(({ at, foe, secs }) => {
     const c = window.__vrstar, m = c.mix; c.CONFIG.audio.enabled = false; c.renderer.render = () => {}; c.avoid.enabled = false; window.__step(60);
     m.reset('skirmish'); m.set('skirmish', 'accuracy', 3 + at);

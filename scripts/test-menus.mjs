@@ -30,7 +30,7 @@ await p.addInitScript(() => {
     return real.apply(this, arguments);
   };
 });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.patchbay);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.patchbay);
 await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; const c = window.__vrstar; c.CONFIG.audio.enabled = false; const real = c.renderer.render.bind(c.renderer); c.renderer.render = (s, cam) => { if (s !== c.scene) real(s, cam); }; window.__step(60); });
 
 const press = async (k) => { await p.evaluate(() => window.__step(60)); await p.keyboard.down(k); await p.evaluate(() => window.__step(3)); await p.keyboard.up(k); await p.evaluate(() => window.__step(3)); };

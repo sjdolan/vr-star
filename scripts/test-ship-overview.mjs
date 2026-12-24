@@ -5,7 +5,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 const mode = () => p.evaluate(() => window.__vrstar.runScreen.mode);
 await p.keyboard.press('KeyU'); await p.waitForTimeout(1200);
 ok((await mode()) === 'reward', 'starts on the free upgrade');

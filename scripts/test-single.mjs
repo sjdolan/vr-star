@@ -14,7 +14,7 @@ await p.addInitScript(() => {   // hand-cranked frames on a clock of our own
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const ev = (f, a) => p.evaluate(f, a);
 const boot = async () => {
-  await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
+  await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
   await ev((pics) => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; c.avoid.enabled = false; if (!pics) { const r = c.renderer.render.bind(c.renderer); c.renderer.render = (s, cam) => { if (c.renderer.getRenderTarget()) r(s, cam); }; } window.__step(40); }, pics);
   await p.waitForTimeout(300);
 };

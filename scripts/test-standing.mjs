@@ -7,7 +7,7 @@ const out = process.argv[2]; if (out) fs.mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.clear()); await p.reload();
+await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.clear()); await p.reload();
 await p.waitForFunction(() => window.__vrstar && window.__vrstar.run && window.__vrstar.runScreen); await p.waitForTimeout(2500);
 // one mission won (or not) on a fresh run where the Fat Cat has already made his first offer
 await p.evaluate(() => {

@@ -20,7 +20,7 @@ if (process.argv[3] === 'balance') {
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(3500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(3500);
 for (const [name, lobby] of Object.entries(layouts)) {
   const r = await p.evaluate(({ lobby, secs }) => {
     const c = window.__vrstar;

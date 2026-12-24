@@ -4,7 +4,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 for (const s of (process.argv[2] || 'fleet,rings').split(',')) {
   const map = s.startsWith('garrison') ? 'garrison' : s.startsWith('ice') ? 'ice' : 'orbit';
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
   await p.reload(); await p.waitForTimeout(3500);
   await p.evaluate(() => { const c = window.__vrstar, R = c.renderer, orig = R.compile; window.__newProg = []; let last = R.info.programs.length;
     const f = () => { const n = R.info.programs.length; if (n > last) { window.__newProg.push({ t: +(c.elapsed).toFixed(2), n: n - last, state: c.game.state, sortie: +(c.game.sortieTime || 0).toFixed(2), names: R.info.programs.slice(last).map((x) => (x.cacheKey || "").split(",").slice(0, 3).join(" ")).join(" | ") }); last = n; } requestAnimationFrame(f); }; f(); });

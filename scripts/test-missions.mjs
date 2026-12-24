@@ -8,7 +8,7 @@ p.on('pageerror', (e) => errs.push(String(e)));
 p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fails++; };
-await p.goto('http://127.0.0.1:5199/?lobby');
+await p.goto('http://127.0.0.1:5199/?lobby&once');
 await p.evaluate(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await p.waitForTimeout(3500);
 await p.evaluate(() => { window.__vrstar.CONFIG.run.sectors[0].easy = false; });   // (the full missions: sector 1 flies lighter ones)

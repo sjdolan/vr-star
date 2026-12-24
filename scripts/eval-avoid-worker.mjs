@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const secs = +(process.argv[2] || 90), maps = (process.argv[3] || 'orbit,ice,garrison').split(',');
 const tot = { on: { crashes: 0, dmg: 0, aiMin: 0, late: 0 }, off: { crashes: 0, dmg: 0, aiMin: 0 } };
 for (const map of maps) for (const mode of ['off', 'on']) {
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); }, map);
   await p.reload(); await p.waitForTimeout(3000);
   await p.keyboard.press('Digit9'); await p.waitForTimeout(300); await p.keyboard.press('Space'); await p.waitForTimeout(2500);
   const r = await p.evaluate(async ({ secs, on }) => {

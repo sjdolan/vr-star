@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { TRACKS } from './tracks.js';
 import { createFactionVoices, FACTION_VOICES } from './factionVoices.js';
 import { createFolkVoices, FOLK_VOICES } from './folkVoices.js';
+import { drain } from '../steps.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -309,16 +310,19 @@ export function createMusic({ ac, master, noise }) {
   // The faction tracks' long choir, organ and brass notes take 10-35 MB a track, so once the store is part full the
   // other tracks' notes are dropped first: hitting BAKE_MAX_BYTES would leave the newest track playing live.
   const prepared = new Set();
-  function prepare(trk) {
+  const prepare = (trk) => drain(prepareSteps(trk));
+  function* prepareSteps(trk) {   // (a little at a time: loading.js)
     if (!OAC || !CONFIG.audio.prerender || prepared.has(trk)) return;
     if (bakedBytes > BAKE_MAX_BYTES * 0.4) { baked.clear(); bakedBytes = 0; prepared.clear(); }
     prepared.add(trk);
     const keep = [track, sixteenth];
-    track = trk; sixteenth = 60 / trk.bpm / 4;
     const dry = { dry: true };
     for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
-    try { for (let step = 0; step < 16 * trk.bars.length * 4; step++) schedule(step, 0, dry); } catch (e) { /* live fallback */ }
-    [track, sixteenth] = keep;
+    for (let step = 0; step < 16 * trk.bars.length * 4; step++) {
+      track = trk; sixteenth = 60 / trk.bpm / 4;
+      try { schedule(step, 0, dry); } catch (e) { return; /* live fallback */ } finally { [track, sixteenth] = keep; }
+      yield;
+    }
   }
 
   // --- Scheduler ---
@@ -336,7 +340,7 @@ export function createMusic({ ac, master, noise }) {
 
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
-    prepare,
+    prepare, prepareSteps,
     // A voice on the radio for `secs` seconds: the music steps back a little, and comes up again after it.
     duck(secs, level) { const t = ac.currentTime, g = dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(level, t, 0.06); g.setTargetAtTime(1, t + secs, 0.25); },
     recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,

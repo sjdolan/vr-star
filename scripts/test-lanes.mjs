@@ -7,7 +7,7 @@ const tries = +(process.argv[2] || 5);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 320, height: 180 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
+await p.goto(process.env.BASE || 'http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.removeItem('vrstar.run')); await p.reload(); await p.waitForTimeout(3500);
 let bad = 0;
 const { maps, sectorOf } = await p.evaluate(() => { const c = window.__vrstar, R = c.CONFIG.run, sectorOf = {}; R.sectors.forEach((s, i) => R.places[s.id].flat().forEach((m) => { if (m !== 'topo') sectorOf[m] = i; })); return { maps: Object.keys(sectorOf), sectorOf }; });   // (nobody flies freighters inside the topopolis: CONFIG.run.places.long)
 const only = process.argv[3] ? process.argv[3].split(',') : maps;

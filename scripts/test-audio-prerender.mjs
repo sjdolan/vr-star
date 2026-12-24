@@ -12,7 +12,7 @@ await p.addInitScript(() => {
     AudioContext.prototype[m] = function () { if (W.__count) W.__live++; return f.call(this); };
   }
 });
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate(() => localStorage.removeItem('vrstar.run'));
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await p.waitForTimeout(2500); await p.mouse.click(100, 100); await p.waitForTimeout(1500);
 const lobby = await p.evaluate(() => window.__vrstar.audio.prerendered());
 await p.keyboard.press('Digit0'); await p.waitForTimeout(300); await p.keyboard.press('Space');

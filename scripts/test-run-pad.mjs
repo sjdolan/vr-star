@@ -11,7 +11,7 @@ await p.addInitScript(() => {
   window.__press = async (i, ms = 120) => { pad.buttons[i].value = 1; pad.buttons[i].pressed = true; await new Promise((r) => setTimeout(r, ms)); pad.buttons[i].value = 0; pad.buttons[i].pressed = false; await new Promise((r) => setTimeout(r, 160)); };
 });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-await p.goto('http://127.0.0.1:5199/'); await p.waitForTimeout(4500);
+await p.goto('http://127.0.0.1:5199/?once'); await p.waitForTimeout(4500);
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, inMission: c.run.inMission, paused: !!c.paused }; });
 await p.evaluate(() => window.__press(0)); await p.waitForTimeout(600);
 let s = await st(); ok(s.state === 'patchbay', 'A on CAMPAIGN opens the Patchbay');

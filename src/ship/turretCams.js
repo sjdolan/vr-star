@@ -54,7 +54,7 @@ export function createTurretCams({ renderer, scene, ship, ctx }) {
   root.visible = false;
   let acc = 0, which = 0;
   return {
-    root,
+    root, target: panels[0].target,   // (loading.js gets its shaders ready: a picture in a window needs its own)
     // call once a frame, before the main render
     render(dt) {
       const show = ctx.classes && ctx.classes.big() && ctx.turrets && !ctx.seats.gunner && ctx.game.state === 'playing'

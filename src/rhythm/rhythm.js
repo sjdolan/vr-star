@@ -133,20 +133,22 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   }
   function restorePace() { while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; } }
 
+  let shuffled = null;   // the song shuffle has picked for the sortie that is loading
+  function pickTrack(choice, speed) {
+    let i = Number.isInteger(choice) && TRACKS[choice] ? choice : -1;
+    if (i < 0) { if (shuffled === null) { do i = Math.floor(Math.random() * TRACKS.length); while (TRACKS.length > 1 && i === lastShuffled); shuffled = lastShuffled = i; } i = shuffled; }
+    if (speed === 1) return TRACKS[i];
+    const id = `${i}|${speed}`;
+    if (!faster.has(id)) faster.set(id, { ...TRACKS[i], bpm: Math.round(TRACKS[i].bpm * speed) });
+    return faster.get(id);
+  }
   function actuallyStart() {
     pending = false;
     ac = null;
     const rig = audio.rig();
     if (rig && rig.ac.state === 'running') ac = rig.ac;
     // pick the track: the one chosen on the launch screen, or (shuffle) a different one from last time
-    let i = Number.isInteger(trackChoice) && TRACKS[trackChoice] ? trackChoice : -1;
-    if (i < 0) { do i = Math.floor(Math.random() * TRACKS.length); while (TRACKS.length > 1 && i === lastShuffled); lastShuffled = i; }
-    track = TRACKS[i];
-    if (tempo !== 1) {
-      const id = `${i}|${tempo}`;
-      if (!faster.has(id)) faster.set(id, { ...track, bpm: Math.round(track.bpm * tempo) });
-      track = faster.get(id);
-    }
+    track = pickTrack(trackChoice, tempo); shuffled = null;
     spb = 60 / track.bpm;
     t0 = rawNow() + R.startDelay;
     if (ac) {
@@ -173,6 +175,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       trackChoice = choice; tempo = speed;
       api.enabled = true; pending = true; pendingFor = 0;
       applyPace();
+    },
+    // Record the sounds of the next sortie's song already, a little at a time (loading.js); choice, speed: as for begin().
+    * prepareSteps(choice = 'shuffle', speed = 1) {
+      const rig = audio.rig(); if (!rig || rig.ac.state !== 'running') return;
+      if (!music) music = createMusic(rig);
+      yield* music.prepareSteps(pickTrack(choice, speed));
     },
     listen(i) {
       if (api.enabled) return;

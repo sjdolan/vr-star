@@ -4,7 +4,7 @@ const PWM = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pl
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 480, height: 270 } });
 const map = process.argv[2] || 'garrison', key = process.argv[3] || '4', wait = +(process.argv[4] || 6);
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate((m) => { localStorage.setItem('vrstar.map', m); localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.look', 'ink'); }, map);
 await p.reload(); await p.waitForTimeout(3500);
 await p.keyboard.press('Digit' + key); await p.waitForTimeout(300); await p.keyboard.press('Space');
 await p.waitForTimeout(wait * 1000);

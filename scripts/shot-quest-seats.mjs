@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: { width: 900, height: 600 } });
 const errs = []; p.on('pageerror', e => errs.push(String(e)));
 await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
 await p.addInitScript((ship) => { localStorage.clear(); localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship, team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(8).fill(0).map(() => ({ on: false, ship: 'talon', team: 2 }))] })); }, ship);
-await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForTimeout(5000);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForTimeout(5000);
 await p.evaluate(() => { const q = window.__iwer.controllers.right.quaternion; q.set(Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)); });
 await p.click('#VRButton', { force: true }); await p.waitForTimeout(2500);
 // launch: cursor to LAUNCH

@@ -55,7 +55,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     if (id === 'campaign') { P.mesh.visible = false; ctx.openPatchbay(); }
     else if (id === 'skirmish') { P.mesh.visible = false; ctx.openLobby(); }
     else if (id === 'single') { P.mesh.visible = false; ctx.openSingle(); }
-    else if (id === 'tutorial') { P.mesh.visible = false; ctx.launchMission(CONFIG.tutorial.mission); }
+    else if (id === 'tutorial') { P.mesh.visible = false; ctx.loadMission(CONFIG.tutorial.mission); }
     else { P.mesh.visible = false; ctx.calibrate.open(() => { P.mesh.visible = true; key = ''; P.rearm(); }); }
   }
   let up = false;

@@ -11,7 +11,7 @@ for (const mode of ['standard', 'mv']) {
   const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 240)));
   p.on('console', (m) => { if (m.type() === 'error' || /multiview|XRManager/i.test(m.text())) errs.push(m.type() + ': ' + m.text().slice(0, 240)); });
   await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
-  await p.goto(`http://127.0.0.1:5199/?lobby&renderer=${mode}`); await p.evaluate(() => { localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.map', 'garrison'); localStorage.setItem('vrstar.look', 'classic'); });
+  await p.goto(`http://127.0.0.1:5199/?lobby&once&renderer=${mode}`); await p.evaluate(() => { localStorage.removeItem('vrstar.run'); localStorage.setItem('vrstar.map', 'garrison'); localStorage.setItem('vrstar.look', 'classic'); });
   await p.reload(); await p.waitForTimeout(3500);
   await p.click('#VRButton', { force: true }); await p.waitForTimeout(2500);
   await p.keyboard.press('Digit' + preset); await p.waitForTimeout(300); await p.keyboard.press('Space');

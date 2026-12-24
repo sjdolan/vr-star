@@ -17,7 +17,7 @@ const wait = (ms) => p.waitForTimeout(ms);
 const until = async (f, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(300); } return false; };
 const alive = () => until(() => !window.__vrstar.player.dead);
 const ended = () => until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run');
-await p.goto('http://127.0.0.1:5199/?lobby');
+await p.goto('http://127.0.0.1:5199/?lobby&once');
 await ev(() => localStorage.removeItem('vrstar.run'));
 await p.reload(); await wait(3500);
 await p.keyboard.press('KeyU'); await wait(1200);

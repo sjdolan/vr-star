@@ -532,7 +532,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const card = STORY[story.id];
     if (card.choice === 'distress') {   // answer: straight into it, whatever it is; fly on: back to the map
       tick(); story = null;
-      if (sel === 0) { panel.visible = false; audio.start(); run.startMission(run.answerCall()); } else { run.ignoreCall(); showNext(); }
+      if (sel === 0) { panel.visible = false; audio.start(); run.flyMission(run.answerCall()); } else { run.ignoreCall(); showNext(); }
       return;
     }
     if (card.choice) {
@@ -595,7 +595,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function launch() {
     const n = cover.n; cover = null;
-    const go = () => { panel.visible = false; audio.start(); run.startMission(n); };
+    const go = () => { panel.visible = false; audio.start(); run.flyMission(n); };
     if (n.kind === 'boss' && STORY['boss_' + sector().id]) { audio.start(); playStory(['boss_' + sector().id], go); return; }   // the boss's taunt first
     go();
   }

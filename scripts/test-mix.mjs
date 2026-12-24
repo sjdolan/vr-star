@@ -13,7 +13,7 @@ await p.addInitScript(() => {   // hand-cranked frames on a clock of our own
   window.__step = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); now += 1000 / 60; const r = q; q = []; for (const f of r) f(now); } };
 });
 const start = async () => {
-  await p.goto('http://127.0.0.1:5199/?lobby'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.deck);
+  await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.deck);
   await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; const c = window.__vrstar; c.CONFIG.audio.enabled = false; c.renderer.render = () => {}; c.avoid.enabled = false; window.__step(60); });
 };
 const st = () => p.evaluate(() => { const c = window.__vrstar, m = c.mix; return { state: c.game.state, open: c.deck.isOpen, mode: c.deck.mode, sel: c.deck.sel, paused: !!c.paused, sk: m.channels.map((x) => m.pos('skirmish', x.id)).join(), ca: m.channels.map((x) => m.pos('campaign', x.id)).join(), ts: m.trigger('skirmish'), tc: m.trigger('campaign'), word: c.deck.mode && m.word(c.deck.mode), run: c.runScreen.mode, live: m.live }; });

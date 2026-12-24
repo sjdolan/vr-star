@@ -41,6 +41,8 @@ import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
 import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
+import { prepaint } from './world/surfaces.js';
+import { createLoading } from './loading.js';
 import { createWorld } from './world/world.js';
 import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
@@ -120,7 +122,7 @@ ctx.vrDetail = {
 };
 let vrDetailSession = vrDetail;
 ctx.avoid = createAvoidService(ctx);   // the AI's obstacle checks on another core (falls back to the main thread by itself)
-entities.add(createStars(scene));
+const stars = createStars(scene); entities.add(stars);
 entities.add(createDust(scene));
 // The arena (rocks, wrecks, station, debris, arches, the planet / ice giant / neutron disk) for the map picked in
 // the lobby (src/maps.js). It can be swapped in place from the lobby: ctx.setMap(id) (see below).
@@ -371,6 +373,11 @@ window.addEventListener('resize', () => {
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 let mvScan = 0;
+function turnHead(dt) {
+  const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
+  look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
+  look.pitch += (controls.lookPitch * CONFIG.desktop.lookMaxPitch - look.pitch) * k;
+}
 renderer.setAnimationLoop(() => {
   const now = performance.now();   // (also the start of this frame's CPU work: the perf readout's 'game' time)
   perf.frame();
@@ -380,6 +387,7 @@ renderer.setAnimationLoop(() => {
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
+  if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
@@ -388,9 +396,7 @@ renderer.setAnimationLoop(() => {
 
   // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
   if (!inVR) {
-    const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
-    look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
-    look.pitch += (controls.lookPitch * CONFIG.desktop.lookMaxPitch - look.pitch) * k;
+    turnHead(dt);
     // Hits rattle the view (desktop only: shaking the view in VR is nauseating).
     const sh = ctx.player ? ctx.player.shake : 0;
     camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
@@ -439,7 +445,10 @@ renderer.setAnimationLoop(() => {
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
 const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer);
 ctx.ink = ink;
+const loading = createLoading(ctx, { scene, camera, ship, rig, stars: stars.object, world, interior, cockpit, fade: match.fade, trial: MULTIVIEW, onDone() { if (MULTIVIEW) warmUp(); stateWas = ctx.game.state; } });
+ctx.loading = loading;
 warmUp();
+prepaint();   // the other planets, on another core, while you are in the menus
 // Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
 ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(); };
 

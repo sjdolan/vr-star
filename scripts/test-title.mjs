@@ -11,7 +11,7 @@ await p.addInitScript(() => {   // hand-cranked frames on a clock of our own
   window.__step = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(); now += 1000 / 60; const r = q; q = []; for (const f of r) f(now); } };
 });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
+await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG);
 await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; c.renderer.render = () => {}; c.avoid.enabled = false; window.__step(40); });
 const press = (...codes) => p.evaluate((codes) => { for (const code of codes) { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); } const c = window.__vrstar; return { state: c.game.state, cal: c.calibrate.phase, paused: !!c.paused, step: c.objective.tutorial.step }; }, codes);
 let s = await press(); ok(s.state === 'title', 'starts on the title screen');

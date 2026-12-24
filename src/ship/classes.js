@@ -16,6 +16,7 @@ import { buildCorvette } from '../enemies/corvetteModel.js';
 import { buildDestroyer } from '../enemies/destroyerModels.js';
 import { createBridge } from './bridge.js';
 import { createDestroyerBridge } from './destroyerBridge.js';
+import { drain } from '../steps.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 
 export function createClasses(ctx, { ship, cockpit, lasers }) {
@@ -24,6 +25,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
   let bridge = null, exterior = null;
   const bridges = {};   // one bridge per big class: the corvette's, and a glass battleship bridge per destroyer
   const exteriors = {};   // one hull per big class, built the first time you fly it
+  const paintOf = (key, faction) => { const f = factionOf(key, faction || 'collective'); return f !== 'collective' ? f : null; };
   const isBig = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
   ctx.shipClass = CONFIG.classes.default;
   const api = {
@@ -58,20 +60,9 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       const fac = ctx.shipFaction !== 'collective' ? ctx.shipFaction : null;   // (the AI looks at this: fighters sneak in behind a corvette)
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (isBig(ctx.shipClass)) {
-        const k0 = ctx.shipClass;
-        bridge = bridges[k0] || (bridges[k0] = k0 === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, k0));
+        drain(api.build(key, faction));   // (does nothing when loading.js has built it already)
+        bridge = api.bridgeOf(key); exterior = api.exteriorOf(key, faction);
         for (const b2 of Object.values(bridges)) b2.root.visible = false;
-        const ek = ctx.shipClass + '|' + (fac || '');
-        exterior = exteriors[ek];
-        if (!exterior) {
-          const k = ctx.shipClass;
-          exterior = exteriors[ek] = k === 'corvette' ? buildCorvette('player', 0x35e0ff, fac) : buildDestroyer(k, 'player', 0x35e0ff, fac);
-          ship.add(exterior.root);
-          // the turrets: AI-crewed unless you are sitting in one (seats.js). Their bolts are yours (lasers.fireBolt);
-          // a destroyer's heavy triple fires flak (turretGuns.fireAI, owned by you)
-          exterior.turretSys = createTurretSystem({ parts: exterior.turrets, host: ctx.player, ctx, fire: (o, d, inh, dmg, sc) => lasers.fireBolt(o, d, inh, dmg * CONFIG.turrets.rhythmDamage, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9,
-            fireHeavy: (o, d, inh, dmg) => ctx.turretGuns && ctx.turretGuns.fireAI(o, d, inh, dmg, null) });
-        }
         api.exterior = exterior; ctx.turrets = exterior.turretSys;
         for (const e of Object.values(exteriors)) e.root.visible = e === exterior;
         ctx.turrets.reset();
@@ -80,6 +71,31 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       }
       ctx.flight.reset();
       ctx.entities.emit('shipClass', { key: ctx.shipClass, base: baseClass(ctx.shipClass), faction: ctx.shipFaction });
+    },
+    // The bridge and the hull of a big ship, built the first time you fly it (in two steps, for loading.js). Fighters need nothing.
+    * build(key, faction = null) {
+      if (!isBig(key)) return;
+      if (!bridges[key]) { bridges[key] = key === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, key); bridges[key].root.visible = false; yield; }
+      const fac = paintOf(key, faction), ek = key + '|' + (fac || '');
+      if (!exteriors[ek]) {
+          const ex = exteriors[ek] = key === 'corvette' ? buildCorvette('player', 0x35e0ff, fac) : buildDestroyer(key, 'player', 0x35e0ff, fac);
+          ex.root.visible = false; ship.add(ex.root);
+          // the turrets: AI-crewed unless you are sitting in one (seats.js). Their bolts are yours (lasers.fireBolt);
+          // a destroyer's heavy triple fires flak (turretGuns.fireAI, owned by you)
+          ex.turretSys = createTurretSystem({ parts: ex.turrets, host: ctx.player, ctx, fire: (o, d, inh, dmg, sc) => lasers.fireBolt(o, d, inh, dmg * CONFIG.turrets.rhythmDamage, sc), shotScale: () => CONFIG.rhythm.boltScale * 0.9,
+            fireHeavy: (o, d, inh, dmg) => ctx.turretGuns && ctx.turretGuns.fireAI(o, d, inh, dmg, null) });
+          yield;
+      }
+    },
+    bridgeOf: (key) => bridges[key] || null,
+    exteriorOf: (key, faction = null) => exteriors[key + '|' + (paintOf(key, faction) || '')] || null,
+    // Only the looks: sit in this ship's cockpit or bridge while the mission loads. (apply() starts from restore(), so this leaves no trace.)
+    show(key, faction = null) {
+      const big = isBig(key); if (!CONFIG.classes.list[key]) return;
+      for (const b2 of Object.values(bridges)) b2.root.visible = big && b2 === bridges[key];
+      for (const e of Object.values(exteriors)) e.root.visible = big && e === api.exteriorOf(key, faction);
+      cockpit.object.visible = !big;
+      ctx.entities.emit('shipClass', { key, base: baseClass(key), faction: factionOf(key, faction || 'collective') });
     },
     restore() {
       while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; }

@@ -8,7 +8,7 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e).split('
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
 const until = async (f, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(200); } return false; };
-await p.goto('http://127.0.0.1:5199/?lobby'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1500);
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1500);
 await ev(() => {
   window.__setup = (fleet, loans, patch) => {
     const c = window.__vrstar; c.run.newRun(); const d = c.run.data; d.story = []; d.pending = null; d.muster = false;

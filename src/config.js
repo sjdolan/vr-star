@@ -342,6 +342,14 @@ export const CONFIG = {
     avoid: { enabled: true, seconds: 1.6, margin: 14, gain: 1.6 },
   },
 
+  // --- Loading a mission (src/loading.js): a little work every frame, so the headset's picture never stands still ---
+  loading: {
+    msPerFrame: 12, msPerFrameVR: 12,   // how much of a frame may go into it (more = shorter, but choppier)
+    cornersPerFrame: 60000,            // how much is sent to the graphics card per frame
+    shaderWait: 8,                     // seconds to wait for the graphics driver, at most
+    signDeg: 34, fadeOut: 0.25, fadeIn: 0.6,
+  },
+
   // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
   comfort: {
     enabled: true,
