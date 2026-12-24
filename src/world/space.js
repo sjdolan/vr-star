@@ -6,6 +6,7 @@ import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
 import { nearStation } from './keepout.js';
 import { addSkyObjects } from './sky.js';
+import { rand } from './random.js';
 
 const W = CONFIG.world;
 const A = CONFIG.asteroids;
@@ -37,7 +38,7 @@ export function rockGeometry(ice = false) {
   const g = new THREE.IcosahedronGeometry(1, ice ? 2 : 4);   // ice: fewer, flatter facets (drawn flat-shaded, like cut crystal)
   const p = g.attributes.position, colors = new Float32Array(p.count * 3);
   const craters = [];
-  for (let i = 0; i < 7; i++) craters.push({ d: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize(), ang: 0.22 + Math.random() * 0.3, depth: 0.05 + Math.random() * 0.09 });
+  for (let i = 0; i < 7; i++) craters.push({ d: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize(), ang: 0.22 + rand() * 0.3, depth: 0.05 + rand() * 0.09 });
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
@@ -85,15 +86,15 @@ export function createSpace(scene) {
   const col = new THREE.Color();
   for (let i = 0; i < W.asteroidCount; i++) {
     let pos;
-    const scale = A.scaleMin + Math.pow(Math.random(), A.scalePow) * (A.scaleMax - A.scaleMin);
+    const scale = A.scaleMin + Math.pow(rand(), A.scalePow) * (A.scaleMax - A.scaleMin);
     do { pos = new THREE.Vector3(rnd(field), rnd(field), rnd(field)); } while (pos.length() < 120 || nearStation(pos, scale)); // clear start area, and well away from the station
     rock.push({
       pos,
       scale,
       radius: 0, // filled in below
-      quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
+      quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6)),
     });
-    rocks.setColorAt(i, col.setHSL(A.color[0], A.color[1], A.color[2] + Math.random() * A.color[3]));
+    rocks.setColorAt(i, col.setHSL(A.color[0], A.color[1], A.color[2] + rand() * A.color[3]));
   }
   scene.add(rocks);
   for (const r of rock) r.radius = r.scale * CONFIG.asteroids.solidRadius;
@@ -124,4 +125,4 @@ export function createSpace(scene) {
   };
 }
 
-const rnd = (size) => (Math.random() - 0.5) * size;
+const rnd = (size) => (rand() - 0.5) * size;

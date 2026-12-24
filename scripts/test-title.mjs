@@ -17,7 +17,7 @@ const press = (...codes) => p.evaluate((codes) => { for (const code of codes) { 
 let s = await press(); ok(s.state === 'title', 'starts on the title screen');
 s = await press('ArrowDown', 'Enter'); ok(s.state === 'menu', 'SKIRMISH opens the lobby');
 s = await press('Escape'); ok(s.state === 'title', 'Esc goes back to the title');
-s = await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'); ok(s.cal === 'intro', 'CALIBRATE SOUND opens');
+s = await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'); ok(s.cal === 'intro', 'CALIBRATE SOUND opens');
 s = await press('ArrowDown', 'ArrowRight', 'ArrowRight'); ok(await p.evaluate(() => window.__vrstar.rhythm.latencyMs) === 10, 'left / right change the setting by hand');
 s = await press('Escape'); ok(s.cal === 'closed' && s.state === 'title', 'Esc closes it');
 s = await press('ArrowUp', 'Enter'); ok(s.state === 'playing' && s.step === 'listen', 'TUTORIAL starts');

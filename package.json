@@ -11,6 +11,7 @@
     "test": "node scripts/test-xr-input.mjs && node scripts/test-rhythm.mjs && node scripts/test-thrusters.mjs && node scripts/test-arches.mjs && node scripts/test-throttle.mjs"
   },
   "dependencies": {
+    "peerjs": "^1.5.5",
     "three": "0.187.0"
   },
   "devDependencies": {

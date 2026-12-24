@@ -85,7 +85,7 @@ export function createCollisions(ctx) {
   }
 
   function updateEnemy(e, dt) {
-    if (!e || e.dead || e.mount) return;   // (a station's own parts sit in its hull)
+    if (!e || e.dead || e.mount || e.remote) return;   // (another player's ship bounces on their own machine)   // (mount: a station's own parts sit in its hull)
     e.grace -= dt;
     const hit = touching(e.position, e.radius * 0.8);
     if (!hit) return;
@@ -163,6 +163,7 @@ export function createCollisions(ctx) {
       }
     } else {
       const e = b.e;
+      if (e.remote) return;
       e.speed *= loss;
       if (e.vel) { e.vel.multiplyScalar(loss); e.nudge.addScaledVector(dir, impact * S.bounce); }
       f.set(0, 0, -1).applyQuaternion(e.quaternion);

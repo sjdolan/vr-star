@@ -2,6 +2,7 @@
 // pauseMenu.js - the pause menu (Esc, Xbox Start, Quest right stick click; also when the Quest's own Menu button opens the browser overlay).
 //
 // While it is up the whole game stands still (main.js stops updating) and the music / sound is suspended.
+// In a duel against another player nothing stops: the menu lies over the running game, and what would hold up the game is switched off.
 // RESUME carries on; QUIT TO MAIN MENU ends the sortie and brings back the lobby (ctx.openMenu).
 // Choose with up / down (arrows, W / S, d-pad, stick) and fire / Enter / A to select, or click with the mouse.
 // ---------------------------------------------------------------------------
@@ -38,16 +39,19 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const face = (label) => (label === 'LOOK' ? `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`
     : label === 'VR DETAIL' ? `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`
       : label === 'RENDERER' ? `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`
-        : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : 'NOT IN THE TUTORIAL'}`
+        : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : live() ? 'NOT IN A DUEL' : 'NOT IN THE TUTORIAL'}`
           : label === 'PERFORMANCE' ? `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}` : label);
-  const deckMode = () => ctx.mix.live;   // (null in the tutorial: it is always flown as tuned)
+  const live = () => !!(ctx.duel && ctx.duel.on);   // (another player is out there)
+  const barred = (label) => live() && ['CALIBRATE SOUND', 'MIXING DECK', 'RENDERER'].includes(label);
+  const deckMode = () => ctx.mix.live;   // (null in the tutorial and in a duel: always flown as tuned)
   function draw(note = '') {
-    const labels = ITEMS.map(face), key = [sel, note, ...labels].join('|');
+    const labels = ITEMS.map(face), key = [sel, note, live(), ...labels].join('|');
     if (key === drawn) return;
     drawn = key;
-    S.page('pause'); S.heading('PAUSED', W / 2, 86, 118);
-    labels.forEach((label, i) => S.button(rects[i], label, { on: i === sel, tint: ITEMS[i] === 'QUIT TO MAIN MENU' ? '#ff7a6a' : null, px: 48 }));
+    S.page('pause'); S.heading(live() ? 'DUEL MENU' : 'PAUSED', W / 2, 86, 118);
+    labels.forEach((label, i) => S.button(rects[i], label, { on: i === sel, usable: !barred(ITEMS[i]), tint: ITEMS[i] === 'QUIT TO MAIN MENU' ? '#ff7a6a' : null, px: 48 }));
     if (note) S.note(note, W / 2, H - 78, 22);
+    else if (live()) S.note('The duel goes on while this is open', W / 2, H - 78, 22);
     else if (ctx.vrDetail && ctx.vrDetail.pending) S.note('* the new VR resolution starts next time you enter VR (sharper / blurrier edges now)', W / 2, H - 78, 18);
     S.note('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18);
     tex.needsUpdate = true;
@@ -58,11 +62,12 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     if (on === paused) return;
     paused = on; sel = 0; armed = false; panel.visible = on;
     const rig = audio.rig && audio.rig();
-    if (on) { size(inVR); draw(); if (rig && rig.ac.state === 'running') { rig.ac.suspend().catch(() => {}); wasAc = true; } else wasAc = false; }
+    if (on) { size(inVR); draw(); if (!live() && rig && rig.ac.state === 'running') { rig.ac.suspend().catch(() => {}); wasAc = true; } else wasAc = false; }
     else if (rig && wasAc) rig.ac.resume().catch(() => {});
     ctx.paused = paused;
   }
   function choose(i) {
+    if (barred(ITEMS[i])) return;
     if (i === 0) setPaused(false);
     else if (ITEMS[i] === 'CALIBRATE SOUND') { panel.visible = false; ctx.calibrate.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'MIXING DECK') { if (deckMode()) { panel.visible = false; ctx.deck.open(deckMode(), () => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); } }
@@ -113,7 +118,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
       if (armed && press && !lastSel) choose(sel);
       lastSel = !!press;
       if (paused) { size(inVR); draw(); }
-      return paused;
+      return paused && !live();
     },
   };
   return api;

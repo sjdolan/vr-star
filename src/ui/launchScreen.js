@@ -231,7 +231,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function openMenu(result) {
     const missionOver = !!(ctx.run && ctx.run.inMission);   // a campaign mission ended (or you quit it): the run screens take over
     // a finished skirmish comes back to its lobby with the result; anything else (quit, lesson over, leaving the campaign) to the title screen
-    game.state = missionOver ? 'run' : skipTitle || (result && !lesson) ? 'menu' : 'title';
+    game.state = ctx.duel && ctx.duel.on ? 'duel' : missionOver ? 'run' : skipTitle || (result && !lesson) ? 'menu' : 'title';
     if (lesson) result = null;
     lesson = false;
     game.result = missionOver ? null : result;
@@ -254,7 +254,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   }
   // spec = a campaign mission (run/missions.js): its own lobby, map and rules, flown in Rhythm mode. No spec = the lobby as set up.
   const songOf = (spec, mixMode) => [spec && Number.isInteger(spec.track) ? spec.track : game.track, ((spec && spec.tempo) || 1) * (mixMode ? ctx.mix.value(mixMode, 'tempo') : 1)];   // [track, speed] (a campaign sector has its own track)
-  const mixModeOf = (spec) => (!spec ? 'skirmish' : spec.kind === 'tutorial' ? null : 'campaign');   // the mixing deck's faders (the lesson is always flown as tuned)
+  const mixModeOf = (spec) => (!spec ? 'skirmish' : spec.kind === 'tutorial' || spec.kind === 'duel' ? null : 'campaign');   // the mixing deck's faders (the lesson and duels are always flown as tuned)
   // The way in for a player: load in small steps with the cockpit live round you (loading.js), then launch. go = the launch, if there is more to it.
   function loadThenLaunch(spec, go = () => launch(spec)) {
     audio.start(); panel.visible = false; mapTimer = 0;
@@ -442,7 +442,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
-      if (game.state === 'title' || game.state === 'single' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
+      if (game.state === 'title' || game.state === 'single' || game.state === 'duel' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
       if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;

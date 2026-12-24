@@ -34,7 +34,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
   let side = 1; // which cannon fires next (alternate mode)
   const gun = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3();
   const hitN = new THREE.Vector3(), shipVel = new THREE.Vector3(), lead = new THREE.Vector3(), nose = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
-  const events = { onFire: null, onHit: null };
+  const events = { onShot: null };   // onShot(from, dir, inherit, damage, scale): every bolt you fire (a duel sends it to the other player)
 
   // Swing `dir` onto the locked target's lead point if that is within `coneDeg` of `centre` (the gun's own axis).
   function gimbalOnto(ctx, from, centre, coneDeg) {
@@ -92,6 +92,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
     scene.add(b.mesh);
     live.push(b);
+    if (events.onShot) events.onShot(gun, dir, inherit, damage, scale);
   }
 
   function retire(i) {
@@ -147,7 +148,7 @@ export function createLasers(scene, ship, warmMeshes = []) {
           if (u >= 0) {
             closest.copy(b.prev).addScaledVector(seg, u);
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
-            t.hit(b.dmg, closest, { source: ctx.player });
+            t.hit(b.dmg, closest, { source: ctx.player, bolt: true });
             if (b.grade === 'perfect' && t.knock && !t.dead) knockOff(t, ctx);
             ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect' });
             look.hit(closest, ctx.sparks, b.mesh.scale.x);
