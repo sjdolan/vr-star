@@ -923,6 +923,9 @@ export const CONFIG = {
     joinSeconds: 20,        // give up joining after this long
     judgeSeconds: 0.6,      // after the last ship goes down, how long the host waits before calling it (both down in that time = a draw)
     ships: ['talon', 'kestrel'], livesDefault: 3,
+    // Side by side against the AI (src/net/coop.js): the host's machine flies every AI ship
+    aiHz: 20,               // how often it sends the other player where they all are
+    coop: { wingmen: 2, wingmenMax: 3, foes: 4, foesMin: 2, foesMax: 6, wings: ['kestrel', 'talon'], foes: ['talon', 'kestrel', 'talon'] },
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---

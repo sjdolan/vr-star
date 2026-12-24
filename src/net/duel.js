@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
-// duel.js - one against one with another player: ctx.duel. The screen for it is duelScreen.js, the line between the machines link.js.
+// duel.js - two players on two machines: ctx.duel. One against one, or side by side against the AI (setup.mode 'coop': coop.js has the AI's part).
+// The screen for it is duelScreen.js, the line between the machines link.js.
 //
 // Each machine flies its OWN ship and is the only one that knows its shields, hull and lives. It tells the other where the ship is (30 times a
 // second), every bolt it fires, and when it goes down. Here the other ship is one of the AI's ships with f.remote set: it is moved by that news.
-//   - Hits: the machine that fired decides. Your bolt touches their ship on your screen -> it tells them -> they take the damage.
+//   - Hits (one against one): the machine that fired decides. Your bolt touches their ship on your screen -> it tells them -> they take the damage.
 //     Their bolts on your screen are pictures only (ship/player.js ignores them until the word comes).
 //   - The arena: the host sends a seed, both build the same one (world/random.js). `sameArena` compares the two.
 //   - The beat: the clocks are compared all the time; the host names the moment of the first beat, and each machine starts its own copy of the
@@ -17,12 +18,13 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { createLink } from './link.js';
+import { createCoop } from './coop.js';
 
-const PROTOCOL = 1;   // raise it when the messages or the arena builder change: two different versions then refuse each other
+const PROTOCOL = 2;   // raise it when the messages or the arena builder change: two different versions then refuse each other
 const WHY = {
-  nobody: 'No duel with that code. Check it with the host.', service: 'Cannot reach the meeting service. Is this machine online?',
+  nobody: 'No game with that code. Check it with the host.', service: 'Cannot reach the meeting service. Is this machine online?',
   blocked: 'Found no way through to the other machine. Try both on the same Wi-Fi.', browser: 'This browser cannot connect to another player.',
-  gone: 'The other player has gone.', silent: 'Lost the connection to the other player.', full: 'That duel already has two players.', version: 'The two games are different versions. Reload the page on both.',
+  gone: 'The other player has gone.', silent: 'Lost the connection to the other player.', full: 'That game already has two players.', version: 'The two games are different versions. Reload the page on both.',
 };
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
 const vec = (v, r = r2) => [r(v.x), r(v.y), r(v.z)];
@@ -34,6 +36,7 @@ export function createDuel(ctx, { lasers, world }) {
   const setup = {   // the host's choices (the guest sees the host's)
     map: MAP_IDS.includes(kept.map) ? kept.map : 'orbit', track: Number.isInteger(kept.track) && ctx.rhythm.tracks[kept.track] ? kept.track : -1,   // (-1 = a surprise)
     lives: kept.lives >= 1 && kept.lives <= CONFIG.match.livesMax ? kept.lives : N.livesDefault,
+    mode: kept.mode === 'coop' ? 'coop' : 'duel', wingmen: kept.wingmen >= 0 && kept.wingmen <= N.coop.wingmenMax ? kept.wingmen : N.coop.wingmen, foes: kept.foes >= N.coop.foesMin && kept.foes <= N.coop.foesMax ? kept.foes : N.coop.foes,
   };
   let myShip = N.ships.includes(kept.ship) ? kept.ship : N.ships[0];
 
@@ -41,6 +44,7 @@ export function createDuel(ctx, { lasers, world }) {
   let heard = 0, pingT = 0, sendT = 0, seq = 0, sentReady = false, theyReady = null, myPrint = null, goAt = Infinity, judge = 0, over = false, checked = false;
   let offset = 0, best = [];   // the other machine's clock minus ours (ms), from the quickest of the last answers
 
+  const fv = new THREE.Vector3(), fw = new THREE.Vector3(), fq = new THREE.Quaternion();
   const now = () => performance.now();
   const hostNow = () => now() + (api.guest ? offset : 0);
 
@@ -48,7 +52,8 @@ export function createDuel(ctx, { lasers, world }) {
     phase: 'off', guest: false, code: null, note: '', wins: [0, 0], ping: 0, sameArena: true, MAP_IDS,
     get on() { return api.phase === 'match'; },
     get holding() { return api.phase === 'match' && now() < goAt; },
-    get setup() { return setup; }, get myShip() { return myShip; }, get them() { return them; }, get foe() { return foe; },
+    get setup() { return setup; }, get myShip() { return myShip; }, get them() { return them; }, get foe() { return foe; },   // (the other player's ship, on whichever side)
+    get mate() { return coop.on ? foe : null; }, get coop() { return coop; },
     get canStart() { return api.phase === 'lobby' && !api.guest && !!them && them.back; },
     host() { open(false); link.host(); },
     join(code) { open(true); api.code = code; link.join(code); },
@@ -58,12 +63,14 @@ export function createDuel(ctx, { lasers, world }) {
     start() {
       if (!api.canStart) return;
       const track = setup.track >= 0 ? setup.track : Math.floor(Math.random() * ctx.rhythm.tracks.length);
-      const s = { k: 'start', seed: Math.floor(Math.random() * 2 ** 31), map: setup.map, track, lives: setup.lives, ships: [myShip, them.ship] };
+      const s = { k: 'start', seed: Math.floor(Math.random() * 2 ** 31), map: setup.map, track, lives: setup.lives, mode: setup.mode, wingmen: setup.wingmen, foes: setup.foes, ships: [myShip, them.ship] };
       link.send(s); begin(s);
     },
     update,
   };
   ctx.duel = api;
+  const coop = createCoop(ctx, { send: (m) => { if (link) link.send(m); }, sendFast: (m) => { if (link) link.sendFast(m); }, now: hostNow, posAt: () => posAt, matchId: () => start.seed, foe: () => foe, follow,
+    finish: (outcome) => { link.send({ k: 'over', outcome }); finish(outcome); } });
   const keep = () => { try { localStorage.setItem('vrstar.duel', JSON.stringify({ ...setup, ship: myShip })); } catch (e) { /* fine */ } };
   const tell = () => { if (link && link.open) link.send({ k: 'me', ship: myShip, back: api.phase === 'lobby', setup: api.guest ? null : setup }); };
 
@@ -97,6 +104,7 @@ export function createDuel(ctx, { lasers, world }) {
       return;
     }
     if (m.k === 'p') { if (start && m.m === start.seed && (!news || m.n > news.n)) news = m; return; }   // (m.m: which match it is about)
+    if (m.k === 'w') { if (start && m.m === start.seed) coop.fast(m); return; }
     queue.push(m);
   }
 
@@ -107,11 +115,15 @@ export function createDuel(ctx, { lasers, world }) {
     world.reseed(s.seed);
     const [me, other] = api.guest ? [s.ships[1], s.ships[0]] : s.ships;
     const slot = (ship, team) => ({ on: true, ship, team, pilot: 'ace', lives: s.lives });
-    ctx.loadMission({ kind: 'duel', label: 'DUEL', map: s.map, track: s.track, lobby: { ffa: false, slots: [slot(me, 1), { ...slot(other, 2), name: api.guest ? 'PLAYER 1' : 'PLAYER 2', remote: remote() }] } });
+    const co = s.mode === 'coop', a = slot(me, 1), b = { ...slot(other, 2), name: api.guest ? 'PLAYER 1' : 'PLAYER 2', remote: remote() };
+    const slots = co ? coop.slots(s, a, b, api.guest) : [a, b];
+    ctx.fighters.ensure(slots.length - 1);
+    ctx.loadMission({ kind: 'duel', label: co ? 'SIDE BY SIDE' : 'DUEL', map: s.map, track: s.track, lobby: { ffa: false, slots } });
   }
   ctx.entities.on('launch', () => {
     if (!api.on) return;
-    foe = ctx.fighters.all.find((f) => f.active && f.remote) || null; if (foe) foe.downAt = 0;
+    foe = ctx.fighters.all.find((f) => f.active && f.remote) || null; if (foe) foe.downAt = 0;   // (always the first one)
+    if (start.mode === 'coop') coop.begin(api.guest);
     ctx.match.scripted = true;   // (the host calls the result: verdict below)
     ctx.rhythm.hold();
   });
@@ -124,45 +136,47 @@ export function createDuel(ctx, { lasers, world }) {
 
   // The other player's ship, as the fighter that stands in for it sees it (enemies/fighter.js: f.remote)
   function remote() {
-    const want = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion();
+    const want = new THREE.Vector3();
     return {
       hit(damage, point, extra) {
         if (!extra.bolt || !link || over) return;   // (rocks, mines, gates and bumps: their own machine sees to those)
         link.send({ k: 'h', d: r2(damage), at: vec(want.copy(point).sub(foe.position)) });
         foe.flash(foe.shield <= 0);
       },
-      fly(dt) {
-        if (!news || news.dead) return;
-        const late = (hostNow() - news.t) / 1000, there = late < N.maxGuess;
-        v.fromArray(news.v);
-        want.fromArray(news.p).addScaledVector(v, Math.max(0, Math.min(N.maxGuess, late)));
-        if (!there) v.set(0, 0, 0);
-        const pos = foe.position; pos.addScaledVector(v, dt);
-        if (pos.distanceToSquared(want) > 60 * 60) pos.copy(want); else pos.lerp(want, 1 - Math.exp(-12 * dt));
-        foe.quaternion.slerp(q.fromArray(news.q), 1 - Math.exp(-18 * dt));
-        foe.velocity.copy(v); foe.vel.copy(v); foe.speed = v.length();
-        foe.defenses.shield = news.s; foe.defenses.hull = news.h;
-      },
+      fly(dt) { if (news && !news.dead) { follow(foe, news, dt); foe.target = coop.on ? coop.ship(news.g) : null; } },
     };
   }
+  // Move a ship that another machine flies: to where its last news (p, v, q, at time t) says it must be by now. s, h = its shields and hull.
+  function follow(f, n, dt) {
+    const late = (hostNow() - n.t) / 1000, there = late < N.maxGuess, pos = f.position;
+    fv.fromArray(n.v);
+    fw.fromArray(n.p).addScaledVector(fv, Math.max(0, Math.min(N.maxGuess, late)));
+    if (!there) fv.set(0, 0, 0);
+    pos.addScaledVector(fv, dt);
+    if (pos.distanceToSquared(fw) > 60 * 60) pos.copy(fw); else pos.lerp(fw, 1 - Math.exp(-12 * dt));
+    f.quaternion.slerp(fq.fromArray(n.q), 1 - Math.exp(-18 * dt));
+    f.velocity.copy(fv); f.vel.copy(fv); f.speed = fv.length();
+    f.defenses.shield = n.s; f.defenses.hull = n.h;
+  }
   lasers.events.onShot = (from, dir, inherit, damage, scale) => { if (api.on && link) link.send({ k: 's', t: Math.round(hostNow()), o: vec(from), d: vec(dir, r4), v: vec(inherit), z: scale }); };
-  ctx.entities.on('playerDestroyed', ({ killer }) => { if (api.on && link) link.send({ k: 'down', n: seq, shot: killer === foe }); });
+  ctx.entities.on('playerDestroyed', ({ killer }) => { if (api.on && link) link.send({ k: 'down', n: seq, shot: killer === foe, lives: ctx.player.lives }); });
   // Back at the menu: the match was finished, or somebody left it
   ctx.entities.on('menuOpen', () => {
     if (!api.on) return;
-    world.reseed(null); label(''); foe = null; start = null;
+    world.reseed(null); label(''); coop.end(); foe = null; start = null;
     if (!over && link) { link.send({ k: 'quit' }); api.note = api.note || 'You left the match.'; }
     api.phase = 'lobby'; tell();
   });
   function finish(outcome) {
     if (over) return;
     over = true; api.wins[0] += outcome === 'win' ? 1 : 0; api.wins[1] += outcome === 'lose' ? 1 : 0;
-    api.note = { win: 'You won!', lose: 'The other player won.', draw: 'A draw: you both went down together.' }[outcome];
+    api.note = (coop.on ? { win: 'You won it together!', lose: 'The enemy won: none of you are left.' } : { win: 'You won!', lose: 'The other player won.', draw: 'A draw: you both went down together.' })[outcome];
     ctx.match.conclude(outcome);
   }
 
   const tmp = new THREE.Vector3(), from = new THREE.Vector3(), dir = new THREE.Vector3(), inherit = new THREE.Vector3();
   function handle(m) {
+    if (coop.handle(m)) return;
     switch (m.k) {
       case 'lost': lost(m.why); break;
       case 'full': lost('full'); break;
@@ -181,11 +195,11 @@ export function createDuel(ctx, { lasers, world }) {
         dir.fromArray(m.d); inherit.fromArray(m.v);
         from.fromArray(m.o).addScaledVector(dir, CONFIG.weapons.boltSpeed * late).addScaledVector(inherit, late);   // (where the bolt has got to by now)
         foe.showBolt(from, dir, inherit, m.z);
-        if (now() - (foe.lastBang || 0) > 60) { foe.lastBang = now(); ctx.entities.emit('enemyFire', { position: foe.position, distance: foe.position.distanceTo(ctx.ship.position), ally: false }); }   // (two cannons, one bang)
+        if (now() - (foe.lastBang || 0) > 60) { foe.lastBang = now(); ctx.entities.emit('enemyFire', { position: foe.position, distance: foe.position.distanceTo(ctx.ship.position), ally: coop.on }); }   // (two cannons, one bang)
         break;
       }
       case 'h': if (api.on && !over) ctx.player.hit(m.d, tmp.fromArray(m.at).add(ctx.ship.position).clone(), { source: foe, net: true }); break;
-      case 'down': if (foe) { foe.blowUp(m.shot ? ctx.player : null); foe.downAt = m.n; } break;
+      case 'down': if (foe) { foe.lives = m.lives + 1; foe.blowUp(m.shot ? ctx.player : null); foe.downAt = m.n; } break;
       case 'over': finish(m.outcome); break;
       case 'quit': if (api.on && !over) { over = true; api.note = 'The other player left the match.'; ctx.openMenu(null); } break;
       default:
@@ -193,7 +207,9 @@ export function createDuel(ctx, { lasers, world }) {
   }
 
   // ---- every frame (not while the match is loading) ----
+  let frameAt = 0, posAt = 0;   // when the ships were last moved: this runs before they are, so where they are now is where the last frame put them
   function update(dt) {
+    posAt = frameAt || hostNow(); frameAt = hostNow();
     const todo = queue; queue = [];
     for (const m of todo) handle(m);
     if (!link || !link.open) return;
@@ -215,9 +231,10 @@ export function createDuel(ctx, { lasers, world }) {
     if (sendT <= 0) {
       sendT = Math.max(sendT + 1 / N.sendHz, 0);
       const p = ctx.player, q = ctx.ship.quaternion;
-      link.sendFast({ k: 'p', m: start.seed, n: ++seq, t: Math.round(hostNow() * 10) / 10, p: vec(ctx.ship.position), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], v: api.holding ? [0, 0, 0] : vec(ctx.flight.state.velocity), s: r2(p.defenses.shield), h: r2(p.defenses.hull), dead: p.dead ? 1 : 0 });
+      link.sendFast({ k: 'p', m: start.seed, n: ++seq, t: Math.round(posAt * 10) / 10, p: vec(ctx.ship.position), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], v: api.holding ? [0, 0, 0] : vec(ctx.flight.state.velocity), s: r2(p.defenses.shield), h: r2(p.defenses.hull), dead: p.dead ? 1 : 0, g: coop.on && ctx.targeting ? coop.code(ctx.targeting.selected) : -1 });
     }
-    if (!api.guest && !over && foe && (ctx.player.out || foe.out)) {
+    if (coop.on) coop.update(dt, over);
+    else if (!api.guest && !over && foe && (ctx.player.out || foe.out)) {
       judge += dt;
       if (judge > N.judgeSeconds) {
         const mine = ctx.player.out && foe.out ? 'draw' : foe.out ? 'win' : 'lose';
