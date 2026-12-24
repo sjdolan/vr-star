@@ -49,6 +49,11 @@ async function look(name, set, arg) {   // set the screen up, draw it, check its
 await look('lobby', (c) => { c.openMenu(null); });
 await look('lobby-result', (c) => { c.openMenu({ outcome: 'win', names: 'CYAN TEAM' }); c.game.result = c.game.result || { outcome: 'win', names: 'CYAN TEAM' }; });
 await press('Digit5'); await press('KeyG'); await look('lobby-ffa', () => { window.__vrstar.game.lives++; });
+// the duel screen, with a pretend other player
+await look('duel', (c) => { c.openDuel(); });
+await look('duel-join', () => { for (const code of ['ArrowRight', 'Enter', 'Digit4', 'Digit2']) { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); } });
+await look('duel-code', (c) => { c.duel.guest = false; c.duel.phase = 'calling'; c.duel.code = '4271'; });
+await p.evaluate(() => { const c = window.__vrstar; c.duel.phase = 'off'; c.duel.code = null; c.openLobby(); });
 await look('sound', (c) => { c.calibrate.open(); });
 await press('Escape');
 

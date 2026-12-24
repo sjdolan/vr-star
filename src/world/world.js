@@ -7,6 +7,7 @@
 //   world.load(id)   put the base CONFIG world values back, lay the map's values on top, throw the old world
 //                    away and build the new one: sun + rocks (space.js), wrecks + station (hulks.js), debris,
 //                    arches and the big body below you (planet.js: a planet, the ice giant or the neutron disk).
+//   world.reseed(n)  the next load builds this place anew from seed n, the same on every machine (a duel); null = ordinary dice again.
 //   ctx.asteroids / ctx.hulks / ctx.arches / ctx.planet are set again; ctx.solids keeps the same object
 //   (its provider list is refilled), so everything that holds on to it keeps working.
 //   ctx.station is the TUNNEL station only (the AI's tunnel runs); the drum station is just a big solid wreck.
@@ -20,6 +21,7 @@ import { MAPS, WORLD_SECTIONS, deep } from '../maps.js';
 import { createSpace } from './space.js';
 import { hulkSteps } from './hulks.js';
 import { drain } from '../steps.js';
+import { seedRandom } from './random.js';
 import { createDebris } from './debris.js';
 import { createArches } from './arches.js';
 import { createShapes } from './shapes.js';
@@ -39,7 +41,7 @@ export function createWorld(scene, ctx) {
   const base = {};
   for (const k of WORLD_SECTIONS) base[k] = clone(CONFIG[k]);   // the original values (the "orbit" map)
   ctx.solids = createSolids([]);
-  let group = null, parts = [], planetSys = null, current = null;
+  let group = null, parts = [], planetSys = null, current = null, seed = null;
 
   function applyConfig(id) {
     for (const k of WORLD_SECTIONS) {   // in place: modules keep references to these objects
@@ -76,6 +78,7 @@ export function createWorld(scene, ctx) {
     group = new THREE.Group();
     group.name = 'world:' + id;
     group.visible = false; scene.add(group);
+    if (seed !== null) seedRandom(seed);
     const space = createSpace(group), hulks = yield* hulkSteps(group); yield;
     const debris = createDebris(group); yield;
     const arches = createArches(group); yield;
@@ -93,6 +96,7 @@ export function createWorld(scene, ctx) {
     yield;
     const mines = createMines(group, ctx); if (mines.solid.list.length) pr.push(mines.solid);
     yield;
+    seedRandom(null);
     ctx.shapes = shapes; ctx.gates = gates; ctx.mines = mines;
     parts = [space, hulks, debris, arches, shapes, gates, mines];
     if (beforeSwap && CONFIG.planet.enabled) { if (!['disk', 'mega'].includes(CONFIG.planet.kind)) yield* surfaceSteps(CONFIG.planet.palette); yield* surfaceSteps('detail'); }
@@ -107,6 +111,7 @@ export function createWorld(scene, ctx) {
     load, steps,
     get group() { return group; },
     get current() { return current; },
+    reseed(n) { seed = n; if (n !== null) current = null; },
     entity: { update(dt, c) { for (const p of parts) p.update(dt, c); } },
     planetEntity: { update(dt, c) { if (planetSys) planetSys.update(dt, c); } },
   };

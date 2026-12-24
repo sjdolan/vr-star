@@ -910,6 +910,19 @@ export const CONFIG = {
     killRepair: { shield: 12, hull: 8 }, // reward for a kill: shields refilled, this much hull repaired
   },
 
+  // --- A duel against another player over the internet (src/net/) ---
+  net: {
+    sendHz: 30,             // how often your ship's position goes to the other player
+    pingSeconds: 1,         // how often the two clocks are compared
+    leadSeconds: 4,         // from "both are ready" to the first beat (the countdown)
+    maxGuess: 0.3,          // seconds a ship keeps flying straight on when news of it is late; after that it stops
+    waitingAfter: 2,        // seconds without news before it says WAITING FOR THE OTHER PLAYER
+    lostAfter: 20,          // seconds without a sign of life before the duel is called off
+    joinSeconds: 20,        // give up joining after this long
+    judgeSeconds: 0.6,      // after the last ship goes down, how long the host waits before calling it (both down in that time = a draw)
+    ships: ['talon', 'kestrel'], livesDefault: 3,
+  },
+
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---
   launch: {
     title: 'PULSAR SUPERSTAR',    // on the title screen (also in index.html)

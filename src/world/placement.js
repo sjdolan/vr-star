@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nearStation } from './keepout.js';
+import { rand } from './random.js';
 
-export const rnd = (a, b) => a + Math.random() * (b - a);
+export const rnd = (a, b) => a + rand() * (b - a);
 export const randQuat = () => new THREE.Quaternion(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 
 // Heights worth using: from just above the planet's danger zone up. (The field repeats, so a copy further down would sit in the ground.)

@@ -9,9 +9,10 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createSphereField } from './sphereField.js';
 import { nearStation } from './keepout.js';
+import { rand } from './random.js';
 
 const D = CONFIG.debris;
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + rand() * (b - a);
 
 function lumpGeometry() {
   const g = new THREE.IcosahedronGeometry(1, 2);
@@ -64,7 +65,7 @@ export function createDebris(scene) {
       const s = ctx.ship.position;
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
-        r.pos.addScaledVector(r.vel, dt);
+        if (!(ctx.duel && ctx.duel.on)) r.pos.addScaledVector(r.vel, dt);   // (in a duel it stays put: it has to be in the same place for both players)
         if (nearStation(r.pos, r.radius, D.fieldSize)) r.vel.multiplyScalar(-1); // never drift into the station: turn round
         r.quat.premultiply(qd.setFromAxisAngle(r.axis, r.spin * dt));
         field.near(i, s, c);

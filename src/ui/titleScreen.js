@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// titleScreen.js - the first thing you see: the game's name, and CAMPAIGN / SKIRMISH / SINGLE MISSION / TUTORIAL / CALIBRATE SOUND.
+// titleScreen.js - the first thing you see: the game's name, and CAMPAIGN / SKIRMISH / SINGLE MISSION / DUEL / TUTORIAL / CALIBRATE SOUND.
 //
 //   ctx.game.state is 'title' while it is up. ctx.openTitle() shows it (from the lobby's button), and so does ctx.openMenu(null)
 //   (quitting to the menu, leaving the campaign map). A finished skirmish goes to its lobby instead, to show the result.
@@ -11,15 +11,15 @@ import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
 import { createTitleArt } from './titleArt.js';
 
-const W = 1280, H = 960, TILT = [-2, 1, -1.2, 1, -0.8];   // (degrees each caption box is turned)
+const W = 1280, H = 960, TILT = [-2, 1, -1.2, 0.8, 1, -0.8];   // (degrees each caption box is turned)
 
 export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch, game = ctx.game;
   const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   let sel = 0, key = '';
 
-  const ITEMS = ['campaign', 'skirmish', 'single', 'tutorial', 'calibrate'];
-  const rect = (i) => ({ x: 46 + i * 6, y: 452 + i * 95, w: 410, h: 84 });
+  const ITEMS = ['campaign', 'skirmish', 'single', 'duel', 'tutorial', 'calibrate'];
+  const rect = (i) => ({ x: 46 + i * 6, y: 444 + i * 81, w: 410, h: 72 });
   const hit = (p) => ITEMS.findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
     ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
@@ -41,6 +41,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       campaign: ['CAMPAIGN', save ? `Continue${sector && sector.name ? ': ' + sector.name : ' your run'}` : 'Fight your way to the galaxy\'s core'],
       skirmish: ['SKIRMISH', 'Pick the ships, teams and map'],
       single: ['SINGLE MISSION', 'Any mission, any fleet'],
+      duel: ['DUEL A PLAYER', 'You against another player, online'],
       tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this'],
       calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],
     };
@@ -55,6 +56,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     if (id === 'campaign') { P.mesh.visible = false; ctx.openPatchbay(); }
     else if (id === 'skirmish') { P.mesh.visible = false; ctx.openLobby(); }
     else if (id === 'single') { P.mesh.visible = false; ctx.openSingle(); }
+    else if (id === 'duel') { P.mesh.visible = false; ctx.openDuel(); }
     else if (id === 'tutorial') { P.mesh.visible = false; ctx.loadMission(CONFIG.tutorial.mission); }
     else { P.mesh.visible = false; ctx.calibrate.open(() => { P.mesh.visible = true; key = ''; P.rearm(); }); }
   }

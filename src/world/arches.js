@@ -9,9 +9,10 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nearStation } from './keepout.js';
 import { createCompound } from './compound.js';
+import { rand } from './random.js';
 
 const A = CONFIG.arches;
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + rand() * (b - a);
 
 // Torus, ring radius 1, tube radius A.tube, shaped by noise so it looks like rock, with colour variation.
 function archGeometry() {
@@ -53,7 +54,7 @@ export function createArches(scene) {
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)));
     const world = offs.map((o) => o.clone().multiplyScalar(scale).applyQuaternion(quat));
     list.push({ pos, scale, quat, world, sr: sphereR * scale, bound: scale * (1 + A.tube * 1.2) });
-    mesh.setColorAt(i, col.setHSL(RC[0], RC[1], RC[2] + 0.05 + Math.random() * RC[3] * 0.8));
+    mesh.setColorAt(i, col.setHSL(RC[0], RC[1], RC[2] + 0.05 + rand() * RC[3] * 0.8));
   }
   scene.add(mesh);
 

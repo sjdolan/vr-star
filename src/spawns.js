@@ -100,6 +100,7 @@ export function createSpawns(ctx) {
     });
   }
   function startFor(ship, pos, quat) {
+    if (ctx.duel && ctx.duel.guest) ship = [...slots.keys()].find((s) => s !== ship) || ship;   // (in a duel both machines make the same plan, so the player who joined takes the other place)
     const sl = slots.get(ship);
     if (!sl) return false;
     pos.copy(sl.pos);
