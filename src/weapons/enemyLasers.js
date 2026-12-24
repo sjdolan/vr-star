@@ -56,7 +56,7 @@ export function createEnemyLasers(ctx0, opts) {
           const u = segmentHitShip(p, prevV.set(prevX, prevY, prevZ), seg);   // (big ships: their real box shape)
           if (u >= 0 && !(rockU >= 0 && rockU < u)) {
             closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
-            p.hit(b.dmg, closest, { source: owner });
+            if (b.dmg) p.hit(b.dmg, closest, { source: owner });   // (no damage: a picture of another player's bolt, src/net/)
             look.hit(b, closest, b.vel, p.velocity);
             hit = true;
             break;

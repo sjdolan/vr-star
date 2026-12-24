@@ -39,7 +39,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const face = (label) => (label === 'LOOK' ? `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`
     : label === 'VR DETAIL' ? `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`
       : label === 'RENDERER' ? `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`
-        : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : live() ? 'NOT IN A DUEL' : 'NOT IN THE TUTORIAL'}`
+        : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : live() ? 'NOT WITH 2 PLAYERS' : 'NOT IN THE TUTORIAL'}`
           : label === 'PERFORMANCE' ? `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}` : label);
   const live = () => !!(ctx.duel && ctx.duel.on);   // (another player is out there)
   const barred = (label) => live() && ['CALIBRATE SOUND', 'MIXING DECK', 'RENDERER'].includes(label);
@@ -48,10 +48,10 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     const labels = ITEMS.map(face), key = [sel, note, live(), ...labels].join('|');
     if (key === drawn) return;
     drawn = key;
-    S.page('pause'); S.heading(live() ? 'DUEL MENU' : 'PAUSED', W / 2, 86, 118);
+    S.page('pause'); S.heading(live() ? 'MENU' : 'PAUSED', W / 2, 86, 118);
     labels.forEach((label, i) => S.button(rects[i], label, { on: i === sel, usable: !barred(ITEMS[i]), tint: ITEMS[i] === 'QUIT TO MAIN MENU' ? '#ff7a6a' : null, px: 48 }));
     if (note) S.note(note, W / 2, H - 78, 22);
-    else if (live()) S.note('The duel goes on while this is open', W / 2, H - 78, 22);
+    else if (live()) S.note('The fight goes on while this is open', W / 2, H - 78, 22);
     else if (ctx.vrDetail && ctx.vrDetail.pending) S.note('* the new VR resolution starts next time you enter VR (sharper / blurrier edges now)', W / 2, H - 78, 18);
     S.note('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18);
     tex.needsUpdate = true;

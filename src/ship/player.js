@@ -26,7 +26,7 @@ export function createPlayer(ship, ctx) {
     shake: 0, // 0..1, used by main.js to rattle the desktop camera
     hit(damage, point, extra = {}) {
       if (player.dead || player.protect > 0) return;
-      if (extra.source && extra.source.remote && !extra.net && !extra.mine) return;   // a duel: the shooter's machine decides whether its bolt hit you (src/net/duel.js); here it is only a picture
+      if (extra.source && extra.source.remote && !extra.source.remote.ai && !extra.net && !extra.mine) return;   // a duel: the shooter's machine decides whether its bolt hit you (src/net/duel.js); here it is only a picture
       const r = defenses.damage(damage * ctx.mix.damage(player, extra.source));   // (the mixing deck: src/mix.js)
       if (extra.source) { player.lastHitBy = extra.source; player.hitAge = 0; }
       player.shake = Math.min(1, player.shake + (extra.shake !== undefined ? extra.shake : r.hullHit ? 0.8 : 0.35));
