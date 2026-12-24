@@ -119,6 +119,7 @@ function growFoes(slots, M, joined, given, level, owner, max) {
 // A pilot entry is [ship, personality, lives?, opts?]; opts = { hold: 'wave', scale: 0.4, level: +1, paint, cargo, role, name, faction }:
 //   hold   the ship is not there at the start: the mission script brings it in later (run/objectives.js)
 //   scale  a share of the class's shields + hull (a crippled destroyer in sector 1; a boss battleship)
+//   escort (with hold) it comes later but may defect like the escorts that are there from the start
 //   level  added to the foe level;  minLevel / maxLevel = never a weaker / better pilot than this, however early / late in the run
 //   paint  a faction paint (CONFIG.paints) for a reskinnable ship (the freighter); cargo = what a freighter carries (CONFIG.run.cargo)
 //   role   a job in the mission script ('scavenger', 'rescued', 'boss', ...: run/objectives.js)
@@ -144,7 +145,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     const o = ace ? { ...o0, faction: null, name: ace.name, level: (o0.level || 0) + ace.level, speed: (o0.speed || 1) * ace.speed, scale: (o0.scale || 1) * ace.scale } : o0;
     const fs = o.faction || (CONFIG.classes.list[s] || {}).faction ? { ship: s, faction: o.faction || null } : factionShip(s, owner);
     const paint = s === 'freighter' && owner ? owner : o.paint;
-    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, guns: o.guns, name: o.name, mark: o.mark, ace: ace ? ace.id : undefined });
+    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, guns: o.guns, name: o.name, mark: o.mark, escort: o.escort, ace: ace ? ace.id : undefined });
   }
   // --- standing at a boss: fewer escorts, and some of the rest defect to your side (never the Choir) ---
   let defectors = 0, lateDefectors = 0, dropped = 0, helpers = 0;
@@ -156,7 +157,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
       dropped = Math.min(Math.max(0, escorts.length - 1), Math.floor(good / S.dropPerPoints));
       for (let i = 0; i < dropped; i++) { const j = foes.lastIndexOf(escorts[escorts.length - 1 - i]); if (j >= 0) foes.splice(j, 1); }
       const chance = defectChance(good);
-      for (const f of foes) if (f.role !== 'boss' && (!f.hold || M.wavesDefect) && rnd() < chance) { f.team = 1; f.defector = true; f.level = 3; defectors++; if (f.hold) lateDefectors++; }
+      for (const f of foes) if (f.role !== 'boss' && (!f.hold || f.escort || M.wavesDefect) && rnd() < chance) { f.team = 1; f.defector = true; f.level = 3; defectors++; if (f.hold) lateDefectors++; }
     }
     const friends = key === 'finale' ? ['authority', 'syndicate'].filter((f) => (standing[f] || 0) >= S.finaleHelp) : [];
     for (const fac2 of friends) {   // at the core, a faction you stood well with sends help (2 fighters; 1 each if both do)

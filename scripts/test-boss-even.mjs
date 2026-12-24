@@ -49,7 +49,8 @@ r = await p.evaluate(async () => { const T = window.__t, s0 = T.start(0, ['kestr
 L = r.log.filter((x) => x.foes); console.log(J(r));
 ok(L.length >= 2 && L[0].t < 16 && L[1].t < 45 && L.every((x) => x.after[1] <= x.after[0]), 'badly outnumbered: it launches early and often: ' + L.map((x) => `${x.t}s ${x.after.join('v')}`).join(', '));
 // help from a faction: never past even
-r = await p.evaluate(async () => { const T = window.__t, c = window.__vrstar; c.CONFIG.run.standing.bossHelp.chance = [1, 1, 1, 1, 1, 1]; const s0 = T.start(1, [], { authority: 5, syndicate: 5 }); return { s0, log: await T.run(190) }; });
+r = await p.evaluate(async () => { const T = window.__t, c = window.__vrstar; c.CONFIG.run.standing.bossHelp.chance = [1, 1, 1, 1, 1, 1]; const s0 = T.start(1, [], { authority: 5, syndicate: 5 }); let lost = 0;
+  const log = await T.run(190, (t) => { if (t > 15 && lost < 2) { lost++; T.kill(c.ships.find((x) => x !== c.player && !x.out && x.team === c.player.team)); } }); return { s0, log }; });   // (you lose your two wingmen, so there is room for help)
 L = r.log.filter((x) => x.friends); console.log(J(r));
 ok(L.length && L.every((x) => x.after[0] <= x.after[1]), 'help never takes you past even: ' + L.map((x) => x.after.join('v')).join(' '));
 // only you and the boss left

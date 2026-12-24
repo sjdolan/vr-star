@@ -111,7 +111,7 @@ R.sectors.forEach((sec, si) => {
   }
   const all = boss(0, st(1), () => 0), some = boss(2, st(1), () => 0);
   if (all.defectors !== 6 || all.lateDefectors !== 4 || all.lobby.slots.filter((s) => s.on && s.team === 2 && s.hold !== 'reserve').length !== 1) fail(`all six can turn: ${all.defectors}, ${all.lateDefectors} late`);
-  if (some.defectors !== 4 || some.lateDefectors) fail(`Authority boss: only the four at the start, got ${some.defectors}`);
+  if (some.defectors !== 4 || some.lateDefectors !== 2) fail(`Authority boss: its four escorts, two of them later (never the strike wave), got ${some.defectors}, ${some.lateDefectors} late`);
   if (boss(1, st(5), () => 0).defectors) fail('the Choir never defects');
   const mine = boss(0, st(0), () => 0, squad.slice(2, 3)); if (count(mine, 1) !== 3 || mine.moreFoes) fail('your first own ship should come as well as the free wingman');
 }
