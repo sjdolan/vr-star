@@ -3,6 +3,7 @@
 //
 //   readSave(key)         the parsed value, or null. Something unreadable is copied to '<key>.damaged' first, so nothing is thrown away.
 //   writeSave(key, v)     false when the browser would not store it
+//   snapshot(keys) -> { key: raw text }; restore(keys, texts) writes them, clears the rest of `keys`, and on failure puts all back (-> false)
 //   protect()             asks the browser not to clear our data when it runs short of space -> promise of true / false
 //   makeBackup()          the backup as a string; readBackup(text) -> { data, info } or { error }; applyBackup(data) writes it
 //   downloadBackup() / chooseBackup(done)   the browser's own save and open file windows (not available inside VR)
@@ -20,6 +21,19 @@ export function readSave(key) {
   try { return JSON.parse(raw); } catch (e) { put(key + '.damaged', raw); return null; }
 }
 export const writeSave = (key, value) => put(key, value === null ? null : JSON.stringify(value));
+
+export const snapshot = (keys) => Object.fromEntries(keys.map((k) => [k, get(k)]).filter(([, v]) => v !== null));
+export function restore(keys, texts) {
+  const old = keys.map((k) => [k, get(k)]);
+  for (const k of keys) put(k, null);   // (first make room)
+  for (const k of keys) {
+    if (!(k in texts) || put(k, texts[k])) continue;
+    for (const o of keys) put(o, null);
+    for (const [o, v] of old) if (v !== null) put(o, v);
+    return false;
+  }
+  return true;
+}
 
 export async function protect() {
   try {
@@ -63,13 +77,7 @@ export function readBackup(text) {
 }
 // The backup replaces the whole campaign: what it does not hold is cleared. If the browser refuses part-way, everything goes back as it was.
 export function applyBackup(data) {
-  const old = SAVE_KEYS.map((k) => [k, get(k)]);
-  for (const k of SAVE_KEYS) {
-    if (put(k, k in data ? JSON.stringify(data[k]) : null)) continue;
-    for (const [o, v] of old) put(o, v);
-    return false;
-  }
-  return true;
+  return restore(SAVE_KEYS, Object.fromEntries(Object.entries(data).map(([k, v]) => [k, JSON.stringify(v)])));
 }
 
 // -> promise of true / false (false: this page is not allowed to hand out files, or the player said no)
