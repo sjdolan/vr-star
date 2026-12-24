@@ -43,6 +43,8 @@ export const CONFIG = {
   flight: {
     idleSpeed: 0,           // speed at zero throttle (0 = the ship coasts to a stop)
     minSpeed: 40,           // "crawling": at or below this the ship turns worst (cornering), it is the launch speed, and boost from a standstill builds on it
+    reverseMax: 0.5,        // the throttle goes this far below zero: full reverse = this share of top speed (the boost then pushes backwards too)
+    throttleCatch: 0.3,     // seconds the throttle catches at zero on its way through, so you can still just stop
     launchThrottle: 0.2,    // throttle set for you at launch and after a respawn, so you start moving
     maxSpeed: 260,          // speed at full throttle
     boostMultiplier: 1.8,   // afterburner makes you this much faster
@@ -824,6 +826,19 @@ export const CONFIG = {
       time: 3.2, cooldown: 5, chance: 0.1,
       behindChance: 0.4, behindDeg: 110, behindMin: 70,   // target more than behindDeg off the nose, 70-380 m away: this chance per decision (0.35 s) to flip round on the drift
     },
+    // Circle breaker (fighter.js breakCircle): two fighters chasing each other round and round, neither able to shoot. After `after` seconds of that
+    // (x byLevel for AI level 1-5, +- vary) it either cuts the engine, slides out and shoots back on the drift, or brakes into reverse so the other overshoots.
+    // Fighters only; Ace and Hunter pilots, not the neural ones.
+    circle: {
+      on: true,
+      after: 5, vary: 0.25, byLevel: [1.8, 1.3, 1, 0.8, 0.6],
+      range: 450, offDeg: 40, foeOffDeg: 25,        // a circle: closer than this, target this far off my nose, me this far off its nose
+      time: 3.6, slideSeconds: 0.8, cooldown: 4,    // the drift: how long, how long the thrusters push it out of the circle, seconds before the next trick
+      dodge: true,                                  // throw the thrusters across your line of fire on every beat while it breaks away (false: random nudges)
+      reverseChance: 0.5,                           // how often it reverses instead (only with clear space behind it)
+      tailAfter: 2.5, tailRange: 220, tailChance: 0.25,   // someone sitting this close on its tail this long: chance (per 0.5 s) to brake into reverse
+      reverse: { time: 3.6, speed: 0.5, clear: 220 },     // seconds, share of top speed, metres that must be free behind it
+    },
     // Thread: dive through the hole of an arch to shake a pursuer.
     thread: {
       range: 650, tunnelRange: 950, tunnelMin: 520, minDist: 220, entry: 200, cooldown: 10, chance: 0.1, maxTime: 7, speed: 150, minAlign: 0.85,
@@ -921,6 +936,9 @@ export const CONFIG = {
     ringRadius: 34, ringLost: 1100,
     rings: [[420, 12, 4], [420, 28, 10], [420, 35, -12]],   // [metres ahead, degrees right, degrees up] of where you are facing (the side may flip)
     boostRing: [650, 8, 0], boostSeconds: 1,   // ...and how long you must have boosted on the way to it
+    slideRings: [[420, 10, 0], [420, 0, 10]], slideSeconds: 0.5,   // off to one side, then above: slide there; the least time on the thrusters
+    driftRock: 260, driftLost: 850,   // metres behind you, and how far away is too far
+    reverseSeconds: 1.5, trickAfter: 7, trickRange: 450,   // the trainer drifts on you once, this many seconds into the fight
     rocks: [[330, 0, 5], [380, 22, 8], [400, -25, -4]], rockRadius: 16,
     jamReadSeconds: 5, jamSkipSeconds: 25,
     mission: {
@@ -1160,8 +1178,9 @@ export const CONFIG = {
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70,
                             waves: [{ group: 'b1', beacon: 1, msg: 'AMBUSH AHEAD' }, { group: 'b2', beacon: 2, msg: 'AMBUSH AHEAD' }] } },   // beacon = arrives across your way once you have passed this many
       timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 100, allies: [], foes: [],
+                  // dipAlts = the rings that dip into a planet's atmosphere, in metres over the height where it starts to burn (the middle one lies just under it)
                   // par (gold) = the path at parSpeed + startAllow seconds; silver by par x silverMul; out of time at par x limitMul: a fail if failLate
-                  script: { type: 'rings', count: 20, dipRings: 3, radiusStart: 36, radiusEnd: 13, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+                  script: { type: 'rings', count: 25, dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 10, gold: 150, silver: 90, bronze: 40, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 80, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.75, perfectMult: 1.5, clearBonus: 100 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.

@@ -245,6 +245,20 @@ export function createAudio() {
       o.connect(g).connect(master);
       o.start(t); o.stop(t + 0.6);
     },
+    // The throttle going through zero: two short notes, falling into reverse, rising out of it.
+    reverse(on) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      for (const [i, f] of on ? [[0, 740], [1, 494]] : [[0, 494], [1, 740]]) {
+        const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i * 0.09;
+        o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.11);
+        o.connect(g).connect(master);
+        o.start(t0); o.stop(t0 + 0.13);
+      }
+    },
     select() {
       if (!ready()) return;
       const t = ac.currentTime;

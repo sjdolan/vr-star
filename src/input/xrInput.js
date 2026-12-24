@@ -21,6 +21,7 @@
 // Controllers can connect late, disconnect, or be hand-tracking (no gamepad), so every read below is null-checked.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { stepThrottle } from './throttle.js';
 
 // Dead zone + response curve for a value already scaled to -1..1.
 export function shapeAxis(v, deadZone, curve) {
@@ -93,7 +94,7 @@ export function createXRInput(xr, rig) {
     controls.thrustY = (raw.y ? 1 : 0) - (raw.x ? 1 : 0);   // Y = up, X = down
     controls.thrustZ = 0;
     const thr = thumb(-ls.y);   // left stick forward = more
-    controls.throttle = Math.max(0, Math.min(1, controls.throttle + thr * cfg.throttleRate * dt));
+    stepThrottle(controls, thr * cfg.throttleRate, dt);   // below zero = reverse
     controls.targetNext = raw.a;
     controls.driftToggle = raw.b;
     // stick clicks: decided on release (or when the left one has been held long enough)

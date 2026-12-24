@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // desktopInput.js - keyboard + mouse controls for testing on a PC (no headset).
-//   W / S        throttle up / down      Space       boost
+//   W / S        throttle up / down (below zero = reverse)      Space       boost
 //   Arrow keys   pitch and yaw           Q / E       roll left / right
 //   Mouse drag   pitch and yaw (like a virtual stick)
 //   Gamepad (Xbox): right stick pitch/yaw, left stick up/down throttle,
@@ -15,6 +15,7 @@
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { stepThrottle } from './throttle.js';
 
 export function createDesktopInput(element) {
   const keys = new Set();
@@ -82,7 +83,7 @@ export function createDesktopInput(element) {
       controls.pitch = clamp(pitchDown * invert);
       controls.yaw = clamp(axis('ArrowLeft', 'ArrowRight') + mouse.x + (pad && !pad.lookHeld ? pad.rx : 0));
       controls.roll = clamp(axis('KeyQ', 'KeyE') + (pad ? pad.rollBtn + pad.lx : 0));
-      controls.throttle = clamp01(controls.throttle + (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate * dt);
+      stepThrottle(controls, (axis('KeyS', 'KeyW') + (pad ? -pad.ly : 0)) * CONFIG.desktop.throttleRate, dt);
       controls.menuNav = pad ? (pad.dpadX || pad.lx) : 0;                     // launch screen: move between pilot cards
       controls.menuPreset = pad ? pad.rollBtn : 0;                          // launch screen: LB / RB = previous / next preset   // launch screen: choose the mode left / right
       controls.menuNavY = pad ? (pad.dpadY || -pad.ly) : 0;                   // launch screen: lives up / down
@@ -126,4 +127,3 @@ export function createDesktopInput(element) {
 }
 
 const clamp = (v) => Math.max(-1, Math.min(1, v));
-const clamp01 = (v) => Math.max(0, Math.min(1, v));

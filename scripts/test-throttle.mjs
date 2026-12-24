@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createFlight } from '../src/ship/flight.js';
 import { CONFIG } from '../src/config.js';
+import { stepThrottle } from '../src/input/throttle.js';
 let fails = 0;
 const ok = (name, pass, extra = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!pass) fails++; };
 const ship = new THREE.Object3D(), f = createFlight(ship), s = f.state;
@@ -22,4 +23,21 @@ ok('a full charge lasts about 4 s, and holding on does not relight it', Math.abs
 f.reset(); run(4.1, { boost: true }); run(5, { boost: false }); ok('half full after 5 s', Math.abs(s.boostCharge - 0.5) < 0.03, s.boostCharge.toFixed(2));
 run(5.2); ok('full again after 10 s', s.boostCharge === 1);
 run(0.5, { boost: true }); ok('it lights again', s.boosting);
+// Reverse: half of top speed backwards; the boost follows the throttle, not the way the ship is moving.
+const along = () => s.vel.dot(s.forward), F = CONFIG.flight;
+f.reset(); run(8, { boost: false, throttle: -F.reverseMax });
+ok('full reverse = half of top speed backwards', Math.abs(along() + F.maxSpeed * F.reverseMax) < 2, along().toFixed(1));
+run(3, { boost: true }); ok('boost in reverse goes faster backwards', along() < -F.maxSpeed * F.reverseMax * 1.3, along().toFixed(1));
+run(12, { boost: false });
+run(1, { throttle: 0.3 }); const plain = along();
+f.reset(); run(12, { throttle: -F.reverseMax }); run(1, { throttle: 0.3, boost: true }); ok('throttle ahead + boost while going backwards pushes ahead', along() > plain + 10, `${plain.toFixed(1)} -> ${along().toFixed(1)}`);
+f.reset(); run(12, { throttle: 0.8, boost: false }); run(0.5, { throttle: -0.1, boost: true }); const before = along(); run(3); ok('throttle just below zero + boost goes backwards', before > 0 && along() < 0, along().toFixed(1));
+f.reset(); run(10, { throttle: -F.reverseMax, boost: false }); run(1 / 60, { driftToggle: true }); run(1, { driftToggle: false }); run(1 / 60, { driftToggle: true }); run(4, { driftToggle: false });
+ok('drift out of reverse and back settles in reverse', !s.realigning && Math.abs(along() + F.maxSpeed * F.reverseMax) < 3, along().toFixed(1));
+// The throttle catches at zero, then goes on into reverse
+const k = { throttle: 0.3 }; const pull = (sec, push) => { for (let i = 0; i < sec * 60; i++) stepThrottle(k, push, 1 / 60); };
+pull(0.7, -0.5); ok('it catches at zero', k.throttle === 0, k.throttle);
+pull(0.6, -0.5); ok('and goes on into reverse if you keep pulling', k.throttle < -0.1, k.throttle.toFixed(2));
+pull(5, -0.5); ok('no further than full reverse', k.throttle === -F.reverseMax);
+pull(1.05, 0.5); ok('it catches at zero on the way up too', k.throttle === 0); pull(0.05, 0); pull(0.1, -0.5); ok('let go and pull again: straight into reverse', k.throttle < 0);
 process.exit(fails ? 1 : 0);
