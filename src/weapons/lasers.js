@@ -17,11 +17,10 @@ import { createBoltLook } from '../effects/boltLook.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
-export function createLasers(scene, ship, warmMeshes = []) {
+export function createLasers(ctx0, ship) {
   const W = CONFIG.weapons;
 
-  // One shared bolt look (src/effects/boltLook.js): white core, thick throbbing glow streak, faint halo, spark trail.
-  const look = createBoltLook(W.boltLength, W.boltColor, warmMeshes);
+  const look = createBoltLook(ctx0, W.boltColor, W.boltSpeed, true);   // src/effects/boltLook.js (looks only)
 
   const free = [];  // recycled bolt objects
   const live = [];
@@ -90,14 +89,14 @@ export function createLasers(scene, ship, warmMeshes = []) {
     b.dmg = damage;
     b.heavy = !!heavy; b.grade = grade || null;
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
-    scene.add(b.mesh);
+    look.launch(b, dir, inherit, grade === 'perfect');
     live.push(b);
     if (events.onShot) events.onShot(gun, dir, inherit, damage, scale);
   }
 
   function retire(i) {
     const b = live[i];
-    scene.remove(b.mesh);
+    look.remove(b);
     free.push(b);
     live[i] = live[live.length - 1];
     live.pop();
@@ -151,18 +150,18 @@ export function createLasers(scene, ship, warmMeshes = []) {
             t.hit(b.dmg, closest, { source: ctx.player, bolt: true });
             if (b.grade === 'perfect' && t.knock && !t.dead) knockOff(t, ctx);
             ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect' });
-            look.hit(closest, ctx.sparks, b.mesh.scale.x);
+            look.hit(b, closest, b.vel, t.velocity);
             hit = true;
             break;
           }
         }
         if (!hit && rockU >= 0) { // splat on the rock
           closest.copy(b.prev).addScaledVector(seg, rockU);
-          ctx.explosions.spawn(closest, 0.12, 8, 0.35);
+          look.splat(b, closest, hitN);
           ctx.entities.emit('rockHit', { point: closest.clone(), source: ctx.player });
           hit = true;
         }
-        if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }
+        if (!hit) { look.fly(b, dt, b.vel); if (b.life <= 0) look.fizzle(b); }
         if (hit || b.life <= 0) retire(i);
       }
     },

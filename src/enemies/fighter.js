@@ -68,7 +68,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const AI = CONFIG.ai;
   const skill = () => ctx.difficulty.vals(f.level + ctx.mix.skill(f));   // difficulty.js: this pilot's level 1-5 (3 = as tuned), plus the mixing deck's SKILL fader
   const defenses = possess ? ctx.player.defenses : createDefenses();
-  const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
+  const lasers = createEnemyLasers(ctx, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent });
   const root = possess ? ctx.ship : new THREE.Group();
   let body = new THREE.Group(), hullMats = [], turretSys = null, lod = null, lodClock = Math.random() * 0.2;
   if (!possess) scene.add(root);
