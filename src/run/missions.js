@@ -84,6 +84,14 @@ export function bossHelpText(sectorDef, sectorIdx, standing) {
   return hs.length ? `May send you help, once each: ${hs.map((h) => `${CONFIG.factions[h.faction].short} (${Math.round(100 * h.chance)}%)`).join(', ')}` : '';
 }
 
+// How many ships a faction sends against `foes` enemies (0 = they do not come yet): CONFIG.run.standing.bossHelp.
+export function helpShips(foes, h, rnd = Math.random) {
+  const most = Math.min(h.ships, foes - CONFIG.run.standing.bossHelp.fewer);
+  let n = most > 0 ? 1 : 0;
+  for (let i = 1; i < most; i++) if (rnd() < h.chance) n++;
+  return n;
+}
+
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
 
 // The mission grows with the squad you bring (CONFIG.run.scaling): more enemy fighters, spread over the start and the mission's own waves.
@@ -174,11 +182,11 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   // Help on call (standing.bossHelp): extra slots beyond the mission's own, held back until a roll brings them in (objectives.js bossHelp).
   const help = [];
   if (M.boss) {
-    const H = R.standing.bossHelp;
-    for (const h of bossHelpers(sectorDef, sectorIdx, standing)) {
+    const H = R.standing.bossHelp, most = Math.min(H.max, slots.filter((s) => s.on && s.team === 2).length - H.fewer);
+    for (const h of most > 0 ? bossHelpers(sectorDef, sectorIdx, standing) : []) {
       const x = factionShip(H.ship, h.faction), group = `help-${h.faction}`;
-      for (let i = 0; i < H.max; i++) slots.push({ on: true, ship: x.ship, faction: x.faction || h.faction, team: 1, pilot: 'ace', lives: R.allyLives, level: H.level, defector: true, hold: group, name: `${CONFIG.factions[h.faction].short} RELIEF ${i + 1}` });
-      help.push({ group, ...h });
+      for (let i = 0; i < most; i++) slots.push({ on: true, ship: x.ship, faction: x.faction || h.faction, team: 1, pilot: 'ace', lives: R.allyLives, level: H.level, defector: true, hold: group, name: `${CONFIG.factions[h.faction].short} RELIEF ${i + 1}` });
+      help.push({ group, ships: most, ...h });
     }
   }
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;

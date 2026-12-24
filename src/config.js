@@ -1151,9 +1151,10 @@ export const CONFIG = {
       finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
       // Help in a boss fight, from sector number `from` on: every `every` seconds each OTHER faction you stand well with (never the
       // boss's own, never the Choir) has this chance, by your standing 0, 1, 2, 3, 4, 5, to send fighters. Whole points only (2.5 counts
-      // as 2). One faction at a time, and each comes once a fight. How many: one for every `perFoes` enemies flying at that moment (the
-      // boss counts), from `min` to `max`.
-      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', perFoes: 2, min: 1, max: 3, level: 3 },
+      // as 2). One faction at a time, and each comes once a fight. How many is luck: at most the enemies flying at that moment (the
+      // boss counts) less `fewer`; the first ship is sure and each further one has the same chance again. Too few enemies: they do not come yet.
+      // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
+      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', fewer: 2, max: 5, level: 3 },
     },
     // Mission types. A pilot entry is [ship, personality].
     // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)

@@ -33,6 +33,7 @@ import { createObjectiveArrows } from './objectiveArrows.js';
 import { createTutorial } from './tutorial.js';
 import { createDive } from './dive.js';
 import { createAssault } from './assault.js';
+import { helpShips } from './missions.js';
 
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -310,11 +311,10 @@ export function createObjectives(ctx, { scene, ship }) {
   function bossHelp() {
     if (!cur.help.length || cur.t < cur.helpAt) return;
     cur.helpAt += CONFIG.run.standing.bossHelp.every;
-    const H = CONFIG.run.standing.bossHelp;
     for (const h of cur.help.slice().sort(() => Math.random() - 0.5)) {
-      if (Math.random() >= h.chance) continue;
+      const n = Math.random() < h.chance ? helpShips(enemies().length, h) : 0;
+      if (!n) continue;
       cur.help.splice(cur.help.indexOf(h), 1);   // (each faction comes once)
-      const n = Math.max(H.min, Math.min(H.max, Math.round(enemies().length / H.perFoes)));
       releaseGroup(h.group, 'help', '', n);
       const F = CONFIG.factions[h.faction];
       say(`${n} ${F.short} SHIP${n === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);

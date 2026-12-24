@@ -1,6 +1,6 @@
 // Node check of phase 5b data: every sector's missions build, foes are the owner's ships, bosses thin out with standing.
 import { CONFIG } from '../src/config.js';
-import { missionSpec, missionDef, factionText, bossStandingText, bossHelpText, defectChance } from '../src/run/missions.js';
+import { missionSpec, missionDef, factionText, bossStandingText, bossHelpText, helpShips, defectChance } from '../src/run/missions.js';
 import { makeSector, makeRng } from '../src/run/map.js';
 import { MAPS, MAP_KEYS } from '../src/maps.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
@@ -49,7 +49,7 @@ R.sectors.forEach((sec, si) => {
   for (const kind of [...Object.keys(R.missions).filter((k) => !R.missions[k].boss), 'boss']) {
     const M = missionDef(kind, sec), bare = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99), sp = missionSpec(kind, 'talon', sec, 2, si, { authority: 5, syndicate: 5 }, () => 0.99, squad);
     const on = sp.lobby.slots.filter((x) => x.on), foes = (s) => s.lobby.slots.filter((x) => x.on && x.team === 2);
-    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.length * R.standing.bossHelp.max) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
+    if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.reduce((a, h) => a + h.ships, 0)) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
     if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
     if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
     if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
@@ -61,10 +61,21 @@ R.sectors.forEach((sec, si) => {
 });
 // Help in a boss fight: other factions only, from the second sector on, at +2 or more; the ships wait outside the mission's own slots
 {
-  const help = (si, authority, syndicate) => { const sp = missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, { authority, syndicate }); return { got: sp.help.map((h) => `${h.faction} ${h.chance}`).join(), held: sp.lobby.slots.filter((x) => /^help/.test(x.hold || '') && x.team === 1).length, bosses: sp.lobby.slots.filter((x) => x.hold && !/^help/.test(x.hold)).length }; };
+  const help = (si, authority, syndicate) => { const sp = missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, { authority, syndicate }, () => 0.99); return { ready: sp.help.reduce((n, x) => n + x.ships, 0), got: sp.help.map((h) => `${h.faction} ${h.chance}`).join(), held: sp.lobby.slots.filter((x) => /^help/.test(x.hold || '') && x.team === 1).length, bosses: sp.lobby.slots.filter((x) => x.hold && !/^help/.test(x.hold)).length }; };
   for (const [si, a, y, want] of [[0, 5, 5, ''], [1, 0, 0, ''], [1, 1.5, -2, ''], [1, 0, 3, 'syndicate 0.45'], [1, 2.5, 5, 'authority 0.3,syndicate 0.6'], [2, 5, 1, ''], [2, 5, 2, 'syndicate 0.3'], [3, 4, 0, 'authority 0.6']]) {
-    const h = help(si, a, y); if (h.got !== want || h.held !== (want ? want.split(',').length * R.standing.bossHelp.max : 0)) fail(`help in sector ${si + 1} at authority ${a}, syndicate ${y}: "${h.got}", ${h.held} ships`);
+    const h = help(si, a, y); if (h.got !== want || h.held !== h.ready || (want && h.ready < 3)) fail(`help in sector ${si + 1} at authority ${a}, syndicate ${y}: "${h.got}", ${h.held} ships`);
     if (h.bosses !== help(si, si === 2 ? a : 0, si === 0 ? y : 0).bosses) fail(`sector ${si + 1}: help pushed out one of the boss's own waves`);
+  }
+  // how many come: never more than the enemies less 2, more of them the better you stand
+  for (const chance of [0.3, 0.45, 0.6]) {
+    const row = [];
+    for (let foes = 0; foes <= 7; foes++) {
+      let sum = 0, top = 0; const N = 4000, most = Math.max(0, Math.min(5, foes - 2));
+      for (let i = 0; i < N; i++) { const n = helpShips(foes, { ships: 5, chance }); sum += n; top = Math.max(top, n); if (n > most || (most && n < 1)) fail(`${n} ships against ${foes} enemies`); }
+      if (Math.abs(sum / N - (most && 1 + (most - 1) * chance)) > 0.1) fail(`${sum / N} ships on average against ${foes} at ${chance}`);
+      row.push(`${foes}: ${(sum / N).toFixed(1)} (max ${top})`);
+    }
+    console.log(`ships at chance ${chance}, by enemies: ${row.join('  ')}`);
   }
   console.log('help:', bossHelpText(R.sectors[1], 1, { authority: 2, syndicate: 3 }));
 }
