@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // tutorial.js - the short flying lesson (title screen > TUTORIAL). A mission script like the ones in objectives.js (type 'tutorial'),
 // flown alone, in Rhythm mode, on an open map. You cannot be hurt. The steps, each one waiting until you have done it:
-//   listen (just hear the beat) > fire on the beat > steer through rings > boost through a ring > shoot rocks > jam the guns on purpose
-//   (two misses) > shoot down one easy fighter.
+//   listen (just hear the beat) > fire on the beat > steer through rings > boost through a ring > slide through rings on the thrusters >
+//   shoot rocks > jam the guns on purpose (two misses) > drift: engine off, turn round and shoot the rock behind you > reverse >
+//   shoot down one easy fighter (which pulls the drift trick on you once).
 // The words are on a big card above the crosshair, with the controls of whatever you are playing on. Numbers in CONFIG.tutorial.
 //
 //   createTutorial(ctx, ship, kit): kit = the parts it borrows from objectives.js. Returns { start, update, end, aims }.
@@ -48,8 +49,10 @@ export function createTutorial(ctx, ship, kit) {
 
   // What to call the controls: the headset's, or the keyboard's and the Xbox pad's.
   const words = () => (ctx.controls.vr
-    ? { fire: 'Pull the right trigger', steer: 'Right stick steers, left stick up is faster.', boost: 'Hold the left trigger', target: 'A picks a target.' }
-    : { fire: 'Press F (pad: right trigger)', steer: 'Arrow keys steer, W is faster (pad: right and left stick).', boost: 'Hold Space (pad: A)', target: 'T picks a target (pad: Y).' });
+    ? { fire: 'Pull the right trigger', steer: 'Right stick steers, left stick up is faster.', boost: 'Hold the left trigger', target: 'A picks a target.',
+      side: 'Squeeze a grip: right or left.', lift: 'Hold Y for up, X for down.', drift: 'B', back: 'Pull the left stick back' }
+    : { fire: 'Press F (pad: right trigger)', steer: 'Arrow keys steer, W is faster (pad: right and left stick).', boost: 'Hold Space (pad: A)', target: 'T picks a target (pad: Y).',
+      side: 'Hold L or J (pad: d-pad right or left).', lift: 'Hold I or K (pad: d-pad up or down).', drift: 'V (pad: B)', back: 'Hold S (pad: left stick back)' });
 
   let cur = null, step = 0, t = 0, n = 0, doneT = 0, rings = [], marker = null, prev = new THREE.Vector3(), jammed = false;
   const live = () => cur && !cur.over;
@@ -71,25 +74,45 @@ export function createTutorial(ctx, ship, kit) {
     r.pos = spot(ahead, yaw, pitch, new THREE.Vector3());
     r.group.position.copy(r.pos); r.group.lookAt(ctx.ship.position);
     r.normal = r.pos.clone().sub(ctx.ship.position).normalize();
-    kit.group().add(r.group); rings = [r]; boosted = 0; prev.copy(ctx.ship.position);
+    kit.group().add(r.group); rings = [r]; used = 0; prev.copy(ctx.ship.position);
   }
   // Through the ring, or past it: a miss puts a new one in front of you.
   function ringStep(next) {
     const r = rings[0]; if (!r) { next(); return; }
-    if (ctx.flight.state.boosting) boosted += dtNow;
+    const id = STEPS[step].id, ctl = ctx.controls;
+    if (id === 'slide' ? Math.abs(ctl.thrustX) > 0.3 || Math.abs(ctl.thrustY) > 0.3 : ctx.flight.state.boosting) used += dtNow;
     r.pulse(kit.pulse(), 1); marker.position.copy(r.pos); kit.markerScale(marker);
     const a = tmp.copy(prev).sub(r.pos).dot(r.normal), b = tmp2.copy(ctx.ship.position).sub(r.pos).dot(r.normal);
     if (a < 0 && b >= 0) {
       const off = tmp.copy(prev).lerp(ctx.ship.position, a / (a - b)).distanceTo(r.pos);
-      const need = STEPS[step].id === 'boost' && boosted < T.boostSeconds;   // (it may run out just before the ring)
+      const need = (id === 'boost' && used < T.boostSeconds) || (id === 'slide' && used < T.slideSeconds);   // (the boost may run out just before the ring)
       kit.group().remove(r.group); rings = [];
       if (off <= r.radius + 8 && !need) { n++; ctx.audio.select(); }
-      else if (off <= r.radius + 8) hint = 'Through, but hold the boost this time.';
+      else if (off <= r.radius + 8) hint = id === 'slide' ? 'Through, but slide into this one.' : 'Through, but hold the boost this time.';
       else hint = 'Just missed. Here is another.';
     } else if (r.pos.distanceTo(ctx.ship.position) > T.ringLost) { kit.group().remove(r.group); rings = []; hint = 'Here is a nearer one.'; }
     prev.copy(ctx.ship.position);
   }
-  let hint = '', boosted = 0;   // (seconds of boost since this ring appeared)
+  let hint = '', used = 0;   // (seconds of boost or thrusters since this ring appeared)
+
+  // The drift step: a gold rock behind you, to be shot with the engine off. Shot any other way, or left too far behind: here is another.
+  let rock = null, shotIt = false;
+  function putRock() { spot(T.driftRock, 180, 0, tmp2); kit.addOre(tmp2.clone(), T.rockRadius); rock = cur.ore[cur.ore.length - 1]; }
+  function driftStep() {
+    const F = ctx.flight.state;
+    if (shotIt) return;
+    if (rock.dead) { if (F.drift || F.realigning) { shotIt = true; ctx.audio.select(); } else { hint = 'Good shot, but do it with the engine off.'; putRock(); } }
+    else if (rock.position.distanceTo(ctx.ship.position) > T.driftLost) { rock.hit(1e6); hint = 'Too far away. Here is a nearer one.'; putRock(); }
+  }
+  // The reverse step: fly backwards for a moment, then ahead again.
+  let backT = 0;
+  // The fight: the trainer cuts its engine and shoots back, once, so you see what the drift is for.
+  let shown = false;
+  function trainerStep() {
+    if (shown || t < T.trickAfter) return;
+    const f = ctx.fighters.all.find((s) => s.active && !s.dead && !s.held && s.team !== ctx.player.team);
+    if (f && f.startTrick && f.position.distanceTo(ctx.ship.position) < T.trickRange) { shown = true; t = T.trickAfter; f.startTrick('circle', ctx.player); }
+  }
 
   const STEPS = [
     { id: 'listen', title: 'LISTEN', lines: () => ['Feel the beat. The ring around your sight', 'closes on it every time.'], done: () => t > T.listenSeconds },
@@ -98,12 +121,20 @@ export function createTutorial(ctx, ship, kit) {
       update: () => ringStep(() => { if (n < T.rings.length) putRing(...T.rings[n]); }), done: () => n >= T.rings.length },
     { id: 'boost', title: 'BOOST', lines: () => [`${words().boost} and go through the ring.`, hint || 'Boost runs out, then refills by itself.'],
       update: () => ringStep(() => { if (n < 1) putRing(...T.boostRing); }), done: () => n >= 1 },
+    { id: 'slide', title: 'SLIDE', lines: () => ['Thrusters push you without turning.', 'Keep your nose straight and slide into the ring.', hint || (n < 1 ? words().side : words().lift)], count: () => `${n}/${T.slideRings.length}`,
+      update: () => ringStep(() => { if (n < T.slideRings.length) putRing(...T.slideRings[n]); }), done: () => n >= T.slideRings.length },
     { id: 'rocks', title: 'SHOOT THE GOLD ROCKS', lines: () => ['Put your sight on one and fire on the beat.', words().target], count: () => `${T.rocks.length - rocksLeft()}/${T.rocks.length}`,
       start: () => { for (const [ahead, yaw, pitch] of T.rocks) kit.addOre(spot(ahead, yaw, pitch, new THREE.Vector3()), T.rockRadius); }, done: () => rocksLeft() === 0 },
     { id: 'jam', title: 'DO NOT MASH', lines: () => (jammed ? ['Jammed! Four red dots: wait for the next bar,', 'then the guns work again.'] : ['Two misses in a row jam your guns until the next bar.', 'Try it: fire twice, quickly.']),
       start: () => { jammed = false; }, done: () => (jammed && (doneT += dtNow) > T.jamReadSeconds) || t > T.jamSkipSeconds },
-    { id: 'fight', title: 'YOUR FIRST FIGHT', lines: () => ['Shoot it down. It moves, so aim for the', 'small yellow marker in front of it.'],
-      start: () => kit.release('drill'), done: () => t > 1 && kit.foesLeft() === 0 },
+    { id: 'drift', title: 'DRIFT', lines: () => (shotIt ? ['Got it! That is how you shake off a chaser.', `Press ${words().drift} again to switch the engine back on.`]
+      : ctx.flight.state.drift ? ['You are still flying the same way.', 'Now turn round and shoot the rock behind you.', hint]
+        : [`Press ${words().drift} to cut the engine. You keep flying`, 'the same way while your nose turns freely.', hint]),
+      start: () => { shotIt = false; putRock(); }, update: driftStep, done: () => shotIt && !ctx.flight.state.drift },
+    { id: 'reverse', title: 'REVERSE', lines: () => (backT > T.reverseSeconds ? ['Now push it forward again.', 'Boost pushes the way your throttle is set.'] : [`${words().back} to fly backwards.`, 'It stops at zero, then beeps: keep pulling.', 'Use it to make a chaser overshoot.']),
+      start: () => { backT = 0; }, update: () => { if (ctx.controls.throttle < -0.1 && ctx.flight.state.speed < -10) backT += dtNow; }, done: () => backT > T.reverseSeconds && ctx.controls.throttle > 0.15 },
+    { id: 'fight', title: 'YOUR FIRST FIGHT', lines: () => (shown && t < T.trickAfter + 7 ? ['It cut its engine and turned to shoot you!', 'Slide to dodge. You can drift like that too.'] : ['Shoot it down. It moves, so aim for the', 'small yellow marker in front of it.']),
+      start: () => { shown = false; kit.release('drill'); }, update: trainerStep, done: () => t > 1 && kit.foesLeft() === 0 },
   ];
   const rocksLeft = () => (cur.ore || []).filter((o) => !o.dead).length;
   let dtNow = 0;
@@ -111,6 +142,7 @@ export function createTutorial(ctx, ship, kit) {
 
   return {
     get step() { return cur ? STEPS[step].id : null; },
+    goTo(id) { go(STEPS.findIndex((S) => S.id === id)); },   // (for the tests)
     start(c) { cur = c; cur.ore = []; marker = kit.makeMarker('#ff5cf0'); marker.visible = false; kit.group().add(marker); key = ''; go(0); },
     update(dt) {
       dtNow = dt; t += dt;
@@ -130,7 +162,7 @@ export function createTutorial(ctx, ship, kit) {
       write(`${step + 1}. ${N.title}`, N.lines(), N.count ? N.count() : '');
       card.visible = true;
     },
-    end() { cur = null; rings = []; card.visible = false; },
-    aims() { const r = rings[0]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; },
+    end() { cur = null; rings = []; rock = null; card.visible = false; },
+    aims() { const r = rings[0]; if (cur && STEPS[step].id === 'drift' && rock && !rock.dead) return [{ pos: rock.position, label: 'ROCK', color: '#ffd34a' }]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; },
   };
 }

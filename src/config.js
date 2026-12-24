@@ -935,6 +935,9 @@ export const CONFIG = {
     ringRadius: 34, ringLost: 1100,
     rings: [[420, 12, 4], [420, 28, 10], [420, 35, -12]],   // [metres ahead, degrees right, degrees up] of where you are facing (the side may flip)
     boostRing: [650, 8, 0], boostSeconds: 1,   // ...and how long you must have boosted on the way to it
+    slideRings: [[420, 10, 0], [420, 0, 10]], slideSeconds: 0.5,   // off to one side, then above: slide there; the least time on the thrusters
+    driftRock: 260, driftLost: 850,   // metres behind you, and how far away is too far
+    reverseSeconds: 1.5, trickAfter: 7, trickRange: 450,   // the trainer drifts on you once, this many seconds into the fight
     rocks: [[330, 0, 5], [380, 22, 8], [400, -25, -4]], rockRadius: 16,
     jamReadSeconds: 5, jamSkipSeconds: 25,
     mission: {
