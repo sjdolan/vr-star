@@ -834,6 +834,7 @@ export const CONFIG = {
       after: 5, vary: 0.25, byLevel: [1.8, 1.3, 1, 0.8, 0.6],
       range: 450, offDeg: 40, foeOffDeg: 25,        // a circle: closer than this, target this far off my nose, me this far off its nose
       time: 3.6, slideSeconds: 0.8, cooldown: 4,    // the drift: how long, how long the thrusters push it out of the circle, seconds before the next trick
+      dodge: true,                                  // throw the thrusters across your line of fire on every beat while it breaks away (false: random nudges)
       reverseChance: 0.5,                           // how often it reverses instead (only with clear space behind it)
       tailAfter: 2.5, tailRange: 220, tailChance: 0.25,   // someone sitting this close on its tail this long: chance (per 0.5 s) to brake into reverse
       reverse: { time: 3.6, speed: 0.5, clear: 220 },     // seconds, share of top speed, metres that must be free behind it

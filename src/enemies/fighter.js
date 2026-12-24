@@ -758,6 +758,20 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     else { cutEngine(); enter('circle', C.time); f.stats.circleDrifts = (f.stats.circleDrifts || 0) + 1; }
   }
   f.startTrick = startTrick;   // (also used by tests)
+  // Dodging the shot that is sure to come while it breaks away. You fire on the beat and lead it by how it moves at that moment, so it holds the
+  // thrusters flat out across your line of fire and throws them the other way right after every beat (every 0.6 s without the music).
+  let dodgeBeat = null, dodgeAng = 0, dodgeT = 0; const dodgeA = new THREE.Vector3(), dodgeB = new THREE.Vector3();
+  function dodge(dt, who) {
+    dodgeT -= dt;
+    const ck = ctx.rhythm && ctx.rhythm.started ? ctx.rhythm.clock() : null, beat = ck ? Math.floor((ck.m - ck.t0) / ck.spb) : null;
+    if (ck ? beat !== dodgeBeat : dodgeT <= 0) { dodgeBeat = beat; dodgeT = 0.6; dodgeAng += Math.PI + rand(-0.8, 0.8); }
+    dodgeA.copy(who.position).sub(root.position).normalize();                       // the line of fire
+    dodgeB.set(0, 1, 0).applyQuaternion(root.quaternion).cross(dodgeA);
+    if (dodgeB.lengthSq() < 0.01) dodgeB.set(1, 0, 0).applyQuaternion(root.quaternion).cross(dodgeA);
+    dodgeB.normalize().applyAxisAngle(dodgeA, dodgeAng).applyQuaternion(qTmp.copy(root.quaternion).invert());
+    const m = Math.max(Math.abs(dodgeB.x), Math.abs(dodgeB.y), 0.3);
+    f.ctl.thrustX = clamp(dodgeB.x / m, -1, 1); f.ctl.thrustY = clamp(dodgeB.y / m, -1, 1);
+  }
   function breakCircle(dt, dist, p, chased) {
     const C = AI.circle;
     if (f.state !== 'circle' && f.state !== 'back') {
@@ -783,8 +797,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (timer <= 0 || !who || who.dead) { trickCool = C.cooldown; endManoeuvre(1); return false; }
     aimAt(who, who.position.distanceTo(root.position), who.position, dt);
     desired.copy(aim).sub(root.position).normalize();
-    if (f.state === 'back') { speedMode = 'back'; skipAvoid = true; jink(dt, 0.6); return true; }   // (it checked behind; move() stops it if something turns up)
-    if (timer > C.time - C.slideSeconds) {   // out of the circle first, on the thrusters
+    if (f.state === 'back') { speedMode = 'back'; skipAvoid = true; if (C.dodge) dodge(dt, who); else jink(dt, 0.6); return true; }   // (it checked behind; move() stops it if something turns up)
+    if (C.dodge) dodge(dt, who);
+    else if (timer > C.time - C.slideSeconds) {   // out of the circle first, on the thrusters
       v1.copy(root.position).sub(who.position).normalize().applyQuaternion(qTmp.copy(root.quaternion).invert());
       f.ctl.thrustX = clamp(v1.x * 2, -1, 1); f.ctl.thrustY = clamp(v1.y * 2, -1, 1);
     } else jink(dt, 0.8);
