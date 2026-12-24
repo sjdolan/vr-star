@@ -1230,7 +1230,7 @@ export const CONFIG = {
                          ['talon', 'ace', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b', minLevel: 2, maxLevel: 2 }]],
                   // window = how tall the safe band is (metres over the burn) at the first and at the last marker. climbs = which markers lie up in the open, and how high
                   // (1 = the top of the atmosphere). hunters: aimLoose = their extra wobble (everyone else's is ai.aimLooseDeg), floor = how far over the band they dare to come
-                  script: { type: 'dive', markers: 14, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 9: 1.4, 10: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
+                  script: { type: 'dive', markers: 25, window: [80, 40], climbs: { 3: 1.4, 4: 1.4, 5: 1.4, 12: 1.4, 13: 1.4, 14: 1.4, 15: 1.4 }, leg: 620, bendDeg: 24, radius: 34, pace: 130, spare: 15,
                             loseAfter: 1.5, flashSeconds: 3, sink: 10, boostBack: 0.35, shadowAbove: 200, shadowSpread: 160, shadowSpeed: 2, perGate: 15, hunters: { aimLoose: 1.5, floor: 60 },
                             waves: [{ group: 'a', at: 4, from: 'behind', msg: 'TOO MANY! DIVE!' }, { group: 'b', msg: 'MORE OF THEM ABOVE' }] } },   // (no time = at the first climb)
       // --- Phase 8: what a DISTRESS CALL turns out to be (run/distress.js). The first and the last start out alike: a wreck with a beacon. ---
