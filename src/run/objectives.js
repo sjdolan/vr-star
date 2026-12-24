@@ -295,17 +295,37 @@ export function createObjectives(ctx, { scene, ship }) {
   // ---------------- BOSS (phase 5b: a faction boss, or the finale) ----------------
   // The ships with role 'boss' must all go down to win (the rest then break off). Waves launch out of the boss (from: 'boss').
   // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
+  const HELP_CALL = { syndicate: 'The Fat Cat sent us. Which one do we shoot?', authority: 'Authority patrol, on your wing. Hold your formation.' };
   function startBoss(s) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
     cur.kills = 0;
+    cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.every;
     say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
     const sp = cur.spec;
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
     if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
   }
+  // Friends in other factions (CONFIG.run.standing.bossHelp): every minute each of them may send its fighters; the first who does, comes.
+  function bossHelp() {
+    if (!cur.help.length || cur.t < cur.helpAt) return;
+    cur.helpAt += CONFIG.run.standing.bossHelp.every;
+    const asked = new Set(), order = cur.help.slice().sort(() => Math.random() - 0.5);
+    for (const h of order) {
+      if (asked.has(h.faction)) continue;   // (one roll for each faction)
+      asked.add(h.faction);
+      if (Math.random() >= h.chance) continue;
+      cur.help.splice(cur.help.indexOf(h), 1);
+      releaseGroup(h.group, 'help', '');
+      const F = CONFIG.factions[h.faction];
+      say(`${F.short} FIGHTERS JOIN YOU`, '#7dff9a', 4);
+      ctx.entities.emit('radio', { speaker: `${F.short} RELIEF`, text: HELP_CALL[h.faction], color: '#7dff9a', voice: 'wing' });
+      return;
+    }
+  }
   function updateBoss(dt, s) {
     timedWaves();
+    bossHelp();
     const left = cur.bosses.filter((b) => !b.out && !(b.dead && !b.lives));
     if (!left.length) { say(`${s.title || 'BOSS'} DEFEATED`, '#5dff8a', 4); return finish('win'); }
     const pct = (b) => Math.round(100 * (b.defenses.hull + b.defenses.shield) / Math.max(1, b.defenses.maxHull + b.defenses.maxShield));
