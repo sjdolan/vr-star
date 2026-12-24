@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette, cockpitPalette } from './textures.js';
 
 const COL = CONFIG.cockpit.colors;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -425,21 +425,23 @@ export function createCockpitDetail(ship, glowMat) {
   let btnClock = 0, time = 0, caution = false;
   const c = new THREE.Color();
 
-  let tintCol = null, baseRGB = hullMat.color.clone(); const baseEmi = hullMat.emissive.getHex();
+  let tintCol = null, baseRGB = hullMat.color.clone();
   const api = {
     object: root,
     // 'kestrel': bubble canopy, so the roof-mounted panel, pipes, globe screen and overhead lamps go away
     // a faction's fighter (phase 5a): the interior takes on its colour (null = back to the class's own)
-    setTint(c) { tintCol = c; hullMat.color.copy(baseRGB); if (c != null) { const t = new THREE.Color(c); hullMat.color.multiply(t).multiplyScalar(1.35); hullMat.emissive.copy(t).multiplyScalar(0.16); } else hullMat.emissive.setHex(baseEmi); },
-    setVariant(key) {
-      const roof = key !== 'kestrel';
+    setTint(c) { tintCol = c; hullMat.color.copy(baseRGB); if (c != null) { const t = new THREE.Color(c); hullMat.color.multiply(t).multiplyScalar(1.35); hullMat.emissive.copy(t).multiplyScalar(0.16); } else hullMat.emissive.setHex((cockpitPalette() || { glow: 0x222c2a }).glow); },
+    // own: one of the Collective's fighters (collectiveCockpit.js): glass overhead, and the paint is in the texture
+    setVariant(key, own = false) {
+      own = own && ['talon', 'kestrel', 'bassdrop'].includes(key);
+      const roof = !own && key !== 'kestrel';
       // the destroyers' glass bridge has its own consoles: the fighter's side consoles and roof pieces would only block the glass
       const capital = !!(CONFIG.classes.list[key] || {}).capital;
       for (const ch of root.children) ch.visible = !capital;
       roofGroup.visible = roof && !capital;
       layBars(roof ? BAR_LINES.pillar : BAR_LINES.dash);
       // the Kestrel's lighter, pale-painted interior vs the Talon's dark armour
-      hullMat.color.setRGB(roof ? 1 : 1.45, roof ? 1 : 1.55, roof ? 1 : 1.7);
+      if (roof || own) hullMat.color.setRGB(1, 1, 1); else hullMat.color.setRGB(1.45, 1.55, 1.7);
       baseRGB = hullMat.color.clone(); if (tintCol) api.setTint(tintCol);
       lamps.forEach((l, i) => { if (l.kind === 'over' || l.kind === 'header' || l.kind === 'caution') { lm.makeTranslation(l.x, l.y, l.z); if (!roof) lm.scale(new THREE.Vector3(0, 0, 0)); lampMesh.setMatrixAt(i, lm); } });
       lampMesh.instanceMatrix.needsUpdate = true;

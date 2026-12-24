@@ -14,11 +14,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette, refreshPlate } from './textures.js';
 
 const C = CONFIG.cockpit;
 const COL = C.colors;
-const BG = 'rgba(14,6,2,0.93)';
+let BG = 'rgba(14,6,2,0.93)';   // (a Collective fighter's screens are indigo: see createInstruments)
 const FONT = (px, w = 'bold') => `${w} ${px}px system-ui, sans-serif`;
 
 // ---- little canvas helpers ------------------------------------------------
@@ -68,7 +68,7 @@ function text(g, str, x, y, px, col, align = 'left', weight = 'bold', maxW = und
 // ---- mounting a canvas panel on the dash ----------------------------------
 const bezelTex = metalTexture();
 const bezelMat = new THREE.MeshLambertMaterial({ map: bezelTex, color: 0xa8b8b4, emissive: 0x0c1110 });
-onCockpitPalette((P) => { bezelMat.color.setHex(P ? 0xffffff : 0xa8b8b4); bezelMat.emissive.setHex(P ? P.glow : 0x0c1110); });
+onCockpitPalette((P) => { bezelMat.color.setHex(P ? P.dash || 0xffffff : 0xa8b8b4); bezelMat.emissive.setHex(P ? P.glow : 0x0c1110); });
 const screwMat = new THREE.MeshLambertMaterial({ color: 0x9aa7a3 });
 function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = true }) {
   const cv = makeCanvas(cw, ch);
@@ -203,7 +203,7 @@ export function createInstruments(ship) {
   dg.translate(-0.85, 0, 0);
   const dashTex = metalTexture().clone(); dashTex.repeat.set(3, 3); dashTex.needsUpdate = true;
   const dashMat = new THREE.MeshLambertMaterial({ map: dashTex, color: 0x8a9a96, emissive: 0x0b1010, side: THREE.DoubleSide });
-  onCockpitPalette((P) => { dashMat.color.setHex(P ? 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); });
+  onCockpitPalette((P) => { dashMat.color.setHex(P ? P.dash || 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); refreshPlate(dashTex); });
   root.add(new THREE.Mesh(dg, dashMat));
 
   const lamps = [], lampCols = [];
@@ -371,6 +371,8 @@ export function createInstruments(ship) {
     }
     targetP.tex.needsUpdate = true;
   }
+
+  onCockpitPalette((P) => { BG = (P && P.screen) || 'rgba(14,6,2,0.93)'; rKey = lKey = tKey = ''; });   // (and draw them all again)
 
   // ---------- CENTRE-RIGHT: radar ----------
   let radarClock = 0, panelTurn = 0, leftClock = 0, rightClock = 0;

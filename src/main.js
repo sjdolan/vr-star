@@ -143,7 +143,7 @@ const interior = [instruments.object];   // things hidden while you sit in a cor
 let detail = null;
 if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
 // each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
-entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base || key); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
+entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base || key, !faction || faction === 'collective'); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key, !faction || faction === 'collective'); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
