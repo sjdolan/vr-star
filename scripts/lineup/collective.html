@@ -1,16 +1,14 @@
 <!doctype html><meta charset="utf-8"><body style="margin:0;background:#0b0f1c;color:#eee;font:600 22px sans-serif"><div id="o"></div>
 <script type="module">
 import * as THREE from 'three';
-import { buildTalon, buildKestrel, buildBassDrop } from '/src/enemies/shipModels.js';
-import { buildArp, buildSawtooth, buildBassDropNew } from '/src/enemies/collectiveModels.js';
+import { buildArp, buildSawtooth, buildBassDrop } from '/src/enemies/collectiveModels.js';
 import { buildCorvette } from '/src/enemies/corvetteModel.js';
 import { buildDestroyer } from '/src/enemies/destroyerModels.js';
 import { buildFreighter } from '/src/enemies/freighterModel.js';
 import { createInkStyle } from '/src/effects/inkStyle.js';
 const T = 0x35e0ff, f = null;
-const S = { kestrel: ['ARP · now', () => buildKestrel(T)], talon: ['SAWTOOTH · now', () => buildTalon(T)], bassdrop: ['BASS DROP · now', () => buildBassDrop(T)],
+const S = { kestrel: ['ARP · fighter', () => buildArp(T)], talon: ['SAWTOOTH · fighter', () => buildSawtooth(T)], bassdrop: ['BASS DROP · fighter', () => buildBassDrop(T)],
  corvette: ['SEQUENCER · corvette', () => buildCorvette('foe', T, f)], lance: ['LANCE · destroyer', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['BASTION · destroyer', () => buildDestroyer('bastion', 'foe', T, f)], sustain: ['SUSTAIN · freighter', () => buildFreighter('collective', T)] };
-Object.assign(S, { kestrel2: ['ARP · suggestion', () => buildArp(T)], talon2: ['SAWTOOTH · suggestion', () => buildSawtooth(T)], bassdrop2: ['BASS DROP · suggestion', () => buildBassDropNew(T)], talonfoe: ['SAWTOOTH · as an enemy', () => buildSawtooth(0xff4a3a)] });
 const V = { front: [-0.62, 0.36, -0.8], rear: [0.62, 0.36, 0.8], side: [-1, 0.08, 0], top: [-0.01, 1, 0.02], below: [-0.6, -0.6, -0.7] };
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 window.sheet = (keys, views, w, h, cols) => {

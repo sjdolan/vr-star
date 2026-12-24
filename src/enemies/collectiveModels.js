@@ -183,7 +183,7 @@ export function buildArp(accent) {
 }
 
 // ---- BASS DROP: the bomber. A slab of a wedge between two barrels: a subwoofer in the front of each, a big sun in the back ----
-export function buildBassDropNew(accent) {
+export function buildBassDrop(accent) {
   const K = kit('bassdrop', accent), { b, neon } = K;
   b.add('hull', loft([st(-8.6, 0.55, 0.8, 0.5, -0.12, -0.35, -0.62), st(-6.6, 1.0, 1.45, 0.9, 0.4, -0.25, -0.95), st(-3.0, 1.45, 2.1, 1.3, 0.95, -0.1, -1.2),
     st(1.5, 1.5, 2.2, 1.4, 1.1, 0, -1.2), st(6.0, 1.1, 1.7, 1.0, 0.85, 0.05, -0.8)]));

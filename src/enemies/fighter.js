@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// fighter.js - the AI fighters: the "Talon" (hostile) and the "Sabre" (your wingman).
+// fighter.js - the AI fighters: hostile ones and your wingmen.
 // Every AI ship has the same shields, hull, speed, turn rate and cannons as the player.
 //
 // Teams: each ship has a `team`. An AI ship picks its target from the ships that are NOT on its
@@ -60,7 +60,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 
-// kind: 'ally' (the Sabre) or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
+// kind: 'ally' or 'foe'. accent: the foe's light / bolt colour (so you can tell foes apart in free-for-all).
 // possess: this is not a ship of its own but the autopilot for the PLAYER's ship (the player is in a turret): ctx.ship is its body, drive(dt) flies it.
 export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor, possess = false } = {}) {
   let E = E0;

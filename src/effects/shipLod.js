@@ -23,13 +23,14 @@ const lum = (c) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
 // Is this object (and every parent up to `stop`) visible?
 function shown(o, stop) { for (let x = o; x && x !== stop; x = x.parent) if (!x.visible) return false; return true; }
 
-function bake(geo, matrix, color) {
+function bake(geo, matrix, color, painted) {   // painted: the part has its own colour in every corner
   let g = geo.index ? geo.toNonIndexed() : geo.clone();
+  const own = painted && g.attributes.color;
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
   if (!g.attributes.normal) g.computeVertexNormals();
   g.applyMatrix4(matrix);
   const n = g.attributes.position.count, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b; }
+  for (let i = 0; i < n; i++) { col[i * 3] = color.r * (own ? own.getX(i) : 1); col[i * 3 + 1] = color.g * (own ? own.getY(i) : 1); col[i * 3 + 2] = color.b * (own ? own.getZ(i) : 1); }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.morphAttributes = {}; g.clearGroups();
   return g;
@@ -49,7 +50,7 @@ export function createShipLod(model, radius) {
     const unlit = mat.isMeshBasicMaterial || (mat.emissive && lum(mat.emissive) * (mat.emissiveIntensity ?? 1) > lum(mat.color) * 0.8);
     _c.copy(unlit && !mat.isMeshBasicMaterial ? mat.emissive : mat.color);
     if (!unlit && mat.map) _c.multiplyScalar(L.mapShade);   // (the metal texture darkens the colour on average)
-    (unlit ? glow : lit).push(bake(o.geometry, _m, _c));
+    (unlit ? glow : lit).push(bake(o.geometry, _m, _c, mat.vertexColors));
   });
   const far = new THREE.Group(); far.name = 'shipLod'; far.visible = false;
   let litMat = null;
@@ -58,7 +59,7 @@ export function createShipLod(model, radius) {
     const mesh = new THREE.Mesh(mergeGeometries(lit), litMat); mesh.name = 'shipLodLit'; far.add(mesh);
   }
   if (glow.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+    const mesh = new THREE.Mesh(mergeGeometries(glow), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }));
     mesh.name = 'shipLodGlow'; mesh.userData.inkNoOutline = true; far.add(mesh);
   }
   lit.forEach((g) => g.dispose()); glow.forEach((g) => g.dispose());

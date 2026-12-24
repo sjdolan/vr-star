@@ -763,7 +763,7 @@ export const CONFIG = {
   // light and bolt colours for AI pilots in free-for-all (one each)
   foeColors: [0xc24bff, 0xff8a2a, 0xff4aa0, 0x2affd5, 0xffe03a, 0x8aa0ff, 0xff4a3a, 0x9aff3a, 0xff6ad0],   // free-for-all: one per AI pilot of the lobby
 
-  // --- Your wingman: the "Sabre" (same strength as you; shows in friendly green) ---
+  // --- Your wingman (same strength as you; shows in friendly green) ---
   ally: {
     hudColor: '#3affb0',    // bracket and squad-panel colour for friends
     boltColor: 0x3affb0,    // its shots are green so you can tell them from yours (red) and the Talons'

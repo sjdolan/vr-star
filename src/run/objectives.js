@@ -28,7 +28,7 @@ import * as THREE from 'three';
 import { CONFIG, shipMarker, withMarker } from '../config.js';
 import { rockGeometry } from '../world/space.js';
 import { createSphereField } from '../world/sphereField.js';
-import { buildSabre } from '../enemies/shipModels.js';
+import { buildSawtooth } from '../enemies/collectiveModels.js';
 import { drain } from '../steps.js';
 import { createObjectiveArrows } from './objectiveArrows.js';
 import { createTutorial } from './tutorial.js';
@@ -1046,7 +1046,7 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.pod = pos; cur.picked = false; cur.saved = null; cur.lost = false;
     const lost = ctx.run.people.stranded();   // (a wingman shot down on an earlier run?)
     cur.name = (lost || ctx.run.makePilot(Math.random)).name;
-    cur.wreck = buildSabre(); cur.wreck.root.position.copy(pos); cur.wreck.root.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
+    cur.wreck = buildSawtooth(CONFIG.ally.boltColor); cur.wreck.root.position.copy(pos); cur.wreck.root.quaternion.setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
     group.add(cur.wreck.root);
     cur.beacon = makeRing(s.pickRadius * 0.8, 0x9dff6a, 1.2); cur.beacon.group.position.copy(pos); cur.beacon.group.lookAt(P); group.add(cur.beacon.group);
     cur.marker = makeMarker('#9dff6a'); group.add(cur.marker);

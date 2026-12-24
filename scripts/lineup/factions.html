@@ -7,7 +7,7 @@ import { buildFactionShip } from '/src/enemies/factionModels.js';
 import { buildCorvette } from '/src/enemies/corvetteModel.js';
 import { buildDestroyer } from '/src/enemies/destroyerModels.js';
 import { buildFreighter } from '/src/enemies/freighterModel.js';
-import { buildTalon, buildKestrel, buildBassDrop } from '/src/enemies/shipModels.js';
+import { buildArp, buildSawtooth, buildBassDrop } from '/src/enemies/collectiveModels.js';
 import { CONFIG } from '/src/config.js';
 const W = 1600, H = 800, cv = document.getElementById('c'); cv.width = W; cv.height = H;
 const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H, false);
@@ -18,7 +18,7 @@ const team = 0xff4a3a;
 let shown = [];
 function group(g) {
   for (const s of shown) sc.remove(s.root);
-  if (g === 'collective') shown = [buildKestrel(team), buildTalon(team), buildBassDrop(team)];
+  if (g === 'collective') shown = [buildArp(team), buildSawtooth(team), buildBassDrop(team)];
   else if (g.startsWith('capitals-')) { const f = g.slice(9); shown = [buildCorvette('foe', team, f), buildDestroyer('lance', 'foe', team, f), buildDestroyer('bastion', 'foe', team, f), buildFreighter(f, team)]; }
   else if (g.startsWith('gunboat-')) shown = [buildFactionShip(CONFIG.factions[g.slice(8)].ships.find((k) => CONFIG.classes.list[k].gunboat), team)];
   else shown = CONFIG.factions[g].ships.filter((k) => CONFIG.classes.list[k].faction && !CONFIG.classes.list[k].gunboat).map((k) => buildFactionShip(k, team));
