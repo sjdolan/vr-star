@@ -217,7 +217,12 @@ export function segmentHitShip(t, prev, seg, pad = 0, quat = t.quaternion) {
     sTo.copy(t.position).sub(prev);
     const u = len2 > 0 ? Math.max(0, Math.min(1, sTo.dot(seg) / len2)) : 0;
     sLocA.copy(prev).addScaledVector(seg, u);
-    return sLocA.distanceToSquared(t.position) <= r * r ? u : -1;
+    const d2 = sLocA.distanceToSquared(t.position);
+    if (d2 > r * r) return -1;
+    // an ore rock is solid too: where the step ENTERS it, so that its own rock does not count as cover in front of it
+    if (!t.ore || !(len2 > 0)) return u;
+    const mid = sTo.dot(seg) / len2;
+    return Math.max(0, mid - Math.sqrt(Math.max(0, mid * mid - (sTo.lengthSq() - r * r) / len2)));
   }
   // broad check: the step must pass within the shape's bound
   sTo.copy(t.position).sub(prev);

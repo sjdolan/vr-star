@@ -258,12 +258,13 @@ export function createObjectives(ctx, { scene, ship }) {
     ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { cleanup(false); }
+  function dropSolids() { const i = ownSolids ? ctx.solids.providers.indexOf(ownSolids) : -1; if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
   function cleanup(keepLobby) {
     if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
     if (!cur && !group) return;
     dive.end(); assault.end();
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
-    if (ownSolids) { const i = ctx.solids.providers.indexOf(ownSolids); if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
+    dropSolids();
     if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
     if (!keepLobby) for (const f of ctx.fighters.all) { f.held = null; f.scale = 0; f.route = null; f.goto = null; f.gotoMul = 0; f.noRecall = false; }
     tutorial.end();
@@ -646,7 +647,17 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- TIMED MINING ----------------
-  // one gold rock you can lock on to and shoot (s = { hpPerMetre, valuePerMetre })
+  // The ore rocks still standing are solid, like any asteroid. A new field each time one is added or cracked, because the AI's
+  // avoid worker only notices a changed list of solids (avoidService.js syncWorld).
+  function solidOre(ore) {
+    dropSolids();
+    const list = ore.filter((o) => !o.dead).map((o) => ({ pos: o.position, radius: o.solidRadius }));
+    if (!list.length) return;
+    ownSolids = createSphereField(list, 1e8, CONFIG.asteroids.damageScale);
+    ctx.solids.providers.push(ownSolids);
+  }
+  // one gold rock you can lock on to and shoot (s = { hpPerMetre, valuePerMetre }). Its hit sphere is a touch bigger than its
+  // solid one, so a bolt always reaches the ore before it splats on the rock.
   function makeOre(p, r, s) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffc860, emissive: 0x5a3a08 });
     const mesh = new THREE.Mesh(rockGeometry(CONFIG.asteroids.style === 'ice'), mat); mesh.position.copy(p); mesh.scale.setScalar(r / CONFIG.asteroids.solidRadius);
@@ -655,7 +666,7 @@ export function createObjectives(ctx, { scene, ship }) {
     glow.position.copy(p); glow.scale.setScalar(r * 3.2);
     group.add(mesh, glow);
     const rock = {
-      ore: true, name: 'ORE', position: mesh.position, radius: r * 1.05, dead: false, maxHealth: Math.round(r * s.hpPerMetre), health: Math.round(r * s.hpPerMetre),
+      ore: true, name: 'ORE', position: mesh.position, radius: r * 1.05, solidRadius: r, dead: false, maxHealth: Math.round(r * s.hpPerMetre), health: Math.round(r * s.hpPerMetre),
       velocity: new THREE.Vector3(), mesh, glow, value: Math.round(r * s.valuePerMetre), lastPerfect: false, spin: new THREE.Vector3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3)),
       setSelected() {},
       hit(dmg) { if (rock.dead) return; rock.health -= dmg; mat.emissive.setScalar(0.7); setTimeout(() => mat.emissive.set(0x5a3a08), 90); if (rock.health <= 0) crack(rock); },
@@ -672,12 +683,12 @@ export function createObjectives(ctx, { scene, ship }) {
       if (!clearSpot(p, r + 30) || ore.some((o) => o.position.distanceTo(p) < o.radius + r + 60)) continue;
       ore.push(makeOre(p, r, s));
     }
-    cur.ore = ore; cur.mined = 0; cur.gain = 0; cur.timeLeft = s.time; cur.total = ore.length;
+    cur.ore = ore; solidOre(ore); cur.mined = 0; cur.gain = 0; cur.timeLeft = s.time; cur.total = ore.length;
     say('MINE THE ORE', '#ffd34a', 4);
   }
   ctx.entities.on('hit', (e) => { if (e.target && e.target.ore) e.target.lastPerfect = !!e.perfect; });
   function crack(rock) {
-    rock.dead = true; rock.mesh.visible = false; rock.glow.visible = false;
+    rock.dead = true; rock.mesh.visible = false; rock.glow.visible = false; solidOre(cur.ore);
     ctx.explosions.spawn(rock.position, 0.9 + rock.radius / 40);
     const v = Math.round(rock.value * (rock.lastPerfect ? cur.script.perfectMult : 1));
     cur.mined++; cur.gain += v; award(v, 'ore');
@@ -1064,7 +1075,7 @@ export function createObjectives(ctx, { scene, ship }) {
   const assault = createAssault(ctx, { finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup });
   const tutorial = createTutorial(ctx, ship, {
     makeRing, makeMarker, markerScale, clearSpot, finish, pulse: pulseOf, group: () => group,
-    addOre: (p, r) => cur.ore.push(makeOre(p, r, cur.script)),
+    addOre: (p, r) => { cur.ore.push(makeOre(p, r, cur.script)); solidOre(cur.ore); },
     release: (name) => releaseGroup(name, 'front'),
     foesLeft: () => enemies().length + pendingFoes().length,
   });

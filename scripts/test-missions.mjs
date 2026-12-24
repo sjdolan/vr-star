@@ -111,6 +111,29 @@ for (const kind of kinds) {
     // a real bolt-style hit through ctx.targets, as the laser code does
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state; const t = o.ore[0]; const before = c.run.currentMoney(); t.hit(999, t.position, {}); return { gain: c.run.currentMoney() - before, mined: o.mined, inTargets: c.targets.includes(t) }; });
     ok(r.gain > 0 && r.mined === 1 && !r.inTargets, 'cracking ore pays: ' + JSON.stringify(r));
+    // the rocks are solid: flown into, you bounce off; a cracked one leaves nothing behind; and bolts reach the ore, not the rock around it
+    const ram = await p.evaluate(async () => {
+      const c = window.__vrstar, o = c.objective.state, t = o.ore.find((x) => !x.dead), gone = o.ore.find((x) => x.dead), v = t.position.clone();
+      const inside = c.solids.blocked(t.position, 0), ghost = c.solids.blocked(gone.position, 0);
+      c.ship.quaternion.set(0, 0, 0, 1); c.ship.position.copy(t.position).add(v.set(0, 0, t.radius + 60));
+      c.flight.state.velocity.set(0, 0, -90); c.flight.state.speed = 90;
+      let closest = 1e9; const t0 = performance.now();
+      while (performance.now() - t0 < 4000) { await new Promise((q) => requestAnimationFrame(q)); closest = Math.min(closest, c.ship.position.distanceTo(t.position) - t.solidRadius); }
+      return { inside, ghost, closest: Math.round(closest * 10) / 10 };
+    });
+    ok(ram.inside && !ram.ghost && ram.closest > -1 && ram.closest < 30, 'ore is solid, cracked ore is gone: ' + JSON.stringify(ram));
+    const shot = await p.evaluate(async () => {
+      const { segmentHitShip } = await import('/src/world/shipShapes.js');
+      const c = window.__vrstar, t = c.objective.state.ore.find((x) => !x.dead), a = t.position.clone(), seg = a.clone(), bad = [];
+      for (let i = 0; i < 400; i++) {   // bolt steps of 5 to 40 m, from outside, toward the rock
+        const d = seg.randomDirection().clone(); a.copy(t.position).addScaledVector(d, t.radius + Math.random() * 20);
+        seg.copy(d).negate().multiplyScalar(5 + Math.random() * 35);
+        const rock = c.solids.segmentHit(a, a.clone().add(seg), null), ore = segmentHitShip(t, a, seg);
+        if (rock >= 0 && !(ore >= 0 && ore <= rock)) bad.push([rock, ore]);
+      }
+      return bad.length;
+    });
+    ok(shot === 0, 'every bolt that reaches the rock hits the ore first (missed ' + shot + ')');
     await p.evaluate(() => { const o = window.__vrstar.objective.state; for (const t of o.ore) if (!t.dead) t.hit(999, t.position, {}); });
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'field cleared -> win: ' + s.result);
     const tg = await p.evaluate(() => window.__vrstar.targets.filter((t) => t.ore).length); ok(tg === 0, 'ore removed from targets');
