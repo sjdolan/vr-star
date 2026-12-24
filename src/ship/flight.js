@@ -18,8 +18,8 @@ export function createFlight(ship, onToggle) {
   const f = CONFIG.flight, D = CONFIG.drift;
   const ctx_emit = onToggle;
   const state = {
-    speed: f.minSpeed,    // metres per second right now
-    throttle: 0,          // actual throttle 0..1 (eases toward controls.throttle)
+    speed: f.minSpeed,    // metres per second right now, along the nose (- = going backwards)
+    throttle: 0,          // actual throttle -reverseMax..1 (eases toward controls.throttle)
     boosting: false,
     boostCharge: 1,       // 0..1 of the afterburner's charge (CONFIG.flight.boostSeconds)
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
@@ -43,6 +43,7 @@ export function createFlight(ship, onToggle) {
   const thrustVec = new THREE.Vector3();
   const clampU = (v) => Math.max(-1, Math.min(1, v));
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+  const speedAt = (t) => (t >= 0 ? f.idleSpeed + (f.maxSpeed - f.idleSpeed) * t : f.maxSpeed * t);   // engine speed for a throttle setting
   const EPS_ALIGN = 1.0 * DEG;
 
   return {
@@ -89,7 +90,7 @@ export function createFlight(ship, onToggle) {
           state.realigning = false;
         } else {
           state.realigning = true;
-          state.speed = state.vel.length(); // engine relights from the current speed
+          state.speed = state.vel.length() * (controls.throttle < 0 ? -1 : 1); // engine relights from the current speed (in reverse: backing away from the nose)
         }
         state.driftChanged = (state.driftChanged || 0) + 1;
         if (ctx_emit) ctx_emit(state.drift);
@@ -123,16 +124,17 @@ export function createFlight(ship, onToggle) {
       } else {
         // Speed: the throttle eases to its target, then speed eases to the throttle's speed.
         // Zero throttle = idleSpeed (a stop); the afterburner always pushes, even from a standstill.
-        let tgt = f.idleSpeed + (f.maxSpeed - f.idleSpeed) * state.throttle;
-        if (state.boosting) tgt = Math.max(tgt, f.minSpeed) * f.boostMultiplier;
+        // It pushes the way the THROTTLE is set, whichever way the ship is moving: throttle below zero = harder into reverse.
+        let tgt = speedAt(state.throttle);
+        if (state.boosting) { const way = controls.throttle < 0 ? -1 : 1; tgt = way * Math.max(tgt * way, f.minSpeed) * f.boostMultiplier; }
         state.speed += (tgt - state.speed) * ease(f.speedEase, dt);
         target.copy(state.forward).multiplyScalar(state.speed);
         if (state.realigning) {
           // Swing the travel direction round to the nose, not an instant snap.
-          const k2 = ease(D.realignRate, dt), len = state.vel.length() + (state.speed - state.vel.length()) * k2;
+          const k2 = ease(D.realignRate, dt), len = state.vel.length() + (Math.abs(state.speed) - state.vel.length()) * k2;
           state.vel.lerp(target, k2);
           if (state.vel.lengthSq() > 1e-6) state.vel.setLength(len); // keep speed steady while the direction swings round
-          if ((state.speed < 1 || state.vel.angleTo(target) < EPS_ALIGN) && Math.abs(state.vel.length() - state.speed) < 3) state.realigning = false;
+          if ((Math.abs(state.speed) < 1 || state.vel.angleTo(target) < EPS_ALIGN) && Math.abs(state.vel.length() - Math.abs(state.speed)) < 3) state.realigning = false;
         } else {
           state.vel.copy(target); // normal flight: you go exactly where the nose points
         }

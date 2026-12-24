@@ -142,6 +142,13 @@ entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base |
 // --- Weapons, targets, effects ---
 const audio = createAudio();
 ctx.audio = audio;
+// A little beep when the throttle goes below zero (reverse), and another when it comes back.
+let wasReverse = false;
+function reverseCue() {
+  const on = controls.throttle < 0;
+  if (on !== wasReverse && !seats.autopilot && Math.abs(controls.throttle) < 0.15) { audio.reverse(on); xrInput.pulse('left', 0.4, 50); desktopInput.rumble(0.0, 0.3, 50); }   // (a relaunch sets the throttle: no beep)
+  wasReverse = on;
+}
 driftSound = (on) => { audio.drift(on); xrInput.pulse('left', 0.4, 60); desktopInput.rumble(0.0, 0.3, 60); };
 const reticle = createReticle(ship);
 const explosions = createExplosions(scene);
@@ -384,12 +391,13 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min((now - last) / 1000, 0.1); // cap so a hiccup cannot teleport the ship
   last = now;
   const inVR = renderer.xr.isPresenting;
+  const thrWas = controls.throttle;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
-  if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
-  if (pauseMenu.update(dt, controls, inVR)) { renderer.render(scene, camera); return; }   // paused: everything stands still
+  if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
+  if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; renderer.render(scene, camera); return; }   // paused: everything stands still
   ctx.elapsed += dt;
   if (!inVR) { if (controls.helpToggle && !helpWas) { helpOpen = !helpOpen; updateHelp(); } helpWas = !!controls.helpToggle; }
   if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; }
@@ -415,6 +423,7 @@ renderer.setAnimationLoop(() => {
   if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {
     if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
+    reverseCue();
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
   entities.update(dt, ctx);

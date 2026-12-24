@@ -316,16 +316,17 @@ export function createInstruments(ship) {
     frame(left, 'FLIGHT');
     text(g, speed, 22, 60, 38, COL.main);
     text(g, 'm/s', 22 + g.measureText(speed).width + 6, 67, 18, COL.main);
-    if (s.drift || s.realigning) { // (only there while it is happening)
-      g.fillStyle = COL.shield; g.fillRect(142, 46, 96, 28);
-      text(g, s.realigning ? 'REALIGN' : 'DRIFT', 190, 61, 18, '#140800', 'center');
+    const back = throttle < -0.01;
+    if (s.drift || s.realigning || back) { // (only there while it is happening)
+      g.fillStyle = back && !s.drift && !s.realigning ? '#ffd34a' : COL.shield; g.fillRect(142, 46, 96, 28);
+      text(g, s.realigning ? 'REALIGN' : s.drift ? 'DRIFT' : 'REVERSE', 190, 61, 18, '#140800', 'center');
     }
     if (alt !== null) { // altitude above the planet: amber near the atmosphere, red inside it
       const col = alt < P.entryAlt ? COL.warn : alt < P.entryAlt + 500 ? '#ffd34a' : COL.main;
       const a = Math.max(0, alt), v = a >= 10000 ? `${(a / 1000).toFixed(1)} km` : `${Math.round(a)} m`;
       text(g, 'ALT', 250, 62, 18, col); text(g, v, 362, 61, 24, col, 'right', 'bold', 74);
     }
-    text(g, 'THR', 22, 90, 18, COL.main); segBar(g, 98, 82, 264, 16, throttle, COL.main, 15);
+    { const c = back ? '#ffd34a' : COL.main; text(g, back ? 'REV' : 'THR', 22, 90, 18, c); segBar(g, 98, 82, 264, 16, back ? -throttle / CONFIG.flight.reverseMax : throttle, c, 15); }   // (in reverse: how much of full reverse)
     // boost: drains while you hold it, fills again after (red when nearly empty)
     const bc = s.boostCharge < 0.25 ? COL.warn : COL.friend;
     text(g, 'BOOST', 22, 111, 18, bc); segBar(g, 98, 103, 264, 16, s.boostCharge, bc, 15, 'rgba(58,255,176,0.13)');
