@@ -1,42 +1,43 @@
 // ---------------------------------------------------------------------------
-// groove.js - the GROOVE RUN (a script of run/objectives.js: type 'groove'): alone down the groove of a giant record-shaped station, to its reactor.
+// trench.js - the REACTOR RUN (a script of run/objectives.js: type 'trench'): alone down the trench of a giant fortress station, to its reactor.
 //
-//   THE GROOVE  a trench that winds in from the rim to the spindle (grooveTrack.js), lined with turrets (grooveGuns.js), with things in the way.
+//   THE TRENCH  a trench that winds in from the rim to the tower (trenchTrack.js), lined with turrets (trenchGuns.js), with things in the way.
 //     The planet dive's rules, on a station: a thin safe BAND over the hull, drawn as a red floor and a blue roof with the height gauge (diveLane.js).
-//     Under the red line its shield burns your hull (the map's planet.damageAlt, world/planet.js). Over the blue one, or outside the groove,
+//     Under the red line its shield burns your hull (the map's planet.damageAlt, world/planet.js). Over the blue one, or outside the trench,
 //     all its guns see you after `seenAfter` seconds: every turret fires on every beat, and so do the big guns.
+//     You start over the hull; guide rings lead down into its mouth (s.entry: [metres along the trench, height, radius], below 0 = before the mouth).
 //     Rings mark a clear way through. Each one pays and tops up the boost; a missed one costs nothing.
-//   THE CORE    the reactor hangs in the gap of the spindle, dead ahead when the groove opens. Miss it, and you come round for another go.
+//   THE CORE    the reactor hangs in the gap of the tower, dead ahead when the trench opens. Miss it, and you come round for another go.
 //   GET OUT     the station blows up after `escapeTime` seconds; the gap where the core hung is wide enough to fly through. Win = `escapeFar` metres
 //               away, or live through the blast, which leaves you `blastLeaves` of your hull. Out of time before the core is down = a fail.
 //
-//   const groove = createGroove(ctx, helpers of the director);   groove.start(cur, s), .update(dt, s), .aims(), .end()
-// s = the mission's script in CONFIG.run.missions.groove. ctx.groundTargets = what your own AI gunners may shoot at that is no ship.
+//   const trench = createTrench(ctx, helpers of the director);   trench.start(cur, s), .update(dt, s), .aims(), .end()
+// s = the mission's script in CONFIG.run.missions.trench. ctx.groundTargets = what your own AI gunners may shoot at that is no ship.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createDiveLane } from './diveLane.js';
-import { createTrack } from './grooveTrack.js';
-import { createGuns } from './grooveGuns.js';
+import { createTrack } from './trenchTrack.js';
+import { createGuns } from './trenchGuns.js';
 
 const RING = 0x35e0ff, NEXT = 0xff5cf0, HOT = '#ff5a4a', GOOD = '#5dff8a', rand = (a, b) => a + Math.random() * (b - a);
 
-export function createGroove(ctx, H) {
+export function createTrench(ctx, H) {
   const v = new THREE.Vector3(), w = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
   const lane = createDiveLane(ctx);
   let cur = null;
   const roofAt = (s, d) => s.floor + s.window[0] + (s.window[1] - s.window[0]) * Math.max(0, Math.min(1, d / cur.track.length));
 
-  // put your ship d metres along the groove, y over the hull, looking down it
+  // put your ship d metres along the trench, y over the hull, looking down it
   function put(d, y, x = 0) {
     const T = cur.track, P = ctx.ship.position;
-    T.at(d, x, y, P); T.at(d + 400, 0, d < 0 ? 90 : y, w); ctx.ship.quaternion.setFromRotationMatrix(m4.lookAt(P, w, UP)); ctx.flight.reset(); ctx.controls.throttle = CONFIG.flight.launchThrottle; cur.prev = null;
+    T.at(d, x, y, P); T.at(d + 400, 0, d < 0 ? y - 90 : y, w); ctx.ship.quaternion.setFromRotationMatrix(m4.lookAt(P, w, UP)); ctx.flight.reset(); ctx.controls.throttle = CONFIG.flight.launchThrottle; cur.prev = null;
   }
 
   function start(c, s) {
     cur = c; const PL = ctx.planet, fac = (ctx.run && ctx.run.sectorDef && ctx.run.sectorDef.faction) || 'authority', paint = CONFIG.paints[fac];
     PL.calm = true;
-    const T = cur.track = createTrack(PL.center, PL.radius, s, paint); cur.stage = 'groove'; cur.high = 0; cur.far = 0; cur.passed = 0; cur.next = 0; cur.shot = 0; cur.gain = 0;
+    const T = cur.track = createTrack(PL.center, PL.radius, s, paint); cur.stage = 'trench'; cur.high = 0; cur.far = 0; cur.passed = 0; cur.next = 0; cur.shot = 0; cur.gain = 0;
     // things in the way, and after each of them a ring on the clear side
     const kinds = ['left', 'over', 'right', 'under', 'post'], y0 = s.floor, gates = [], taken = []; let bag = [], last = '';
     for (let d = s.gateEvery; d < T.length - 420; d += s.gateEvery) {
@@ -53,7 +54,12 @@ export function createGroove(ctx, H) {
       ring.group.position.copy(pos); ring.group.lookAt(w.copy(pos).add(T.frame(d).t)); H.group().add(ring.group);
       gates.push({ d, x, y, r, pos, ring });
     }
-    cur.gates = gates; const hub = T.spindle();
+    // the way in: rings from where you start, down over the hull and into the mouth. They only show the way: no pay, no count.
+    for (const [d, y, r] of s.entry.slice().reverse()) {
+      const pos = T.at(d, 0, y, new THREE.Vector3()), ring = H.makeRing(r, RING, 1.8); ring.group.position.copy(pos); ring.group.lookAt(T.at(d - 200, 0, y + 45, w)); H.group().add(ring.group);
+      gates.unshift({ d, x: 0, y, r, pos, ring, guide: true });
+    }
+    cur.gates = gates; cur.rings = gates.filter((g) => !g.guide).length; const hub = T.tower(); T.skyline(s.towers);
     ctx.solids.providers.push(T.solid);
     H.group().add(T.build());
     // the turrets: on brackets along both walls and on posts in the middle, thicker toward the end
@@ -69,7 +75,7 @@ export function createGroove(ctx, H) {
     buildCore(hub.pos, s);
     cur.limit = (T.length + s.runUp + s.bowl) / (CONFIG.flight.maxSpeed * s.pace) + s.spare;
     put(-s.runUp, s.startAlt);
-    H.say('DOWN INTO THE GROOVE', '#5ad8ff', 4);
+    H.say('DOWN INTO THE TRENCH', '#5ad8ff', 4);
   }
   const downSound = () => { ctx.audio.explosion(); if (ctx.rhythm && ctx.rhythm.enabled) ctx.rhythm.noteKill(); };
 
@@ -77,6 +83,7 @@ export function createGroove(ctx, H) {
     const g = new THREE.Group(), hot = new THREE.MeshBasicMaterial({ color: 0xff6a2a, toneMapped: false, fog: false }), cage = new THREE.MeshLambertMaterial({ color: 0x8a90a8, emissive: 0x20242e }), hp = s.coreHealth[Math.min(s.coreHealth.length - 1, (ctx.run && ctx.run.data && ctx.run.data.sectorIdx) || 0)];
     g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(s.coreRadius * 0.78, 2), hot));
     for (const [x, y] of [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(s.coreRadius, 1.6, 8, 40), cage); t.rotation.set(x, y, 0); g.add(t); }
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, s.coreAlt * 2 - 4, 10, 1, true), hot));   // the beam it hangs in, from the floor to the crown
     g.position.copy(pos); H.group().add(g);
     const core = { name: 'REACTOR', team: 'station', position: g.position, radius: s.coreRadius, velocity: new THREE.Vector3(), dead: false, health: hp, maxHealth: hp, mesh: g, hot, hurt: 0, setSelected() {},
       hit(dmg) { if (core.dead || !cur || cur.stage === 'out') return; core.health -= dmg; core.hurt = 1; if (core.health <= 0) blow(); } };
@@ -101,30 +108,31 @@ export function createGroove(ctx, H) {
     if (cur.stage === 'out') return escape(dt, s, mid);
     if (cur.back && !dead) { cur.back = false; put(cur.stage === 'core' ? T.length - 700 : Math.max(0, cur.far - 150), s.floor + 45); return; }   // (the Teleporter put you in another of your ships: back in where you were)
 
-    const inBowl = hubD < s.bowl + 150, inGroove = d > 0 && d <= T.length && Math.abs(x) < T.half + 6; if (inGroove) cur.far = Math.max(cur.far, d);
+    const inBowl = hubD < s.bowl + 150, inTrench = d > 0 && d <= T.length && Math.abs(x) < T.half + 6; if (inTrench) cur.far = Math.max(cur.far, d);
     const roof = roofAt(s, d);
-    // over the roof, or out of the groove: they see you
-    if (dead || (cur.far < 150 && !inBowl) || ((inGroove || inBowl) && y <= roof)) cur.high = Math.max(0, cur.high - dt * 2); else cur.high = Math.min(s.seenAfter + 0.4, cur.high + dt);
+    // over the roof, or out of the trench: they see you
+    if (dead || (cur.far < 150 && !inBowl) || ((inTrench || inBowl) && y <= roof)) cur.high = Math.max(0, cur.high - dt * 2); else cur.high = Math.min(s.seenAfter + 0.4, cur.high + dt);
     const seen = cur.high >= s.seenAfter;
     if (seen && !cur.seen) H.say('THE BIG GUNS SEE YOU!', HOT, 2.5); cur.seen = seen;
-    if (seen && !dead) {   // one big gun a beat, from the top of a wall ahead (in the bowl: from the crown of the spindle)
+    if (seen && !dead) {   // one big gun a beat, from the top of a wall ahead (in the bowl: from the crown of the tower)
       const k = Math.floor(PL.beat.value); if (k !== cur.heavyBeat) { cur.heavyBeat = k; cur.guns.heavy(inBowl ? v.copy(mid).setY(PL.center.y + 350) : T.at(Math.min(T.length, Math.max(0, d) + 500), (k % 2 ? 1 : -1) * (T.half + 16), T.wall + 25, v)); }
     }
-    cur.guns.update(dt, inBowl && d > T.length - 100 ? T.length + s.bowl - 300 : d, seen);   // (round the spindle its own guns are always in reach)
+    cur.guns.update(dt, inBowl && d > T.length - 100 ? T.length + s.bowl - 300 : d, seen);   // (round the tower its own guns are always in reach)
 
     // the rings
     const g = cur.gates[cur.next];
-    cur.gates.forEach((q, i) => { q.ring.group.visible = i >= cur.next && i < cur.next + 2; q.ring.setColor(i === cur.next ? NEXT : RING); q.ring.pulse(beat, i === cur.next ? 1 : 0.5); });
-    if (g && inGroove && !dead && d >= g.d) {
+    cur.gates.forEach((q, i) => { q.ring.group.visible = i >= cur.next && i < cur.next + (g && g.guide ? 4 : 2); q.ring.setColor(i === cur.next ? NEXT : RING); q.ring.pulse(beat, i === cur.next ? 1 : 0.5); });
+    if (g && (inTrench || g.guide) && !dead && d >= g.d) {
       if (cur.prev && cur.prev.d < g.d && Math.hypot(x - g.x, y - g.y) <= g.r + 6) {
-        cur.passed++; H.award(s.perGate, 'ring'); const st = ctx.flight.state; st.boostCharge = Math.min(1, st.boostCharge + s.boostBack); H.say(`RING ${cur.passed}  +BOOST`, '#35e0ff', 1.2);
+        if (g.guide) { if (!cur.gates[cur.next + 1].guide) H.say('YOU ARE IN. STAY LOW', GOOD, 2.5); } else {
+        cur.passed++; H.award(s.perGate, 'ring'); const st = ctx.flight.state; st.boostCharge = Math.min(1, st.boostCharge + s.boostBack); H.say(`RING ${cur.passed}  +BOOST`, '#35e0ff', 1.2); }
       }
       cur.next++;
     }
     cur.prev = cur.prev || {}; cur.prev.d = d;
 
     // the core: open as soon as you can see it
-    if (cur.stage === 'groove' && d > T.length - 260) { cur.stage = 'core'; H.say('HIT THE REACTOR!', '#ff9a3a', 4); }
+    if (cur.stage === 'trench' && d > T.length - 260) { cur.stage = 'core'; H.say('HIT THE REACTOR!', '#ff9a3a', 4); }
     openCore(cur.stage === 'core');
     if (cur.stage === 'core' && !dead) {
       const toward = v.copy(mid).sub(P).dot(w.copy(ctx.flight.state.velocity)) > 0;
@@ -132,12 +140,12 @@ export function createGroove(ctx, H) {
     }
     const left = cur.limit - cur.t;
     if (left <= 0) { H.say('THE REACTOR IS SEALED', HOT, 4); return H.finish('fail', 'The station sealed its reactor'); }
-    // the band, drawn toward a point down the middle of the groove
+    // the band, drawn toward a point down the middle of the trench
     if (cur.stage === 'core') v.copy(mid); else T.at(Math.max(0, d) + 420, 0, y, v);
-    lane.update(dt, { floor: s.floor, roof, alt: PL.altitude(P), to: v, on: !dead && (cur.stage === 'core' ? inBowl || inGroove : d > -500), hidden: !seen });
-    const lines = y < s.floor ? 'SHIELD BURN: CLIMB!' : seen ? 'THEY SEE YOU: GET DOWN' : d < 0 ? 'DIVE INTO THE GROOVE' : cur.high > 0.1 ? 'TOO HIGH!' : 'IN THE BAND';
+    lane.update(dt, { floor: s.floor, roof, alt: PL.altitude(P), to: v, on: !dead && (cur.stage === 'core' ? inBowl || inTrench : d > -500), hidden: !seen });
+    const lines = y < s.floor ? 'SHIELD BURN: CLIMB!' : seen ? 'THEY SEE YOU: GET DOWN' : d < 0 ? (g && g.guide ? 'FOLLOW THE RINGS DOWN' : 'DIVE INTO THE TRENCH') : cur.high > 0.1 ? 'TOO HIGH!' : 'IN THE BAND';
     const togo = cur.stage === 'core' ? `REACTOR ${Math.max(1, Math.round(100 * cur.core.health / cur.core.maxHealth))}%` : `${((T.length - Math.max(0, d)) / 1000).toFixed(1)} km to go`;
-    H.drawPanel('GROOVE RUN', [lines, `${togo}  ${H.clock(left)}`], cur.stage === 'core' ? H.aimHint(mid) : `${cur.shot} turrets  |  stay ${s.floor}-${Math.round(roof)} m`);
+    H.drawPanel('REACTOR RUN', [lines, `${togo}  ${H.clock(left)}`], cur.stage === 'core' ? H.aimHint(mid) : `${cur.shot} turrets  |  stay ${s.floor}-${Math.round(roof)} m`);
   }
 
   function escape(dt, s, mid) {   // the station is going up, faster and faster
@@ -148,7 +156,7 @@ export function createGroove(ctx, H) {
       for (let i = 0; i < 6; i++) ctx.explosions.spawn(v.set(rand(-300, 300), rand(0, 250), rand(-300, 300)).add(mid).clone(), 8);
       if (!clear && !ctx.player.dead) { const D = ctx.player.defenses; D.shield = 0; D.hull = Math.max(1, Math.min(D.hull, D.maxHull * s.blastLeaves)); ctx.player.shake = 1; }
       H.say(clear ? 'STATION DESTROYED' : 'CAUGHT IN THE BLAST', clear ? GOOD : '#ff9a3a', 4);
-      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.gates.length} rings${clear ? '' : ', caught in the blast'}`);
+      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.rings} rings${clear ? '' : ', caught in the blast'}`);
     }
     H.drawPanel('GET OUT!', [H.clock(cur.out + 0.99), `${Math.round(s.escapeFar - d)} m to go`], 'climb away from it, on the boost');
   }
@@ -159,7 +167,7 @@ export function createGroove(ctx, H) {
     aims() {
       if (!cur || cur.stage === 'out') return [];
       if (cur.stage === 'core') return [{ pos: cur.core.position, label: 'REACTOR', color: '#ff8a5a', ship: cur.core }];
-      const g = cur.gates[cur.next]; return g ? [{ pos: g.pos, label: 'RING', color: '#ff5cf0' }] : [{ pos: cur.core.position, label: 'REACTOR', color: '#ff8a5a' }];
+      const g = cur.gates[cur.next]; return g ? [{ pos: g.pos, label: g.guide ? 'WAY IN' : 'RING', color: '#ff5cf0' }] : [{ pos: cur.core.position, label: 'REACTOR', color: '#ff8a5a' }];
     },
     end() {
       if (!cur) return;

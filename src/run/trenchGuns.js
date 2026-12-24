@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
-// grooveGuns.js - the turrets of the GROOVE RUN (groove.js). Not ships of the fighter pool: dozens of light things in ctx.targets, drawn with three
+// trenchGuns.js - the turrets of the REACTOR RUN (trench.js). Not ships of the fighter pool: dozens of light things in ctx.targets, drawn with three
 // instanced meshes, so that a whole trench of them costs next to nothing.
 //
 //   const guns = createGuns(ctx, s, paint, group)     s = the mission's script (s.guns: all the numbers)
-//   guns.add(pos, up, foot, d)     one more turret: up = away from what it stands on, foot = metres down to that, d = how far along the groove
+//   guns.add(pos, up, foot, d)     one more turret: up = away from what it stands on, foot = metres down to that, d = how far along the trench
 //   guns.ready()                   after the last add(): makes the meshes
 //   guns.update(dt, d, seen)       d = how far along you are; seen = you are out of the band: they all fire, further, and straight
 //   guns.heavy(from)               one of the station's big guns fires at you from there

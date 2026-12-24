@@ -1,5 +1,5 @@
-// The groove run (src/run/groove.js, grooveTrack.js, grooveGuns.js): node scripts/test-groove.mjs   (needs vite on :5199 and PW_PATH)
-// The place, the groove's own coordinates, solid walls, the band, turrets, the reactor, the way out, running out of time. The ship is moved by hand.
+// The reactor run (src/run/trench.js, trenchTrack.js, trenchGuns.js): node scripts/test-trench.mjs   (needs vite on :5199 and PW_PATH)
+// The place, the trench's own coordinates, solid walls, the band, turrets, the reactor, the way out, running out of time. The ship is moved by hand.
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
@@ -11,11 +11,11 @@ const until = async (f, a, ms = 30000) => { const t0 = Date.now(); while (Date.n
 await p.goto('http://127.0.0.1:5199/?lobby&once'); await ev(() => localStorage.clear()); await p.reload(); await until(() => window.__vrstar && window.__vrstar.run); await wait(1500);
 
 const launch = async (sec) => {
-  await ev((sec) => { const c = window.__vrstar; clearInterval(window.__iv); c.run.newRun(); c.run.data.sectorIdx = sec; c.run.startMission({ id: 't', kind: 'groove', row: 3, col: 0, next: [] }); }, sec);
+  await ev((sec) => { const c = window.__vrstar; clearInterval(window.__iv); c.run.newRun(); c.run.data.sectorIdx = sec; c.run.startMission({ id: 't', kind: 'trench', row: 3, col: 0, next: [] }); }, sec);
   await until(() => window.__vrstar.game.state === 'playing' && window.__vrstar.match.active && window.__vrstar.objective.state);
   await ev(() => { const c = window.__vrstar; window.__hits = []; c.player.hit = (d, pt, ex = {}) => window.__hits.push([d, ex.planet ? 'burn' : ex.source ? 'gun' : 'crash']); });
 };
-// hold the ship d metres along the groove, x to the right, y over the hull, looking down it
+// hold the ship d metres along the trench, x to the right, y over the hull, looking down it
 const hold = async (d, x, y, secs) => {
   await ev(([d, x, y]) => { const c = window.__vrstar, T = c.objective.state.track, V = c.ship.position.constructor; clearInterval(window.__iv); const f = () => { if (!c.objective.state) return; T.at(d, x, y, c.ship.position); c.ship.quaternion.setFromRotationMatrix(c.ship.matrix.clone().lookAt(c.ship.position, T.at(d + 300, x, y, new V()), new V(0, 1, 0))); c.flight.state.speed = 0; c.controls.throttle = 0; }; f(); window.__iv = setInterval(f, 5); window.__hits = []; }, [d, x, y]);
   const t0 = await ev(() => window.__vrstar.objective.state.t); await until((t) => { const o = window.__vrstar.objective.state; return !o || o.t > t; }, t0 + secs);
@@ -30,17 +30,22 @@ for (const sec of [0, 1, 2, 3]) {
     const V2 = T.at(700, T.half + 3, 60, new V()), k = {normal: new V()}; out.push = T.solid.contact(V2, 5, k) && k.normal.dot(T.frame(700).n) < -0.9;
     for (let i = 1; i < o.gates.length; i++) { const g = o.gates[i]; if (c.solids.blocked(g.pos, 8)) inside++; }
     for (const g of o.guns.list) if (g.d < T.length && c.solids.blocked(g.position, 5)) inside++;
-    return { ...out, map: c.map, off, wall, open, inside, rings: o.gates.length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
+    return { ...out, map: c.map, off, wall, open, inside, rings: o.rings, guides: o.gates.filter((g) => g.guide).length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
   });
-  ok(r.map.startsWith('record_') && r.off < 3 && !r.open && r.push && !r.inside && r.rings >= 10 && r.guns >= 35, `sector ${sec + 1}: ` + JSON.stringify(r));
+  ok(r.map.startsWith('fortress_') && r.off < 3 && !r.open && r.push && !r.inside && r.rings >= 10 && r.guides === 3 && r.guns >= 35, `sector ${sec + 1}: ` + JSON.stringify(r));
 }
 await hold(1500, 0, 70, 3); let s = await ev(() => ({ seen: window.__vrstar.objective.state.seen, hits: window.__hits })); ok(!s.seen && !s.hits.some((h) => h[1] === 'burn'), 'in the band: not seen, no burn ' + s.hits.length + ' hits');
 await hold(1500, 0, 12, 1.5); ok(await ev(() => window.__hits.some((h) => h[1] === 'burn')), 'too low: the shield burns');
 await hold(1500, 0, 240, 5); s = await ev(() => ({ seen: window.__vrstar.objective.state.seen, n: window.__hits.filter((h) => h[1] === 'gun').length })); ok(s.seen && s.n >= 2, 'too high: they see you and hit ' + JSON.stringify(s));
-await hold(1500, 400, 70, 2.5); ok(await ev(() => window.__vrstar.objective.state.seen), 'low, but outside the groove: seen too');
+await hold(1500, 400, 70, 2.5); ok(await ev(() => window.__vrstar.objective.state.seen), 'low, but outside the trench: seen too');
 s = await ev(() => { const c = window.__vrstar, o = c.objective.state, g = o.guns.list.find((x) => x.open && !x.dead), m0 = c.run.mission.money; g.hit(99); return { dead: g.dead, gone: !c.targets.includes(g), pay: c.run.mission.money - m0, shot: o.shot }; }); ok(s.dead && s.gone && s.pay > 0 && s.shot === 1, 'a turret goes down and pays ' + JSON.stringify(s));
+// the way in: rings from the start down into the mouth, which pay nothing
+await launch(1); s = await ev(() => { const c = window.__vrstar, o = c.objective.state, g = o.gates[0], n = o.track.near(c.ship.position); return { d: Math.round(n.d), y: Math.round(n.y), first: g.d, facing: new g.pos.constructor(0, 0, -1).applyQuaternion(c.ship.quaternion).dot(g.pos.clone().sub(c.ship.position).normalize()) }; });
+ok(s.d < s.first && s.first < 0 && s.facing > 0.97, 'you start over the hull, facing the first guide ring ' + JSON.stringify(s));
+s = await ev(() => { const c = window.__vrstar, o = c.objective.state; window.__m0 = c.run.mission.money; o.prev = { d: o.gates[0].d - 5 }; o.track.at(o.gates[0].d + 2, 0, o.gates[0].y, c.ship.position); }); await wait(300);
+s = await ev(() => { const c = window.__vrstar, o = c.objective.state; return { next: o.next, passed: o.passed, pay: c.run.mission.money - window.__m0 }; }); ok(s.next === 1 && !s.passed && !s.pay, 'a guide ring shows the way and pays nothing ' + JSON.stringify(s));
 // a ring
-s = await ev(() => { clearInterval(window.__iv); const c = window.__vrstar, o = c.objective.state; o.next = 2; const g = o.gates[2]; o.prev = { d: g.d - 5 }; o.track.at(g.d + 2, g.x, g.y, c.ship.position); return o.passed; }); await wait(300); ok(await ev((n) => window.__vrstar.objective.state.passed === n + 1, s), 'a ring counts');
+s = await ev(() => { clearInterval(window.__iv); const c = window.__vrstar, o = c.objective.state; o.next = 5; const g = o.gates[5]; o.prev = { d: g.d - 5 }; o.track.at(g.d + 2, g.x, g.y, c.ship.position); return o.passed; }); await wait(300); ok(await ev((n) => window.__vrstar.objective.state.passed === n + 1, s), 'a ring counts');
 // the reactor and the way out
 await hold(8119 + 100, 0, 72, 0.5); s = await ev(() => { const c = window.__vrstar, o = c.objective.state; return { stage: o.stage, open: c.targets.includes(o.core) }; }); ok(s.stage === 'core' && s.open, 'the bowl: the reactor can be hit ' + JSON.stringify(s));
 await ev(() => window.__vrstar.objective.state.core.hit(999)); await wait(200); ok(await ev(() => window.__vrstar.objective.state.stage === 'out'), 'reactor down: get out');

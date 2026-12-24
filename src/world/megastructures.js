@@ -4,7 +4,7 @@
 //                            and the land climbing ahead and behind you until it meets as an arch overhead, crossed by bands of night
 //   topopolis   TOPOPOLIS    you fly INSIDE a tube habitat thousands of kilometres long, coiled round its star: three strips of
 //                            land, three strips of window, and the tube's other coils outside
-//   platter     THE RECORD   you fly over a giant disk-shaped station, its hull cut with grooves like a record (the groove run: run/groove.js)
+//   fortress    THE FORTRESS you fly over the armoured hull of a giant six-sided battle station (the reactor run: run/trench.js)
 //   dyson       DYSON SPHERE you fly over a half-built shell round a star: steel hexagons, some still open, with starlight pouring out
 //
 // They play by the planet's rules (planet.js): planet.altitude(pos) is your distance to the nearest surface and planet.up(pos)
@@ -150,38 +150,42 @@ void main() {
   #include <colorspace_fragment>
   ${FAR_DEPTH}
 }`;
-// A record-shaped station: vL is in metres from the middle of its face. Fine grooves, broad tracks between them, plating, windows, and the
-// long bow-tie of light a record throws back; round the middle the label, in the owner's colours. Rings of light run outwards on the beat.
-const PLATTER = HEAD + `
-uniform float uR; uniform float uLabel; uniform vec3 uSun; uniform vec3 uDark; uniform vec3 uInkA; uniform vec3 uInkB; uniform float uBeat;
+// The hull of a battle station: vL is in metres from the middle of its face. Armour plates in three sizes, dark channels between the big ones, lit
+// windows, and power lines along the channels with light running to the reactor on the beat; round the reactor tower a bare yard inside a lit border.
+const FORTRESS = HEAD + `
+uniform float uR; uniform float uYard; uniform vec3 uDark; uniform vec3 uInkA; uniform vec3 uInkB; uniform float uBeat;
+float hex(vec2 p) { p = abs(p); return max(p.x, p.x * 0.5 + p.y * 0.8660254); }
 void main() {
-  float r = length(vL.xz), a = atan(vL.x, vL.z), d = length(vVp); vec3 col;
-  if (vL.y < -1.0) {   // the rim: decks and windows
-    vec2 c = vec2(a * uR / 46.0, vL.y / 13.0); float on = step(0.55, hb(floor(c))) * step(abs(fract(c.x) - 0.5), 0.36) * step(abs(fract(c.y) - 0.5), 0.28);
+  vec2 p = vL.xz; float d = length(vVp), h = hex(p); vec3 col;
+  if (vL.y < -1.0) {   // the sides: decks and windows
+    vec2 c = vec2(atan(p.x, p.y) * uR / 46.0, vL.y / 13.0); float on = step(0.55, hb(floor(c))) * step(abs(fract(c.x) - 0.5), 0.36) * step(abs(fract(c.y) - 0.5), 0.28);
     col = uDark * (0.5 + 0.5 * line(vL.y / 40.0, 0.06)) + on * vec3(1.0, 0.78, 0.45) * 0.9;
   } else {
-    vec3 V = normalize(cameraPosition - vPw), T = vec3(cos(a), 0.0, -sin(a)), H = normalize(V + uSun);
-    float near = 1.0 - smoothstep(500.0, 2600.0, d), track = hb(vec2(floor(r / 210.0), 3.0));
-    float fine = line(r / 15.0, 0.10), wide = line(r / 210.0, 0.035);
-    vec2 pl = vec2(floor(r / 52.0), 0.0); float cells = floor(6.2832 * (pl.x + 0.5) * 52.0 / 120.0); vec2 pc = vec2(a / 6.2832 * cells, r / 52.0); float plate = hb(floor(pc) + 7.0);
-    col = uDark * (0.62 + 0.5 * track) * mix(1.0, 0.72 + 0.56 * plate, near);
-    col *= 1.0 - 0.45 * fine * (0.35 + 0.65 * near) - 0.6 * max(wide, near * max(line(pc.x, 0.012), line(pc.y, 0.02)));
-    float sheen = sqrt(max(0.0, 1.0 - pow(dot(T, H), 2.0)));
-    col += vec3(0.6, 0.68, 0.85) * pow(sheen, 60.0) * (0.22 + 0.25 * track) * (1.0 - 0.5 * fine);
-    float lamps = step(0.86, hb(floor(vec2(pc.x * 9.0, pc.y * 5.0)))) * step(0.7, plate) * near;
-    col += lamps * mix(vec3(1.0, 0.75, 0.4), uInkB, step(0.9, plate)) * 0.7;
-    if (r < uLabel) {   // the label
-      float ring = step(0.5, fract(r / uLabel * 5.0)), ray = step(0.5, fract(a / 6.2832 * 24.0));
-      col = mix(uInkA, uInkB, mix(ring, ray, step(0.62, r / uLabel))) * (0.4 + 0.18 * plate) * (1.0 - 0.5 * max(line(pc.x, 0.012), line(pc.y, 0.02)));
+    float near = 1.0 - smoothstep(500.0, 2600.0, d), close = 1.0 - smoothstep(150.0, 900.0, d);
+    vec2 a = p / vec2(420.0, 300.0); a.x += 0.5 * step(0.5, fract(a.y * 0.5)); vec2 ia = floor(a); float ta = hb(ia + 3.0);            // the big plates, laid like bricks
+    vec2 b = p / mix(vec2(84.0, 60.0), vec2(60.0, 100.0), step(0.5, ta)); float tb = hb(floor(b) + 11.0);                             // the middling ones: the way they lie changes from plate to plate
+    vec2 c = p / vec2(21.0, 15.0); float tc = hb(floor(c) + 29.0);
+    float la = max(line(a.x, 0.014), line(a.y, 0.02)), lb = max(line(b.x, 0.012), line(b.y, 0.012)), lc = max(line(c.x, 0.03), line(c.y, 0.03)), raised = step(0.72, tb);
+    col = uDark * (0.7 + 0.75 * ta) * mix(1.0, 0.7 + 0.6 * tb, near) * mix(1.0, 0.78 + 0.44 * tc, close * raised);
+    col = mix(col, uInkA * (0.35 + 0.25 * tb), step(0.9, ta) * step(0.35, tb));                                                        // here and there a plate in the owner's paint
+    col *= 1.0 - 0.7 * la - 0.45 * near * lb - 0.35 * close * raised * lc;
+    float lamps = step(0.8, tc) * step(0.62, tb) * step(tb, 0.72) * step(abs(fract(c.x) - 0.5), 0.3) * step(abs(fract(c.y) - 0.5), 0.2);
+    col += lamps * near * mix(vec3(1.0, 0.75, 0.4), uInkB, step(0.93, tc)) * 0.8;
+    // power lines, two ways across the hull
+    vec2 w = p / vec2(1260.0, 900.0); float run = fract(h / 1500.0 + uBeat), glow = 0.18 + 1.1 * smoothstep(0.8, 1.0, 1.0 - run);
+    col += uInkB * max(line(w.x, 0.0035), line(w.y, 0.005)) * glow * step(uYard, h);
+    if (h < uYard) {   // the yard: bare and dark, with cables in to the tower
+      float s = atan(p.x, p.y) / 6.2831853 * 12.0;
+      col = mix(col, uDark * (0.45 + 0.3 * tb), 0.75) + uInkB * line(s, 0.05 * 110.0 / max(h, 110.0)) * glow * 0.8;
     }
-    float wave = fract(r / 1700.0 - uBeat);                                        // one ring of light a beat
-    col += uInkB * smoothstep(0.93, 1.0, wave) * (0.35 + 0.65 * fine) * 0.8;
-    col += uInkB * smoothstep(uR - 60.0, uR - 20.0, r) * 0.7;
+    col += uInkB * (1.0 - smoothstep(5.0, 8.0, abs(h - uYard))) * 0.8 + uInkB * smoothstep(uR - 60.0, uR - 20.0, h) * 0.7;
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   ${FAR_DEPTH}
 }`;
+// How far (x, z) lies outside a six-sided station whose sides are r from its middle (below 0: over it). Its corners point along z.
+export const hexOut = (x, z, r) => { const a = Math.abs(x); return Math.max(a, a * 0.5 + Math.abs(z) * 0.8660254) - r; };
 // The light standing up out of the open cells
 const SHAFT = `
 uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uGlow;
@@ -239,18 +243,19 @@ const BUILD = {
       altitude(pos) { return R - off(pos).length(); },
       up(pos, out) { out.copy(off(pos)); return out.lengthSq() > 1 ? out.normalize() : out.copy(n); } };
   },
-  // A flat round station, its face `startAlt` metres under the arena and level; M.offset = how far its middle lies ahead (-z). planet.beat (0..1, run/groove.js) moves the light.
-  platter(root, P, M, shared, sunDir) {
-    const R = P.radius, D = M.thick, center = new THREE.Vector3(0, -P.startAlt, -M.offset), beat = { value: 0 };
-    const geo = new THREE.CylinderGeometry(R, R * 0.985, D, 220, 1).translate(0, -D / 2, 0);
-    mesh(geo, material(PLATTER, { ...shared, uR: { value: R }, uLabel: { value: M.label }, uSun: { value: sunDir }, uDark: { value: new THREE.Vector3(...M.dark) }, uInkA: { value: new THREE.Vector3(...M.inks[0]) }, uInkB: { value: new THREE.Vector3(...M.inks[1]) }, uBeat: beat }), -10, root);
-    const out = (pos) => Math.hypot(pos.x - center.x, pos.z - center.z) - R;
+  // A flat six-sided station, its face `startAlt` metres under the arena and level; P.radius = from the middle to a side, M.offset = how far its middle lies ahead (-z).
+  // planet.beat (counts the beats, run/trench.js) moves the light.
+  fortress(root, P, M, shared) {
+    const R = P.radius, D = M.thick, center = new THREE.Vector3(0, -P.startAlt, -M.offset), beat = { value: 0 }, rc = R / 0.8660254;
+    const geo = new THREE.CylinderGeometry(rc, rc * 0.985, D, 6, 1).translate(0, -D / 2, 0);
+    mesh(geo, material(FORTRESS, { ...shared, uR: { value: R }, uYard: { value: M.yard }, uDark: { value: new THREE.Vector3(...M.dark) }, uInkA: { value: new THREE.Vector3(...M.inks[0]) }, uInkB: { value: new THREE.Vector3(...M.inks[1]) }, uBeat: beat }), -10, root);
+    const out = (pos) => hexOut(pos.x - center.x, pos.z - center.z, R);
     return { center, beat,
       altitude(pos) { const y = pos.y - center.y, o = out(pos), v = y > -D / 2 ? y : -D - y; return o > 0 ? Math.hypot(o, Math.max(0, v)) : v; },
       up(pos, o) {
         const y = pos.y - center.y, k = out(pos);
         if (k <= 0) return o.set(0, y > -D / 2 ? 1 : -1, 0);
-        const r = R + k; return o.set((pos.x - center.x) / r * k, y > 0 ? y : Math.min(0, y + D), (pos.z - center.z) / r * k).normalize();
+        const x = pos.x - center.x, z = pos.z - center.z, r = Math.hypot(x, z); return o.set(x / r * k, y > 0 ? y : Math.min(0, y + D), z / r * k).normalize();
       } };
   },
   dyson(root, P, M, shared, sunDir) {

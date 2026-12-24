@@ -21,7 +21,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
     setColor(hex) { look.setColor(hex); },   // (a ship can change team colour between matches)
     // origin/dir in world space, inherit = the firing ship's velocity.
     // dmgMult / scale: rhythm mode makes the shots heavier (and fatter).
-    // owner: whose this one bolt is, if one pool serves many guns (run/grooveGuns.js); otherwise update()'s owner.
+    // owner: whose this one bolt is, if one pool serves many guns (run/trenchGuns.js); otherwise update()'s owner.
     fire(origin, dir, inherit, dmgMult = 1, scale = 1, owner = null) {
       const b = free.pop() || (() => {
         const nb = { vel: new THREE.Vector3(), life: 0, dmg: 1 };

@@ -322,15 +322,15 @@ MAPS.core = derive('neutron', {
   },
 });
 
-//   record_<faction>  THE RECORD   a station shaped like a record, for the groove run (run/groove.js): nothing else out there, the mission adds the rest
-const RECORD = {
+//   fortress_<faction>  THE FORTRESS   the armoured hull of a giant station, for the reactor run (run/trench.js): nothing else out there, the mission adds the rest
+const FORTRESS = {
   authority: { dark: [0.075, 0.1, 0.17], inks: [[0.12, 0.18, 0.4], [1.0, 0.62, 0.14]], sky: 0x5a6fa8, ground: 0x2a2f48, moon: ['#cfd6e6', '#4a5676', '#ffb02a'] },
   choir:     { dark: [0.085, 0.06, 0.13], inks: [[0.3, 0.14, 0.46], [0.9, 0.68, 0.24]], sky: 0x7a5ab0, ground: 0x33224a, moon: ['#d8c4f0', '#4a3a78', '#ffc93a'] },
   syndicate: { dark: [0.1, 0.075, 0.06], inks: [[0.42, 0.2, 0.06], [0.55, 1.0, 0.2]], sky: 0x8a7050, ground: 0x3a2a18, moon: ['#d8b088', '#6a4430', '#9dff3a'] },
 };
-for (const [fac, T] of Object.entries(RECORD)) {
-  MAPS['record_' + fac] = {
-    label: 'THE RECORD', blurb: 'a station like a giant record', campaign: true,
+for (const [fac, T] of Object.entries(FORTRESS)) {
+  MAPS['fortress_' + fac] = {
+    label: 'THE FORTRESS', blurb: 'the hull of a giant battle station', campaign: true,
     config: {
       world: {
         asteroidCount: 0, sunDir: [0.5, 0.42, -0.76],
@@ -340,7 +340,7 @@ for (const [fac, T] of Object.entries(RECORD)) {
       planet: {
         kind: 'mega', radius: 5900, visualScale: 1, startAlt: 420, entryAlt: 31, damageAlt: 30, damageMin: 2, damageMax: 12, rampSeconds: 5, glow: false,
         warnText: 'SHIELD SURFACE', burnText: 'SHIELD BURN', atmosphereColor: 0xff5a3a,
-        mega: { kind: 'platter', thick: 170, offset: 5600, label: 900, dark: T.dark, inks: T.inks },
+        mega: { kind: 'fortress', thick: 170, offset: 5600, yard: 900, dark: T.dark, inks: T.inks },
       },
       station: { kind: 'none' }, asteroids: {}, hulks: { count: 0, clusters: 0 }, arches: { count: 0 }, debris: { plates: 0, beams: 0, chunks: 0 },
       shapes: { tunnels: { count: 0 }, spires: { groves: 0 }, crystals: { count: 0 } }, mines: { fields: 0 }, gates: { count: 0 },
