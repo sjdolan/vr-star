@@ -56,6 +56,8 @@ import { createRunScreen } from './run/runScreen.js';
 import { createRadio } from './radio/radio.js';
 import { createChatter } from './radio/chatter.js';
 import { createSingleScreen } from './run/singleScreen.js';
+import { createProfiles } from './run/profiles.js';
+import { createPlayersScreen } from './run/playersScreen.js';
 import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
 import { createRunHud } from './run/runHud.js';
@@ -332,9 +334,11 @@ const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx,
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
 const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
+ctx.profiles = createProfiles(ctx);   // several players on one device, each with their own campaign
+const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -425,6 +429,7 @@ renderer.setAnimationLoop(() => {
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
   if (singleScreen.update(dt, inVR)) inMenu = true;          // ...or the single mission screen
+  if (playersScreen.update(dt, inVR)) inMenu = true;         // ...or the players
   if (duelScreen.update(dt, inVR)) inMenu = true;            // ...or the duel screen
   if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results

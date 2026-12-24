@@ -26,13 +26,16 @@ export const middle = (ch) => ch.stops.indexOf(ch.normal);
 export function createMix(ctx) {
   const M = CONFIG.mix, byId = Object.fromEntries(M.channels.map((c) => [c.id, c]));
   const clamp = (ch, step) => Math.max(0, Math.min(ch.stops.length - 1, step));
-  let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked or a bad save: everything normal */ }
   const steps = {}, trig = {}, isTrig = (id) => M.triggers.some((t) => t.id === id);
-  for (const mode of MODES) {
-    const s = (saved && saved[mode]) || {}, t = saved && saved.trigger && saved.trigger[mode];
-    trig[mode] = isTrig(t) ? t : null;
-    steps[mode] = Object.fromEntries(M.channels.map((ch) => [ch.id, clamp(ch, middle(ch) + (Number.isInteger(s[ch.id]) ? s[ch.id] : 0))]));
+  function read() {
+    let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked or a bad save: everything normal */ }
+    for (const mode of MODES) {
+      const s = (saved && saved[mode]) || {}, t = saved && saved.trigger && saved.trigger[mode];
+      trig[mode] = isTrig(t) ? t : null;
+      steps[mode] = Object.fromEntries(M.channels.map((ch) => [ch.id, clamp(ch, middle(ch) + (Number.isInteger(s[ch.id]) ? s[ch.id] : 0))]));
+    }
   }
+  read();
   const save = () => {
     const out = { trigger: trig };
     for (const mode of MODES) out[mode] = Object.fromEntries(M.channels.map((ch) => [ch.id, mix.pos(mode, ch.id)]).filter(([, p]) => p));
@@ -50,6 +53,7 @@ export function createMix(ctx) {
   const mix = {
     channels: M.channels, presets: M.presets,
     get live() { return live; },
+    reload: read,   // (another player: run/profiles.js)
     step: (mode, id) => steps[mode][id],
     pos: (mode, id) => steps[mode][id] - middle(byId[id]),
     value: (mode, id) => byId[id].stops[steps[mode][id]],
