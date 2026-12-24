@@ -50,8 +50,9 @@ export const CONFIG = {
     boostMultiplier: 1.8,   // afterburner makes you this much faster
     boostSeconds: 4,        // a full charge lasts this long (yours and every AI ship's)
     boostRefillSeconds: 10, // ...and takes this long to refill from empty while you are not boosting
-    speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
-    throttleEase: 2.0,      // how quickly the throttle catches up with the target
+    speedEase: 2.4,         // how quickly speed catches up with the throttle (bigger = snappier; was 1.2)
+    boostEase: 1.2,         // ...and past top speed, where only boost takes you: how quickly it builds, and falls back afterwards
+    throttleEase: 4.0,      // how quickly the throttle catches up with the target (was 2)
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
     maxPitchRate: 110,      // degrees per second at full stick (was 90)
     maxRollRate: 110,       // (was 90)
@@ -145,7 +146,7 @@ export const CONFIG = {
     invertThumbPitch: false,    // false: push the right stick forward = nose DOWN (like a plane). true: forward = nose up.
     gripDeadZone: 0.08,         // grips (thrusters): a resting finger is ignored
     gripCurve: 1.3,
-    throttleRate: 0.6,          // left stick full push: throttle change per second
+    throttleRate: 1.2,          // left stick full push: throttle change per second (was 0.6)
     holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
     turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (right stick, like the Xbox pad)
   },
@@ -154,7 +155,7 @@ export const CONFIG = {
   desktop: {
     invertPitch: false,     // false: Up arrow / drag mouse up = nose DOWN (flight-stick style)
     mouseDragRange: 160,    // pixels of mouse drag for full stick
-    throttleRate: 0.5,      // W/S throttle change per second
+    throttleRate: 1.0,      // W/S (or the pad's left stick) throttle change per second (was 0.5)
     lookMaxYaw: 1.9,        // d-pad look left/right limit (radians, ~110 degrees)
     lookMaxPitch: 1.0,      // d-pad look up/down limit (radians, ~57 degrees)
     lookSmoothing: 8,       // how quickly the view turns and springs back

@@ -40,4 +40,10 @@ pull(0.7, -0.5); ok('it catches at zero', k.throttle === 0, k.throttle);
 pull(0.6, -0.5); ok('and goes on into reverse if you keep pulling', k.throttle < -0.1, k.throttle.toFixed(2));
 pull(5, -0.5); ok('no further than full reverse', k.throttle === -F.reverseMax);
 pull(1.05, 0.5); ok('it catches at zero on the way up too', k.throttle === 0); pull(0.05, 0); pull(0.1, -0.5); ok('let go and pull again: straight into reverse', k.throttle < 0);
+// Responsiveness (Stephen, 24 Dec: twice as quick): stick held forward from a stop reaches 90% of top speed in under 2 s; it took over 3.5 s.
+for (const [name, rate] of [['Quest', CONFIG.xr.throttleRate], ['PC', CONFIG.desktop.throttleRate]]) {
+  f.reset(); run(8, { throttle: 0, boost: false }); let t = 0;
+  while (t < 10 && s.velSpeed < F.maxSpeed * 0.9) { stepThrottle(c, rate, 1 / 60); f.update(1 / 60, c); t += 1 / 60; }
+  ok(`${name}: stop to 90% speed in under 2 s`, t < 2, t.toFixed(2));
+}
 process.exit(fails ? 1 : 0);
