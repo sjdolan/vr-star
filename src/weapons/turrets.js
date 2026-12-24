@@ -10,6 +10,7 @@
 //   host       the ship the turrets sit on: { position, quaternion, velocity, team, dead }
 //   fire(origin, dir, inheritVelocity, damage, scale)   how this ship's bolts are launched
 //   fireHeavy(origin, dir, inheritVelocity, damage)     (destroyers) how its heavy triple's flak shells are launched
+//   waitReady  true = a turret that cannot reach anyone waits pointing as near to the closest enemy as its arc allows (else it goes to rest)
 // Destroyer turrets also FOCUS FIRE (the ship's own target first) and, in Rhythm mode, play a rolling broadside.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -57,7 +58,7 @@ export const dirOf = (t, az, el, out) => {
   return out.copy(t.R).multiplyScalar(Math.sin(az) * c).addScaledVector(t.U, Math.sin(el)).addScaledVector(t.F, Math.cos(az) * c);
 };
 
-export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeavy }) {
+export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeavy, waitReady = false }) {
   const T = CONFIG.turrets;
   const turrets = parts.map((p) => frameOf({
     id: p.id, label: p.label || p.id.toUpperCase(), up: p.up, U: p.U, R: p.R, F: p.F, yawSign: p.yawSign, rules: p.rules, blocked: p.blocked, flank: p.flank || 0,
@@ -148,8 +149,34 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
     return best;
   }
 
+  // Where a turret should wait when nobody is in its arc: round toward the closest enemy in range, with the barrels lifted just clear of the
+  // blind spot, so it can fire the moment the enemy slips out of it. False = nobody is near.
+  function waitDir(t, out) {
+    let near = null, best = T.range * T.range;
+    for (const s of ctx.ships) {
+      if (s === host || s.dead || s.unseen || s.team === host.team) continue;
+      const d2 = s.position.distanceToSquared(host.position);
+      if (d2 < best) { best = d2; near = s; }
+    }
+    if (!near) return false;
+    pivotWorld(t, o);
+    out.copy(near.position).sub(o).normalize().applyQuaternion(q.copy(host.quaternion).invert());
+    const az = azOf(t, out);
+    for (let el = Math.max(0, elOf(t, out)); el < 90 * DEG; el += 6 * DEG) if (turretAllows(t, dirOf(t, az, el, out))) return true;
+    return false;
+  }
+
+  // How much of this ship's firepower could reach a target, 0..1 (a heavy triple counts double). d = the direction to it in ship space
+  // (unit); only the arcs count, not range or rocks in the way.
+  const gunWeight = (t) => (t.heavy ? 2 : 1), allGuns = turrets.reduce((n, t) => n + gunWeight(t), 0) || 1;
+  function coverage(d) {
+    let n = 0;
+    for (const t of turrets) if (turretAllows(t, d)) n += gunWeight(t);
+    return n / allGuns;
+  }
+
   const api = {
-    turrets, byId,
+    turrets, byId, coverage,
     pose, pivotWorld, muzzleWorld, aimWorld,
     setCrew(id, crew) { const t = byId[id]; if (t) { t.crew = crew; t.target = null; } },
     reset() { for (const t of turrets) { t.az = 0; t.el = (t.flank ? 60 : 25) * DEG; t.target = null; pose(t); } },   // (flank turrets start looking out and forward)
@@ -162,6 +189,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
         t.retarget -= dt;
         if (!t.target || t.target.dead || t.retarget <= 0) { t.retarget = 0.35; t.target = pickTarget(t); }
         const s = t.target;
+        if (!s && waitReady && waitDir(t, v)) { slew(t, v, dt, T.turnRate); continue; }
         if (!s) { slew(t, v.copy(t.U).addScaledVector(t.F, 0.3).normalize(), dt, T.turnRate * 0.4); continue; }   // nothing to shoot: rest looking forward-up
         pivotWorld(t, o);
         hv.copy(host.velocity || v.set(0, 0, 0));

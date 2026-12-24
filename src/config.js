@@ -716,6 +716,26 @@ export const CONFIG = {
     seatLabel: 'BRIDGE',
   },
 
+  // --- AI big ships (corvette, gunboats, destroyers) with an enemy in their blind spot: they stop chasing it with the nose and swivel,
+  // pitching, yawing and rolling, to bring their turrets round to it (src/enemies/fighter.js swivel). ---
+  swivel: {
+    enabled: true,
+    range: 650,             // only for an enemy this close (metres)
+    hitMemory: 4,           // whoever hit it in the last few seconds comes before the ship it is chasing
+    startBelow: 0.3,        // it starts when less than this share of its guns can reach the enemy...
+    startAfter: 0.5,        // ...for this long (seconds)
+    stopAbove: 0.5,         // it stops once this share can...
+    stopAfter: 1.2,         // ...for this long
+    pickEvery: 0.4,         // seconds between looks at which way to turn
+    keepOn: 0.35,           // how much it prefers to carry on the way it is already turning (share of its guns), so it does not dither
+    lookAhead: 0.8,         // it aims for where the enemy will be this many seconds on
+    turnCost: 0.4,          // how much it prefers a short turn (share of its guns that 180 degrees is worth)
+    othersWeight: 0.2,      // how much the other enemies in range count, next to the one it is turning for
+    // The manoeuvring jets help while it swivels: this much faster than its normal turn, and quicker into it
+    turnMul: 2.2, accelMul: 3,
+    speed: 0.5,             // share of its slowest fighting speed while it swivels, so whoever is behind it runs past
+  },
+
   // --- The guns in your corvette turrets (no gimbal; swap with X). The AI gunners keep the heavy bolts (turrets above). ---
   turretGuns: {
     plasma: {
@@ -1299,10 +1319,11 @@ export const CONFIG = {
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
+      // guns = its turrets' damage: the first boss hits softer, now that it brings its turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
       bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate' }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 30, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 75, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,
