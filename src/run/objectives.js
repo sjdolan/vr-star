@@ -546,13 +546,13 @@ export function createObjectives(ctx, { scene, ship }) {
     let pos = P.clone(), dir = tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone();
     const rings = [];
     let pathLen = 0;
-    // a dip into the planet's upper atmosphere: a few rings inside the ATMOSPHERIC ENTRY zone but above the burn zone (planet maps only)
+    // a dip into the planet's atmosphere: a few rings inside the ATMOSPHERIC ENTRY zone, one of them just inside the burn (planet maps only)
     const PL = ctx.planet && CONFIG.planet.kind === 'planet' ? CONFIG.planet : null;
-    const dipFrom = Math.floor(s.count * 0.55), dipAlt = PL ? PL.entryAlt - 80 : 0;
+    const dips = PL && s.dipAlts || [], dipFrom = Math.floor(s.count * 0.55);
     const upV = new THREE.Vector3();
     const ringAltOk = (q) => !ctx.planet || ctx.planet.altitude(q) >= (PL ? PL.entryAlt + 120 : safeAlt());
     for (let i = 0; i < s.count; i++) {
-      const dip = !!PL && i >= dipFrom && i < dipFrom + (s.dipRings || 0);
+      const over = dips[i - dipFrom], dip = over !== undefined, dipAlt = dip ? PL.damageAlt + over : 0;
       const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (s.count > 1 ? i / (s.count - 1) : 0);
       let best = null, bestScore = -1;
       for (let k = 0; k < 60; k++) {
@@ -561,8 +561,8 @@ export function createObjectives(ctx, { scene, ship }) {
         const d = dir.clone().multiplyScalar(2.2).add(tmp2.multiplyScalar(spread / 1.2)).normalize();
         const cand = pos.clone().addScaledVector(d, leg);
         if (dip) { ctx.planet.up(cand, upV); cand.addScaledVector(upV, dipAlt - ctx.planet.altitude(cand)); }   // drop to the dip height
-        if (dip ? (ctx.solids.blocked(cand, radius + 30) || ctx.planet.altitude(cand) < PL.damageAlt + 100) : (!ringAltOk(cand) || ctx.solids.blocked(cand, radius + 30))) continue;
-        if (ctx.planet && ctx.planet.altitude(pos.clone().lerp(cand, 0.5)) < (PL ? PL.damageAlt + 80 : -Infinity)) continue;   // the way there stays out of the burn zone
+        if (dip ? (ctx.solids.blocked(cand, radius + 30) || ctx.planet.altitude(cand) < dipAlt - 5) : (!ringAltOk(cand) || ctx.solids.blocked(cand, radius + 30))) continue;
+        if (ctx.planet && ctx.planet.altitude(pos.clone().lerp(cand, 0.5)) < (dips.length ? PL.damageAlt + Math.min(...dips) : -Infinity)) continue;   // the way there goes no deeper than the deepest ring
         if (ctx.solids.segmentHit(pos, cand, null) >= 0) continue;
         if (rings.some((r) => r.pos.distanceTo(cand) < s.minGap)) continue;
         // tight gaps: spots with rock, hull or station close by score best
@@ -577,7 +577,7 @@ export function createObjectives(ctx, { scene, ship }) {
       }
       if (!best) { const d = ctx.planet ? ctx.planet.up(pos, new THREE.Vector3()).clone() : dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
       const ring = makeRing(radius, 0x35e0ff);
-      ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip;
+      ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip; ring.burn = dip && over < 0;
       ring.normal = best.cand.clone().sub(pos).normalize();
       ring.group.position.copy(ring.pos); ring.group.lookAt(ring.pos.clone().add(ring.normal));
       pathLen += pos.distanceTo(best.cand);
@@ -615,7 +615,7 @@ export function createObjectives(ctx, { scene, ship }) {
       r.pulse(pulse, 1);
       r.mat.opacity = 1;
     }
-    cur.ringSet.update(cur.next, pulse, (r) => (r.dip ? 0xff9a3a : 0x35e0ff));
+    cur.ringSet.update(cur.next, pulse, (r) => (r.burn ? 0xff4a3a : r.dip ? 0xff9a3a : 0x35e0ff));
     const nx = R[cur.next];
     if (nx) {
       cur.marker.position.copy(nx.pos); markerScale(cur.marker);
@@ -628,7 +628,8 @@ export function createObjectives(ctx, { scene, ship }) {
           nx.state = 'done'; nx.fade = 2; cur.next++; cur.passed++;
           cur.boostWindow = s.boostWindow; cur.boostUsed = false;
           award(s.perRing, 'ring');
-          say(nx.dip && !R[cur.next - 2 >= 0 ? cur.next - 2 : 0].dip ? 'ATMOSPHERE DIP' : `RING ${cur.passed}/${R.length}`, nx.dip ? '#ff9a3a' : '#35e0ff', 1.2);
+          const to = R[cur.next];   // (what comes next)
+          say(to && to.burn ? 'IT BURNS DOWN THERE: BE QUICK' : to && to.dip && !nx.dip ? 'ATMOSPHERE DIP' : `RING ${cur.passed}/${R.length}`, to && to.burn ? '#ff5a4a' : nx.dip ? '#ff9a3a' : '#35e0ff', 1.2);
         } else if (tmp3.length() <= nx.radius * 3) say('MISSED: come round', '#ff9a3a', 1.5);
       }
     }
