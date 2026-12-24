@@ -57,7 +57,8 @@ export function kit(accent, panel = 0) {
       for (let i = 0; i < n; i++) cc.toArray(c, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
     }
-    const L = (o) => new THREE.MeshLambertMaterial({ map: tex, emissive: 0x24180e, ...o }), hull = L({ vertexColors: true });
+    const L = (o) => { const mat = new THREE.MeshLambertMaterial({ map: tex, ...o }); mat.emissive.copy(mat.color).multiplyScalar(0.24); mat.userData.restGlow = mat.emissive.clone(); return mat; };
+    const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true;   // (inkStyle.js: the glow takes each corner's paint)
     body.add(new THREE.Mesh(mergeGeometries(parts), hull));
     body.add(new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
     const M = { hull: L({ color: PAINT.brass }), dark: L({ color: PAINT.dark }), shell: L({ color: PAINT.maroon }) };
