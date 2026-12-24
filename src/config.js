@@ -1384,6 +1384,14 @@ export const CONFIG = {
       lowShield: 0.25, lowHull: 0.35,                // red below these shares
       gunLineDeg: 12.5, gunLabelDeg: 18,             // the gunner's line: how far under the crosshair, and how wide
     },
+    // Your throttle, just outside the shield arc (src/ship/throttleArc.js): fills up from the notch for ahead, down for reverse
+    throttleArc: {
+      innerDeg: 12.4, outerDeg: 13.2, halfSpanDeg: 24, // same height and thickness as the shield arc
+      step: 0.05,                                    // throttle per step of the arc
+      notchDeg: 0.45,                                // how far the zero mark sticks out on each side
+      labelDeg: 4.8, labelGapDeg: 6,                 // width of the word under it, and how far below the arc
+      color: '#e8f4ff', reverseColor: '#ffd34a', opacity: 0.9, emptyOpacity: 0.18,
+    },
     hitDirection: {
       seconds: 1.0,          // how long it shows
       arcDeg: 95,            // how much of the edge lights up (wider when the shot came from behind)

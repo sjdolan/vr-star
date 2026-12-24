@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createFlight } from '../src/ship/flight.js';
 import { CONFIG } from '../src/config.js';
 import { stepThrottle } from '../src/input/throttle.js';
+import { throttleSteps } from '../src/ship/throttleArc.js';
 let fails = 0;
 const ok = (name, pass, extra = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!pass) fails++; };
 const ship = new THREE.Object3D(), f = createFlight(ship), s = f.state;
@@ -46,4 +47,7 @@ for (const [name, rate] of [['Quest', CONFIG.xr.throttleRate], ['PC', CONFIG.des
   while (t < 10 && s.velSpeed < F.maxSpeed * 0.9) { stepThrottle(c, rate, 1 / 60); f.update(1 / 60, c); t += 1 / 60; }
   ok(`${name}: stop to 90% speed in under 2 s`, t < 2, t.toFixed(2));
 }
+// The throttle arc on the head-up display: full ahead and full reverse fill it, zero is empty, a touch of throttle always shows
+const A = CONFIG.hud.throttleArc, n = (t) => throttleSteps(t, A.step);
+ok('throttle arc: right number of steps', n(1) === 20 && n(-F.reverseMax) === -10 && n(0) === 0 && n(0.01) === 1 && n(-0.01) === -1);
 process.exit(fails ? 1 : 0);
