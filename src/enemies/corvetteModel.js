@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// corvetteModel.js - the "Bulwark" corvette: a 46 m gunship with a bridge tower, two bow gun
+// corvetteModel.js - the corvettes. The Collective's is the Sequencer (collectiveCapitals.js), the Choir's the Vesper (factionModels.js).
+// Built here: the shared hull that the Syndicate and the Authority wear, the "Bulwark": a 46 m gunship with a bridge tower, two bow gun
 // sponsons, big twin engines, and two ball turrets (dorsal on the back, ventral under the belly).
 // An original design. Ship space: x right, y up, -z forward. The pilot's eyes (0,0,0) sit inside
 // the bridge tower, so from inside the hull's inner faces are culled and you see out through the
@@ -13,15 +14,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './shipModels.js';
 import { factionPalette } from './destroyerModels.js';
 import { dressCapital, buildVesperHull } from './factionModels.js';
+import { buildSequencer } from './collectiveCapitals.js';
 
-const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
-
-// palette: 'foe' = dark red-grey, 'ally' = pale grey-green, 'player' = steel blue-grey
-const PALETTES = {
-  foe: { hull: 0x9a8f98, dark: 0x4f4650, emi: 0x2e2028 },
-  ally: { hull: 0xe9f2ee, dark: 0x3f8f7c, emi: 0x203c34 },
-  player: { hull: 0xb8c4d2, dark: 0x4a5a70, emi: 0x2a3648 },
-};
+export const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
 
 // A ball turret: base ring + dome + barrels, pointing -z at yaw 0; local +y is "out of the hull".
 // scale: 1 = the corvette's; barrels: 2 (twin) or 3 (a heavy triple). Exported for the destroyers.
@@ -46,7 +41,7 @@ export function turretGroup(hullMat, darkMat, scale = 1, barrels = 2) {
 }
 
 // the two ball turrets: separate groups so they can swing
-function ballTurrets(body, hull, dark) {
+export function ballTurrets(body, hull, dark) {
   const turrets = [];
   const mounts = [
     { id: 'dorsal', pos: [0, HULL_Y + 3.9, 9.5], up: 1 },
@@ -63,13 +58,14 @@ function ballTurrets(body, hull, dark) {
 }
 
 export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
+  if (!faction || faction === 'collective') return buildSequencer(kind, accent);
   if (faction === 'choir') {   // the Choir's own hull, with the same guns in the same places
     const v = buildVesperHull(kind, accent); v.body.children.forEach((m) => { m.position.y += HULL_Y; });
     const turrets = ballTurrets(v.body, v.M.hull, v.M.dark);
     turrets[0].blocked = [[-22, 22, -90, 27], [152, -152, -90, 64]];   // the dorsal turret stands between the nave and the stern arch
     return { root: v.root, body: v.body, hullMats: v.hullMats, turrets, length: 50 };
   }
-  const P = factionPalette(faction, PALETTES[kind] || PALETTES.foe);
+  const P = factionPalette(faction);
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
   const glow = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
@@ -120,6 +116,6 @@ export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
 
   const turrets = ballTurrets(out.body, hull, dark);
   const res = { root: out.root, body: out.body, hullMats: [hull, dark], turrets, length: 47 };
-  if (faction && kind !== 'player') dressCapital(res, faction, { len: 40, w: 4.6, h: 3.6, y: HULL_Y, z: -2.5 }, accent);
+  if (kind !== 'player') dressCapital(res, faction, { len: 40, w: 4.6, h: 3.6, y: HULL_Y, z: -2.5 }, accent);
   return res;
 }
