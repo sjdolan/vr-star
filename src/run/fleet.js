@@ -57,6 +57,7 @@ export function createFleet(ctx, run) {
   const others = (d = D()) => [...run.reserves(d), ...d.loans, ...d.patch];
   run.squad = (d = D()) => others(d).filter((e) => !e.rest);
   run.squadFull = () => run.squad().length >= FL.squad - 1;
+  run.overflowing = () => others().length > FL.squad - 1;   // more pilots than places: time to choose (run/runScreen.js shows a reminder)
   run.fitSquad = (d = D()) => { run.squad(d).slice(FL.squad - 1).forEach((e) => { e.rest = true; }); };
   run.setRest = (id, rest) => {   // false: nothing changed (you, or the squad is full)
     const e = others().find((x) => x.id === id);

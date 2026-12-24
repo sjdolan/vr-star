@@ -3,7 +3,8 @@
 //
 //   makeSector(sectorDef, rand) -> { rows: [[node, ...], ...], boss: node }
 //   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact' | 'distress', next: [ids], done: false }
-//   Rows run left to right on screen; each node leads to 1-2 nodes in the next row; the last row is the boss.
+//   Rows run left to right on screen; each node leads to 1-2 nodes in the next row; the last row is the boss,
+//   and the one before it a single trader (CONFIG.run.bossTrader).
 //   Every node can be reached from the start and leads on to the boss (no dead ends).
 // Also: a tiny seeded random number generator (so a saved run rebuilds the same map).
 // ---------------------------------------------------------------------------
@@ -37,14 +38,16 @@ export function makeSector(def, rand, sectorIndex = 0) {
   for (let r = 1; r < rowsN; r++) open.push(r);
   let firstFree = true;
   for (const kind of CONFIG.run.services || []) {
-    const may = kind === 'contact' && firstFree ? [...open, 0] : open;
+    const may = kind === 'contact' && firstFree ? [...open, 0] : kind === 'trader' && R.bossTrader ? open.filter((r) => r < rowsN - 1) : open;   // (not right before the boss's own trader)
     if (!may.length) continue;
     const r = may[rand.int(may.length)], row = rows[r];
     if (r === 0) firstFree = false; else open.splice(open.indexOf(r), 1);
     if (row.length < 2) continue;
     rand.pick(row).kind = kind;
   }
-  const boss = { id: `s${sectorIndex}boss`, row: rowsN, col: (width - 1) / 2, kind: 'boss', next: [], done: false };
+  // the last stop: every way to the boss goes through this trader
+  if (R.bossTrader) rows.push([{ id: `s${sectorIndex}last`, row: rowsN, col: (width - 1) / 2, kind: 'trader', next: [], done: false }]);
+  const boss = { id: `s${sectorIndex}boss`, row: rows.length, col: (width - 1) / 2, kind: 'boss', next: [], done: false };
   rows.push([boss]);
   // edges: each node links to 1-2 nodes of the next row that are near it; then every node must have a way in
   for (let r = 0; r < rows.length - 1; r++) {

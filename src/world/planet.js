@@ -15,6 +15,7 @@
 // cloud structure), so it costs one draw call plus one thin glow shell (~14k triangles in all).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { FAR_DEPTH } from './farDepth.js';
 import { CONFIG } from '../config.js';
 import { buildDisk } from './neutronDisk.js';
 import { buildMega } from './megastructures.js';
@@ -38,7 +39,7 @@ void main() {
 }`;
 // Lit by the sun, fine cloud detail, blue limb. gl_FragDepth is the depth of the TRUE (unscaled) surface point.
 const BODY_FRAG = `
-uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim; uniform vec3 uCloud; uniform float uCloudAmt; uniform vec2 uStretch; uniform float uMode; uniform vec3 uGlowA; uniform vec3 uGlowB; uniform float uDay;
+uniform mat4 projectionMatrix; uniform sampler2D uMap; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uAtmo; uniform float uScale; uniform float uRim; uniform float uRimPower; uniform vec3 uCloud; uniform float uCloudAmt; uniform vec2 uStretch; uniform float uMode; uniform vec3 uGlowA; uniform vec3 uGlowB; uniform float uDay;
 varying vec2 vUv; varying vec3 vNw; varying vec3 vPw; varying vec3 vVp;
 float hb(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 // One layer of street lights: bright lines round square blocks. Each line keeps its brightness on average when it gets thinner than a pixel.
@@ -89,13 +90,11 @@ void main() {
     }
   }
   vec3 V = normalize(cameraPosition - vPw);
-  float rim = pow(1.0 - max(dot(N, V), 0.0), 9.0);
-  col += uAtmo * rim * (0.15 + diff) * 1.2 * uRim;
+  float rim = pow(1.0 - max(dot(N, V), 0.0), uRimPower);
+  col = mix(col, uAtmo * (0.15 + diff) * 1.2, rim * 0.85 * uRim);   // (towards the atmosphere's colour, never added on top: that washed bright clouds out to white)
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 
 const GLOW_VERT = `
@@ -112,7 +111,7 @@ void main() {
 // Halo outside the limb: back faces of a slightly bigger shell, brightest where it meets the planet.
 const GLOW_FRAG = `
 uniform mat4 projectionMatrix; uniform float uScale; uniform vec3 uCenter; uniform float uR;
-uniform vec3 uColor; uniform vec3 uSun; uniform float uPower; uniform float uBias; uniform float uFade;
+uniform vec3 uColor; uniform vec3 uSun; uniform float uPower; uniform float uBias; uniform float uFade; uniform float uRise;
 varying vec3 vN; varying vec3 vW; varying vec3 vVp; varying vec3 vWp;
 void main() {
   float f = pow(clamp(-dot(vN, vec3(0.0, 0.0, 1.0)) * uBias, 0.0, 1.0), uPower);
@@ -122,13 +121,11 @@ void main() {
   float dist = length(toCam) / uScale;
   float horizon = -sqrt(max(1.0 - (uR / dist) * (uR / dist), 0.0));  // elevation of the horizon seen from here
   float elev = dot(normalize(vWp - cameraPosition), normalize(toCam));
-  float mask = 1.0 - smoothstep(horizon + 0.01, horizon + 0.22, elev);
+  float mask = 1.0 - smoothstep(horizon, horizon + uRise, elev);
   gl_FragColor = vec4(uColor * f * lit * uFade * mask, 1.0);
   #include <colorspace_fragment>
   // true depth, so the planet itself hides the part of the halo behind it (otherwise it glows over the surface)
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 
 // Rings round the ice giant: a flat annulus through the planet's centre, bands made in the shader, lit by the sun,
@@ -151,9 +148,7 @@ void main() {
   float lit = 0.35 + 0.65 * abs(dot(uN, uSun));
   gl_FragColor = vec4(uColor * a * a * 0.55 * lit, 1.0);
   #include <colorspace_fragment>
-  float zt = vVp.z / uScale;
-  float ndc = (projectionMatrix[2][2] * zt + projectionMatrix[3][2]) / (-zt);
-  gl_FragDepth = clamp(ndc * 0.5 + 0.5, 0.0, 1.0);
+${FAR_DEPTH}
 }`;
 
 export function createPlanet(scene, ctx) {
@@ -185,7 +180,7 @@ export function createPlanet(scene, ctx) {
   const bodyMat = new THREE.ShaderMaterial({
     vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
     uniforms: { uMap: { value: surfTex }, uDetail: { value: surface('detail') },
-      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 },
+      uSun: { value: SUN_DIR }, uAtmo: { value: color.clone() }, uScale: { value: S }, uRim: { value: P.glow ? 1 : 0 }, uRimPower: { value: P.rimPower },
       uCloud: { value: new THREE.Vector3(...P.cloudColor) }, uCloudAmt: { value: skin.clouds }, uStretch: { value: new THREE.Vector2(...(skin.stretch || [1, 1])) },
       uMode: { value: skin.mode || 0 }, uGlowA: { value: new THREE.Vector3(...(skin.glowA || [0, 0, 0])) }, uGlowB: { value: new THREE.Vector3(...(skin.glowB || [0, 0, 0])) }, uDay: { value: skin.day === undefined ? 1 : skin.day } } });
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), bodyMat);
@@ -194,7 +189,7 @@ export function createPlanet(scene, ctx) {
   root.add(body);
 
   const R2 = R + P.haloAlt;
-  haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uR: { value: R } };
+  haloU = { uColor: { value: color }, uSun: { value: SUN_DIR }, uPower: { value: 1.6 }, uBias: { value: 1 / Math.sqrt(1 - (R / R2) * (R / R2)) }, uFade: { value: 1 }, uRise: { value: P.glowRise }, uScale: { value: S }, uCenter: { value: new THREE.Vector3() }, uR: { value: R } };
   const halo = new THREE.Mesh(new THREE.SphereGeometry(R2, 128, 64), new THREE.ShaderMaterial({
     vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: haloU,
     side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false }));

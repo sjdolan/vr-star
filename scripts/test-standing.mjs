@@ -24,14 +24,14 @@ await p.evaluate(() => {
 const win = (...a) => p.evaluate((x) => window.__win(...x), a), J = JSON.stringify;
 let r = await win('timetrial', 1); ok(r.st.syndicate === 2.5 && r.st.authority === 0 && !r.story.length, 'a ring trial changes no standing and brings no offer ' + J(r));
 r = await win('mining', 1); ok(r.st.syndicate === 2.5 && r.st.authority === 0 && !r.story.length, 'nor does ore mining ' + J(r));
-r = await win('skirmish', 0); ok(r.st.syndicate === 2 && r.st.authority === 1 && !r.story.length, 'a fight costs 0.5; chance 0 = no offer ' + J(r));
+r = await win('skirmish', 0); ok(r.st.syndicate === 1.5 && r.st.authority === 1 && !r.story.length, 'a fight costs 1; chance 0 = no offer ' + J(r));
 r = await win('skirmish', 1, { outcome: 'fail' }); ok(r.st.syndicate === 2.5 && !r.story.length, 'a failed mission: no change, no offer ' + J(r));
 r = await win('skirmish', 1, { sector: 1 }); ok(r.st.syndicate === 2.5 && !r.story.length, "the Choir's sector: no change, no offer " + J(r));
-r = await win('skirmish', 1); ok(r.story.join() === 'offer_overlook' && r.overlook.standing === 0.5 && r.overlook.price === Math.round((100 + r.bonus) * 0.25), 'chance 1: he offers to overlook it for a quarter of the pay ' + J(r));
+r = await win('skirmish', 1); ok(r.story.join() === 'offer_overlook' && r.overlook.standing === 1 && r.overlook.price === Math.round((100 + r.bonus) * 0.25), 'chance 1: he offers to overlook it for a quarter of the pay ' + J(r));
 r = await p.evaluate(() => { const c = window.__vrstar, a = c.run; a.save(); a.resume(); const kept = !!a.data.overlook, m = a.data.money; const poor = (a.data.money = 1, a.answerOffer(true, 'overlook')); a.data.money = m; const price = a.data.overlook.price, paid = a.answerOffer(true, 'overlook'); return { kept, poor, paid, cost: m - a.data.money === price, st: a.data.standing.syndicate, left: a.data.overlook }; });
 ok(r.kept && !r.poor && r.paid && r.cost && r.st === 2.5 && !r.left, 'saved; too poor = refused; paid = standing back to 2.5 ' + J(r));
 await win('skirmish', 1); r = await p.evaluate(() => { const a = window.__vrstar.run, m = a.data.money; a.answerOffer(false, 'overlook'); return { same: a.data.money === m, st: a.data.standing.syndicate, left: a.data.overlook }; });
-ok(r.same && r.st === 2 && !r.left, 'refused: nothing more happens ' + J(r));
+ok(r.same && r.st === 1.5 && !r.left, 'refused: nothing more happens ' + J(r));
 r = await p.evaluate(() => { let n = 0; for (let i = 0; i < 120; i++) if (window.__win('skirmish', 0.5).story.length) n++; return n; }); ok(r > 38 && r < 82, `about half the wins bring an offer: ${r} of 120`);
 // the card itself: keyboard, PAY
 await win('skirmish', 1); const before = await p.evaluate(() => { const c = window.__vrstar; c.match.over = false; c.openRun(); return { m: c.run.data.money, price: c.run.data.overlook.price }; });

@@ -72,7 +72,7 @@ await p.screenshot({ path: out + '/result.png' });
 await ev(() => { const c = window.__vrstar; c.run.data.pending = null; c.run.data.standing = { authority: 1, syndicate: 0 }; const n = c.run.data.sector.rows.flat().find((x) => x.kind === 'contact') || { id: 'cx', kind: 'contact', row: 0, next: [] }; c.run.visit(n); c.runScreen.show('contact'); });
 await wait(1600); await p.screenshot({ path: out + '/contact.png' });
 const job = await ev(() => { const r = window.__vrstar.run; r.doJob('authority'); return { st: r.data.standing, loans: r.data.loans.map((l) => l.ship + '/' + l.left) }; });
-ok(job.st.authority === 3 && job.st.syndicate === -1 && job.loans.length === 2 && job.loans[0].startsWith('allegro'), 'Authority job: standing 3, two ALLEGRO on loan ' + JSON.stringify(job));
+ok(job.st.authority === 3 && job.st.syndicate === -2 && job.loans.length === 2 && job.loans[0].startsWith('allegro'), 'Authority job: standing 3, two ALLEGRO on loan ' + JSON.stringify(job));
 await ev(() => { const c = window.__vrstar; c.runScreen.show('map'); c.run.startMission({ id: 't2', kind: 'skirmish', row: 0, next: [] }); });
 await wait(2500);
 m = await ev(() => { const c = window.__vrstar; return c.fighters.all.filter((f) => f.active && f.runTag).map((f) => f.runTag + '/' + f.cls + '/' + f.faction); });
