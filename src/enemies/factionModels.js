@@ -432,8 +432,9 @@ function skin(rows, dir = [1, 0, 0]) {
   if (out < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
   return g;
 }
-// half width at height y of a pointed (gothic) arch w wide each side and h tall
-function archX(w, h, y) { const R = (w * w + h * h) / (2 * w); return Math.max(0, w - R + Math.sqrt(Math.max(0, R * R - y * y))); }
+// half width at height y of a pointed (gothic) arch w wide each side and h tall. One wider than it is tall would never close at the
+// top (it left the keels open underneath), so that is a round arch squashed to fit.
+function archX(w, h, y) { if (h < w) { y *= w / h; h = w; } const R = (w * w + h * h) / (2 * w); return Math.max(0, w - R + Math.sqrt(Math.max(0, R * R - y * y))); }
 // a smooth curve through [z, value] points
 function along(pts) {
   const c = pts.map(([z, v]) => new THREE.Vector2(z, v));
@@ -454,8 +455,10 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
   const W = along(wp), K = along(kp), RT = along(R), RW = (z) => W(z) * 0.86, RAKE = 1.05, tilt = Math.atan(RAKE);
   const zs = Array.from({ length: n - 2 }, (_, i) => bow + i * (stern - bow) / (n - 3));
   const low = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
-  const keel = skin(zs.map((z) => low.map((t) => [archX(W(z), K(z), t * K(z)), -t * K(z), z])));
-  const deck = skin(zs.map((z) => [0, 0.35, 0.7, 1].map((t) => [W(z) * Math.cos(t * PI / 2), DECK * Math.min(1, W(z) / (2 * u)) * Math.sin(t * PI / 2), z])));
+  const keelRow = (z) => low.map((t) => [archX(W(z), K(z), t * K(z)), -t * K(z), z]);
+  const deckRow = (z) => [0, 0.35, 0.7, 1].map((t) => [W(z) * Math.cos(t * PI / 2), DECK * Math.min(1, W(z) / (2 * u)) * Math.sin(t * PI / 2), z]);
+  const keel = skin(zs.map(keelRow)), deck = skin(zs.map(deckRow));
+  const [keelEnd, deckEnd] = [keelRow(stern), deckRow(stern)].map((row) => skin([row, row.map(([, y, z]) => [0, y, z])], [0, 0, 1]));   // close the stern round the organ
   const Y0 = 0.3 * u, rake = (z, y) => z + y * RAKE * (1 - THREE.MathUtils.smoothstep(z, Z0, Z0 + blend));
   const up = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1], rz = Array.from({ length: n }, (_, i) => Z0 + i * (naveEnd - Z0) / (n - 1));
   const roofRow = (z) => up.map((t) => [archX(RW(z), RT(z), t * RT(z)), t * RT(z) + Y0, rake(z, t * RT(z))]);
@@ -469,7 +472,7 @@ function bladeHull(b, { W: wp, K: kp, R, bow, stern, Z0, blend, deck: DECK, u, r
   const tube = (pts, n, r, seg = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), n, r, seg);
   for (const s of [-1, 1]) {
     const both = (key, g) => b.add(key, g, 0, 0, 0, 0, 0, 0, s, 1, 1);
-    both('hull', keel); both('hull', deck); both(shell ? 'shellHull' : 'hull', face); both(shell ? 'shellDark' : 'dark', nave);
+    both('hull', keel); both('hull', deck); both('hull', keelEnd); both('hull', deckEnd); both(shell ? 'shellHull' : 'hull', face); both(shell ? 'shellDark' : 'dark', nave);
     both('trim', tube(roofRow(Z0), 12, edge * u));                                          // gold edge round the leaning front
     both('glow', tube(rz.map((z) => [W(z) * 0.98, 0.32 * u, z]), n, 0.13 * u, 5));        // violet light where nave meets hull
     windows.forEach(({ z, y, w, h }, k) => {
