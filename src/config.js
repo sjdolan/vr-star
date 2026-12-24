@@ -163,22 +163,22 @@ export const CONFIG = {
   },
 
   // --- Weapons: twin laser cannons ---
-  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js ---
+  // --- Weapon effects (looks only: nothing here changes damage, speed, range or hits). src/effects/sparks.js + boltLook.js + beams.js ---
   fx: {
     sparkBudget: 6000,      // sparks alive at once (one draw call); the oldest are reused when it runs out
-    bolt: {
-      core: 0.18,           // laser core thickness (m) (was 0.1)
-      glow: 0.9,            // coloured glow thickness (was 0.4)
-      glowTail: 2.4,        // glow length as a multiple of the bolt length: a long streak trailing behind the bolt
-      halo: 2.2,            // faint wide outer halo thickness
-      haloTail: 3.4,
-      pulseHz: 11, pulseAmp: 0.35,   // the glow throbs as it flies
-      trailRate: 40,        // sparks per second shed by each bolt
-      trailLife: 0.45, trailSize: 2.0,   // trail spark size (m)
+    bolt: {                   // src/effects/boltLook.js (drawn by beams.js)
+      radius: 1.9,          // how far the glow reaches from the middle of a bolt (m); the white core is about a tenth of it
+      length: 24,           // the bolt with its tapering tail (m): it grows to this as it leaves the gun
       farDist: 110,         // beyond this distance bolts are drawn proportionally thicker, so they stay visible
-      hitSize: 3.2,
+      rippleHz: 5,          // energy running back down the tail
+      perfectPower: 1.3,    // your PERFECT shots: this much brighter, with two strands wound around them
+      muzzleSize: 3.2, muzzleLife: 0.11, muzzleStreaks: 3,     // the flash at the gun
+      ownMuzzle: 0.45, ownMuzzleAhead: 9,    // your own guns' flash: size and brightness x this, and this far (m) ahead of the gun
+      streakWidth: 0.3, streakLength: 5, streakLife: 0.42,     // slivers of hot metal
+      trailRate: 45, trailLife: 0.5, trailSize: 0.9,           // fine sparks shed in flight (per second, s, m)
       fizzle: 7,            // sparks when a bolt burns out at the end of its range
-      hitSparks: 22,        // sparks sprayed where a bolt hits a ship
+      hitFlash: 5, hitRing: 7, hitStreaks: 9, hitSparks: 14, hitSize: 2,   // a hit on a ship: flash and ring (m), streaks, sparks and their size (m)
+      rockStreaks: 5, rockChips: 7,          // a splat on rock: streaks and glowing chips
     },
     plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
     flak: {
@@ -203,7 +203,6 @@ export const CONFIG = {
     convergence: 300,       // metres ahead where both cannons' bolts meet (the crosshair distance)
     boltSpeed: 850,         // bolt speed on top of the ship's own speed
     boltLife: 1.18,         // seconds before a bolt fizzles out
-    boltLength: 7,
     boltColor: 0xff3a2a,
     damage: 1,
     // Gimbal: the cannons swing up to this far off the nose to auto-lead the locked target.
@@ -923,6 +922,9 @@ export const CONFIG = {
     joinSeconds: 20,        // give up joining after this long
     judgeSeconds: 0.6,      // after the last ship goes down, how long the host waits before calling it (both down in that time = a draw)
     ships: ['talon', 'kestrel'], livesDefault: 3,
+    // Side by side against the AI (src/net/coop.js): the host's machine flies every AI ship
+    aiHz: 20,               // how often it sends the other player where they all are
+    coop: { wingmen: 2, wingmenMax: 3, foes: 4, foesMin: 2, foesMax: 6, wings: ['kestrel', 'talon'], foes: ['talon', 'kestrel', 'talon'] },
   },
 
   // --- Launch screen (the title screen you start on and return to after being destroyed) ---

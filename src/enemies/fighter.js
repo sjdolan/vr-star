@@ -68,7 +68,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   const AI = CONFIG.ai;
   const skill = () => ctx.difficulty.vals(f.level + ctx.mix.skill(f));   // difficulty.js: this pilot's level 1-5 (3 = as tuned), plus the mixing deck's SKILL fader
   const defenses = possess ? ctx.player.defenses : createDefenses();
-  const lasers = createEnemyLasers(scene, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent }, ctx.warmMeshes);
+  const lasers = createEnemyLasers(ctx, { ...E, boltColor: isAlly ? CONFIG.ally.boltColor : possess ? 0xff3a2a : accent });
   const root = possess ? ctx.ship : new THREE.Group();
   let body = new THREE.Group(), hullMats = [], turretSys = null, lod = null, lodClock = Math.random() * 0.2;
   if (!possess) scene.add(root);
@@ -133,7 +133,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
+      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
       f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
@@ -1346,7 +1346,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Gimbal: swing the cannons onto the aim point if it is inside the cone (same idea as the player's).
     if (f.smart) v1.copy(trueAim).sub(v2).normalize();
     const onCone = Math.acos(clamp(fwd.dot(v1), -1, 1)) <= E.gimbalDeg * DEG;
-    lasers.fire(v2, onCone ? v1 : fwd, v3, (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1) * f.tune.dmg, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    const dmgMult = (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * ((factionAI() || {}).dmgMul || 1) * f.tune.dmg, boltScale = rh ? CONFIG.rhythm.boltScale * 0.9 : 1;
+    lasers.fire(v2, onCone ? v1 : fwd, v3, dmgMult, boltScale);
+    if (f.onShot) f.onShot(v2, onCone ? v1 : fwd, v3, dmgMult, boltScale);   // (another player sees it too: src/net/coop.js)
     // a Bass Drop's bomb: on the bar line in Rhythm mode (else every few seconds), only inside bombing range and only when lined up
     if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && dist < CONFIG.bomb.aiRange) {
       const B = CONFIG.bomb;
@@ -1487,7 +1489,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const pd = hitEffects(dt);
 
     // You flew far away: bring this ship back near you (keeps its health).
-    if (pd > E.leaveDistance && !ctx.player.dead && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+    // (two players side by side: far from both of you)
+    const mate = ctx.duel && ctx.duel.mate, away = Math.min(ctx.player.dead ? Infinity : pd, mate && !mate.dead ? root.position.distanceTo(mate.position) : Infinity);
+    if (away < Infinity && away > E.leaveDistance && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
   }
   // Hit effects: hull flashes white, shield bubble flashes blue. Also the bracket and the far copy. Returns how far you are.
   function hitEffects(dt) {
@@ -1528,10 +1532,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
-  // Another player's ship (src/net/duel.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
+  // Another player's ship (src/net/duel.js), or an AI ship that another player's machine flies (src/net/coop.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
   f.flash = (hull) => { if (hull) hullFlash = 0.12; else shieldFlash = 0.3; };
   f.blowUp = (killer) => { if (!f.dead) destroy(killer); };
-  f.showBolt = (from, dir, inherit, scale) => lasers.fire(from, dir, inherit, 0, scale);
+  f.showBolt = (from, dir, inherit, scale, dmgMult = 0) => lasers.fire(from, dir, inherit, dmgMult, scale);
   f.release = () => { f.active = false; f.dead = true; f.ctl.thrustX = f.ctl.thrustY = 0; };
   // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
   f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
@@ -1563,6 +1567,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (possess) return;
       if (ctx.game && ctx.game.state !== 'playing') return; // a menu is up: nothing fights
       if (f.active && f.remote) { if (!f.dead) { f.remote.fly(dt); hitEffects(dt); } return; }
+      if (ctx.duel && ctx.duel.holding) return;         // (waiting for the other player: nobody moves yet)
       if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.dead) {

@@ -52,7 +52,8 @@ await press('Digit5'); await press('KeyG'); await look('lobby-ffa', () => { wind
 // the duel screen, with a pretend other player
 await look('duel', (c) => { c.openDuel(); });
 await look('duel-join', () => { for (const code of ['ArrowRight', 'Enter', 'Digit4', 'Digit2']) { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); } });
-await look('duel-code', (c) => { c.duel.guest = false; c.duel.phase = 'calling'; c.duel.code = '4271'; });
+await look('duel-code', (c) => { c.duel.guest = false; c.duel.phase = 'calling'; c.duel.code = '4271'; c.duel.setup.mode = 'duel'; });
+await look('duel-coop', (c) => { c.duel.setup.mode = 'coop'; });
 await p.evaluate(() => { const c = window.__vrstar; c.duel.phase = 'off'; c.duel.code = null; c.openLobby(); });
 await look('sound', (c) => { c.calibrate.open(); });
 await press('Escape');

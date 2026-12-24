@@ -12,10 +12,10 @@ import { segmentHitShip } from '../world/shipShapes.js';
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
-export function createEnemyLasers(scene, opts, warmMeshes = []) {
-  const look = createBoltLook(7, opts.boltColor, warmMeshes);   // src/effects/boltLook.js (looks only)
+export function createEnemyLasers(ctx0, opts) {
+  const look = createBoltLook(ctx0, opts.boltColor, opts.boltSpeed);   // src/effects/boltLook.js (looks only)
   const free = [], live = [];
-  const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3();
+  const prevV = new THREE.Vector3(), seg = new THREE.Vector3(), toC = new THREE.Vector3(), closest = new THREE.Vector3(), hitN = new THREE.Vector3();
 
   return {
     setColor(hex) { look.setColor(hex); },   // (a ship can change team colour between matches)
@@ -34,10 +34,10 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
       b.life = opts.boltLife; b.owner = owner;
       b.dmg = opts.damage * dmgMult;
       b.mesh.scale.set(scale, scale, scale > 1 ? 1.3 : 1);
-      scene.add(b.mesh);
+      look.launch(b, dir, inherit);
       live.push(b);
     },
-    clear() { for (const b of live) scene.remove(b.mesh); free.push(...live); live.length = 0; },
+    clear() { for (const b of live) look.remove(b); free.push(...live); live.length = 0; },
     // owner = the ship these bolts belong to (its team decides who they can hurt).
     update(dt, ctx, whose) {
       for (let i = live.length - 1; i >= 0; i--) {
@@ -47,7 +47,7 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
         b.mesh.position.addScaledVector(b.vel, dt);
         let hit = false;
         // Rocks block bolts.
-        const rockU = ctx.solids ? ctx.solids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position, null) : -1;
+        const rockU = ctx.solids ? ctx.solids.segmentHit(prevV.set(prevX, prevY, prevZ), b.mesh.position, hitN) : -1;
         // Ships move too, so test against where each one is now.
         seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ);
         const len2 = seg.lengthSq();
@@ -56,21 +56,21 @@ export function createEnemyLasers(scene, opts, warmMeshes = []) {
           const u = segmentHitShip(p, prevV.set(prevX, prevY, prevZ), seg);   // (big ships: their real box shape)
           if (u >= 0 && !(rockU >= 0 && rockU < u)) {
             closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
-            p.hit(b.dmg, closest, { source: owner });
-            look.hit(closest, ctx.sparks, b.mesh.scale.x);
+            if (b.dmg) p.hit(b.dmg, closest, { source: owner });   // (no damage: a picture of another player's bolt, src/net/)
+            look.hit(b, closest, b.vel, p.velocity);
             hit = true;
             break;
           }
         }
         if (!hit && rockU >= 0) {
           closest.set(prevX, prevY, prevZ).addScaledVector(seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ), rockU);
-          ctx.explosions.spawn(closest, 0.12, 8, 0.35);
+          look.splat(b, closest, hitN);
           ctx.entities.emit('rockHit', { point: closest.clone(), source: owner });
           hit = true;
         }
-        if (!hit) { look.fly(b, dt, ctx.sparks, b.vel); if (b.life <= 0) look.fizzle(b, ctx.sparks); }
+        if (!hit) { look.fly(b, dt, b.vel); if (b.life <= 0) look.fizzle(b); }
         if (hit || b.life <= 0) {
-          scene.remove(b.mesh);
+          look.remove(b);
           free.push(b);
           live[i] = live[live.length - 1];
           live.pop();
