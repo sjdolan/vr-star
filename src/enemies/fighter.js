@@ -132,7 +132,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
+      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
       f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
