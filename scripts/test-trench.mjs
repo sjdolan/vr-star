@@ -30,7 +30,7 @@ for (const sec of [0, 1, 2, 3]) {
     const V2 = T.at(700, T.half + 3, 60, new V()), k = {normal: new V()}; out.push = T.solid.contact(V2, 5, k) && k.normal.dot(T.frame(700).n) < -0.9;
     for (let i = 1; i < o.gates.length; i++) { const g = o.gates[i]; if (c.solids.blocked(g.pos, 8)) inside++; }
     for (const g of o.guns.list) if (g.d < T.length && c.solids.blocked(g.position, 5)) inside++;
-    return { ...out, map: c.map, off, wall, open, inside, rings: o.rings, guides: o.gates.filter((g) => g.guide).length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
+    return { ...out, map: c.map, off, wall, open, inside, rings: o.ringCount, guides: o.gates.filter((g) => g.guide).length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
   });
   ok(r.map.startsWith('fortress_') && r.off < 3 && !r.open && r.push && !r.inside && r.rings >= 15 && r.guides === 3 && r.guns >= 35, `sector ${sec + 1}: ` + JSON.stringify(r));
 }

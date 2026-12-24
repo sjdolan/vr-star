@@ -62,7 +62,7 @@ export function createTrench(ctx, H) {
       const pos = T.at(d, 0, y, new THREE.Vector3()), ring = H.makeRing(r, RING, 1.8); ring.group.position.copy(pos); ring.group.lookAt(T.at(d - 200, 0, y + 45, w)); H.group().add(ring.group);
       gates.unshift({ d, x: 0, y, r, pos, ring, guide: true });
     }
-    cur.gates = gates; cur.rings = gates.filter((g) => !g.guide).length; const hub = T.tower(); T.skyline(s.towers);
+    cur.gates = gates; cur.ringCount = gates.filter((g) => !g.guide).length; const hub = T.tower(); T.skyline(s.towers);
     ctx.solids.providers.push(T.solid);
     // where the hull's own guns stand, each on a solid tower: beside the trench (higher than its walls, so they see down on you), round the yard,
     // and along the straight line from the way in to the reactor, the short cut
@@ -188,7 +188,7 @@ export function createTrench(ctx, H) {
       for (let i = 0; i < 6; i++) ctx.explosions.spawn(v.set(rand(-300, 300), rand(0, 250), rand(-300, 300)).add(mid).clone(), 8);
       if (!clear && !ctx.player.dead) { const D = ctx.player.defenses; D.shield = 0; D.hull = Math.max(1, Math.min(D.hull, D.maxHull * s.blastLeaves)); ctx.player.shake = 1; }
       H.say(clear ? 'STATION DESTROYED' : 'CAUGHT IN THE BLAST', clear ? GOOD : '#ff9a3a', 4);
-      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.rings} rings${clear ? '' : ', caught in the blast'}`);
+      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.ringCount} rings${clear ? '' : ', caught in the blast'}`);
     }
     H.drawPanel('GET OUT!', [H.clock(cur.out + 0.99), `${Math.round(s.escapeFar - d)} m to go`], 'climb away from it, on the boost');
   }
