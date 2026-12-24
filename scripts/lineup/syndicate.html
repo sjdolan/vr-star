@@ -5,13 +5,10 @@ import { buildFactionShip } from '/src/enemies/factionModels.js';
 import { buildCorvette } from '/src/enemies/corvetteModel.js';
 import { buildDestroyer } from '/src/enemies/destroyerModels.js';
 import { buildFreighter } from '/src/enemies/freighterModel.js';
-const N = await import('/src/enemies/syndicateModels.js').catch(() => null);
 import { createInkStyle } from '/src/effects/inkStyle.js';
 const T = 0xff4a3a, f = 'syndicate';
-const S = { scat: ['SCAT · now', () => buildFactionShip('scat', T)], shuffle: ['SHUFFLE · now', () => buildFactionShip('shuffle', T)], lowdown: ['LOWDOWN · now', () => buildFactionShip('lowdown', T)], hihat: ['HI-HAT gunboat · now', () => buildFactionShip('hihat', T)],
- corvette: ['BACKBEAT corvette · now', () => buildCorvette('foe', T, f)], lance: ['RATTLETRAP destroyer · now', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['RATTLETRAP, wide · now', () => buildDestroyer('bastion', 'foe', T, f)], freighter: ['BOOTLEG freighter · now', () => buildFreighter('syndicate', T)] };
-if (N && N.buildScat) Object.assign(S, { scat2: ['SCAT · version 2', () => N.buildScat(T)], shuffle2: ['SHUFFLE · version 2', () => N.buildShuffle(T)], lowdown2: ['LOWDOWN · version 2', () => N.buildLowdown(T)] });
-if (N) Object.assign(S, { hihat2: ['HI-HAT gunboat · new', () => N.buildHiHat(T)], corvette2: ['BACKBEAT corvette · new', () => N.buildBackbeat(T)], lance2: ['RATTLETRAP destroyer · new', () => N.buildRattletrap(T)], bastion2: ['RATTLETRAP, wide · new', () => N.buildRattletrapWide(T)], freighter2: ['BOOTLEG freighter · new', () => N.buildBootleg(T)] });
+const S = { corvetteP: ['own corvette', () => buildCorvette('player', T, f)], lanceP: ['own destroyer', () => buildDestroyer('lance', 'player', T, f)], bastionP: ['own wide destroyer', () => buildDestroyer('bastion', 'player', T, f)], scat: ['SCAT', () => buildFactionShip('scat', T)], shuffle: ['SHUFFLE', () => buildFactionShip('shuffle', T)], lowdown: ['LOWDOWN', () => buildFactionShip('lowdown', T)], hihat: ['HI-HAT gunboat', () => buildFactionShip('hihat', T)],
+ corvette: ['BACKBEAT corvette', () => buildCorvette('foe', T, f)], lance: ['RATTLETRAP destroyer', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['RATTLETRAP, wide', () => buildDestroyer('bastion', 'foe', T, f)], freighter: ['BOOTLEG freighter', () => buildFreighter('syndicate', T)] };
 const V = { front: [-0.62, 0.36, -0.8], rear: [0.62, 0.36, 0.8], side: [-1, 0.08, 0], top: [-0.01, 1, 0.02], below: [-0.6, -0.6, -0.7] };
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 window.sheet = (keys, views, w, h, cols) => {
