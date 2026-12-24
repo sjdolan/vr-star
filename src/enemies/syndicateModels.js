@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
-// syndicateModels.js - the Off-Beat Syndicate's own fighters: crooked hot rods, half 1930s getaway car, half brass band, bolted
-// together from whatever fell off somebody else's ship. Green neon under a brass horn for an engine. Each is shaped like its name:
-//   SCAT light        a loud little singer: an old stage microphone for a nose and one huge horn, off to one side
-//   SHUFFLE fighter   a sedan with a hand of cards for one wing and a stolen Sawtooth wing for the other
-//   LOWDOWN bomber    a low-slung bootlegger: sedan grille, fat mudguards over the guns, a tuba in the back, the barrel underneath
+// syndicateModels.js - the Off-Beat Syndicate's own fighters: fast smugglers' ships bolted together from whatever fell off somebody
+// else's. Spaceships first; under the patches they share a look: sharp mismatched hulls, green-lit cockpits, exposed side
+// exhausts, barred intakes, one engine always bigger than the others, green fire.
+//   SCAT light        a dart with an engine far too big for it, hung off one side
+//   SHUFFLE fighter   twin engines that don't match, one wing of overlapping scrap plates, the other sawn off a Sawtooth
+//   LOWDOWN bomber    a broad, low tanker with armoured gun pods, a glowing bomb canister underneath
 //
 // All the painted parts of a ship are ONE mesh with coloured corners and all the lit parts another, so a ship is 2 meshes + turrets.
 // accent = the team colour, on wingtips. Builders return { root, body, hullMats, turrets? } like shipModels.js.
@@ -102,37 +103,29 @@ const pipe = (pts, r, segs = 9, sides = 6) => new THREE.TubeGeometry(new THREE.C
 const flatShape = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; };
 
 // ---- parts they all share ----
-// The engine: a brass horn blowing green. (x, y, z) = the middle of its mouth, R = mouth radius, L = length forward from there
-function horn(K, x, y, z, R, L, rx = 0, ry = 0) {
-  const pr = [], N = 7; for (let i = 0; i <= N; i++) { const t = i / N; pr.push([R * (0.36 + 0.12 * t + 0.52 * t ** 5), -L + L * t]); }
-  K.add('brass', turned(pr, 18), x, y, z, rx, ry); K.add('brassIn', turned(pr.slice(3).map(([r, zz]) => [r * 0.96, zz + 0.01]), 18, true), x, y, z, rx, ry);
-  K.add('brass', torusZ(R, R * 0.07, 6, 24), x, y, z, rx, ry);
-  const at = new THREE.Vector3(0, 0, -L * 0.72).applyEuler(new THREE.Euler(rx, ry, 0));
-  K.add('dark', torusZ(R * 0.42, R * 0.09, 6, 16), x + at.x, y + at.y, z + at.z, rx, ry);
-  const fire = lamp(R * 0.7, 10, 18).scale(1, 1, 0.62).translate(0, 0, -R * 0.12);
-  K.neon(fire, (a, b, c) => { const d = Math.hypot(a, b) / R; return c < -R * 0.12 ? 0x2c7a1c : d < 0.2 ? 0xf6ffd0 : d < 0.4 ? 0xc8ff4a : d < 0.55 ? NEON : 0x4fb026; }, x, y, z, rx, ry);
+// The engine: a tapered nozzle in a heat-stained ring, blowing green. (x, y, z) = the middle of its mouth, R = radius, L = length forward from there
+function nozzle(K, x, y, z, R, L, paint = 'steel') {
+  K.add(paint, turned([[R * 0.86, -L], [R * 1.06, -L * 0.72], [R * 1.08, -L * 0.42], [R * 1.0, -R * 0.75]], 16), x, y, z);
+  K.add('dark', turned([[R * 1.0, -R * 0.75], [R * 1.02, -R * 0.55], [R * 0.84, 0]], 16), x, y, z); K.add('dark', turned([[R * 0.74, -R * 0.5], [R * 0.84, 0]], 16, true), x, y, z);
+  K.add('brass', torusZ(R * 1.06, R * 0.07, 4, 16), x, y, z - R * 0.72);
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 2 * PI; K.add('steel', new THREE.BoxGeometry(R * 0.3, R * 0.1, R * 0.62).rotateX(0.27).translate(0, R * 0.94, -R * 0.28), x, y, z, 0, 0, a); }
+  K.neon(lamp(R * 0.76, 10, 16).scale(1, 1, 0.55).translate(0, 0, -R * 0.14), (a, b, c) => { const d = Math.hypot(a, b) / R; return c < -R * 0.14 ? 0x2c7a1c : d < 0.24 ? 0xf6ffd0 : d < 0.46 ? 0xc8ff4a : d < 0.62 ? NEON : 0x4fb026; }, x, y, z);
 }
-// a 1930s radiator grille facing forward, w wide, h high, centred on (x, y), front at z
-function grille(K, x, y, z, w, h, bars, rx = 0) {
-  const sh = (k) => plate([[-w * 0.5 * k, h * 0.38 * k], [-w * 0.36 * k, h * 0.5 * k], [w * 0.36 * k, h * 0.5 * k], [w * 0.5 * k, h * 0.38 * k], [w * 0.38 * k, -h * 0.5 * k], [-w * 0.38 * k, -h * 0.5 * k]], 0.22, 0.04).rotateX(-PI / 2);
-  K.add('brass', sh(1), x, y, z + 0.1, rx); K.add('dark', sh(0.84), x, y, z - 0.02, rx);
-  for (let i = 0; i < bars; i++) { const t = bars === 1 ? 0 : i / (bars - 1) * 2 - 1; K.add('cream', rbox(w * 0.045, h * (0.8 - Math.abs(t) * 0.1), 0.1, 0.02), x + t * w * 0.3, y, z - 0.18, rx, 0, -t * 0.12); }
+// a round air intake at the front of an engine
+function intake(K, x, y, z, R) { K.add('dark', turned([[R, 0], [R * 0.35, R * 0.6], [0.01, R * 0.35]], 14, true), x, y, z); K.add('dark', torusZ(R * 1.02, R * 0.13, 4, 16), x, y, z); }
+// a barred intake facing forward, w wide, h high, centred on (x, y), front at z
+function scoop(K, x, y, z, w, h, bars) {
+  const sh = (k, y0) => loft([[0, [[0, h * 0.5 * k], [w * 0.5 * k, h * 0.36 * k], [w * 0.4 * k, -h * 0.5 * k], [0, -h * 0.5 * k]]], [y0, [[0, h * 0.5 * k], [w * 0.5 * k, h * 0.36 * k], [w * 0.4 * k, -h * 0.5 * k], [0, -h * 0.5 * k]]]]);
+  K.add('steel', sh(1, 0.5), x, y, z); K.add('dark', sh(0.82, 0.3), x, y, z - 0.03);
+  for (let i = 0; i < bars; i++) { const t = bars === 1 ? 0 : i / (bars - 1) * 2 - 1; K.add('steel', rbox(w * 0.05, h * 0.78, 0.08), x + t * w * 0.28, y, z - 0.05); }
 }
-function headlight(K, x, y, z, r, colour, key = 'brass') {
-  K.add(key, turned([[0.01, r * 1.7], [r * 0.6, r * 1.3], [r * 0.95, r * 0.5], [r * 1.05, 0]], 14), x, y, z); K.add('dark', torusZ(r, r * 0.16, 6, 14), x, y, z);
-  K.neon(lamp(r * 0.95, 6).scale(1, 1, 0.4), (a, b) => (Math.hypot(a, b) < r * 0.5 ? 0xfffbe0 : colour), x, y, z);
-}
-// a car cab: windows lit green from inside, held by pillars, under a rounded roof. rows as car(): [z, half width, height]
-function cab(K, x, y, z, w, h, L, paint) {
-  const half = (ww, y0, y1) => [[0, y1], [ww * 0.9, y1], [ww, y0], [0, y0]];
-  K.neon(loft([[-L * 0.5, half(w * 0.86, 0, 0.05)], [-L * 0.24, half(w * 0.86, 0, h * 0.8)], [L * 0.36, half(w * 0.88, 0, h * 0.8)], [L * 0.5, half(w * 0.8, 0, h * 0.5)]]),
-    (a, b, c) => (b > h * 0.52 ? 0x14402c : b > h * 0.3 ? 0x2f8a2c : NEON), x, y, z);
-  K.add(paint, loft([[-L * 0.3, [[0, h * 0.94], [w * 0.7, h * 0.92], [w * 0.92, h * 0.76], [0, h * 0.74]]], [-L * 0.05, [[0, h * 1.14], [w * 0.62, h * 1.1], [w * 0.95, h * 0.78], [0, h * 0.74]]],
-    [L * 0.32, [[0, h * 1.08], [w * 0.6, h * 1.02], [w * 0.95, h * 0.76], [0, h * 0.74]]], [L * 0.54, [[0, h * 0.5], [w * 0.5, h * 0.46], [w * 0.88, h * 0.3], [0, 0]]]]), x, y, z);
-  const slope = Math.atan2(h * 0.78, L * 0.26), len = Math.hypot(h * 0.78, L * 0.26);
-  for (const s of [-0.86, 0, 0.86]) K.add('dark', rbox(0.1, 0.1, len, 0.02), x + s * w * 0.95, y + h * 0.42, z - L * 0.37, -slope);
-  for (const s of [-1, 1]) for (const zz of [-0.22, 0.1, 0.38]) K.add('dark', rbox(0.1, h * 0.84, 0.13, 0.02), x + s * w * 0.87, y + h * 0.4, z + L * zz, 0, 0, s * 0.06);
-  K.add('dark', loft([[-L * 0.54, half(w * 0.92, -0.1, 0.06)], [L * 0.54, half(w * 0.92, -0.1, 0.06)]]), x, y, z);
+// a faceted cockpit lit green from inside. rows = [[z, half width, height], ...] standing on y = 0
+function cockpit(K, x, y, z, rows, frames, paint = 'dark') {
+  const half = (w, h) => [[0, h], [w * 0.55, h * 0.88], [w * 0.92, h * 0.45], [w, 0], [0, -0.1]], top = Math.max(...rows.map((r) => r[2]));
+  K.neon(loft(rows.map(([zz, w, h]) => [zz, half(w, h)])), (a, b) => (b > top * 0.62 ? 0x123a28 : b > top * 0.3 ? 0x2f8a2c : NEON), x, y, z);
+  const at = (zz) => { let i = 0; while (i < rows.length - 2 && zz > rows[i + 1][0]) i++; const t = (zz - rows[i][0]) / (rows[i + 1][0] - rows[i][0]); return [1, 2].map((k) => rows[i][k] + t * (rows[i + 1][k] - rows[i][k])); };
+  for (const zz of frames) { const [w, h] = at(zz); K.add(paint, loft([[zz - 0.09, half(w + 0.05, h + 0.06)], [zz + 0.09, half(w + 0.05, h + 0.06)]]), x, y, z); }
+  K.add(paint, loft(rows.map(([zz, w], i) => [zz + (i === 0 ? -0.14 : i === rows.length - 1 ? 0.14 : 0), [[0, 0.06], [w + 0.12, 0.06], [w + 0.2, -0.2], [0, -0.2]]])), x, y, z);
 }
 function gun(K, x, y, z, r, L) { K.add('dark', cylZ(r, r * 1.15, L, 8), x, y, z + L / 2); K.add('brass', turned([[r * 1.2, 0.7], [r * 1.25, 0.25], [r * 2.1, 0]], 10), x, y, z); K.add('dark', cylZ(r * 1.9, r * 1.9, 0.06, 10), x, y, z + 0.04); }
 // hazard stripes painted across a flat panel lying on the wing (x0..x1 by z0..z1 at height y)
@@ -142,148 +135,115 @@ function hazard(K, x0, x1, z0, z1, y, n) {
 }
 // a neon tube on a bent wire
 const tube = (K, pts, r = 0.06, colour = NEON) => K.neon(pipe(pts, r, 12, 5), colour);
-const SUITS = {
-  diamond: flatShape([[0, 0.62], [0.42, 0], [0, -0.62], [-0.42, 0]]),
-  spade: flatShape([[0, 0.62], [0.24, 0.26], [0.48, 0.0], [0.44, -0.24], [0.2, -0.28], [0.07, -0.18], [0.2, -0.58], [-0.2, -0.58], [-0.07, -0.18], [-0.2, -0.28], [-0.44, -0.24], [-0.48, 0.0], [-0.24, 0.26]]),
-  heart: flatShape([[0, -0.6], [0.44, -0.02], [0.48, 0.28], [0.3, 0.48], [0.1, 0.44], [0, 0.26], [-0.1, 0.44], [-0.3, 0.48], [-0.48, 0.28], [-0.44, -0.02]]),
-};
-
 const fighterTurrets = (out, defs) => mountTurrets(out.body, out.M, ZERO, defs.map((d) => ({ dmg: 0.5, rules: { elMin: -8, elMax: 90, cones: [[0, 0, -1, 32]] }, ...d })));
 
-// ---- SCAT: a stage microphone with an engine. One huge horn off to the right, everything else hung on the left to balance it ----
+// a hull station with a flat top (wt wide at yt), a hard edge (w wide at ym) and a flat belly (wb wide at yb)
+const st = (z, wt, w, wb, yt, ym, yb) => [z, [[0, yt], [wt, yt], [w, ym + (yt - ym) * 0.2], [w, ym], [wb, yb], [0, yb]]];
+// hot-rod exhausts out of one flank
+function exhausts(K, s, n, x, y, z, k = 1) {
+  for (let i = 0; i < n; i++) { const zz = z + i * 0.62 * k; K.add('brass', pipe([[s * x, y, zz], [s * (x + 0.4 * k), y, zz + 0.12 * k], [s * (x + 0.5 * k), y - 0.12 * k, zz + 0.6 * k], [s * (x + 0.5 * k), y - 0.14 * k, zz + 1.4 * k]], 0.12 * k, 6, 5)); K.neon(new THREE.SphereGeometry(0.1 * k, 5, 3), NEON, s * (x + 0.5 * k), y - 0.14 * k, zz + 1.42 * k); }
+}
+
+// ---- SCAT: a dart with an engine far too big for it, hung off the right side ----
 export function buildScat(accent) {
   const K = kit(accent), { add, neon } = K;
-  // the microphone: a ribbed chrome capsule in a brass band
-  add('dark', turned([[0.01, -6.7], [0.5, -6.55], [0.78, -6.1], [0.84, -5.4], [0.76, -4.7], [0.5, -4.3]], 16));
-  for (let i = 0; i < 6; i++) { const a = i / 6 * PI; add('steel', new THREE.TorusGeometry(1, 0.075, 4, 18).rotateY(PI / 2).scale(1, 0.88, 1.22), 0, 0, -5.5, 0, 0, a); }
-  add('brass', torusZ(0.88, 0.13, 6, 20), 0, 0, -5.5); for (const [r, z] of [[0.62, -6.38], [0.83, -5.98], [0.84, -5.0], [0.66, -4.6]]) add('steel', torusZ(r, 0.07, 4, 16), 0, 0, z);
-  add('brass', turned([[0.85, -4.75], [0.72, -4.4], [0.62, -3.9], [0.8, -3.6]], 16));
-  // body: a turquoise hot-rod shell with a rusty tail welded on
-  add('teal', loft([car(-3.9, 0.62, -0.5, 0.42, 0.25), car(-2.6, 0.92, -0.7, 0.62, 0.3), car(-0.4, 1.05, -0.75, 0.72, 0.3), car(0.9, 1.0, -0.75, 0.7, 0.3)]));
-  add('dark', loft([car(0.86, 1.08, -0.82, 0.78, 0.3), car(1.12, 1.08, -0.82, 0.78, 0.3)]));
-  add('rust', loft([car(1.1, 0.98, -0.75, 0.68, 0.3), car(3.4, 0.8, -0.6, 0.6, 0.25), car(4.7, 0.45, -0.35, 0.4, 0.15)]), 0, 0.02, 0);
-  add('yellow', rbox(0.05, 0.5, 1.2, 0.02), -1.05, 0.0, -0.6); add('steel', rbox(0.9, 0.06, 1.2, 0.02), -0.2, 0.68, 2.2, -0.05, 0.25);
-  cab(K, -0.1, 0.62, -1.5, 0.92, 1.0, 2.9, 'maroon');
-  // the horn, and the valves and pipework feeding it
-  add('dark', cylZ(0.72, 0.6, 1.0, 14), 1.35, 0.1, -0.5); add('steel', turned([[0.55, -1.15], [0.8, -0.95], [0.8, -0.65]], 16), 1.35, 0.1, 0.0);
-  neon(new THREE.CircleGeometry(0.5, 16), 0x2f8a2c, 1.35, 0.1, -1.02);
-  add('rust', cylZ(0.74, 0.7, 1.9, 14), 1.35, 0.1, 0.8);
-  horn(K, 1.35, 0.1, 5.7, 1.5, 4.4);
-  for (let i = 0; i < 3; i++) { add('brass', new THREE.CylinderGeometry(0.17, 0.17, 0.9, 10), 1.35, 0.95, 0.4 + i * 0.5); add('cream', new THREE.CylinderGeometry(0.13, 0.13, 0.14, 10), 1.35, 1.46 - (i === 1 ? 0.12 : 0), 0.4 + i * 0.5); }
-  // left: a plank wing with hazard paint and a gun on its end. right: a clean swept wing, lifted off an Authority ship
-  add('rust', plate([[0.8, -0.9], [4.1, -0.6], [4.1, 0.8], [0.8, 1.3]], 0.17, 0.04), 0, -0.15, 0, 0, 0, 0.05, -1, 1, 1);
-  hazard(K, -3.7, -1.5, -0.55, 0.75, -0.0, 4); add('dark', rbox(0.25, 0.4, 2.0, 0.05), -4.2, -0.3, 0.1); gun(K, -4.2, -0.5, -3.2, 0.11, 2.9);
-  neon(rbox(0.12, 0.2, 1.7, 0.02), 'team', -4.38, -0.26, 0.15);
-  add('white', plate([[1.9, 0.0], [4.5, 2.5], [4.5, 3.6], [1.9, 2.4]], 0.18, 0.04), 0, -0.1, 0, 0, 0, 0.12);
-  add('navy', plate([[2.3, 0.6], [4.3, 2.55], [4.3, 2.9], [2.3, 1.1]], 0.24, 0.01), 0, -0.1, 0, 0, 0, 0.12); neon(rbox(0.14, 0.2, 1.2, 0.02), 'team', 4.52, 0.44, 3.05, 0, 0, 0.12);
-  gun(K, 0.95, -0.75, -4.4, 0.11, 3.4); add('dark', rbox(0.35, 0.3, 1.4, 0.05), 0.9, -0.66, -1.4);
-  // a jerrycan strapped underneath, and a little second pipe
-  add('yellow', cylZ(0.42, 0.42, 2.4, 12), -0.8, -1.05, 0.5); for (const z of [-0.2, 1.2]) add('dark', torusZ(0.44, 0.06, 5, 14), -0.8, -1.05, z);
-  add('brass', pipe([[-0.9, 0.1, 1.4], [-1.5, 0.1, 1.9], [-1.55, 0.1, 2.8], [-1.5, 0.15, 4.4]], 0.2)); neon(new THREE.SphereGeometry(0.17, 8, 6), NEON, -1.5, 0.15, 4.42);
-  // the crooked tail fin, with a neon quaver on it
-  add('maroon', plate([[0, 0], [2.3, 1.5], [2.3, 2.5], [0, 2.2]], 0.14, 0.04), -0.45, 0.55, 2.3, 0, 0, PI / 2 + 0.14);
-  tube(K, [[-0.72, 1.35, 3.3], [-0.84, 2.0, 3.45], [-0.95, 2.6, 3.6]], 0.05); tube(K, [[-0.95, 2.6, 3.6], [-0.92, 2.42, 3.95], [-0.86, 2.12, 4.05]], 0.05); neon(new THREE.SphereGeometry(0.2, 10, 8), NEON, -0.7, 1.32, 3.15, 0, 0, 0, 0.4, 0.8, 1);
-  tube(K, [[-1.08, 0.3, -3.0], [-1.12, 0.32, -1.6], [-1.1, 0.3, 0.7]], 0.045);
-  add('dark', rbox(0.05, 1.5, 0.05, 0.01), 0.3, 1.3, 1.6, 0, 0, -0.35);
+  add('dark', loft([st(-7.0, 0.05, 0.12, 0.06, -0.12, -0.2, -0.28), st(-5.9, 0.2, 0.42, 0.2, 0.06, -0.18, -0.42)]));
+  add('teal', loft([st(-5.95, 0.2, 0.42, 0.2, 0.06, -0.18, -0.42), st(-3.6, 0.5, 0.92, 0.45, 0.42, -0.12, -0.62), st(-0.4, 0.7, 1.18, 0.6, 0.62, -0.08, -0.72), st(0.9, 0.7, 1.12, 0.6, 0.62, -0.08, -0.72)]));
+  add('dark', loft([st(0.84, 0.76, 1.2, 0.66, 0.69, -0.08, -0.79), st(1.1, 0.76, 1.2, 0.66, 0.69, -0.08, -0.79)]));
+  add('rust', loft([st(1.08, 0.7, 1.1, 0.6, 0.62, -0.08, -0.7), st(3.4, 0.6, 0.9, 0.5, 0.55, -0.05, -0.55), st(4.7, 0.35, 0.55, 0.3, 0.35, 0, -0.35)]));
+  cockpit(K, 0, 0.42, 0, [[-4.1, 0.2, -0.05], [-3.2, 0.52, 0.42], [-2.0, 0.62, 0.72], [-0.7, 0.56, 0.62], [0.5, 0.3, 0.24]], [-3.1, -1.9, -0.7]);
+  // patches, an exposed bay with pipework, side exhausts
+  add('rust', rbox(0.06, 0.42, 1.3), -1.0, -0.16, -2.2, 0, 0.1, -0.25); add('steel', rbox(0.9, 0.08, 1.1), -0.25, 0.63, 2.0, -0.03, 0.25); add('yellow', rbox(0.7, 0.06, 0.24), -0.2, 0.6, 3.1, -0.06);
+  exhausts(K, -1, 3, 0.95, 0.12, 0.4);
+  // the big engine, on a strut
+  add('dark', rbox(1.0, 0.5, 2.4, 0.08), 1.25, 0.1, 1.6);
+  add('steel', turned([[0.72, -1.3], [0.98, -0.9], [1.05, 0.4]], 16), 1.95, 0.2, 0); add('rust', turned([[1.05, 0.4], [1.1, 1.0], [1.08, 2.4]], 16), 1.95, 0.2, 0); intake(K, 1.95, 0.2, -1.32, 0.72);
+  for (const z of [0.4, 2.35]) add('dark', torusZ(1.07, 0.09, 4, 16), 1.95, 0.2, z); add('yellow', torusZ(1.09, 0.07, 4, 16), 1.95, 0.2, 0.75);
+  nozzle(K, 1.95, 0.2, 5.3, 1.1, 3.0); nozzle(K, -0.55, 0.05, 5.1, 0.36, 1.2);
+  add('brass', pipe([[1.1, 0.75, -0.1], [1.35, 1.25, 0.6], [1.7, 1.35, 1.6], [1.9, 1.2, 2.6]], 0.13)); add('brass', pipe([[0.8, 0.65, 0.4], [1.0, 1.2, 1.1], [1.35, 1.3, 2.0], [1.6, 1.15, 2.7]], 0.1));
+  // left: a long home-made wing with hazard paint. right: a clean swept wing, lifted off an Authority ship
+  add('rust', plate([[0.9, -1.4], [4.5, 1.0], [4.5, 2.1], [0.9, 2.2]], 0.16, 0.04), 0, -0.12, 0, 0, 0, 0.06, -1, 1, 1); add('steel', plate([[1.6, -0.5], [2.9, 0.37], [2.7, 1.5], [1.5, 1.3]], 0.24, 0.01), 0, -0.12, 0, 0, 0, 0.06, -1, 1, 1);
+  for (let i = 0; i < 3; i++) add('yellow', plate([[3.2 + i * 0.4, 0.3 + i * 0.27], [3.42 + i * 0.4, 0.45 + i * 0.27], [3.42 + i * 0.4, 2.0], [3.2 + i * 0.4, 2.0]], 0.26, 0.005), 0, -0.12, 0, 0, 0, 0.06, -1, 1, 1);
+  neon(rbox(0.13, 0.2, 1.2), 'team', -4.55, -0.4, 1.55); add('dark', rbox(0.3, 0.34, 2.2, 0.05), -3.0, -0.45, 0.6); gun(K, -3.0, -0.5, -3.0, 0.1, 3.0);
+  add('white', plate([[2.9, 0.4], [5.0, 2.7], [5.0, 3.6], [2.9, 2.5]], 0.17, 0.04), 0, 0, 0, 0, 0, 0.1); add('navy', plate([[3.1, 0.85], [4.85, 2.75], [4.85, 3.05], [3.1, 1.3]], 0.27, 0.005), 0, 0, 0, 0, 0, 0.1); neon(rbox(0.13, 0.2, 1.0), 'team', 5.02, 0.5, 3.12, 0, 0, 0.1);
+  gun(K, 0.85, -0.72, -4.6, 0.1, 3.4); add('dark', rbox(0.32, 0.3, 1.5), 0.82, -0.64, -1.5);
+  // tail fin, leaning, with a lit edge; a strapped-on fuel pod
+  add('maroon', plate([[0, 0], [2.1, 2.0], [2.1, 2.9], [0.8, 2.6], [0, 2.4]], 0.13, 0.04), -0.5, 0.5, 2.2, 0, 0, PI / 2 + 0.2); neon(rbox(0.05, 0.05, 2.3).rotateX(-0.76), NEON, -0.71, 1.55, 3.12, 0, 0, 0.2);
+  add('steel', turned([[0.05, -1.5], [0.32, -1.0], [0.36, 0.8], [0.2, 1.3]], 12), -0.75, -0.95, 0.9); for (const z of [0.1, 1.4]) add('yellow', torusZ(0.36, 0.05, 4, 12), -0.75, -0.95, z);
+  add('dark', rbox(0.05, 1.1, 0.05), 0.2, 1.05, 1.5, 0, 0, -0.3);
   return K.finish();
 }
 
-// ---- SHUFFLE: a getaway car between two engines that don't match, a hand of cards for one wing, somebody else's wing for the other ----
+// ---- SHUFFLE: twin engines that don't match, a wing of overlapping scrap plates, and another sawn off a Sawtooth ----
 export function buildShuffle(accent) {
   const K = kit(accent), { add, neon } = K;
-  // bonnet, cabin, boot
-  add('maroon', loft([car(-7.6, 0.8, -0.75, 0.55, 0.3), car(-6.6, 0.98, -0.9, 0.72, 0.35), car(-3.4, 1.3, -0.95, 0.85, 0.4)]));
-  add('dark', loft([car(-3.45, 1.4, -1.02, 0.92, 0.4), car(-3.2, 1.4, -1.02, 0.92, 0.4)]));
-  add('rust', loft([car(-3.2, 1.36, -1.0, 0.88, 0.35), car(1.0, 1.4, -1.05, 0.95, 0.35), car(3.8, 1.25, -0.95, 0.9, 0.35), car(5.2, 0.8, -0.6, 0.6, 0.3)]));
-  grille(K, 0, -0.1, -7.72, 1.7, 1.55, 5);
-  headlight(K, -1.15, 0.2, -7.05, 0.42, AMBER); headlight(K, 1.12, 0.12, -7.1, 0.34, NEON, 'steel');
-  add('brass', rbox(0.07, 0.1, 3.6, 0.02), 0, 0.76, -5.1, -0.075); add('steel', rbox(2.5, 0.22, 0.24, 0.06), 0, -0.98, -7.75, 0, 0, 0.05);   // bonnet line, a bent bumper
-  cab(K, 0, 0.86, -2.0, 1.22, 1.35, 3.9, 'maroon');
-  // hot-rod exhausts out of both sides of the bonnet
-  for (const s of [-1, 1]) for (let i = 0; i < (s < 0 ? 4 : 3); i++) {
-    const z = -6.0 + i * 0.62; add('brass', pipe([[s * 0.9, 0.35, z], [s * 1.45, 0.3, z + 0.1], [s * 1.6, -0.1, z + 0.6], [s * 1.62, -0.3 - i * 0.02, z + 1.7]], 0.13, 6, 5)); neon(new THREE.SphereGeometry(0.11, 5, 3), NEON, s * 1.62, -0.31 - i * 0.02, z + 1.72);
-  }
-  add('steel', rbox(1.1, 0.08, 1.4, 0.02), 0.7, 0.98, 1.0, 0, 0.2, -0.04); add('bone', rbox(0.08, 1.0, 1.9, 0.02), 1.4, -0.05, 1.7, 0.07); add('gold', rbox(0.1, 0.14, 1.9, 0.02), 1.41, 0.42, 1.67, 0.07);
-  // struts out to the engines
-  add('dark', plate([[-3.6, -0.3], [3.6, -0.6], [3.6, 1.7], [-3.6, 1.5]], 0.42, 0.06), 0, -0.1, 0.4);
-  // left: a clean Authority engine, stripes and all, already dented and patched
-  add('white', turned([[0.6, -3.2], [0.8, -2.6], [0.82, 1.5], [0.66, 4.0]], 16), -3.6, 0, 0.4); add('navy', turned([[0.835, -1.6], [0.84, -1.0]], 16), -3.6, 0, 0.4); add('navy', turned([[0.835, 0.6], [0.84, 0.95]], 16), -3.6, 0, 0.4);
-  add('dark', torusZ(0.62, 0.12, 6, 16), -3.6, 0, -2.8); add('dark', cylZ(0.5, 0.58, 0.8, 12), -3.6, 0, -2.4); add('rust', rbox(0.9, 0.08, 1.2, 0.02), -3.75, 0.82, 0.3, 0, 0.3);
-  horn(K, -3.6, 0, 6.0, 0.95, 2.4);
-  // right: the big one, home made
-  add('steel', turned([[0.75, -3.4], [1.0, -2.9], [1.02, 0.4]], 16), 3.6, 0, 0.4); add('rust', turned([[1.02, 0.4], [0.98, 1.2], [0.72, 2.9]], 16), 3.6, 0, 0.4);
-  for (const z of [-2.2, 0.8]) add('yellow', torusZ(1.03, 0.11, 6, 18), 3.6, 0, z);
-  add('dark', turned([[0.72, 0], [0.2, 0.5], [0.01, 0.5]], 14, true), 3.6, 0, -3.0); add('dark', torusZ(0.78, 0.12, 6, 16), 3.6, 0, -3.0);
-  horn(K, 3.6, 0, 6.6, 1.35, 3.6);
-  gun(K, -3.6, -1.05, -5.6, 0.13, 3.8); gun(K, 3.6, -1.25, -5.4, 0.16, 3.8); add('dark', rbox(0.4, 0.5, 2.0, 0.08), -3.6, -0.95, -1.2); add('dark', rbox(0.5, 0.5, 2.2, 0.08), 3.6, -1.1, -1.2);
-  // left wing: a hand of cards, fanned
-  const wC = 0.98, lC = 4.3, c = 0.22;
-  [['heart', RED], ['spade', INK], ['diamond', RED]].forEach(([suit, colour], i) => {   // front card first; each one behind sits higher and further back
-    const turn = -0.12 + i * 0.5, at = [-3.85, 0.1 + i * 0.1, 0.2 + i * 0.12, 0, turn, -0.04 - i * 0.24, 1, 1, 1];
-    const card = (o, t) => plate([[-lC - o, -wC + c], [-lC + c, -wC - o], [0.4, -wC - o], [0.4, wC + o], [-lC + c, wC + o], [-lC - o, wC - c]], t, 0.02);
-    add('dark', card(0.07, 0.07), ...at); add('cream', card(-0.03, 0.13), ...at);
-    const mark = (fx, fz, k) => { for (const yy of [0.1, -0.1]) neon(new THREE.ShapeGeometry(SUITS[suit]).scale(k, k, 1).rotateZ(PI / 2).rotateX(-PI / 2).translate(fx, yy, fz), colour, ...at); };
-    mark(-lC + 1.45, 0, 1.2); mark(-lC + 0.45, wC - 0.38, 0.42); mark(-lC + 0.45, -wC + 0.38, 0.42);
-    neon(rbox(0.12, 0.2, wC * 1.5, 0.02).translate(-lC - 0.1, 0, 0), 'team', ...at);
+  add('dark', loft([st(-8.2, 0.15, 0.32, 0.18, -0.2, -0.32, -0.46), st(-7.3, 0.32, 0.62, 0.34, -0.02, -0.28, -0.62)]));
+  add('maroon', loft([st(-7.35, 0.32, 0.62, 0.34, -0.02, -0.28, -0.62), st(-5.0, 0.7, 1.12, 0.62, 0.45, -0.18, -0.85), st(-3.2, 0.9, 1.4, 0.8, 0.72, -0.12, -0.98)]));
+  add('dark', loft([st(-3.25, 1.0, 1.5, 0.88, 0.8, -0.12, -1.06), st(-2.95, 1.0, 1.5, 0.88, 0.8, -0.12, -1.06)]));
+  add('rust', loft([st(-3.0, 0.94, 1.42, 0.82, 0.74, -0.12, -1.0), st(0.6, 1.1, 1.6, 0.95, 0.88, -0.08, -1.05), st(3.8, 1.05, 1.4, 0.85, 0.86, -0.05, -0.9), st(5.4, 0.6, 0.85, 0.5, 0.5, 0, -0.5)]));
+  cockpit(K, 0, 0.55, 0, [[-5.1, 0.28, -0.05], [-4.1, 0.66, 0.6], [-2.7, 0.8, 0.98], [-1.2, 0.72, 0.86], [0.3, 0.42, 0.35]], [-4.0, -2.6, -1.2]);
+  scoop(K, 0, -0.95, -4.4, 1.3, 0.75, 4); add('dark', loft([[-4.0, [[0, -0.7], [0.55, -0.72], [0.45, -1.28], [0, -1.28]]], [-1.2, [[0, -0.8], [0.5, -0.8], [0.3, -1.05], [0, -1.05]]]]));
+  exhausts(K, -1, 4, 1.1, 0.1, -4.6); exhausts(K, 1, 3, 1.1, 0.1, -4.6);
+  add('steel', rbox(1.2, 0.08, 1.4), 0.55, 0.92, 1.0, 0, 0.18, -0.03); add('bone', rbox(0.1, 0.5, 1.7), 1.42, 0.35, 2.2, 0.03, 0.06, 0.45); add('yellow', rbox(0.06, 0.4, 0.9), -1.52, -0.3, 0.6, 0, 0, 0.3);
+  add('dark', plate([[-3.6, -0.6], [3.6, -0.9], [3.6, 1.8], [-3.6, 1.4]], 0.36, 0.06), 0, -0.1, 0.4); add('rust', plate([[1.5, -1.1], [3.0, -0.8], [3.0, 1.2], [1.5, 1.6]], 0.46, 0.02), 0, -0.1, 0.4);
+  // left engine: slim, white, somebody's navy bands still on it. right engine: the big home-made one
+  add('white', turned([[0.62, -3.3], [0.82, -2.6], [0.85, 1.6], [0.72, 2.6]], 16), -3.6, 0, 0.4); for (const [a, z] of [[-1.5, -0.9], [0.8, 1.1]]) add('navy', turned([[0.87, a], [0.87, z]], 16), -3.6, 0, 0.4); intake(K, -3.6, 0, -2.92, 0.64);
+  add('rust', rbox(0.9, 0.08, 1.2), -3.7, 0.84, 0.3, 0, 0.3, 0.05); nozzle(K, -3.6, 0, 5.0, 0.78, 2.1, 'navy');
+  add('steel', turned([[0.85, -3.5], [1.12, -2.9], [1.15, 0.2]], 16), 3.6, 0, 0.4); add('rust', turned([[1.15, 0.2], [1.2, 0.8], [1.15, 2.2]], 16), 3.6, 0, 0.4); intake(K, 3.6, 0, -3.12, 0.87);
+  add('dark', torusZ(1.17, 0.1, 4, 16), 3.6, 0, 0.6); add('yellow', torusZ(1.16, 0.08, 4, 16), 3.6, 0, -1.9); nozzle(K, 3.6, 0, 5.9, 1.2, 3.4); nozzle(K, 0, -0.05, 6.1, 0.5, 1.4);
+  add('brass', pipe([[2.7, 0.6, -1.6], [2.75, 0.95, -0.6], [2.75, 0.95, 1.4], [2.95, 0.8, 2.4]], 0.12));
+  gun(K, -3.6, -1.1, -5.6, 0.13, 3.8); gun(K, 3.6, -1.4, -5.6, 0.16, 3.8); add('dark', rbox(0.4, 0.5, 2.2, 0.08), -3.6, -0.98, -1.0); add('dark', rbox(0.5, 0.55, 2.4, 0.08), 3.6, -1.28, -1.0);
+  // left wing: three scrap plates, overlapped like slates and swept back
+  [['rust', 3.9, -1.0, 0.0], ['steel', 3.5, 0.15, 0.13], ['maroon', 2.9, 1.25, 0.26]].forEach(([key, len, z, y], i) => {
+    const at = [-4.2, 0.02 - y, z, 0, 0, -0.03, -1, 1, 1], tip = 1.75 - i * 0.12;
+    add(key, plate([[0, -0.6], [len, tip - 0.45], [len, tip + 0.75], [0, 1.35]], 0.12, 0.04), ...at); neon(rbox(0.13, 0.18, 1.0), 'team', -4.2 - len - 0.04, 0.12 - y, z + tip + 0.15);
   });
-  // right wing: sawn off a Sawtooth, its stripes painted over with hazard yellow
-  add('violet', plate([[4.3, -1.3], [7.7, 1.1], [7.7, 2.6], [6.9, 2.0], [6.9, 3.0], [6.1, 2.3], [6.1, 3.3], [5.2, 2.5], [4.3, 2.6]], 0.2, 0.05), 0, 0, 0, 0, 0, 0.07);
-  for (let i = 0; i < 4; i++) add('yellow', plate([[4.9 + i * 0.62, -0.35 + i * 0.44], [5.2 + i * 0.62, -0.14 + i * 0.44], [5.2 + i * 0.62, 1.5 + i * 0.16], [4.9 + i * 0.62, 1.5 + i * 0.16]], 0.36, 0.01), 0, 0, 0, 0, 0, 0.07);
-  neon(rbox(0.13, 0.2, 1.4, 0.02), 'team', 7.75, 0.55, 1.85, 0, 0, 0.07);
-  // tail fins that never met before
-  add('white', plate([[0, 0], [2.4, 1.3], [2.4, 2.2], [0, 2.1]], 0.14, 0.04), -3.6, 0.6, 2.2, 0, 0, PI / 2 + 0.1); add('navy', plate([[1.5, 0.8], [2.0, 1.1], [2.0, 2.22], [1.5, 2.2]], 0.2, 0.01), -3.6, 0.6, 2.2, 0, 0, PI / 2 + 0.1);
-  add('rust', plate([[0, 0], [1.5, 0.3], [1.9, 1.0], [1.7, 2.4], [0, 2.4]], 0.16, 0.04), 3.6, 0.85, 1.6, 0, 0, PI / 2 - 0.16);
-  tube(K, [[-1.45, 0.3, -3.0], [-1.5, 0.32, -0.6], [-1.42, 0.3, 3.6]], 0.05); tube(K, [[1.45, 0.62, -3.0], [1.5, 0.6, -0.6], [1.42, 0.62, 3.6]], 0.05);
-  // the boot: a turret bolted through the lid
-  add('steel', rbox(1.8, 0.5, 1.8, 0.1), 0, 1.05, 2.8, 0, 0.12); add('yellow', rbox(1.9, 0.12, 0.3, 0.03), 0, 1.22, 1.85, 0, 0.12);
+  // right wing: sawn off a Sawtooth, hazard tape over its stripes
+  add('violet', plate([[4.5, -1.6], [8.0, 1.0], [8.0, 2.5], [7.2, 1.95], [7.2, 2.95], [6.4, 2.3], [6.4, 3.3], [5.5, 2.5], [4.5, 2.6]], 0.2, 0.05), 0, 0, 0, 0, 0, 0.05); add('dark', plate([[4.5, -1.65], [4.95, -1.3], [4.95, 2.65], [4.5, 2.65]], 0.34, 0.02), 0, 0, 0, 0, 0, 0.05);
+  for (let i = 0; i < 2; i++) add('yellow', plate([[5.5 + i * 0.7, -0.55 + i * 0.52], [5.78 + i * 0.7, -0.35 + i * 0.52], [5.78 + i * 0.7, 1.9], [5.5 + i * 0.7, 1.9]], 0.33, 0.005), 0, 0, 0, 0, 0, 0.05);
+  neon(rbox(0.13, 0.22, 1.4), 'team', 8.06, 0.4, 1.75, 0, 0, 0.05);
+  add('white', plate([[0, 0], [2.3, 1.7], [2.3, 2.6], [0, 2.3]], 0.14, 0.04), -3.6, 0.7, 1.4, 0, 0, PI / 2 + 0.16); add('navy', plate([[1.5, 1.2], [1.9, 1.5], [1.9, 2.5], [1.5, 2.46]], 0.24, 0.005), -3.6, 0.7, 1.4, 0, 0, PI / 2 + 0.16);
+  add('rust', plate([[0, 0], [1.6, 1.1], [1.9, 2.6], [0, 2.7]], 0.16, 0.04), 3.6, 1.05, 1.0, 0, 0, PI / 2 - 0.2);
+  tube(K, [[-1.5, 0.32, -2.8], [-1.64, 0.36, 0.6], [-1.42, 0.36, 3.7]], 0.045);
+  add('steel', rbox(1.8, 0.5, 1.8, 0.1), 0, 1.0, 2.8, 0, 0.12); add('yellow', rbox(1.9, 0.1, 0.26), 0, 1.18, 1.85, 0, 0.12);
   const out = K.finish();
   out.turrets = fighterTurrets(out, [{ id: 'tail', label: 'TAIL', mount: 'top', pos: [0, 1.3, 2.8], scale: 0.42 }]);
   return out;
 }
 
-// ---- LOWDOWN: a bootlegger's low rider. A fat tank behind a sedan face, mudguards over the guns, a tuba in the back and the barrel underneath ----
+// ---- LOWDOWN: a broad, low armoured tanker. Gun pods on stub wings, one huge engine and two small ones, a glowing bomb canister underneath ----
 export function buildLowdown(accent) {
   const K = kit(accent), { add, neon } = K;
-  // the tank
-  add('rust', turned([[1.75, -4.6], [2.1, -3.9], [2.2, -1.5], [2.2, 3.2], [2.0, 4.8], [1.4, 5.8], [0.01, 5.9]], 20), 0, 0, 0, 0, 0, 0, 1.12, 0.92, 1);
-  for (const z of [-2.6, 0.2, 3.0]) add('yellow', torusZ(2.22, 0.17, 6, 24), 0, 0, z, 0, 0, 0, 1.12, 0.92, 1);
-  // the face: a long low bonnet with a big grille, bug eyes and a bumper
-  add('maroon', loft([car(-8.3, 1.15, -1.25, 0.75, 0.4), car(-7.2, 1.45, -1.45, 1.0, 0.5), car(-4.6, 1.95, -1.6, 1.35, 0.6), car(-3.6, 2.05, -1.6, 1.45, 0.6)]));
-  add('dark', loft([car(-4.0, 2.14, -1.7, 1.52, 0.6), car(-3.65, 2.2, -1.75, 1.58, 0.6)]));
-  grille(K, 0, -0.2, -8.42, 2.4, 2.1, 7); add('steel', rbox(4.4, 0.3, 0.32, 0.08), 0, -1.4, -8.4, 0, 0, -0.03); for (const s of [-1, 1]) add('steel', rbox(0.22, 0.75, 0.3, 0.06), s * 0.8, -1.3, -8.55);
-  headlight(K, -1.72, 0.35, -7.5, 0.56, AMBER); headlight(K, 1.72, 0.35, -7.5, 0.56, AMBER);
-  add('brass', rbox(0.1, 0.14, 3.6, 0.03), 0, 1.12, -6.2, -0.13);
-  cab(K, 0, 1.4, -3.2, 1.7, 1.45, 4.0, 'maroon');
-  // mudguards: long teardrops over the guns, one of them off another car
+  add('dark', loft([st(-8.7, 0.7, 1.0, 0.75, -0.15, -0.45, -0.85), st(-7.7, 1.1, 1.5, 1.05, 0.2, -0.35, -1.15)]));
+  add('maroon', loft([st(-7.75, 1.1, 1.5, 1.05, 0.2, -0.35, -1.15), st(-5.6, 1.5, 2.1, 1.4, 0.95, -0.25, -1.5), st(-3.4, 1.8, 2.5, 1.6, 1.45, -0.2, -1.7)]));
+  add('dark', loft([st(-3.5, 1.9, 2.62, 1.7, 1.55, -0.2, -1.8), st(-3.1, 1.9, 2.62, 1.7, 1.55, -0.2, -1.8)]));
+  add('rust', loft([st(-3.2, 1.8, 2.5, 1.6, 1.45, -0.2, -1.7), st(0.5, 1.9, 2.65, 1.7, 1.6, -0.2, -1.8), st(4.2, 1.7, 2.35, 1.5, 1.4, -0.15, -1.6), st(6.2, 1.1, 1.6, 1.0, 0.9, -0.1, -1.1)]));
+  for (const z of [0.0, 3.4]) { const k = z ? 0.93 : 1.0; add('yellow', loft([st(z, 1.94 * k, 2.72 * k, 1.75 * k, 1.66 * k, -0.2, -1.86 * k), st(z + 0.3, 1.94 * k, 2.72 * k, 1.75 * k, 1.66 * k, -0.2, -1.86 * k)])); }
+  cockpit(K, 0, 0.95, 0, [[-6.0, 0.5, -0.1], [-4.9, 0.95, 0.72], [-3.6, 1.1, 1.15], [-2.0, 1.0, 1.1], [-0.6, 0.65, 0.62]], [-4.8, -3.5, -2.1]);
+  for (const s of [-1, 1]) scoop(K, s * 1.75, -0.35, -6.4, 1.0, 1.0, 3);
+  for (const s of [-1, 1]) add('dark', loft([st(-6.0, 0.35, 0.48, 0.35, 0.4, 0, -0.45), st(-3.6, 0.2, 0.4, 0.2, 0.3, 0, -0.35)]), s * 1.85, -0.35, 0);
+  exhausts(K, -1, 3, 2.3, 0.35, -2.4, 1.3); exhausts(K, 1, 3, 2.3, 0.35, -2.4, 1.3);
+  // armoured gun pods, one of them off another ship
   for (const s of [-1, 1]) {
-    const x = s * 5.0, y = s < 0 ? -0.75 : -0.35, key = s < 0 ? 'maroon' : 'teal';
-    add(s < 0 ? 'dark' : 'steel', plate([[1.8, -2.2], [5.2, -1.6], [5.2, 2.2], [1.8, 3.0]], 0.5, 0.06), 0, y * 0.5, 0, 0, 0, s < 0 ? 0.1 : 0.03, s, 1, 1);
-    const f = (z, w, t) => [z, [[0, t], [w * 0.6, t * 0.86], [w * 0.95, t * 0.45], [w, -0.35], [w * 0.8, -0.35], [0, -0.3]]];
-    add(key, loft([f(-3.6, 0.35, 0.1), f(-2.9, 0.85, 0.75), f(-1.4, 1.1, 1.15), f(0.6, 1.05, 1.0), f(2.8, 0.7, 0.5), f(4.6, 0.15, 0.02)]), x, y, 0);
-    add('dark', cylZ(0.62, 0.62, 3.0, 12), x, y - 0.4, -0.9); add('brass', torusZ(0.64, 0.1, 6, 14), x, y - 0.4, -2.4); gun(K, x, y - 0.4, -6.2, 0.22, 4.2);
-    neon(rbox(0.14, 0.26, 2.6, 0.03), 'team', x + s * 1.1, y - 0.12, -0.3); 
+    const x = s * 5.4, y = s < 0 ? -0.6 : -0.3, key = s < 0 ? 'maroon' : 'teal';
+    add(s < 0 ? 'rust' : 'steel', plate([[2.0, -2.0], [5.4, -0.9], [5.4, 2.4], [2.0, 3.4]], 0.45, 0.06), 0, y * 0.6, 0, 0, 0, s < 0 ? 0.07 : 0.02, s, 1, 1);
+    add(key, loft([st(-3.4, 0.3, 0.55, 0.35, 0.25, 0, -0.45), st(-1.8, 0.55, 0.95, 0.6, 0.62, 0, -0.75), st(1.8, 0.55, 0.95, 0.6, 0.62, 0, -0.75), st(4.0, 0.2, 0.4, 0.2, 0.3, 0, -0.3)]), x, y, 0);
+    add('dark', loft([st(-0.6, 0.58, 0.99, 0.63, 0.67, 0, -0.8), st(0.0, 0.58, 0.99, 0.63, 0.67, 0, -0.8)]), x, y, 0);
+    gun(K, x, y - 0.1, -6.8, 0.22, 3.6); neon(rbox(0.12, 0.26, 2.2), 'team', x + s * 0.97, y + 0.02, 1.2);
   }
-  // running boards full of exhaust
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const z = -7.0 + i * 0.75; add('brass', pipe([[s * 1.4, 0.3, z], [s * 2.15, 0.2, z + 0.15], [s * 2.45, -0.5, z + 0.7], [s * 2.55, -0.9, z + 2.0]], 0.17, 6, 5)); neon(new THREE.SphereGeometry(0.15, 5, 3), NEON, s * 2.55, -0.91, z + 2.03); }
-  // the tuba: a coil of brass on the tank's back feeding one enormous horn
-  horn(K, 0.75, 0.75, 8.4, 2.35, 4.6, -0.1);
-  add('brass', new THREE.TorusGeometry(1.35, 0.3, 6, 20), 2.5, 0.9, 2.2, 0, PI / 2 - 0.12, 0); add('brass', new THREE.TorusGeometry(0.85, 0.2, 5, 16), 2.72, 0.9, 2.2, 0, PI / 2 - 0.12, 0);
-  add('brass', pipe([[2.45, 2.2, 2.2], [2.0, 2.25, 3.0], [1.2, 1.7, 3.8], [0.8, 0.9, 4.6]], 0.3)); for (let i = 0; i < 3; i++) add('steel', new THREE.CylinderGeometry(0.17, 0.17, 1.2, 10), 2.72, 0.9, 1.75 + i * 0.45);
-  horn(K, -1.75, 0.6, 7.0, 0.85, 2.6, 0, -0.05); horn(K, -1.5, -1.1, 6.8, 1.0, 2.8);
-  // a chapel window it has no business owning
-  add('bone', rbox(0.2, 1.5, 2.2, 0.05), -2.42, 0.15, 1.6, 0.06); for (let i = 0; i < 2; i++) { const w = flatShape([[-0.3, -0.5], [0.3, -0.5], [0.3, 0.15], [0.17, 0.42], [0, 0.6], [-0.17, 0.42], [-0.3, 0.15]]); neon(new THREE.ShapeGeometry(w).rotateY(-PI / 2), i ? 0x2a48d8 : 0xe8a020, -2.54, 0.12, 1.15 + i * 0.9); }
-  add('steel', rbox(1.6, 0.1, 1.8, 0.03), -1.35, 1.65, 3.9, 0.12, 0.2, 0.5);
-  // the goods: a moonshine barrel full of something green
-  add('dark', rbox(1.7, 0.5, 5.2, 0.1), 0, -2.05, 0.2);
-  const zB = 0.2, yB = -2.85; add('rust', turned([[0.62, -1.7], [0.82, -0.8], [0.88, 0], [0.82, 0.8], [0.62, 1.7]], 16), 0, yB, zB); for (const [z, r] of [[-1.3, 0.74], [-0.45, 0.87], [0.45, 0.87], [1.3, 0.74]]) add('steel', torusZ(r, 0.08, 5, 18), 0, yB, zB + z);
-  neon(lamp(0.6, 6).scale(1, 1, 0.45), (a, b) => (Math.hypot(a, b) < 0.28 ? 0xf6ffd0 : NEON), 0, yB, zB - 1.7); neon(new THREE.CircleGeometry(0.6, 14), NEON, 0, yB, zB + 1.72);
-  // the speakeasy sign: a neon arrow pointing down
-  const arrow = [[-0.42, 1.5], [0.42, 1.5], [0.42, 0.2], [1.0, 0.2], [0, -1.15], [-1.0, 0.2], [-0.42, 0.2]], sx = -0.95, sy = 3.75, sz = 4.2;
-  add('dark', plate(arrow.map(([a, b]) => [a * 1.18, b * 1.14]), 0.16, 0.04).rotateX(-PI / 2).rotateY(PI / 2), sx, sy, sz, 0, 0, 0.09); add('dark', cylZ(0.1, 0.14, 2.2, 8).rotateX(PI / 2), sx + 0.1, 2.3, sz + 0.0, 0, 0, 0.09);
-  for (const o of [-0.13, 0.13]) { for (let i = 0; i < 7; i++) { const [a, b] = arrow[i], [c, d] = arrow[(i + 1) % 7], L = Math.hypot(c - a, d - b); neon(new THREE.BoxGeometry(0.08, 0.1, L + 0.08).rotateX(-Math.atan2(d - b, c - a)).translate(o, (b + d) / 2, (a + c) / 2), NEON, sx, sy, sz, 0, 0, 0.09); }
-    for (const yy of [1.05, 0.5, -0.05, -0.55]) neon(new THREE.SphereGeometry(0.13, 8, 6).translate(o, yy, 0), AMBER, sx, sy, sz, 0, 0, 0.09); }
-  add('steel', rbox(1.9, 0.5, 1.9, 0.1), 0, 2.12, 1.4, 0, 0.1); add('dark', rbox(1.9, 0.5, 1.9, 0.1), 0, -2.05, 4.0);
+  // one huge engine and two that came off smaller ships
+  add('dark', turned([[1.5, -1.6], [1.85, 0]], 16), 0.75, 0.35, 5.6); nozzle(K, 0.75, 0.35, 8.6, 1.75, 3.6); nozzle(K, -1.7, 0.5, 7.4, 0.75, 2.4, 'navy'); nozzle(K, -1.55, -0.95, 7.3, 0.62, 2.2);
+  add('brass', pipe([[2.2, 0.9, 1.4], [2.75, 1.2, 2.4], [2.55, 1.3, 4.0], [2.0, 1.2, 5.6]], 0.2)); add('brass', pipe([[2.4, 0.5, 1.4], [2.95, 0.7, 2.4], [2.8, 0.75, 4.0], [2.3, 0.6, 5.6]], 0.16));
+  add('bone', rbox(0.12, 1.0, 2.0), -2.3, 0.86, 1.9, 0, 0, -0.48); add('steel', rbox(1.5, 0.1, 1.6), -1.0, 1.6, 2.6, 0.03, 0.2); add('teal', rbox(1.2, 0.1, 1.5), 1.0, 1.58, -0.9, -0.03, -0.15);
+  // the bomb: a banded canister of something green
+  add('dark', rbox(1.7, 0.5, 5.0, 0.1), 0, -1.95, 0.0);
+  const yB = -2.65; add('steel', turned([[0.62, -1.7], [0.82, -1.3], [0.82, 1.3], [0.62, 1.7]], 14), 0, yB, 0); for (const z of [-0.9, 0.9]) add('yellow', torusZ(0.82, 0.08, 4, 16), 0, yB, z);
+  neon(turned([[0.845, -0.45], [0.845, 0.45]], 14), NEON, 0, yB, 0); neon(lamp(0.6, 6).scale(1, 1, 0.5), (a, b) => (Math.hypot(a, b) < 0.28 ? 0xf6ffd0 : NEON), 0, yB, -1.7);
+  // two tail fins that never met before
+  add('maroon', plate([[0, 0], [2.6, 1.9], [2.6, 3.1], [0, 3.0]], 0.2, 0.05), -1.7, 1.1, 2.9, 0, 0, PI / 2 + 0.28); neon(rbox(0.07, 0.07, 2.8).rotateX(-0.94), NEON, -2.07, 2.42, 3.8, 0, 0, 0.28);
+  add('white', plate([[0, 0], [1.7, 1.4], [1.7, 2.5], [0, 2.6]], 0.18, 0.05), 1.75, 1.1, 2.9, 0, 0, PI / 2 - 0.35); add('navy', plate([[1.0, 0.9], [1.35, 1.2], [1.35, 2.48], [1.0, 2.5]], 0.3, 0.005), 1.75, 1.1, 2.9, 0, 0, PI / 2 - 0.35);
+  add('steel', rbox(1.9, 0.5, 1.9, 0.1), 0, 1.85, 1.4, 0, 0.1); add('dark', rbox(1.9, 0.5, 1.9, 0.1), 0, -1.85, 4.0);
   const out = K.finish();
-  out.turrets = fighterTurrets(out, [{ id: 'top', label: 'TOP', mount: 'top', pos: [0, 2.35, 1.4], scale: 0.48 }, { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -2.3, 4.0], scale: 0.48 }]);
+  out.turrets = fighterTurrets(out, [{ id: 'top', label: 'TOP', mount: 'top', pos: [0, 2.1, 1.4], scale: 0.48 }, { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -2.1, 4.0], scale: 0.48 }]);
   return out;
 }
