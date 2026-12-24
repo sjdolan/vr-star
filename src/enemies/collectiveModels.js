@@ -11,19 +11,24 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBuilder, plate, rbox, cylZ, torusZ, tex } from './shipModels.js';
+import { projectUV } from '../ship/textures.js';
 
 const PI = Math.PI;
-const SUNSET = [0xffd84a, 0xff8f3a, 0xff3f8e, 0x8d3dff].map((c) => new THREE.Color(c));   // top of the sun to the bottom
-const NIGHT = new THREE.Color(0x1b1f5e);
+export const SUNSET = [0xffd84a, 0xff8f3a, 0xff3f8e, 0x8d3dff].map((c) => new THREE.Color(c));   // top of the sun to the bottom
+export const NIGHT = new THREE.Color(0x1b1f5e);
 const PAINT = {
   arp: { hull: 0xc4ccf2, dark: 0x3a3c7c, emi: 0x1a1c34 },
   sawtooth: { hull: 0x8f82e6, dark: 0x2f2c68, emi: 0x1a1836 },
   bassdrop: { hull: 0x6557c4, dark: 0x25224f, emi: 0x16142e },
+  sequencer: { hull: 0x8f82e6, dark: 0x2f2c68, emi: 0x1a1836 },
+  lance: { hull: 0x9aa0ee, dark: 0x302f70, emi: 0x1a1a38 },
+  bastion: { hull: 0x6d60cc, dark: 0x282556, emi: 0x171532 },
+  sustain: { hull: 0xc4ccf2, dark: 0x3a3c7c, emi: 0x1a1c34 },
 };
 // 0..1 down the sunset
-const sunset = (t) => { const k = THREE.MathUtils.clamp(t, 0, 1) * (SUNSET.length - 1), i = Math.min(SUNSET.length - 2, Math.floor(k)); return SUNSET[i].clone().lerp(SUNSET[i + 1], k - i); };
+export const sunset = (t) => { const k = THREE.MathUtils.clamp(t, 0, 1) * (SUNSET.length - 1), i = Math.min(SUNSET.length - 2, Math.floor(k)); return SUNSET[i].clone().lerp(SUNSET[i + 1], k - i); };
 
-function kit(paint, accent) {
+export function kit(paint, accent, panel = 0) {   // panel: size of the painted hull panels in metres (0 = a fighter's)
   const P = PAINT[paint], L = (color) => new THREE.MeshLambertMaterial({ map: tex, color, emissive: P.emi });
   const M = { hull: L(P.hull), dark: L(P.dark) }, b = makeBuilder(), lit = [];
   const team = new THREE.Color(accent), m = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -39,15 +44,17 @@ function kit(paint, accent) {
   };
   const finish = () => {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-    body.add(b.build('hull', M.hull), b.build('dark', M.dark));
+    const parts = [b.build('hull', M.hull), b.build('dark', M.dark)];
+    if (panel) for (const m of parts) projectUV(m.geometry, panel);
+    body.add(...parts);
     body.add(new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
     return { root, body, hullMats: [M.hull, M.dark] };
   };
-  return { b, neon, finish };
+  return { b, neon, finish, M };
 }
 
 // A crisp faceted body. stations = [[z, [[x, y], ...]], ...]: at each z the right-hand outline from top centre to bottom centre.
-function loft(stations, smooth = false) {
+export function loft(stations, smooth = false) {
   const pos = [], rings = stations.map(([z, half]) => {
     const other = half.slice(1, -1).reverse().map(([x, y]) => [-x, y]);
     return [...half, ...other].map(([x, y]) => new THREE.Vector3(x, y, z));
@@ -71,10 +78,10 @@ function loft(stations, smooth = false) {
   return g;
 }
 // one hull station: flat top wt wide at yt, widest (w) at ym, flat belly wb wide at yb
-const st = (z, wt, w, wb, yt, ym, yb) => [z, [[0, yt], [wt, yt], [w, ym + (yt - ym) * 0.18], [w, ym], [wb, yb], [0, yb]]];
+export const st = (z, wt, w, wb, yt, ym, yb) => [z, [[0, yt], [wt, yt], [w, ym + (yt - ym) * 0.18], [w, ym], [wb, yb], [0, yb]]];
 
 // The canopy: a sunset reflected in dark glass, held by a dark frame. rows = [[z, half width, height], ...], standing on y = sill.
-function canopy({ b, neon }, rows, sill, frames) {
+export function canopy({ b, neon }, rows, sill, frames) {
   const half = (w, h) => [[0, sill + h], [w * 0.5, sill + h * 0.9], [w * 0.88, sill + h * 0.5], [w, sill], [0, sill - 0.12]];
   const top = Math.max(...rows.map((r) => r[2]));
   neon(loft(rows.map(([z, w, h]) => [z, half(w, h)])), (x, y) => {   // hard comic bands: night sky, then the sunset low on the glass
@@ -88,7 +95,7 @@ function canopy({ b, neon }, rows, sill, frames) {
 }
 
 // An engine: a round nozzle with a retro sun in it, bulging out of the back and cut by stripes that widen towards the bottom.
-function sunEngine({ b, neon }, x, y, z, r, bulge = 0.5) {
+export function sunEngine({ b, neon }, x, y, z, r, bulge = 0.5) {
   b.add('dark', new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.1, 18).rotateX(PI / 2), x, y, z);
   b.add('dark', torusZ(r * 1.08, r * 0.13, 6, 20), x, y, z + 0.05);
   for (const [hi, lo] of [[1, 0.26], [0.16, -0.1], [-0.24, -0.44], [-0.6, -0.74]]) {
@@ -100,23 +107,31 @@ function sunEngine({ b, neon }, x, y, z, r, bulge = 0.5) {
     neon(g, (_, yy) => sunset((1 - yy / r) * 0.42), x, y, z);
   }
 }
+// A subwoofer facing forward: rubber surround, a deep cone with lit rings, the team colour in the middle. Leave it a hole about 0.5 r deep.
+export function subwoofer({ b, neon }, x, y, z, r) {
+  b.add('dark', torusZ(r, r * 0.154, 6, 20), x, y, z);
+  neon(new THREE.TorusGeometry(r * 0.83, r * 0.046, 5, 24), SUNSET[2], x, y, z - r * 0.09);
+  b.add('dark', flat(new THREE.CylinderGeometry(r * 0.31, r * 0.89, r * 0.46, 18, 1, true).rotateX(PI / 2).scale(-1, 1, 1)), x, y, z + r * 0.23);   // the cone, seen from inside
+  neon(new THREE.RingGeometry(r * 0.54, r * 0.615, 24), SUNSET[1], x, y, z + r * 0.185);
+  neon(new THREE.SphereGeometry(r * 0.323, 12, 8), 'team', x, y, z + r * 0.385, 0, 0, 0, 1, 1, 0.6);
+}
 // thin flat lit strips along a line of [x, z] points, at height y
-function line({ neon }, pts, y, w, colour, s = 1, at = [0, 0, 0, 0, 0, 0]) {
+export function line({ neon }, pts, y, w, colour, s = 1, at = [0, 0, 0, 0, 0, 0]) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
     neon(new THREE.BoxGeometry(L + w, w, w).rotateY(-Math.atan2(bz - az, bx - ax)).translate((ax + bx) / 2, y, (az + bz) / 2), colour, ...at, s, 1, 1);
   }
 }
 // three sunset stripes side by side across a wing: each runs from the point a to the point c, the next one `step` further on
-function stripes({ neon }, a, c, step, w, y, s, at = [0, 0, 0, 0, 0, 0]) {
+export function stripes({ neon }, a, c, step, w, y, s, at = [0, 0, 0, 0, 0, 0]) {
   for (let k = 0; k < 3; k++) {
     const o = k * step, sh = new THREE.Shape(); sh.moveTo(a[0], a[1] + o); sh.lineTo(c[0], c[1] + o); sh.lineTo(c[0], c[1] + o + w); sh.lineTo(a[0], a[1] + o + w);
     neon(new THREE.ShapeGeometry(sh).rotateX(PI / 2).translate(0, y, 0), SUNSET[k], ...at, s, 1, 1);
   }
 }
-const fin = (b, key, pts, t, x, y, z, lean, s) => b.add(key, plate(pts, t, 0.05), s * x, y, z, 0, 0, s > 0 ? PI / 2 - lean : PI / 2 + lean);
-const octo = (r1, r2, len) => new THREE.CylinderGeometry(r1, r2, len, 8).rotateY(PI / 8).toNonIndexed().rotateX(PI / 2);
-const flat = (g) => { g.computeVertexNormals(); return g; };
+export const fin = (b, key, pts, t, x, y, z, lean, s) => b.add(key, plate(pts, t, 0.05), s * x, y, z, 0, 0, s > 0 ? PI / 2 - lean : PI / 2 + lean);
+export const octo = (r1, r2, len) => new THREE.CylinderGeometry(r1, r2, len, 8).rotateY(PI / 8).toNonIndexed().rotateX(PI / 2);
+export const flat = (g) => { g.computeVertexNormals(); return g; };
 
 // ---- SAWTOOTH: the all-rounder. A low wedge under a long canopy, wings cut like a sawtooth wave, two engines riding on the wings under tall raked fins ----
 export function buildSawtooth(accent) {
@@ -204,10 +219,7 @@ export function buildBassDrop(accent) {
     // barrel, subwoofer in front, sun behind
     b.add('hull', cylZ(1.42, 1.5, 3.1, 16), x, y, -1.05); b.add('hull', new THREE.CylinderGeometry(1.42, 1.42, 1.0, 16, 1, true).rotateX(PI / 2), x, y, -3.0); b.add('hull', cylZ(1.5, 1.2, 5.0, 16), x, y, 3.0);
     b.add('dark', cylZ(1.56, 1.56, 0.5, 16), x, y, 0.7); b.add('dark', cylZ(1.34, 1.34, 0.4, 16), x, y, 4.6);
-    b.add('dark', torusZ(1.3, 0.2, 6, 20), x, y, -3.5);                                                                                           // rubber surround
-    neon(new THREE.TorusGeometry(1.08, 0.06, 5, 24), SUNSET[2], x, y, -3.62);
-    b.add('dark', flat(new THREE.CylinderGeometry(0.4, 1.16, 0.6, 18, 1, true).rotateX(PI / 2).scale(-1, 1, 1)), x, y, -3.2);                      // the cone, seen from inside
-    neon(new THREE.RingGeometry(0.7, 0.8, 24), SUNSET[1], x, y, -3.26); neon(new THREE.SphereGeometry(0.42, 12, 8), 'team', x, y, -3.0, 0, 0, 0, 1, 1, 0.6);
+    subwoofer(K, x, y, -3.5, 1.3);
     sunEngine(K, x, y, 5.5, 1.16);
     b.add('hull', rbox(1.6, 1.0, 5.4, 0.15), s * 2.2, -0.1, 0.6);                                                                                 // join to the body
     // short thick wing with a cannon under it
