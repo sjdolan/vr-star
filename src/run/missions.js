@@ -72,6 +72,26 @@ export function bossStandingText(sectorDef, standing) {
   return `${CONFIG.factions[sectorDef.faction].short} standing +${good}: ${fewer ? `${fewer} fewer escort${fewer > 1 ? 's' : ''}, and ` : ''}each may defect to you (${Math.round(100 * defectChance(good))}% chance)`;
 }
 
+// The factions that may send help to this sector's boss fight, and how likely each is per roll (CONFIG.run.standing.bossHelp).
+export function bossHelpers(sectorDef, sectorIdx, standing) {
+  const H = CONFIG.run.standing.bossHelp;
+  if (!standing || sectorIdx + 1 < H.from) return [];
+  return ['authority', 'syndicate'].filter((f) => f !== (sectorDef && sectorDef.faction))
+    .map((faction) => ({ faction, chance: H.chance[Math.max(0, Math.min(H.chance.length - 1, Math.floor(standing[faction] || 0)))] })).filter((h) => h.chance > 0);
+}
+export function bossHelpText(sectorDef, sectorIdx, standing) {
+  const hs = bossHelpers(sectorDef, sectorIdx, standing);
+  return hs.length ? `May send you help, once each: ${hs.map((h) => `${CONFIG.factions[h.faction].short} (${Math.round(100 * h.chance)}%)`).join(', ')}` : '';
+}
+
+// How many ships a faction sends against `foes` enemies (0 = they do not come yet): CONFIG.run.standing.bossHelp.
+export function helpShips(foes, h, rnd = Math.random) {
+  const most = Math.min(h.ships, foes - CONFIG.run.standing.bossHelp.fewer);
+  let n = most > 0 ? 1 : 0;
+  for (let i = 1; i < most; i++) if (rnd() < h.chance) n++;
+  return n;
+}
+
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
 
 // The mission grows with the squad you bring (CONFIG.run.scaling): more enemy fighters, spread over the start and the mission's own waves.
@@ -159,8 +179,18 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   const grown = growFoes(slots, M, joined, given, foeLevel, owner, N);
   while (slots.length > N) { const j = slots.findIndex((x, i) => i > 0 && x.hold); slots.splice(j > 0 ? j : slots.length - 1, 1); }   // (the pilot pool is full: drop a late wave ship first)
   while (slots.length < N) slots.push({ on: false, ship: 'talon', team: 2, pilot: 'ace' });
+  // Help on call (standing.bossHelp): extra slots beyond the mission's own, held back until a roll brings them in (objectives.js bossHelp).
+  const help = [];
+  if (M.boss) {
+    const H = R.standing.bossHelp, most = Math.min(H.max, slots.filter((s) => s.on && s.team === 2).length - H.fewer);
+    for (const h of most > 0 ? bossHelpers(sectorDef, sectorIdx, standing) : []) {
+      const x = factionShip(H.ship, h.faction), group = `help-${h.faction}`;
+      for (let i = 0; i < most; i++) slots.push({ on: true, ship: x.ship, faction: x.faction || h.faction, team: 1, pilot: 'ace', lives: R.allyLives, level: H.level, defector: true, hold: group, name: `${CONFIG.factions[h.faction].short} RELIEF ${i + 1}` });
+      help.push({ group, ships: most, ...h });
+    }
+  }
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;
   return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map, owner, track: kind === 'boss' && sectorDef ? sectorDef.bossTrack : null, level: foeLevel,
-    defectors, lateDefectors, dropped, helpers, joined, benched, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
+    defectors, lateDefectors, dropped, helpers, help, joined, benched, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
     script: M.script ? { ...M.script, sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }
