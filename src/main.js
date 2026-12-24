@@ -33,6 +33,7 @@ import { createSpawns } from './spawns.js';
 import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createStatusArcs } from './ship/statusArcs.js';
+import { createThrottleArc } from './ship/throttleArc.js';
 import { createExplosions } from './effects/explosions.js';
 import { createComicHits } from './effects/comicHits.js';
 import { createSparks } from './effects/sparks.js';
@@ -203,6 +204,7 @@ entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage
 entities.add(createHud(view, entities));
 entities.add(createStatusArcs(view));           // your shield and hull beside the crosshair
+entities.add(createThrottleArc(view));          // where the throttle is set, outside the shield arc
 const targeting = createTargeting(ship, view);
 ctx.targeting = targeting;
 entities.add(targeting);

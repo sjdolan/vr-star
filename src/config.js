@@ -50,8 +50,9 @@ export const CONFIG = {
     boostMultiplier: 1.8,   // afterburner makes you this much faster
     boostSeconds: 4,        // a full charge lasts this long (yours and every AI ship's)
     boostRefillSeconds: 10, // ...and takes this long to refill from empty while you are not boosting
-    speedEase: 1.2,         // how quickly speed catches up with the throttle (bigger = snappier)
-    throttleEase: 2.0,      // how quickly the throttle catches up with the target
+    speedEase: 2.4,         // how quickly speed catches up with the throttle (bigger = snappier; was 1.2)
+    boostEase: 1.2,         // ...and past top speed, where only boost takes you: how quickly it builds, and falls back afterwards
+    throttleEase: 4.0,      // how quickly the throttle catches up with the target (was 2)
     inputSmoothing: 8,      // smoothing of the stick (bigger = more immediate)
     maxPitchRate: 110,      // degrees per second at full stick (was 90)
     maxRollRate: 110,       // (was 90)
@@ -111,7 +112,8 @@ export const CONFIG = {
   cornering: {
     enabled: true,
     slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
-    cornerFrac: 0.4,        // full turn rate is back at this share of the way from min to max speed (the "corner speed")
+    slowFrac: 0.18,         // ...and that worst turning ends at the ship's lowest speed, or at this share of its top speed if that is less
+    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the throttle arc
   },
 
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
@@ -145,7 +147,7 @@ export const CONFIG = {
     invertThumbPitch: false,    // false: push the right stick forward = nose DOWN (like a plane). true: forward = nose up.
     gripDeadZone: 0.08,         // grips (thrusters): a resting finger is ignored
     gripCurve: 1.3,
-    throttleRate: 0.6,          // left stick full push: throttle change per second
+    throttleRate: 1.2,          // left stick full push: throttle change per second (was 0.6)
     holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
     turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (right stick, like the Xbox pad)
   },
@@ -154,7 +156,7 @@ export const CONFIG = {
   desktop: {
     invertPitch: false,     // false: Up arrow / drag mouse up = nose DOWN (flight-stick style)
     mouseDragRange: 160,    // pixels of mouse drag for full stick
-    throttleRate: 0.5,      // W/S throttle change per second
+    throttleRate: 1.0,      // W/S (or the pad's left stick) throttle change per second (was 0.5)
     lookMaxYaw: 1.9,        // d-pad look left/right limit (radians, ~110 degrees)
     lookMaxPitch: 1.0,      // d-pad look up/down limit (radians, ~57 degrees)
     lookSmoothing: 8,       // how quickly the view turns and springs back
@@ -863,7 +865,7 @@ export const CONFIG = {
     strafe: { range: 270, aimedRange: 650, aimedConeDeg: 12.5 },
     gimbalErrorDeg: 0.25,   // smart pilot: its cannons' gimbal swings onto the true lead point (like yours), give or take this much (x the difficulty level's `aim`)
     aimLooseDeg: 2.5,      // ...plus this much for every AI at every level (22 Dec: Stephen wanted to die a little more slowly). Bigger = more misses
-    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875 },   // turning fight: from fromDeg off the nose it eases off toward minSpeed x speedMul (full at fullDeg), so it turns tighter
+    corner: { fromDeg: 43, fullDeg: 61, speedMul: 1.0, range: 875, fightFrac: 0.4 },   // turning fight: from fromDeg off the nose it eases off (all the way at fullDeg), so it turns tighter, but no slower than fightFrac of the way from its lowest to its top speed
     pursuit: { standoff: 350, gain: 0.05, closeDist: 205, closeMul: 0.68 },   // chasing: speed = target's speed + (distance - standoff) x gain; inside closeDist no faster than closeMul x its speed
     jinkInterval: 0.45,
     // HUNTER personality (lobby: P / pad X / click the pilot name): the test bot as an AI pilot. Works a stick like yours (your Rhythm-mode rates),
@@ -1393,6 +1395,15 @@ export const CONFIG = {
       opacity: 0.9, emptyOpacity: 0.2, blinkOpacity: 0.6,
       lowShield: 0.25, lowHull: 0.35,                // red below these shares
       gunLineDeg: 12.5, gunLabelDeg: 18,             // the gunner's line: how far under the crosshair, and how wide
+    },
+    // Your throttle, just outside the shield arc (src/ship/throttleArc.js): fills up from the notch for ahead, down for reverse
+    throttleArc: {
+      innerDeg: 12.4, outerDeg: 13.2, halfSpanDeg: 24, // same height and thickness as the shield arc
+      step: 0.05,                                    // throttle per step of the arc
+      notchDeg: 0.45,                                // how far the zero mark sticks out on each side
+      labelDeg: 4.8, labelGapDeg: 6,                 // width of the word under it, and how far below the arc
+      color: '#e8f4ff', reverseColor: '#ffd34a', opacity: 0.9, emptyOpacity: 0.18,
+      turnColor: '#3affb0', turnOff: 0.45,           // the two full-turning marks: green while the ship is fast enough for its full turn rate, else white and this faint
     },
     hitDirection: {
       seconds: 1.0,          // how long it shows
