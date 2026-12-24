@@ -135,7 +135,7 @@ All art is made from code: there are no model or image files, and all names and 
 
 Pull the throttle back past zero and the ship flies backwards, up to half of its top speed (`flight.reverseMax`). The throttle catches at zero for a moment (`flight.throttleCatch`), so you can still just stop. A two-note beep tells you when it goes into reverse and another when it comes out, and the FLIGHT panel shows REVERSE. The boost pushes whichever way the throttle is set, whatever the ship is doing.
 
-Enemy fighters that end up circling with you break it off after about five seconds: they cut the engine and shoot back on the drift, or brake into reverse so that you overshoot. Numbers: `ai.circle`.
+Enemy fighters that end up circling with you break it off after about five seconds: they cut the engine and shoot back on the drift, or brake into reverse so that you overshoot. While they do it they throw their thrusters from side to side right after every beat, to dodge the shot you are about to land. Numbers: `ai.circle`.
 
 ## Drift mode
 
