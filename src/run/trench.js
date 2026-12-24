@@ -4,7 +4,10 @@
 //   THE TRENCH  a trench that winds in from the rim to the tower (trenchTrack.js), lined with turrets (trenchGuns.js), with things in the way.
 //     The planet dive's rules, on a station: a thin safe BAND over the hull, drawn as a red floor and a blue roof with the height gauge (diveLane.js).
 //     Under the red line its shield burns your hull (the map's planet.damageAlt, world/planet.js). Over the blue one, or outside the trench,
-//     all its guns see you after `seenAfter` seconds: every turret fires on every beat, and so do the big guns.
+//     all its guns see you after `seenAfter` seconds: every turret in the trench fires on every beat, and the HULL GUNS outside it open up
+//     (s.hullGuns: quick bolts, flak and cannons), which nobody lives through for long. Only the way in is free of them.
+//     RELAYS along the walls feed the reactor's SHIELD: each stretch of trench you fly, under the blue line, puts its pair out. The shield falls once
+//     `relayShare` of them are out, so there is no short cut over the hull.
 //     You start over the hull; guide rings lead down into its mouth (s.entry: [metres along the trench, height, radius], below 0 = before the mouth).
 //     Rings mark a clear way through. Each one pays and tops up the boost; a missed one costs nothing.
 //   THE CORE    the reactor hangs in the gap of the tower, dead ahead when the trench opens. Miss it, and you come round for another go.
@@ -59,8 +62,19 @@ export function createTrench(ctx, H) {
       const pos = T.at(d, 0, y, new THREE.Vector3()), ring = H.makeRing(r, RING, 1.8); ring.group.position.copy(pos); ring.group.lookAt(T.at(d - 200, 0, y + 45, w)); H.group().add(ring.group);
       gates.unshift({ d, x: 0, y, r, pos, ring, guide: true });
     }
-    cur.gates = gates; cur.rings = gates.filter((g) => !g.guide).length; const hub = T.tower(); T.skyline(s.towers);
+    cur.gates = gates; cur.ringCount = gates.filter((g) => !g.guide).length; const hub = T.tower(); T.skyline(s.towers);
     ctx.solids.providers.push(T.solid);
+    // where the hull's own guns stand, each on a solid tower: beside the trench (higher than its walls, so they see down on you), round the yard,
+    // and along the straight line from the way in to the reactor, the short cut
+    const HG = s.hullGuns, posts = [], post = (p, foot, d) => {
+      if (ctx.solids.blocked(v.copy(p).setY(PL.center.y + foot), 30) || p.distanceTo(hub.pos) < s.bowl * 0.7) return false;
+      T.post(p, 13, foot - 9); posts.push({ pos: v.clone(), d, kind: HG.mix[posts.length % HG.mix.length] }); return true;
+    };
+    const inTheWay = (p) => { const q = T.near(p); return q.d > -s.runUp - 200 && q.d < T.length + s.bowl * 2 && Math.abs(q.x) < T.half + 85; };   // (also the line on through the yard: to the reactor, and out behind it)
+    for (let d = -100; d < T.length - 100; d += HG.apart) for (const m of [-1, 1]) for (let k = 0; k < 12 && !post(T.at(d + rand(-60, 60), m * (T.half + rand(90, 170)), 0, w), HG.high, d); k++);
+    for (let i = 0; i < HG.yard; i++) { const a = (i + 0.5) / HG.yard * Math.PI * 2; w.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(s.bowl * 0.85).add(hub.pos).setY(PL.center.y); if (!inTheWay(w)) post(w, HG.low, T.length); }
+    const from = T.at(0, 0, 0, new THREE.Vector3()), to = hub.pos.clone().setY(PL.center.y), across = new THREE.Vector3().subVectors(to, from).normalize().cross(UP);
+    for (let i = 0; i < HG.line; i++) for (let k = 0; k < 12; k++) { w.lerpVectors(from, to, 0.08 + 0.74 * (i + Math.random()) / HG.line).addScaledVector(across, rand(-450, 450)); if (!inTheWay(w) && post(w, HG.low, T.length)) break; }
     H.group().add(T.build());
     // the turrets: on brackets along both walls and on posts in the middle, thicker toward the end
     const G = cur.guns = createGuns(ctx, s, paint, H.group()), K = s.guns, sector = (ctx.run && ctx.run.data && ctx.run.data.sectorIdx) || 0, crowd = K.crowd[Math.min(K.crowd.length - 1, sector)]; let side = Math.random() < 0.5 ? -1 : 1, n = 0;
@@ -71,8 +85,10 @@ export function createTrench(ctx, H) {
       const y = rand(y0 + 16, roofAt(s, d) - 12); side = -side; G.add(T.at(d, side * (T.half - 17), y, v), w.copy(f.n).multiplyScalar(-side), 17, d);
     }
     for (const [x, z] of [[-1, 0.5], [1, 0.5], [-1, -0.6], [1, -0.6]]) { const f = T.frame(T.length); G.add(v.copy(hub.pos).addScaledVector(f.n, x * 230).addScaledVector(f.t, -z * 260).setY(PL.center.y + 40), UP, 40, T.length + s.bowl - 260 * z); }
+    for (const q of posts) G.addHull(q.pos, 9, q.d, q.kind);
+    buildRelays(s, paint);
     G.ready(); G.onDown = () => { cur.shot++; H.award(s.perGun, 'turret'); downSound(); };
-    buildCore(hub.pos, s);
+    buildCore(hub.pos, s); T.ball = { c: hub.pos, r: s.shieldRadius };
     cur.limit = (T.length + s.runUp + s.bowl) / (CONFIG.flight.maxSpeed * s.pace) + s.spare;
     put(-s.runUp, s.startAlt);
     H.say('DOWN INTO THE TRENCH', '#5ad8ff', 4);
@@ -88,7 +104,22 @@ export function createTrench(ctx, H) {
     const core = { name: 'REACTOR', team: 'station', position: g.position, radius: s.coreRadius, velocity: new THREE.Vector3(), dead: false, health: hp, maxHealth: hp, mesh: g, hot, hurt: 0, setSelected() {},
       hit(dmg) { if (core.dead || !cur || cur.stage === 'out') return; core.health -= dmg; core.hurt = 1; if (core.health <= 0) blow(); } };
     cur.core = core; cur.coreOpen = false;
+    cur.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(s.shieldRadius, 3), new THREE.MeshBasicMaterial({ color: 0x4ac8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    cur.dome.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(s.shieldRadius, 1)), new THREE.LineBasicMaterial({ color: 0x9ae4ff, toneMapped: false, fog: false }))); cur.dome.position.copy(pos); H.group().add(cur.dome);
   }
+  // The relays: a pair of lamps for every `relayEvery` metres of trench. Lit = still feeding the shield.
+  const ON = new THREE.Color(0x4ac8ff), OFF = new THREE.Color(0x2a0c0a);
+  function buildRelays(s, paint) {
+    const T = cur.track, n = Math.floor(T.length / s.relayEvery), m = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 9, 14), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), n * 2);
+    for (let i = 0; i < n; i++) for (const k of [0, 1]) { const d = (i + 0.5) * s.relayEvery, f = T.frame(d); m.setMatrixAt(i * 2 + k, m4.makeRotationY(f.yaw).setPosition(T.at(d, (k ? 1 : -1) * (T.half - 5), s.floor + 14, v))); m.setColorAt(i * 2 + k, ON); }
+    m.frustumCulled = false; H.group().add(m); cur.relays = { mesh: m, out: new Uint8Array(n), n, left: Math.ceil(n * s.relayShare) };
+  }
+  function cutRelay(i) {
+    const R = cur.relays; if (i < 0 || i >= R.n || R.out[i]) return; R.out[i] = 1; R.left--; R.mesh.setColorAt(i * 2, OFF); R.mesh.setColorAt(i * 2 + 1, OFF); R.mesh.instanceColor.needsUpdate = true;
+    if (R.left === 0) { cur.track.ball = null; cur.dome.visible = false; H.say('REACTOR SHIELD DOWN', GOOD, 3); ctx.explosions.spawn(cur.core.position.clone(), 4); }
+  }
+  // the relay still lit that is closest to you
+  function nearestRelay(s, d) { const R = cur.relays; let b = -1, e = 1e9; for (let i = 0; i < R.n; i++) { const k = Math.abs((i + 0.5) * s.relayEvery - d); if (!R.out[i] && k < e) { e = k; b = i; } } return cur.track.at((b + 0.5) * s.relayEvery, 0, s.floor + 40, cur.relayAt = cur.relayAt || new THREE.Vector3()); }
   function openCore(on) {
     if (cur.coreOpen === on) return; cur.coreOpen = on;
     for (const l of [ctx.targets, ctx.groundTargets]) { const i = l.indexOf(cur.core); if (on && i < 0) l.push(cur.core); if (!on && i >= 0) l.splice(i, 1); }
@@ -109,14 +140,12 @@ export function createTrench(ctx, H) {
     if (cur.back && !dead) { cur.back = false; put(cur.stage === 'core' ? T.length - 700 : Math.max(0, cur.far - 150), s.floor + 45); return; }   // (the Teleporter put you in another of your ships: back in where you were)
 
     const inBowl = hubD < s.bowl + 150, inTrench = d > 0 && d <= T.length && Math.abs(x) < T.half + 6; if (inTrench) cur.far = Math.max(cur.far, d);
-    const roof = roofAt(s, d);
+    const roof = roofAt(s, d), wayIn = d < 150 && d > -s.runUp - 300 && Math.abs(x) < 320 && y < s.startAlt + 160, shut = cur.relays.left > 0;
+    if (inTrench && !dead && y <= roof + 12) cutRelay(Math.floor(d / s.relayEvery));
     // over the roof, or out of the trench: they see you
-    if (dead || (cur.far < 150 && !inBowl) || ((inTrench || inBowl) && y <= roof)) cur.high = Math.max(0, cur.high - dt * 2); else cur.high = Math.min(s.seenAfter + 0.4, cur.high + dt);
+    if (dead || (cur.far < 150 && wayIn) || ((inTrench || inBowl) && y <= roof)) cur.high = Math.max(0, cur.high - dt * 2); else cur.high = Math.min(s.seenAfter + 0.4, cur.high + dt);
     const seen = cur.high >= s.seenAfter;
-    if (seen && !cur.seen) H.say('THE BIG GUNS SEE YOU!', HOT, 2.5); cur.seen = seen;
-    if (seen && !dead) {   // one big gun a beat, from the top of a wall ahead (in the bowl: from the crown of the tower)
-      const k = Math.floor(PL.beat.value); if (k !== cur.heavyBeat) { cur.heavyBeat = k; cur.guns.heavy(inBowl ? v.copy(mid).setY(PL.center.y + 350) : T.at(Math.min(T.length, Math.max(0, d) + 500), (k % 2 ? 1 : -1) * (T.half + 16), T.wall + 25, v)); }
-    }
+    if (seen && !cur.seen) H.say('THE HULL GUNS SEE YOU!', HOT, 2.5); cur.seen = seen;
     cur.guns.update(dt, inBowl && d > T.length - 100 ? T.length + s.bowl - 300 : d, seen);   // (round the tower its own guns are always in reach)
 
     // the rings
@@ -132,7 +161,9 @@ export function createTrench(ctx, H) {
     cur.prev = cur.prev || {}; cur.prev.d = d;
 
     // the core: open as soon as you can see it
-    if (cur.stage === 'trench' && d > T.length - 260) { cur.stage = 'core'; H.say('HIT THE REACTOR!', '#ff9a3a', 4); }
+    cur.astray = shut && (d > T.length - 260 || inBowl); if (cur.astray) { nearestRelay(s, d); if (!cur.told) { cur.told = true; H.say('SHIELDED! FLY THE TRENCH', HOT, 4); } }
+    if (cur.dome.visible) { cur.dome.rotation.y += dt * 0.3; cur.dome.material.opacity = 0.2 + 0.2 * beat; }
+    if (cur.stage === 'trench' && !shut && d > T.length - 260) { cur.stage = 'core'; H.say('HIT THE REACTOR!', '#ff9a3a', 4); }
     openCore(cur.stage === 'core');
     if (cur.stage === 'core' && !dead) {
       const toward = v.copy(mid).sub(P).dot(w.copy(ctx.flight.state.velocity)) > 0;
@@ -144,8 +175,9 @@ export function createTrench(ctx, H) {
     if (cur.stage === 'core') v.copy(mid); else T.at(Math.max(0, d) + 420, 0, y, v);
     lane.update(dt, { floor: s.floor, roof, alt: PL.altitude(P), to: v, on: !dead && (cur.stage === 'core' ? inBowl || inTrench : d > -500), hidden: !seen });
     const lines = y < s.floor ? 'SHIELD BURN: CLIMB!' : seen ? 'THEY SEE YOU: GET DOWN' : d < 0 ? (g && g.guide ? 'FOLLOW THE RINGS DOWN' : 'DIVE INTO THE TRENCH') : cur.high > 0.1 ? 'TOO HIGH!' : 'IN THE BAND';
-    const togo = cur.stage === 'core' ? `REACTOR ${Math.max(1, Math.round(100 * cur.core.health / cur.core.maxHealth))}%` : `${((T.length - Math.max(0, d)) / 1000).toFixed(1)} km to go`;
-    H.drawPanel('REACTOR RUN', [lines, `${togo}  ${H.clock(left)}`], cur.stage === 'core' ? H.aimHint(mid) : `${cur.shot} turrets  |  stay ${s.floor}-${Math.round(roof)} m`);
+    const shield = Math.ceil(100 * Math.max(0, cur.relays.left) / Math.ceil(cur.relays.n * s.relayShare));
+    const togo = cur.astray ? `${cur.relays.left} RELAYS LEFT` : cur.stage === 'core' ? `REACTOR ${Math.max(1, Math.round(100 * cur.core.health / cur.core.maxHealth))}%` : `${((T.length - Math.max(0, d)) / 1000).toFixed(1)} km to go`;
+    H.drawPanel('REACTOR RUN', [lines, `${togo}  ${H.clock(left)}`], cur.stage === 'core' ? H.aimHint(mid) : `${shut ? `reactor shield ${shield}%` : 'reactor shield DOWN'}  |  stay ${s.floor}-${Math.round(roof)} m`);
   }
 
   function escape(dt, s, mid) {   // the station is going up, faster and faster
@@ -156,7 +188,7 @@ export function createTrench(ctx, H) {
       for (let i = 0; i < 6; i++) ctx.explosions.spawn(v.set(rand(-300, 300), rand(0, 250), rand(-300, 300)).add(mid).clone(), 8);
       if (!clear && !ctx.player.dead) { const D = ctx.player.defenses; D.shield = 0; D.hull = Math.max(1, Math.min(D.hull, D.maxHull * s.blastLeaves)); ctx.player.shake = 1; }
       H.say(clear ? 'STATION DESTROYED' : 'CAUGHT IN THE BLAST', clear ? GOOD : '#ff9a3a', 4);
-      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.rings} rings${clear ? '' : ', caught in the blast'}`);
+      return H.finish('win', '', `${cur.shot} turrets, ${cur.passed} of ${cur.ringCount} rings${clear ? '' : ', caught in the blast'}`);
     }
     H.drawPanel('GET OUT!', [H.clock(cur.out + 0.99), `${Math.round(s.escapeFar - d)} m to go`], 'climb away from it, on the boost');
   }
@@ -167,6 +199,7 @@ export function createTrench(ctx, H) {
     aims() {
       if (!cur || cur.stage === 'out') return [];
       if (cur.stage === 'core') return [{ pos: cur.core.position, label: 'REACTOR', color: '#ff8a5a', ship: cur.core }];
+      if (cur.astray) return [{ pos: cur.relayAt, label: 'RELAYS', color: '#4ac8ff' }];
       const g = cur.gates[cur.next]; return g ? [{ pos: g.pos, label: g.guide ? 'WAY IN' : 'RING', color: '#ff5cf0' }] : [{ pos: cur.core.position, label: 'REACTOR', color: '#ff8a5a' }];
     },
     end() {

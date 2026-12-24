@@ -30,9 +30,9 @@ for (const sec of [0, 1, 2, 3]) {
     const V2 = T.at(700, T.half + 3, 60, new V()), k = {normal: new V()}; out.push = T.solid.contact(V2, 5, k) && k.normal.dot(T.frame(700).n) < -0.9;
     for (let i = 1; i < o.gates.length; i++) { const g = o.gates[i]; if (c.solids.blocked(g.pos, 8)) inside++; }
     for (const g of o.guns.list) if (g.d < T.length && c.solids.blocked(g.position, 5)) inside++;
-    return { ...out, map: c.map, off, wall, open, inside, rings: o.rings, guides: o.gates.filter((g) => g.guide).length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
+    return { ...out, map: c.map, off, wall, open, inside, rings: o.ringCount, guides: o.gates.filter((g) => g.guide).length, guns: o.guns.list.length, alt: Math.round(c.planet.altitude(c.ship.position)) };
   });
-  ok(r.map.startsWith('fortress_') && r.off < 3 && !r.open && r.push && !r.inside && r.rings >= 10 && r.guides === 3 && r.guns >= 35, `sector ${sec + 1}: ` + JSON.stringify(r));
+  ok(r.map.startsWith('fortress_') && r.off < 3 && !r.open && r.push && !r.inside && r.rings >= 15 && r.guides === 3 && r.guns >= 35, `sector ${sec + 1}: ` + JSON.stringify(r));
 }
 await hold(1500, 0, 70, 3); let s = await ev(() => ({ seen: window.__vrstar.objective.state.seen, hits: window.__hits })); ok(!s.seen && !s.hits.some((h) => h[1] === 'burn'), 'in the band: not seen, no burn ' + s.hits.length + ' hits');
 await hold(1500, 0, 12, 1.5); ok(await ev(() => window.__hits.some((h) => h[1] === 'burn')), 'too low: the shield burns');
@@ -46,6 +46,17 @@ s = await ev(() => { const c = window.__vrstar, o = c.objective.state; window.__
 s = await ev(() => { const c = window.__vrstar, o = c.objective.state; return { next: o.next, passed: o.passed, pay: c.run.mission.money - window.__m0 }; }); ok(s.next === 1 && !s.passed && !s.pay, 'a guide ring shows the way and pays nothing ' + JSON.stringify(s));
 // a ring
 s = await ev(() => { clearInterval(window.__iv); const c = window.__vrstar, o = c.objective.state; o.next = 5; const g = o.gates[5]; o.prev = { d: g.d - 5 }; o.track.at(g.d + 2, g.x, g.y, c.ship.position); return o.passed; }); await wait(300); ok(await ev((n) => window.__vrstar.objective.state.passed === n + 1, s), 'a ring counts');
+// the shield: straight to the reactor = it stays shut, and stops shots; the trench flown low = it falls; flown high = the relays stay lit
+await launch(1); await hold(8119 + 100, 0, 72, 0.5);
+const shield = () => ev(() => { const c = window.__vrstar, o = c.objective.state, at = o.core.position; return { stage: o.stage, open: c.targets.includes(o.core), left: o.relays.left, stops: c.solids.segmentHit(at.clone().addScaledVector(o.track.frame(o.track.length).t, -300), at, null) >= 0, aim: o.astray }; });
+s = await shield(); ok(s.stage === 'trench' && !s.open && s.stops && s.aim, 'straight to the reactor: shielded, and you are sent to the relays ' + JSON.stringify(s));
+const fly = (y) => ev((y) => new Promise((done) => { const c = window.__vrstar, o = c.objective.state; clearInterval(window.__iv); let d = 50; const n0 = o.relays.left, iv = setInterval(() => { const next = Math.floor(d / 100); if (!window.__seenAt || window.__seenAt !== c.elapsed) { window.__seenAt = c.elapsed; o.track.at(d, 0, y, c.ship.position); c.flight.state.speed = 0; d += 50; } if (next > 81) { clearInterval(iv); done(n0 - o.relays.left); } }, 4); }), y);
+ok(await fly(200) === 0, 'over the blue line no relay goes out'); ok(await fly(60) > 60, 'low down the trench they do'); s = await shield(); ok(s.left <= 0 && !s.stops, 'and the shield is down ' + JSON.stringify(s));
+s = await ev(() => { const c = window.__vrstar, o = c.objective.state, T = o.track, V = c.ship.position.constructor; return c.solids.segmentHit(T.at(T.length - 100, 0, 72, new V()), T.at(T.length + 1700, 0, 72, new V()), null) < 0; }); ok(s, 'nothing stands on the line from the trench through the reactor and out');
+// the hull guns: silent while you are in the band, and all three kinds fire once you are seen
+s = await ev(() => { const L = window.__vrstar.objective.state.guns.list.filter((g) => g.kind); return { n: L.length, kinds: [...new Set(L.map((g) => g.kind))].length, listed: L.filter((g) => g.open).length }; }); ok(s.n > 60 && s.kinds === 3, 'hull guns of three kinds ' + JSON.stringify(s));
+await hold(2500, 0, 60, 2); ok(await ev(() => !window.__vrstar.objective.state.guns.list.some((g) => g.kind && g.open)), 'they leave you alone in the band');
+await hold(2500, 0, 260, 6); s = await ev(() => window.__hits.filter((h) => h[1] === 'gun').reduce((a, h) => a + h[0], 0)); ok(s > 40, 'over it they do ' + Math.round(s) + ' damage in 6 s');
 // the reactor and the way out
 await hold(8119 + 100, 0, 72, 0.5); s = await ev(() => { const c = window.__vrstar, o = c.objective.state; return { stage: o.stage, open: c.targets.includes(o.core) }; }); ok(s.stage === 'core' && s.open, 'the bowl: the reactor can be hit ' + JSON.stringify(s));
 await ev(() => window.__vrstar.objective.state.core.hit(999)); await wait(200); ok(await ev(() => window.__vrstar.objective.state.stage === 'out'), 'reactor down: get out');

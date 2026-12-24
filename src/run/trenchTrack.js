@@ -7,8 +7,9 @@
 //   track.at(d, x, y, out)                   a point d metres along the trench, x to the right of its middle, y over the floor
 //   track.frame(d) -> { t, n, yaw }          the way it runs there, and the way to the right
 //   track.near(pos) -> { d, x, y }           the other way round (d < 0: before the mouth; d > length: in the open bowl round the tower). One shared object
-//   track.block(d, x, y, hd, hx, hy, look)   something solid across it (half sizes); track.tower() the reactor tower in the middle;  track.skyline(n) buildings on the hull
+//   track.block(d, x, y, hd, hx, hy, look)   something solid across it (half sizes); track.tower() the reactor tower in the middle;  track.skyline(n) buildings on the hull;  track.post(p, half, high) a gun's tower
 //   track.build() -> Group                   draws it all: a handful of meshes;  track.pulse(k) lights the strips (k = 1 on the beat)
+//   track.ball = { c, r }                    a solid ball: the shield round the reactor (null = none)
 //   track.solid                              the solids.js interface: walls, blocks, floor
 // On the walls a red strip marks the floor of the safe band and a blue one its roof, so you can read it out of the corner of your eye.
 // ---------------------------------------------------------------------------
@@ -64,6 +65,7 @@ export function createTrack(center, radius, s, paint) {
   function box(c, yaw, hx, hy, hd, look = 'hull') { boxes.push({ c: c.clone(), yaw, cos: Math.cos(yaw), sin: Math.sin(yaw), h: [hx, hy, hd], bound: Math.hypot(hx, hy, hd), look }); }
   const v = new THREE.Vector3();
   const block = (d, x, y, hd, hx, hy, look) => { const f = frame(d); box(at(d, x, y, v), f.yaw, hx, hy, hd, look); };
+  const post = (p, half, high) => box(v.set(p.x, Y0 + high / 2, p.z), Math.PI / 6, half, high / 2, half, 'dark');
   // The tower: two stepped pylons with the reactor hanging between them, and a crown on top. The gap under the crown is wide enough to fly through.
   const lamps = [];   // { c, yaw, h }: lit strips on the buildings, only to look at
   function tower() {
@@ -203,6 +205,18 @@ export function createTrack(center, radius, s, paint) {
   }
   const pulse = (k) => { for (const x of strips) x.m.color.copy(x.c).multiplyScalar(0.55 + 0.75 * k); };
   // (snapshot: nobody else flies here, so the AI's worker gets an empty stand-in)
-  const solid = { damageScale: s.crashDamage, focus() {}, segmentHit, blocked, contact, snapshot: () => ({ type: 'arch', field: 1e8, items: [] }) };
-  return { length, half: HW, wall: WH, at, frame, near, block, tower, skyline, build, pulse, solid, boxes };
+  // the shield's ball, on top of everything else
+  const api = { ball: null };
+  function hitAll(a, b, n) {
+    const u = segmentHit(a, b, n), B = api.ball; if (!B) return u;
+    la.copy(b).sub(a); lb.copy(a).sub(B.c); const A = la.lengthSq(), h = la.dot(lb), k = h * h - A * (lb.lengthSq() - B.r * B.r); if (k < 0 || !A) return u;
+    const t = (-h - Math.sqrt(k)) / A; if (t < 0 || t > 1 || (u >= 0 && u < t)) return u;
+    if (n) n.copy(lb).addScaledVector(la, t).normalize(); return t;
+  }
+  function touch(p, r, out) {
+    const B = api.ball, e = B ? p.distanceTo(B.c) : 1e9; if (!B || e >= B.r + r || e < 1e-6) return contact(p, r, out);
+    out.normal.copy(p).sub(B.c).divideScalar(e); out.depth = B.r + r - e; out.damageScale = s.crashDamage; out.kind = 'station'; return true;
+  }
+  const solid = { damageScale: s.crashDamage, focus() {}, segmentHit: hitAll, blocked, contact: touch, snapshot: () => ({ type: 'arch', field: 1e8, items: [] }) };
+  return Object.assign(api, { length, half: HW, wall: WH, at, frame, near, block, post, tower, skyline, build, pulse, solid, boxes });
 }
