@@ -14,11 +14,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette, refreshPlate } from './textures.js';
+
+import { stickParts, throttleParts, dashTrimParts, fittingMat } from './fittings.js';
 
 const C = CONFIG.cockpit;
 const COL = C.colors;
-const BG = 'rgba(14,6,2,0.93)';
+let BG = 'rgba(14,6,2,0.93)';   // (a Collective fighter's screens are indigo: see createInstruments)
 const FONT = (px, w = 'bold') => `${w} ${px}px system-ui, sans-serif`;
 
 // ---- little canvas helpers ------------------------------------------------
@@ -68,7 +70,7 @@ function text(g, str, x, y, px, col, align = 'left', weight = 'bold', maxW = und
 // ---- mounting a canvas panel on the dash ----------------------------------
 const bezelTex = metalTexture();
 const bezelMat = new THREE.MeshLambertMaterial({ map: bezelTex, color: 0xa8b8b4, emissive: 0x0c1110 });
-onCockpitPalette((P) => { bezelMat.color.setHex(P ? 0xffffff : 0xa8b8b4); bezelMat.emissive.setHex(P ? P.glow : 0x0c1110); });
+onCockpitPalette((P) => { bezelMat.color.setHex(P ? P.dash || 0xffffff : 0xa8b8b4); bezelMat.emissive.setHex(P ? P.glow : 0x0c1110); });
 const screwMat = new THREE.MeshLambertMaterial({ color: 0x9aa7a3 });
 function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = true }) {
   const cv = makeCanvas(cw, ch);
@@ -101,60 +103,31 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
   return cv;
 }
 
-// ---- the flight stick and the throttle -------------------------------------
-const darkMat = new THREE.MeshLambertMaterial({ color: 0x4a5565, emissive: 0x141a22 });
-const gripMat = new THREE.MeshLambertMaterial({ color: 0x7d8ba1, emissive: 0x20283a });
+// ---- the flight stick and the throttle (their shapes are in fittings.js) -------------------------------------
 const glowDim = new THREE.Color(0x6a3408), glowHot = new THREE.Color(0xffa31a);
 
 function buildStick(parent) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), pivot = new THREE.Group(), P = stickParts();
   root.position.set(...C.stickPos);
   root.rotation.y = -0.12; // angled a touch toward the pilot
-  const base = new THREE.Mesh(mergeGeometries([
-    new THREE.CylinderGeometry(0.07, 0.085, 0.07, 16).translate(0, -0.02, 0),
-    new THREE.ConeGeometry(0.05, 0.06, 14).translate(0, 0.045, 0),
-  ]), darkMat);
-  root.add(base);
-  const pivot = new THREE.Group();
   pivot.position.y = 0.04;
-  root.add(pivot);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.12, 8).translate(0, 0.06, 0), darkMat);
-  const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.075, 4, 10).translate(0, 0.16, 0), gripMat);
-  grip.rotation.x = -0.18; // grip leans forward a little
-  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, 0.016), new THREE.MeshBasicMaterial({ color: 0xff5a2a }));
-  trigger.position.set(0, 0.17, -0.028);
-  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex() });
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), hatMat);
-  hat.position.set(0, 0.215, -0.006);
-  pivot.add(shaft, grip, trigger, hat);
+  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex(), toneMapped: false });
+  pivot.add(new THREE.Mesh(P.grip, fittingMat()), new THREE.Mesh(P.lit, hatMat));
+  root.add(pivot); root.updateMatrix();
   parent.add(root);
-  return { root, pivot, hatMat };
+  return { root, pivot, hatMat, base: P.base.applyMatrix4(root.matrix) };
 }
 
 function buildThrottle(parent) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), pivot = new THREE.Group(), P = throttleParts();
   root.position.set(...C.throttlePos);
   root.rotation.y = 0.12;
-  const plate = new THREE.Mesh(mergeGeometries([
-    new THREE.BoxGeometry(0.085, 0.05, 0.3).translate(0, -0.03, 0),
-    new THREE.BoxGeometry(0.02, 0.012, 0.26).translate(0, 0.0, 0),
-  ]), darkMat);
-  root.add(plate);
-  // small mark lines along the slot (idle ... full ... boost)
-  const marks = [];
-  for (let i = 0; i <= 5; i++) marks.push(new THREE.BoxGeometry(0.05, 0.004, 0.006).translate(0, -0.003, -0.12 + i * 0.048));
-  root.add(new THREE.Mesh(mergeGeometries(marks), new THREE.MeshBasicMaterial({ color: 0xff9d2e })));
-  const pivot = new THREE.Group();
-  pivot.position.set(0, 0.0, 0.1); // hinge at the back of the slot
-  root.add(pivot);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.14, 0.026).translate(0, 0.07, 0), darkMat);
-  const knob = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.06, 4, 10).translate(0, 0.17, 0), gripMat);
-  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex() });
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), hatMat);
-  hat.position.set(0, 0.2, -0.02);
-  pivot.add(arm, knob, hat);
+  pivot.position.set(...P.hinge);
+  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex(), toneMapped: false });
+  pivot.add(new THREE.Mesh(P.lever, fittingMat()), new THREE.Mesh(P.lit, hatMat));
+  root.add(new THREE.Mesh(P.baseLit, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })), pivot); root.updateMatrix();
   parent.add(root);
-  return { root, pivot, hatMat };
+  return { root, pivot, hatMat, base: P.base.applyMatrix4(root.matrix) };
 }
 
 // ---- wireframe copy of a target's model (cached per target) ------------------
@@ -203,7 +176,7 @@ export function createInstruments(ship) {
   dg.translate(-0.85, 0, 0);
   const dashTex = metalTexture().clone(); dashTex.repeat.set(3, 3); dashTex.needsUpdate = true;
   const dashMat = new THREE.MeshLambertMaterial({ map: dashTex, color: 0x8a9a96, emissive: 0x0b1010, side: THREE.DoubleSide });
-  onCockpitPalette((P) => { dashMat.color.setHex(P ? 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); });
+  onCockpitPalette((P) => { dashMat.color.setHex(P ? P.dash || 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); refreshPlate(dashTex); });
   root.add(new THREE.Mesh(dg, dashMat));
 
   const lamps = [], lampCols = [];
@@ -228,6 +201,7 @@ export function createInstruments(ship) {
 
   // --- Sticks ---
   const stick = buildStick(root), thr = buildThrottle(root);
+  root.add(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
   const sm = { pitch: 0, roll: 0 };
 
   // --- Target hologram holder: sits just above the target panel glass ---
@@ -371,6 +345,8 @@ export function createInstruments(ship) {
     }
     targetP.tex.needsUpdate = true;
   }
+
+  onCockpitPalette((P) => { BG = (P && P.screen) || 'rgba(14,6,2,0.93)'; rKey = lKey = tKey = ''; });   // (and draw them all again)
 
   // ---------- CENTRE-RIGHT: radar ----------
   let radarClock = 0, panelTurn = 0, leftClock = 0, rightClock = 0;

@@ -10,6 +10,15 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 let shared = null;
+// The Collective's canopies: the same glass with their sunset in it, pink low down, violet over your head (the floor stays plain).
+let sunset = null;
+export function sunsetGlassMesh(geo) {
+  if (!sunset) {
+    sunset = glassMaterial().clone(); sunset.uniforms.uBase.value *= 0.5;   // (faint: you fight through it)
+    sunset.fragmentShader = sunset.fragmentShader.replace('vec4(uTint,', 'vec4(mix(mix(vec3(1.0, 0.25, 0.56), vec3(0.42, 0.3, 1.0), smoothstep(-0.3, 0.35, vP.y)), uTint, step(vP.y, -0.9)),');
+  }
+  const m = glassMesh(geo); m.material = sunset; return m;
+}
 export function glassMaterial() {
   if (shared) return shared;
   const G = CONFIG.cockpit.glass;

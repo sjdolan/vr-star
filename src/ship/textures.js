@@ -31,20 +31,33 @@ export const COCKPIT_PALETTES = {
   gold: { base: ['#f0c850', '#e2b83e', '#f8d76c', '#d2a52e'], chip: '#fff8d8', stripe: 'rgba(255,60,200,0.75)', tint: 0xffffff, glow: 0x7a5a18, classic: ['#d0a840', '#c29a34', '#deb84e', '#b08a2a', '#e6c460'] },   // (the top rank's: run/career.js)
 };
 export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac', 'gold'];
-export const COCKPIT_PALETTE_LABELS = { default: 'CLASSIC GREEN', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC', gold: 'SUPERSTAR GOLD' };
+export const COCKPIT_PALETTE_LABELS = { default: 'SHIP COLOURS', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC', gold: 'SUPERSTAR GOLD' };
 let paletteName = 'default';
 try { paletteName = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
 if (!(paletteName in COCKPIT_PALETTES)) paletteName = 'default';
 const paletteListeners = [];
-export function cockpitPalette() { return COCKPIT_PALETTES[paletteName] || null; }
+// Each Collective fighter's own inside paint, like its hull (used while the scheme is 'default'). frame = the canopy hoops, dash = the dash body.
+const SHIP_PAINTS = {
+  talon: { base: ['#7c70d2', '#7267c6', '#877bdc', '#685dba'], chip: '#d8d2ff', stripe: 'rgba(255,63,142,0.85)', screen: 'rgba(17,8,42,0.95)', tint: 0xffffff, glow: 0x2a2660, frame: 0x6a62b8, dash: 0x8f88d8, classic: ['#6a5fc0', '#6157b4', '#7569cc', '#564da4', '#7f73d2'] },
+  kestrel: { base: ['#c4ccf2', '#b8c0ea', '#d0d8f8', '#acb4e0'], chip: '#ffffff', stripe: 'rgba(255,143,58,0.85)', screen: 'rgba(17,8,42,0.95)', tint: 0xffffff, glow: 0x4a4f86, frame: 0x7a7cc4, dash: 0xc4c8f4, classic: ['#a8b0dc', '#9ca4d2', '#b4bce6', '#9098c8', '#c0c8ee'] },
+  bassdrop: { base: ['#6557c4', '#5b4eb6', '#6f61ce', '#5145a6'], chip: '#c8beff', stripe: 'rgba(255,216,74,0.8)', screen: 'rgba(17,8,42,0.95)', tint: 0xffffff, glow: 0x241e56, frame: 0x6058a8, dash: 0x8078cc, classic: ['#5548ac', '#4c409e', '#5f52b8', '#43388e', '#695cc2'] },
+};
+let shipPaint = null;
+export function setShipPaint(name) { if (shipPaint === (name || null)) return; shipPaint = name || null; if (!COCKPIT_PALETTES[paletteName]) repaint(); }
+export function cockpitPalette() { return COCKPIT_PALETTES[paletteName] || SHIP_PAINTS[shipPaint] || null; }
 export function cockpitPaletteName() { return paletteName; }
 // Run fn(palette-or-null) now and again every time the colour scheme changes (for materials made from the palette).
 export function onCockpitPalette(fn) { paletteListeners.push(fn); fn(cockpitPalette()); }
+// A clone of the plate texture (the dash has its own repeat) does not notice a repaint by itself.
+export function refreshPlate(tex) { tex.needsUpdate = true; const tw = inkTwins.get(tex); if (tw) tw.needsUpdate = true; }
 // Switch scheme live: repaint the shared plate textures in place and tell the materials. Remembered in the browser.
 export function setCockpitPalette(name) {
   if (!(name in COCKPIT_PALETTES) || name === paletteName) return;
   paletteName = name;
   try { localStorage.setItem('vrstar.cockpitPalette', name); } catch (e) {}
+  repaint();
+}
+function repaint() {
   const cached = metalCache.cockpit;
   if (cached) {
     const c = cached.image; c.getContext('2d').clearRect(0, 0, c.width, c.height);

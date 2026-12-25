@@ -13,8 +13,10 @@ import * as THREE from 'three';
 import { createBeamLog } from './litStrip.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
+import { metalTexture, uvBox, onCockpitPalette, setShipPaint, projectUV } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { seatParts, fittingMat } from './fittings.js';
+import { buildCollectiveShell } from './collectiveCockpit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -74,13 +76,24 @@ export function createCockpit(ship) {
   // the Bass Drop's frame is warm bronze-grey like its hull
   const bassMat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), color: 0xd8bea4, emissive: 0x2a1e14 });
   const shells = { talon: buildShell('talon', hullMat, glowMat), kestrel: buildShell('kestrel', kestrelMat, glowMat), bassdrop: buildShell('bassdrop', bassMat, glowMat) };
+  // the Collective's own fighters: canopies that match their hulls (collectiveCockpit.js), on the same seat, walls and floor
+  const frameMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xffffff, emissive: 0x1d2625 });
+  onCockpitPalette((P) => { frameMat.color.setHex(P ? P.frame || P.tint : 0xf0f8f6); frameMat.emissive.setHex(P ? P.glow : 0x1d2625); });
+  for (const k of ['talon', 'kestrel', 'bassdrop']) {
+    shells['collective-' + k] = buildCollectiveShell(k, frameMat, glowMat, (group, bulk) => buildTub(group, k, hullMat, bulk));
+  }
   for (const k in shells) root.add(shells[k]);
   let variant = 'talon';
-  const setVariant = (key) => { variant = shells[key] ? key : 'talon'; for (const k in shells) shells[k].visible = k === variant; };
+  const setVariant = (key, own = true) => {   // own: one of the Collective's ships, not another faction's
+    variant = shells[key] ? key : 'talon'; const show = own ? 'collective-' + variant : variant;
+    for (const k in shells) shells[k].visible = k === show;
+    setShipPaint(own && shells[key] ? key : null);
+  };
   setVariant('talon');
   // glowMat: the light strips (rhythm mode pulses them). setVariant('talon' | 'kestrel') picks the shell.
   // setTint(colour | null): a faction's fighter (phase 5a) paints the frame in its colour; null = the class's own paint
   const frameMats = [hullMat, kestrelMat, bassMat], own = frameMats.map((m) => [m.color.getHex(), m.emissive.getHex()]);
+  onCockpitPalette((P) => { own[0] = [P ? P.tint : 0xf0f8f6, P ? P.glow : 0x1d2625]; });
   const setTint = (c) => frameMats.forEach((m, i) => { m.color.setHex(c == null ? own[i][0] : c); if (c == null) m.emissive.setHex(own[i][1]); else m.emissive.setHex(c).multiplyScalar(0.14); });
   return { object: root, glowMat, setVariant, setTint, get variant() { return variant; }, update() {} };
 }
@@ -139,32 +152,7 @@ function buildShell(kind, hullMat, glowMat) {
     }
   }
   if (heavy) glow.push(...beamLog.strips(0.05, null, V(0, 0, 0.15), 0.72));
-  // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
-  const bulkTop = heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
-  hull.push(
-    box([0, -0.72, 0.25], [0.55, 0.1, 0.6]),       // seat cushion
-    box([0, -0.2, 0.55], [0.5, 1.0, 0.1]),         // seat back
-    box([0, 0.2, 0.6], [0.3, 0.22, 0.1]),          // headrest
-    box([0, -0.93, 0.25], [0.2, 0.34, 0.24]),      // seat pedestal
-    box([0, -1.08, 0.25], [0.5, 0.04, 0.5]),       // pedestal foot
-    box([0, (bulkTop - 1.15) / 2, 0.92], [1.9, bulkTop + 1.15, 0.06]), // rear bulkhead (behind the seat)
-    box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
-    box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
-    box([-0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),    // armrest ledge (left)
-    box([0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),     // armrest ledge (right)
-    box([-0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),     // rear bulkhead ribs
-    box([0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),
-  );
-  // --- glass floor: a framed window under your feet and seat, a solid keel under the pedals (the Bass Drop: a glass bomb-sight window instead) ---
-  if (bass) { for (const sx of [-1, 1]) hull.push(box([sx * 0.27, -1.1, -0.62], [0.06, 0.04, 0.96])); glass.push(glassPane([0, -1.12, -0.62], 0.48, 0.96)); }
-  hull.push(
-    ...(bass ? [] : [box([0, -1.1, -0.62], [0.5, 0.04, 0.96])]),      // keel (pedal well)
-    box([0, -1.1, 0.84], [1.9, 0.04, 0.16]),       // rear floor strip
-    box([0, -1.1, -1.05], [1.9, 0.04, 0.1]),       // front floor strip (under the dash)
-  );
-  for (const z of [-0.14, 0.76]) hull.push(...tube([-0.9, -1.1, z], [0.9, -1.1, z], 0.05));
-  for (const x of [-0.6, -0.25, 0.25, 0.6]) hull.push(...tube([x, -1.11, -1.0], [x, -1.11, 0.78], 0.035));
-  glass.push(glassPane([0, -1.12, -0.12], 1.86, 1.86));
+  { const T = buildTub(group, kind, hullMat); glow.push(...T.glow); glass.push(...T.glass); }
   if (heavy) {
     // --- Talon armour: a visor brow over the windscreen, armour cladding on the A-pillars, cheek plates ---
     if (!bass) hull.push(...chamfer([0, 0.6, -0.36], [1.0, 0.09, 0.2], -0.35));             // visor brow
@@ -210,13 +198,48 @@ function buildShell(kind, hullMat, glowMat) {
   }
   const flat = (g) => (g.index ? g.toNonIndexed() : g);
   group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat));
-  // light strips: along the beams, the rear bulkhead (and the roof edge on the Talon); dim orange, always visible
-  glow.push(box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [1.2, 0.01, 0.01]));
-  if (heavy) glow.push(box([-0.3, 0.575, 0.6], [0.03, 0.008, 0.6]), box([0.3, 0.575, 0.6], [0.03, 0.008, 0.6]));
-  glow.push(box([0, -1.07, -0.14], [1.7, 0.008, 0.012]), box([0, -1.07, 0.76], [1.7, 0.008, 0.012]));   // floor frame edge lights
+  if (heavy) glow.push(box([-0.3, 0.575, 0.6], [0.03, 0.008, 0.6]), box([0.3, 0.575, 0.6], [0.03, 0.008, 0.6]));   // roof edge lights
   group.add(new THREE.Mesh(mergeGeometries(glow.map(flat)), glowMat));
   group.add(glassMesh(mergeGeometries(glass.map(flat))));
   return group;
+}
+
+// The seat, side walls, rear bulkhead and glass floor every fighter shares, added to `group`.
+// Returns its light strips and glass, for the canopy to merge with its own.
+function buildTub(group, kind, hullMat, bulk = null) {
+  const heavy = kind !== 'kestrel', bass = kind === 'bassdrop', hull = [], glow = [], glass = [], flat = (g) => (g.index ? g.toNonIndexed() : g);
+  // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
+  const bulkTop = bulk ? 0.3 : heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
+  const seat = seatParts(bulk ? kind : 'classic'); group.add(new THREE.Mesh(seat.soft, fittingMat()));   // (fittings.js)
+  const bulkhead = [box([0, (bulkTop - 1.15) / 2, 0.92], [1.9, bulkTop + 1.15, 0.06])];
+  if (bulk) {   // cut to the outline of the canopy: bulk = its corners, right sill to left sill
+    const sh = new THREE.Shape(); sh.moveTo(0.95, -1.15); for (const [x, y] of bulk) sh.lineTo(x, y); sh.lineTo(-0.95, -1.15);
+    bulkhead[0] = projectUV(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }), 0.3).translate(0, 0, 0.89);
+  }
+  hull.push(
+    ...seat.shell,
+    ...bulkhead,                                    // rear bulkhead (behind the seat)
+    box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
+    box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
+    box([-0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),    // armrest ledge (left)
+    box([0.93, -0.4, 0.1], [0.08, 0.04, 1.9]),     // armrest ledge (right)
+    box([-0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),     // rear bulkhead ribs
+    box([0.5, (bulkTop - 1.15) / 2, 0.88], [0.04, bulkTop + 1.15 - 0.1, 0.04]),
+  );
+  // --- glass floor: a framed window under your feet and seat, a solid keel under the pedals (the Bass Drop: a glass bomb-sight window instead) ---
+  if (bass) { for (const sx of [-1, 1]) hull.push(box([sx * 0.27, -1.1, -0.62], [0.06, 0.04, 0.96])); glass.push(glassPane([0, -1.12, -0.62], 0.48, 0.96)); }
+  hull.push(
+    ...(bass ? [] : [box([0, -1.1, -0.62], [0.5, 0.04, 0.96])]),      // keel (pedal well)
+    box([0, -1.1, 0.84], [1.9, 0.04, 0.16]),       // rear floor strip
+    box([0, -1.1, -1.05], [1.9, 0.04, 0.1]),       // front floor strip (under the dash)
+  );
+  for (const z of [-0.14, 0.76]) hull.push(...tube([-0.9, -1.1, z], [0.9, -1.1, z], 0.05));
+  for (const x of [-0.6, -0.25, 0.25, 0.6]) hull.push(...tube([x, -1.11, -1.0], [x, -1.11, 0.78], 0.035));
+  glass.push(glassPane([0, -1.12, -0.12], 1.86, 1.86));
+  glow.push(box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [bulk ? 0.8 : 1.2, 0.01, 0.01]));   // across the bulkhead
+  glow.push(box([0, -1.07, -0.14], [1.7, 0.008, 0.012]), box([0, -1.07, 0.76], [1.7, 0.008, 0.012]));          // floor frame edge lights
+  group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat));
+  return { glow, glass };
 }
 
 // A box with chamfered (cut) top edges, tilted by rx about X and rz about Z: armour plating.
