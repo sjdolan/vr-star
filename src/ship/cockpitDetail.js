@@ -48,15 +48,17 @@ function makeBuilder() {
     setMatrix(m) { M = m; },
     box(x, y, z, w, h, d, c, rx, ry, rz) { place(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz); },
     // cylinder along local Y by default; rotate to point it elsewhere
-    cyl(x, y, z, r, len, c, rx, ry, rz, seg = 10) { place(new THREE.CylinderGeometry(r, r, len, seg), c, x, y, z, rx, ry, rz); },
+    cyl(x, y, z, r, len, c, rx, ry, rz, seg = r < 0.007 ? 5 : 10) { place(new THREE.CylinderGeometry(r, r, len, seg), c, x, y, z, rx, ry, rz); },
+    // any shape, placed by a matrix (it needs texture coordinates, like the others)
+    add(g, c, m) { g.applyMatrix4(m); parts.push(colour(g, c)); },
     // a lever that tilts about its base (a toggle switch)
     toggle(x, y, z, tilt) {
       place(new THREE.BoxGeometry(0.022, 0.008, 0.022), 0x12161c, x, y + 0.004, z);
       L.makeTranslation(x, y + 0.008, z).multiply(tmp.makeRotationX(tilt)).multiply(tmp.makeTranslation(0, 0.0165, 0));
-      const g = new THREE.CylinderGeometry(0.0035, 0.0045, 0.033, 6);
+      const g = new THREE.CylinderGeometry(0.0035, 0.0045, 0.033, 5, 1, true);
       g.applyMatrix4(tmp.copy(M).multiply(L)); parts.push(colour(g, 0xb8c2d2));
       L.makeTranslation(x, y + 0.008, z).multiply(tmp.makeRotationX(tilt)).multiply(tmp.makeTranslation(0, 0.034, 0));
-      const t = new THREE.SphereGeometry(0.006, 6, 4); t.applyMatrix4(tmp.copy(M).multiply(L)); parts.push(colour(t, tilt > 0 ? 0xff8c1a : 0xd8dde6));
+      const t = new THREE.SphereGeometry(0.0065, 5, 3); t.applyMatrix4(tmp.copy(M).multiply(L)); parts.push(colour(t, tilt > 0 ? 0xff8c1a : 0xd8dde6));
     },
     matrix: () => M.clone(),
     merge: () => mergeGeometries(parts),
@@ -223,6 +225,11 @@ export function createCockpitDetail(ship, glowMat) {
   for (let k = 0; k < 9; k++) B.box(0, -1.075, -1.0 + k * 0.1, 0.46, 0.012, 0.03, 0x3d4655);
   for (const x of [-0.2, 0.2]) B.box(x, -1.07, -0.62, 0.03, 0.02, 0.9, 0x1c2129);
 
+  // rims of the dials and the horizon ball, end caps of the coolant conduits: part of the one hull mesh
+  for (const d of [...dialSpots, { m: ballSpot }]) B.add(new THREE.TorusGeometry(0.037, 0.003, 4, 16).rotateX(Math.PI / 2), 0x8794a8, d.m.clone().multiply(T(0, 0.001, 0)));
+  B.add(new THREE.TorusGeometry(0.031, 0.004, 4, 16).rotateX(Math.PI / 2), 0x5a6578, new THREE.Matrix4().makeTranslation(new THREE.Vector3().setFromMatrixPosition(ballSpot).addScaledVector(new THREE.Vector3().setFromMatrixColumn(ballSpot, 1), 0.004)));
+  for (const sx of [-1, 1]) for (const z of [-0.7, 0.8]) B.cyl(sx * 0.862, -0.57, z, 0.022, 0.04, 0x5a6578, Math.PI / 2);
+
   const hullMat = new THREE.MeshLambertMaterial({ map: metalTexture(), vertexColors: true, emissive: 0x222c2a });
   onCockpitPalette((P) => hullMat.emissive.setHex(P ? P.glow : 0x222c2a));
   root.add(new THREE.Mesh(B.merge(), hullMat));
@@ -234,20 +241,15 @@ export function createCockpitDetail(ship, glowMat) {
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, toneMapped: false });
   const needleGeo = new THREE.BoxGeometry(0.004, 0.004, 0.03).translate(0, 0, -0.014);
   const needles = [];
-  const mkFlat = (g, m) => { const mesh = new THREE.Mesh(g, dialMat); mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); root.add(mesh); return mesh; };
+  const faces = [], needleMesh = new THREE.InstancedMesh(needleGeo, needleMat, dialSpots.length); needleMesh.frustumCulled = false; root.add(needleMesh);   // (one draw call for the five)
   for (const d of dialSpots) {
     const g = new THREE.CircleGeometry(0.036, 24); g.rotateX(-Math.PI / 2);
     const uv = g.attributes.uv, cx = (d.idx % 3) * 128, cy = Math.floor(d.idx / 3) * 128;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + uv.getX(i) * 128 * 0.9 + 6.4) / 384, 1 - (cy + (1 - uv.getY(i)) * 128 * 0.9 + 6.4) / 256);
-    mkFlat(g, d.m);
-    const piv = new THREE.Group(); piv.matrixAutoUpdate = false;
-    const nd = new THREE.Mesh(needleGeo, needleMat); piv.add(nd); root.add(piv);
-    needles.push({ piv, base: d.m.clone().multiply(T(0, 0.003, 0)), idx: d.idx, val: 0 });
+    faces.push(g.applyMatrix4(d.m));
+    needles.push({ base: d.m.clone().multiply(T(0, 0.003, 0)), idx: d.idx, val: 0 });
   }
-  // dial rims
-  { const rim = new THREE.TorusGeometry(0.037, 0.0025, 6, 24); rim.rotateX(Math.PI / 2);
-    const rimMat = new THREE.MeshLambertMaterial({ color: 0x8794a8 });
-    for (const d of [...dialSpots, { m: ballSpot }]) { const r = new THREE.Mesh(rim, rimMat); r.matrixAutoUpdate = false; r.matrix.copy(d.m).multiply(T(0, 0.001, 0)); root.add(r); } }
+  root.add(new THREE.Mesh(mergeGeometries(faces), dialMat));
 
   // ===== ARTIFICIAL HORIZON BALL ================================================================
   const ballTex = canvas(256, 128), bg = ballTex.g;
@@ -261,9 +263,6 @@ export function createCockpitDetail(ship, glowMat) {
   const ballHolder = new THREE.Group(); ballHolder.add(ball);
   ballHolder.position.setFromMatrixPosition(ballSpot); ballHolder.position.add(new THREE.Vector3(0, 0, 0).setFromMatrixColumn(ballSpot, 1).multiplyScalar(0.004));
   root.add(ballHolder);
-  // dome ring that hides the lower half
-  { const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.004, 8, 24), new THREE.MeshLambertMaterial({ color: 0x5a6578 }));
-    bezel.rotation.x = Math.PI / 2; bezel.position.copy(ballHolder.position); root.add(bezel); }
 
   // ===== BLINKING BUTTONS + LAMPS (one instanced mesh each) =====================================
   const btnGeo = new THREE.BoxGeometry(0.03, 0.012, 0.03);
@@ -318,18 +317,13 @@ export function createCockpitDetail(ship, glowMat) {
   flowCv.tex.wrapS = flowCv.tex.wrapT = THREE.RepeatWrapping; flowCv.tex.repeat.set(1, 6); flowCv.tex.colorSpace = THREE.SRGBColorSpace;
   const accentBase = new THREE.Color(0xffffff);
   const flowMat = new THREE.MeshBasicMaterial({ map: flowCv.tex, toneMapped: false, color: accentBase });
-  for (const sx of [-1, 1]) {
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 10, 1, true), flowMat);
-    c.rotation.x = Math.PI / 2; c.position.set(sx * 0.862, -0.57, 0.05); root.add(c);
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 10), new THREE.MeshLambertMaterial({ color: 0x5a6578 }));
-    for (const z of [-0.7, 0.8]) { const cap = h.clone(); cap.rotation.x = Math.PI / 2; cap.position.set(sx * 0.862, -0.57, z); root.add(cap); }
-  }
+  root.add(new THREE.Mesh(mergeGeometries([-1, 1].map((sx) => new THREE.CylinderGeometry(0.014, 0.014, 1.5, 8, 1, true).rotateX(Math.PI / 2).translate(sx * 0.862, -0.57, 0.05))), flowMat));
 
   // ===== SPINNING FAN ===========================================================================
   const fan = new THREE.Group(); fan.position.set(0.5, -0.5, zr - 0.012);
-  { const bm = new THREE.MeshLambertMaterial({ color: 0x8794a8, side: THREE.DoubleSide });
-    for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.022, 0.003), bm); b.position.set(0.04, 0, 0); b.rotation.set(0, 0, 0); const g = new THREE.Group(); g.add(b); g.rotation.z = k * Math.PI * 2 / 5; b.rotation.x = 0.5; fan.add(g); }
-    fan.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 10).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3d4655 }))); }
+  { const blades = [new THREE.CylinderGeometry(0.018, 0.018, 0.01, 8).rotateX(Math.PI / 2)];
+    for (let k = 0; k < 5; k++) blades.push(new THREE.BoxGeometry(0.07, 0.022, 0.003).rotateX(0.5).translate(0.04, 0, 0).rotateZ(k * Math.PI * 2 / 5));
+    fan.add(new THREE.Mesh(mergeGeometries(blades), new THREE.MeshLambertMaterial({ color: 0x8794a8 }))); }
   root.add(fan);
 
   // ===== RUDDER PEDALS ==========================================================================
@@ -443,11 +437,12 @@ export function createCockpitDetail(ship, glowMat) {
       // ---- dials ----
       const targets = [fs.speedFraction, thr, shieldF, hullF, 0.55 + 0.35 * thr + 0.1 * boost + 0.04 * Math.sin(time * 9)];
       const kk = 1 - Math.exp(-dt * 6);
-      for (const n of needles) {
+      needles.forEach((n, i) => {
         n.val += (targets[n.idx] - n.val) * kk;
         const ang = -(-135 + clamp(n.val, 0, 1) * 270) * Math.PI / 180;
-        n.piv.matrix.copy(n.base).multiply(tmpR.makeRotationY(ang));
-      }
+        needleMesh.setMatrixAt(i, tmpM.copy(n.base).multiply(tmpR.makeRotationY(ang)));
+      });
+      needleMesh.instanceMatrix.needsUpdate = true;
 
       // ---- artificial horizon ball follows the ship's attitude ----
       ball.quaternion.copy(ship.quaternion).invert();
@@ -503,4 +498,4 @@ export function createCockpitDetail(ship, glowMat) {
   };
   return api;
 }
-const tmpR = new THREE.Matrix4();
+const tmpR = new THREE.Matrix4(), tmpM = new THREE.Matrix4();
