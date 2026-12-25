@@ -30,6 +30,16 @@ const shapes = {
   lowdown: {
     probes: [[0, 0, -7.4, 2], [0, 0, -3, 2.9], [0, 0, 2.4, 3], [-2.6, 0, 5.6, 2.2], [2.8, 0, 6, 2.4], [-5, 0, 0, 1.8], [5, 0, 0, 1.8], [-5.4, -0.4, -4, 1.1], [5.4, -0.4, -4, 1.1]],
   },
+  // the Authority's fighters (authorityModels.js)
+  staccato: {
+    probes: [[0, 0, -5, 0.8], [0, 0, -2.6, 1.2], [0, 0, 0.6, 1.4], [0, 0, 3, 1.4], [-2.2, -0.2, 0.6, 1.1], [2.2, -0.2, 0.6, 1.1], [-3, -0.2, 2.6, 1.3], [3, -0.2, 2.6, 1.3]],
+  },
+  allegro: {
+    probes: [[0, 0, -6.6, 1.2], [0, 0, -3, 1.8], [0, 0, 1, 2.2], [-1.6, 0.2, 4, 1.8], [1.6, 0.2, 4, 1.8], [-4.4, -0.2, 0.2, 1.7], [4.4, -0.2, 0.2, 1.7], [-6.4, -0.4, -2, 1.2], [6.4, -0.4, -2, 1.2]],
+  },
+  sforzando: {
+    probes: [[0, 0, -7.4, 1.9], [0, 0, -3, 2.6], [0, 0, 2.4, 2.8], [-3.6, 0, 0, 2], [3.6, 0, 0, 2], [-3.9, 0, 4.4, 2.1], [3.9, 0, 4.4, 2.1], [-6.2, 0, 2.8, 1.7], [6.2, 0, 2.8, 1.7], [-5, -0.6, -4.6, 0.8], [5, -0.6, -4.6, 0.8]],
+  },
   corvette: {
     boxes: [
       [0, -5.2, -2.5, 9.5, 4.2, 22.5],   // main hull
@@ -45,13 +55,6 @@ for (const [k, r] of [['stgen', 13], ['stgun', 9], ['stvent', 12], ['stcore', 18
 // The destroyers (destroyerModels.js), designed round their hull centre and then moved so the pilot's eye in the
 // bridge is the origin: boxes in design coordinates, shifted by the eye below.
 const DESTROYER_BOXES = {
-  lance: { eye: [0, 10.1, 2.1], boxes: [
-    [0, 0, -5, 9.5, 5.3, 35],      // main hull
-    [0, 0, -46, 5.5, 3.2, 12],     // tapering bow
-    [0, 0, 44, 7.5, 5, 13],        // stern + engines
-    [0, 8.5, 6, 3.5, 3.2, 6],      // bridge tower
-    [0, 1.5, 38, 16.5, 3.5, 8],    // stern wings and fins
-  ] },
   // the Choir's Lance, the Dies Irae (factionModels.js buildDiesIrae); 'class|faction' = that faction's own hull
   'lance|choir': { eye: [0, 10.1, 2.1], boxes: [
     [0, -1.6, -2, 8, 4.6, 34],     // hull
@@ -104,17 +107,33 @@ const DESTROYER_BOXES = {
     [0, 8, 14, 5.2, 4.6, 7],       // bridge
     [-12.8, 9, 30, 1, 4.6, 6], [12.8, 8, 29, 1, 3.4, 5],   // fins
   ] },
+  // the Authority's own (authorityModels.js): a long hull split at the bow; three hulls abreast; containers in ranks
+  'lance|authority': { eye: [0, 10.1, 2.1], boxes: [
+    [0, 0, 5, 8.3, 5.7, 42],       // hull
+    [-4, -0.2, -45, 1.8, 3, 8], [4, -0.2, -45, 1.8, 3, 8], [-4, 0, -57, 0.8, 1.6, 4], [4, 0, -57, 0.8, 1.6, 4],   // the two blades of the bow
+    [-13, 0, 33, 2.4, 4.2, 17], [13, 0, 33, 2.4, 4.2, 17],   // side engines
+    [0, 0, 31, 11, 0.9, 9],        // their struts
+    [0, 9.8, 5.2, 4, 4.2, 7.5],    // bridge
+    [-13.6, 8.5, 42, 0.6, 4.8, 5], [13.6, 8.5, 42, 0.6, 4.8, 5],   // fins
+  ] },
+  'bastion|authority': { eye: [0, 10.6, 9.1], boxes: [
+    [0, 0, 8.5, 8, 6.5, 33], [0, -0.6, -33, 6, 4.8, 9], [0, -0.7, -47, 3, 2.6, 5.5],   // the middle hull and its bow
+    [-12, 0, 5, 4, 5, 32.5], [12, 0, 5, 4, 5, 32.5], [-12, -0.1, -34, 1.7, 2.8, 6], [12, -0.1, -34, 1.7, 2.8, 6],   // the outer hulls
+    [0, 0, 5, 9, 2.5, 24],         // the decks between
+    [0, 10.6, 13, 5.2, 4.8, 8.5],  // bridge
+    [-13.8, 9.5, 31, 0.8, 5, 5.5], [13.8, 9.5, 31, 0.8, 5, 5.5],   // fins
+  ] },
+  'freighter|authority': { eye: [0, 0, 0], boxes: [
+    [0, -0.8, -29, 6.6, 3.8, 5.5], [0, -1.3, -37.5, 4.2, 2.6, 4],   // bow
+    [0, 5.2, -27, 3.9, 2.8, 4.8],  // bridge
+    [0, 0, 0, 8.6, 6.6, 22],       // containers
+    [0, 0, 29, 8.6, 6.2, 7],       // engine block
+    [-7.8, 8.4, 31, 0.6, 3, 3.6], [7.8, 8.4, 31, 0.6, 3, 3.6],   // fins
+  ] },
   'freighter|syndicate': { eye: [0, 0, 0], boxes: [   // (origin at the middle of the girder)
     [0, 0, -34.5, 6, 4.4, 10.5], [0, 6.2, -31.4, 4.2, 2.8, 4.8],   // the tug's head and bridge
     [0, 0, 0, 8.6, 8.8, 21.5],     // cargo
     [0, 0, 30, 9.4, 4.8, 8], [8.2, 0.4, 41, 4, 4, 4], [-7.3, -0.4, 39, 2.6, 4.4, 2],   // stern and engines
-  ] },
-  bastion: { eye: [0, 10.6, 9.1], boxes: [
-    [0, 0, 0, 12, 6.6, 38],        // hex hull
-    [0, 0, -42, 6, 3.5, 6],        // wedge bow
-    [0, 0, 4, 17.5, 3.6, 28],      // flank sponsons and turrets
-    [0, 9, 14, 5, 3, 7],           // command block
-    [0, -6.8, 2, 4, 1, 30],        // keel
   ] },
   // the Choir's Bastion, the domed Dies Irae (factionModels.js buildDiesIraeWide)
   'bastion|choir': { eye: [0, 10.6, 9.1], boxes: [
@@ -136,10 +155,12 @@ const DESTROYER_BOXES = {
     [7.6, 0.4, 17, 3.2, 3.2, 10],  // the big engine
     [-7.6, 0.6, 13.6, 3.6, 0.5, 4],   // the stolen wing
   ] },
-  tamburo: { eye: [0, 0, 0], boxes: [
-    [0, 0, 0, 9.2, 9.2, 11],       // the drum
-    [0, 0, -14, 6.6, 6.6, 3.6],    // domed bridge
-    [0, 0, 13.5, 7, 7, 3.2],       // nozzle ring
+  tamburo: { eye: [0, 0, 0], boxes: [   // (authorityModels.js)
+    [0, 0, 2, 7, 7, 13],           // the fort
+    [0, 0, -0.5, 3.4, 8.8, 9], [0, 0, -0.5, 8.8, 3.4, 9],   // the four gun decks
+    [0, 0, -14.5, 4.8, 4.8, 5.5],  // bow
+    [0, 0, 16, 5.2, 4.6, 2],       // engines
+    [-7.2, 7.2, 12.6, 1.4, 1.4, 3], [7.2, 7.2, 12.6, 1.4, 1.4, 3], [-7.2, -7.2, 12.6, 1.4, 1.4, 3], [7.2, -7.2, 12.6, 1.4, 1.4, 3],   // stabilisers
   ] },
   canticle: { eye: [0, 0, 0], boxes: [
     [0, -1.2, 4, 4.8, 2.6, 14],    // hull
@@ -208,6 +229,17 @@ shapes['corvette|syndicate'] = { probes: shapes.corvette.probes, boxes: [
   [0, -0.3, 1.4, 2.6, 2.1, 3.8],       // bridge
   [0, -1.6, 9.5, 2, 1.6, 2],           // turret mount
   [-7.6, 0.4, 14, 0.8, 2.8, 3],        // fin
+] };
+
+// the Authority's corvette, the Marcato (authorityModels.js)
+shapes['corvette|authority'] = { probes: shapes.corvette.probes, boxes: [
+  [0, -5.3, 4, 5.4, 3.6, 14], [0, -5.5, -14, 3.8, 3, 5], [0, -5.7, -23, 1.8, 2.4, 4.5],   // hull and ram bow
+  [-3.75, -2.6, -8.5, 1.1, 1, 7.5], [3.75, -2.6, -8.5, 1.1, 1, 7.5],   // gun housings
+  [-9.2, -5.3, 10, 1.7, 2.6, 8.8], [9.2, -5.3, 10, 1.7, 2.6, 8.8],   // engines
+  [0, -5.3, 9.6, 14, 0.5, 4.8],        // struts and stub wings
+  [0, 0.9, 0.5, 2.8, 2.7, 4.8],        // bridge
+  [0, -0.8, 9.5, 1.8, 1.4, 1.8],       // turret mount
+  [-9.7, -0.2, 13.8, 0.6, 2.7, 3], [9.7, -0.2, 13.8, 0.6, 2.7, 3],   // fins
 ] };
 
 // faction fighters (CONFIG.classes.list[k].base) use their base class's shape
