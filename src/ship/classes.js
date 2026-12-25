@@ -16,6 +16,7 @@ import { buildCorvette } from '../enemies/corvetteModel.js';
 import { buildDestroyer } from '../enemies/destroyerModels.js';
 import { createBridge } from './bridge.js';
 import { createDestroyerBridge } from './destroyerBridge.js';
+import { createCollectiveBridge } from './collectiveBridge.js';
 import { drain } from '../steps.js';
 import { createTurretSystem } from '../weapons/turrets.js';
 
@@ -23,7 +24,8 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
   const saved = []; // [object, key, oldValue]
   const set = (o, k, v) => { saved.push([o, k, o[k]]); o[k] = v; };
   let bridge = null, exterior = null;
-  const bridges = {};   // one bridge per big class: the corvette's, and a glass battleship bridge per destroyer
+  const bridges = {};   // one bridge per big class: the corvette's, and a glass battleship bridge per destroyer ('|own' = the Collective's)
+  const bridgeKey = (key, faction) => key + (paintOf(key, faction) ? '' : '|own');
   const exteriors = {};   // one hull per big class, built the first time you fly it
   const paintOf = (key, faction) => { const f = factionOf(key, faction || 'collective'); return f !== 'collective' ? f : null; };
   const isBig = (k) => k === 'corvette' || !!(CONFIG.classes.list[k] || {}).capital;
@@ -61,7 +63,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
       // the corvette: bridge instead of the fighter cockpit, and its hull round you
       if (isBig(ctx.shipClass)) {
         drain(api.build(key, faction));   // (does nothing when loading.js has built it already)
-        bridge = api.bridgeOf(key); exterior = api.exteriorOf(key, faction);
+        bridge = api.bridgeOf(key, faction); exterior = api.exteriorOf(key, faction);
         for (const b2 of Object.values(bridges)) b2.root.visible = false;
         api.exterior = exterior; ctx.turrets = exterior.turretSys;
         for (const e of Object.values(exteriors)) e.root.visible = e === exterior;
@@ -75,7 +77,11 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
     // The bridge and the hull of a big ship, built the first time you fly it (in two steps, for loading.js). Fighters need nothing.
     * build(key, faction = null) {
       if (!isBig(key)) return;
-      if (!bridges[key]) { bridges[key] = key === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, key); bridges[key].root.visible = false; yield; }
+      const bk = bridgeKey(key, faction);
+      if (!bridges[bk]) {
+        bridges[bk] = !paintOf(key, faction) ? createCollectiveBridge(ship, cockpit.glowMat, key) : key === 'corvette' ? createBridge(ship, cockpit.glowMat) : createDestroyerBridge(ship, cockpit.glowMat, key);
+        bridges[bk].root.visible = false; yield;
+      }
       const fac = paintOf(key, faction), ek = key + '|' + (fac || '');
       if (!exteriors[ek]) {
           const ex = exteriors[ek] = key === 'corvette' ? buildCorvette('player', 0x35e0ff, fac) : buildDestroyer(key, 'player', 0x35e0ff, fac);
@@ -87,12 +93,12 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
           yield;
       }
     },
-    bridgeOf: (key) => bridges[key] || null,
+    bridgeOf: (key, faction = null) => bridges[bridgeKey(key, faction)] || null,
     exteriorOf: (key, faction = null) => exteriors[key + '|' + (paintOf(key, faction) || '')] || null,
     // Only the looks: sit in this ship's cockpit or bridge while the mission loads. (apply() starts from restore(), so this leaves no trace.)
     show(key, faction = null) {
       const big = isBig(key); if (!CONFIG.classes.list[key]) return;
-      for (const b2 of Object.values(bridges)) b2.root.visible = big && b2 === bridges[key];
+      for (const b2 of Object.values(bridges)) b2.root.visible = big && b2 === api.bridgeOf(key, faction);
       for (const e of Object.values(exteriors)) e.root.visible = big && e === api.exteriorOf(key, faction);
       cockpit.object.visible = !big;
       ctx.entities.emit('shipClass', { key, base: baseClass(key), faction: factionOf(key, faction || 'collective') });

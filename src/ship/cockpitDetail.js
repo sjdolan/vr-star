@@ -405,9 +405,9 @@ export function createCockpitDetail(ship, glowMat) {
     // 'kestrel': bubble canopy, so the roof-mounted panel, pipes, globe screen and overhead lamps go away
     // a faction's fighter (phase 5a): the interior takes on its colour (null = back to the class's own)
     setTint(c) { tintCol = c; hullMat.color.copy(baseRGB); if (c != null) { const t = new THREE.Color(c); hullMat.color.multiply(t).multiplyScalar(1.35); hullMat.emissive.copy(t).multiplyScalar(0.16); } else hullMat.emissive.setHex((cockpitPalette() || { glow: 0x222c2a }).glow); },
-    // own: one of the Collective's fighters (collectiveCockpit.js): glass overhead, and the paint is in the texture
+    // own: one of the Collective's cockpits (collectiveCockpit.js, collectiveBridge.js): glass overhead, and the paint is in the texture
     setVariant(key, own = false) {
-      own = own && ['talon', 'kestrel', 'bassdrop'].includes(key);
+      own = own && ['talon', 'kestrel', 'bassdrop', 'corvette'].includes(key);
       const roof = !own && key !== 'kestrel';
       // the destroyers' glass bridge has its own consoles: the fighter's side consoles and roof pieces would only block the glass
       const capital = !!(CONFIG.classes.list[key] || {}).capital;

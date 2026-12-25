@@ -11,7 +11,8 @@
 // The cracks are thin strips of triangles on the panes themselves (every cockpit, bridge and turret pod lists its own in
 // userData.panes), not a see-through picture over the view: next to nothing to draw on the Quest. One mesh, one draw call,
 // and none at all while the glass is whole. A pane is a list of rows of points (left to right, bottom row first);
-// its `edges` = which of its sides [bottom, top, left, right] sit in a frame, where splinters can stay behind (all, if it does not say).
+// its `edges` = which of its sides [bottom, top, left, right] sit in a frame, where splinters can stay behind (all, if it does not say);
+// `facets` = there is a strut along every row and column too, so splinters stay round each facet.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -67,7 +68,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
   // The glass around you now: { key: the group that holds it, panes }
   function around() {
     if (ctx.seats && ctx.seats.pod) return ctx.seats.pod;
-    if (ctx.classes.big()) return ctx.classes.bridgeOf(ctx.shipClass).root;
+    if (ctx.classes.big()) return ctx.classes.bridgeOf(ctx.shipClass, ctx.shipFaction).root;
     return cockpit.shell;
   }
   const panesOf = (g) => (g && g.userData.panes) || [];
@@ -145,7 +146,8 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
   function drawRim() {
     const pos = rim.geometry.attributes.position.array, col = rim.geometry.attributes.color.array, R = dice(77);
     let n = 0;
-    const panes = panesOf(place), round = panes.reduce((s, r) => { const [a, b] = sizeOf(r); return s + 2 * (a + b); }, 0), step = Math.max(0.05, round / RIM * 2.4);
+    const facets = (rows) => rows.slice(1).flatMap((up, j) => up.slice(1).map((p, i) => [[rows[j][i], rows[j][i + 1]], [up[i], p]]));
+    const panes = panesOf(place).flatMap((rows) => (rows.facets ? facets(rows) : [rows])), round = panes.reduce((s, r) => { const [a, b] = sizeOf(r); return s + 2 * (a + b); }, 0), step = Math.max(0.05, round / RIM * 2.4);
     for (const rows of panes) {
       const [pw, ph] = sizeOf(rows);
       for (const [len, across, f] of [[pw, ph, (s, d) => [s, d]], [pw, ph, (s, d) => [s, 1 - d]], [ph, pw, (s, d) => [d, s]], [ph, pw, (s, d) => [1 - d, s]]].filter((x, k) => !rows.edges || rows.edges[k])) {

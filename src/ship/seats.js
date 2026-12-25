@@ -56,9 +56,9 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   }
 
   const pods = {};   // the gunner's cockpit round each turret seat
-  const podKey = (t) => (ctx.shipClass || '') + ':' + t.id;
+  const podKey = (t) => (ctx.shipClass || '') + ':' + t.id + ':' + (ctx.shipFaction === 'collective' ? 'own' : '');
   const faceOf = (t) => (t.flank ? 1 : t.base.z > 0.5 ? -1 : 1);   // top / belly seats face away from the middle of the ship (aft turrets face aft)
-  function podFor(t) { const k = podKey(t); return pods[k] || (pods[k] = createTurretPod(ship, glowMat, eyeOf(t, new THREE.Vector3()), t.up, t.flank, t.label, faceOf(t))); }
+  function podFor(t) { const k = podKey(t); return pods[k] || (pods[k] = createTurretPod(ship, glowMat, eyeOf(t, new THREE.Vector3()), t.up, t.flank, t.label, faceOf(t), ctx.shipFaction === 'collective' ? ctx.shipClass : null)); }
   Object.defineProperty(seats, 'pod', { get: () => (seats.gunner ? podFor(seats.gunner) : null) });
   const eyeOf = (t, out) => out.copy(t.base).addScaledVector(t.U, T.eyeLift[t.up >= 0 ? 0 : 1] * (t.scale || 1));
 

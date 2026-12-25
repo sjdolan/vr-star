@@ -87,7 +87,7 @@ export function createCockpit(ship) {
   const setVariant = (key, own = true) => {   // own: one of the Collective's ships, not another faction's
     variant = shells[key] ? key : 'talon'; const show = own ? 'collective-' + variant : variant;
     for (const k in shells) shells[k].visible = k === show;
-    setShipPaint(own && shells[key] ? key : null);
+    setShipPaint(own ? key : null);
   };
   setVariant('talon');
   // glowMat: the light strips (rhythm mode pulses them). setVariant('talon' | 'kestrel') picks the shell.

@@ -137,7 +137,7 @@ export function throttleParts() {
 }
 
 // ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions and the striped handle ----
-export function seatParts(look = 'classic') {
+export function seatParts(look = 'classic', free = false) {   // free: a chair on its own post (bridges, turrets): no rails, legs, ejection handle or hose
   const C = SEAT_LOOKS[look] || SEAT_LOOKS.classic, K = kit(), shell = [];
   const plate = (x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => {
     const g = uvBox(new THREE.BoxGeometry(w, h, d), w, h, d).toNonIndexed(); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); shell.push(g);
@@ -156,6 +156,7 @@ export function seatParts(look = 'classic') {
     { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 0.4, uv.getY(i) / 0.4); }
     g.rotateY(PI / 2).translate(s * 0.29 - 0.011, 0, 0); shell.push(g);
     K.tube([[s * 0.29, -0.352, 0.55], [s * 0.29, -0.4, 0.475], [s * 0.29, -0.572, 0.36], [s * 0.29, -0.632, 0.12], [s * 0.29, -0.69, -0.055]], 0.009, C.pipe);   // piping along its edge
+    if (free) continue;
     // the rails it would leave on, bolted to the bulkhead, and the feet
     K.pad(0.035, 1.5, 0.04, 0.008, METAL, s * 0.2, -0.33, 0.68, LEAN * 0.55); for (let k = 0; k < 6; k++) K.pad(0.06, 0.03, 0.05, 0.006, DARK, s * 0.2, -0.95 + k * 0.25, 0.66 + k * 0.014);
     plate(s * 0.17, -0.95, 0.26, 0.05, 0.28, 0.42); K.pad(0.08, 0.03, 0.56, 0.008, METAL, s * 0.17, -1.07, 0.26);
@@ -172,6 +173,7 @@ export function seatParts(look = 'classic') {
   for (let k = 0; k < 5; k++) K.pad(0.35 - (k > 3 ? 0.05 : 0), 0.108, 0.07, 0.03, C.pad, 0, -0.62 + k * 0.113, zb(-0.62 + k * 0.113), LEAN * 0.55);              // ribbed back
   K.pad(0.2, 0.17, 0.075, 0.032, C.pad, 0, 0.235, zb(0.235), LEAN * 0.55); K.tube([[-0.085, 0.165, zb(0.165) - 0.037], [0, 0.158, zb(0.158) - 0.042], [0.085, 0.165, zb(0.165) - 0.037]], 0.005, C.pipe, 8);
   for (const s of [-1, 1]) K.tube([[s * 0.113 - 0.075, -0.695, -0.035], [s * 0.113, -0.69, -0.044], [s * 0.113 + 0.075, -0.695, -0.035]], 0.005, C.pipe, 8);
+  if (free) return { shell, soft: K.done() };
   // the ejection handle: a striped loop at the front of the seat
   { const c = new THREE.CatmullRomCurve3([[-0.034, -0.74, -0.075], [-0.045, -0.685, -0.09], [0, -0.655, -0.097], [0.045, -0.685, -0.09], [0.034, -0.74, -0.075]].map((p) => V(...p))), n = 9;
     for (let k = 0; k < n; k++) { const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 6); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW); } }
@@ -180,6 +182,22 @@ export function seatParts(look = 'classic') {
     const c = new THREE.CatmullRomCurve3(P.map((p) => V(...p))); for (let k = 1; k < 12; k++) { const p = c.getPoint(k / 12), t = c.getTangent(k / 12), g = new THREE.CylinderGeometry(0.0215, 0.0215, 0.007, 7, 1, true).rotateX(PI / 2); g.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), V(1, 1, 1))); K.add(g, DARK); }
     K.pad(0.05, 0.06, 0.05, 0.01, METAL, 0.3, -0.49, 0.5); }
   return { shell, soft: K.done() };
+}
+
+// ---- THE GUN YOKE: a turret gunner's two hand grips on a column, round a hooded display ----
+export function yokeParts() {
+  const K = kit();
+  K.pad(0.2, 0.03, 0.2, 0.01, DARK, 0, -0.8, -0.42); K.cyl(0.032, 0.045, 0.4, METAL, 0, -0.62, -0.42); K.cyl(0.05, 0.05, 0.05, DARK, 0, -0.43, -0.42);
+  K.pad(0.4, 0.05, 0.06, 0.014, GRIP, 0, -0.405, -0.42);
+  for (const s of [-1, 1]) {
+    K.pad(0.05, 0.06, 0.07, 0.012, METAL, s * 0.215, -0.395, -0.42);
+    K.add(handGrip([[-0.38, 0.019, 0.023, 0.004], [-0.345, 0.021, 0.026, 0], [-0.31, 0.0215, 0.026, -0.004], [-0.27, 0.0185, 0.0225, -0.012]], 4), GRIP, s * 0.24, 0, -0.42);
+    K.pad(0.05, 0.036, 0.056, 0.011, GRIP, s * 0.24, -0.252, -0.44, -0.3); K.pad(0.034, 0.006, 0.034, 0.002, DARK, s * 0.24, -0.234, -0.432, 0.2);
+    K.cyl(0.008, 0.009, 0.01, RED, s * 0.24, -0.229, -0.432, 0.2); K.pad(0.011, 0.034, 0.011, 0.004, RED, s * 0.24, -0.285, -0.462, 0.3);
+    K.pad(0.014, 0.21, 0.09, 0.005, DARK, s * 0.155, -0.27, -0.435, -0.35);
+  }
+  K.pad(0.31, 0.21, 0.035, 0.012, DARK, 0, -0.277, -0.452, -0.35); K.pad(0.32, 0.014, 0.1, 0.005, DARK, 0, -0.172, -0.445, -0.35);
+  return K.done();
 }
 
 // ---- TRIM for the lower dash (cockpit space): an air vent and two knobs under the lit tiles, knee pads either side of the pedals ----
