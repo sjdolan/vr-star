@@ -28,7 +28,13 @@ const out = await p.evaluate(async () => {
   D.repair({ hull: D.maxHull * 0.2 }); __step(1); ok('repaired above 30%: whole again', c.canopy.level === 0 && last()[0] === 0);
   set(0.2); lucky(() => hit(4)); ok('below 15% it can go', c.canopy.open && last()[1]); const g = c.ship.getObjectByName('cockpit').children.find((x) => x.visible); let glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('the glass is gone', glass === 0);
   D.repair({ hull: 3 }); __step(1); ok('a small repair does not bring it back', c.canopy.open); D.repair({ hull: 20 }); __step(1); glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('a big one does, glass and sound', !c.canopy.open && glass > 0 && !last()[1]);
-  set(0.2); lucky(() => hit(4)); hit(400); ok('destroyed while open', P.dead && c.canopy.open); fresh(); ok('new life, new canopy', !c.canopy.open && c.canopy.level === 0 && !last()[1]);
+  set(0.2); lucky(() => hit(4)); hit(400); ok('destroyed while open', P.dead && c.canopy.open); for (let i = 0; i < 200 && (P.dead || c.match.phase !== 'alive'); i++) __step(1, 100); ok('new life, new canopy', !c.canopy.open && c.canopy.level === 0 && !last()[1]);
+  // the running sound chain: a laser's loudness as it leaves the muffling, whole / cracked / open
+  if (c.audio.rig()) {
+    const { ac, master } = c.audio.rig(), an = ac.createAnalyser(); an.fftSize = 32768; master.connect(an); const buf = new Float32Array(an.fftSize), v = []; c.rhythm.stop();
+    for (const [l, o] of [[0, false], [1, false], [1, true]]) { real(l, o); await new Promise((r) => setTimeout(r, 1800)); c.audio.laser(); await new Promise((r) => setTimeout(r, 300)); an.getFloatTimeDomainData(buf); v.push(Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length)); }
+    real(0, false); ok('lasers and engine: loud, dull, silent', ac.state === 'running' && v[0] > v[1] * 1.5 && v[2] < 1e-4, v.map((x) => x.toFixed(5)).join(' '));
+  }
   // draw calls (one frame each)
   const cd = c.ship.getObjectByName('canopyDamage'), calls = (v) => { cd.visible = v; c.renderer.info.reset(); __draw(c.scene, c.camera); return [c.renderer.info.render.calls, c.renderer.info.render.triangles]; };
   const diff = () => { const a = calls(false), z = calls(true); return `+${z[0] - a[0]} draw call, +${z[1] - a[1]} triangles`; };
