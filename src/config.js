@@ -577,15 +577,15 @@ export const CONFIG = {
       // turrets: Syndicate fighters carry small bolted-on turrets (AI-crewed, they fire at whoever is in reach).
       scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than an Arp but tougher.', card: 'light, scrappy',
         flight: { maxSpeed: 0.96 }, defenses: { maxHull: 1.25 }, ai: { mult: { cruiseSpeed: 0.96, maxSpeed: 0.96 } } },
-      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Boxy and patched up, with a bolted-on tail turret.', card: 'fighter + tail turret',
+      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Two engines and two wings, none of them a pair, with a bolted-on tail turret.', card: 'fighter + tail turret',
         defenses: { maxShield: 0.85, maxHull: 1.2 }, flight: { maxPitchRate: 0.94, maxYawRate: 0.94 }, ai: { mult: { turnRate: 0.94 } } },
-      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. A fuel tank with guns: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
+      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. Broad, low and armoured: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
         defenses: { maxShield: 0.8, maxHull: 1.15 } },
-      staccato: { base: 'kestrel', faction: 'authority', label: 'STACCATO', blurb: 'Authority light fighter. A crisp arrowhead: very fast, flies in tight formation.', card: 'light, formation',
+      staccato: { base: 'kestrel', faction: 'authority', label: 'STACCATO', blurb: 'Authority light fighter. A crisp arrowhead, its wings held clear of the body: very fast, flies in tight formation.', card: 'light, formation',
         flight: { maxSpeed: 1.04 }, defenses: { maxShield: 1.15 }, ai: { mult: { cruiseSpeed: 1.04, maxSpeed: 1.04 } } },
-      allegro: { base: 'talon', faction: 'authority', label: 'ALLEGRO', blurb: 'Authority fighter. Clean and balanced, good shields; flights of them focus one target.', card: 'fighter, formation',
+      allegro: { base: 'talon', faction: 'authority', label: 'ALLEGRO', blurb: 'Authority fighter. Wings swept forward, a cannon on each tip, good shields; flights of them focus one target.', card: 'fighter, formation',
         defenses: { maxShield: 1.2, maxHull: 0.9 } },
-      sforzando: { base: 'bassdrop', faction: 'authority', label: 'SFORZANDO', blurb: 'Authority bomber. A wide armoured wedge: bombs on the bar line, heavy shields.', card: 'bomber, heavy shields',
+      sforzando: { base: 'bassdrop', faction: 'authority', label: 'SFORZANDO', blurb: 'Authority bomber. A broad armoured flying wing: bombs on the bar line, heavy shields.', card: 'bomber, heavy shields',
         defenses: { maxShield: 1.2, maxHull: 0.9 } },
       cantor: { base: 'kestrel', faction: 'choir', label: 'CANTOR', blurb: 'Choir light fighter. A slim spire with organ-pipe engines: the fastest ship in the sky, thin armour.', card: 'light, fastest',
         flight: { maxSpeed: 1.08, minSpeed: 1.05 }, defenses: { maxHull: 0.9 }, ai: { mult: { cruiseSpeed: 1.08, maxSpeed: 1.08 } } },
@@ -595,7 +595,7 @@ export const CONFIG = {
         defenses: { maxShield: 1.15, maxHull: 0.9 } },
       // --- Gunboats (design doc: a small capital ship, NO forward guns, turrets only). AI pilots only for now (no bridge to fly from yet).
       hihat: {
-        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 42 m. Cobbled from cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
+        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 53 m. A tug hung with cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
         capital: true, noGuns: true, aiOnly: true, gunboat: true,
         hitRadius: 15, crashRadius: 13,
         defenses: { maxShield: 1.2, maxHull: 2.8 },
@@ -607,7 +607,7 @@ export const CONFIG = {
         },
       },
       tamburo: {
-        faction: 'authority', label: 'TAMBURO', blurb: 'Authority gunboat, 40 m. A drum-shaped hull with four turrets round it, strong shields. No forward guns.', card: 'gunboat, 4 turrets',
+        faction: 'authority', label: 'TAMBURO', blurb: 'Authority gunboat, 38 m. An eight-sided fort with the same gun deck on all four sides, strong shields. No forward guns.', card: 'gunboat, 4 turrets',
         capital: true, noGuns: true, aiOnly: true, gunboat: true,
         hitRadius: 14, crashRadius: 12,
         defenses: { maxShield: 2.4, maxHull: 1.9 },
@@ -1189,13 +1189,13 @@ export const CONFIG = {
       defect: [0, 0.15, 0.3, 0.45, 0.6, 0.6],
       dropPerPoints: 2,                       // one escort fewer per this many points (always at least one left)
       finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
-      // Help in a boss fight, from sector number `from` on: every `every` seconds each OTHER faction you stand well with (never the
+      // Help in a boss fight, from sector number `from` on: `first` seconds in, then every `every` seconds, each OTHER faction you stand well with (never the
       // boss's own, never the Choir) has this chance, by your standing 0, 1, 2, 3, 4, 5, to send fighters. Whole points only (2.5 counts
       // as 2). One faction at a time, and each comes once a fight. How many is luck: at most the enemies flying at that moment (the
       // boss counts) less the ships on your side (you count), so help never takes you past even numbers; the first ship is sure and each
       // further one has the same chance again. No room for them: they do not come yet.
       // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
-      bossHelp: { from: 2, every: 60, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
+      bossHelp: { from: 2, first: 20, every: 25, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
     },
     // A boss goes on launching fighters for as long as its battleship flies (run/objectives.js bossLaunches), but only to even the numbers:
     // never more enemies than there are ships on your side (`even`; the boss's own waves wait for room too). `every` = the least time between
@@ -1321,7 +1321,7 @@ export const CONFIG = {
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
-      // guns = its turrets' damage: the first boss hits softer, now that it brings its turrets to bear (swivel).
+      // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
       bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
@@ -1330,20 +1330,20 @@ export const CONFIG = {
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 30, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 75, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir' }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir', guns: 0.5 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
+                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
       bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.0, faction: 'authority' }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.0, faction: 'authority', guns: 0.5 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 45, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir' }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir', guns: 0.5 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 40, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
+                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).

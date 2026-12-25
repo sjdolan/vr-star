@@ -65,7 +65,7 @@ export function createTitleArt(W, H, title, onReady = () => {}) {
     word(one, 115, 188, 190, 650, '#ffe93b', '#ff9a1f');
     if (rest.length) word(rest.join(' '), 180, 352, 190, 1010, '#ff6fc4', '#ee1477');
     g.restore();
-    ship(sawtooth, 432, 418, 840, -17, true);
+    ship(sawtooth, 535, 362, 630, -20, true);
     g.strokeStyle = INK; g.lineWidth = 28; g.lineJoin = 'miter'; g.strokeRect(0, 0, W, H);
   }
 

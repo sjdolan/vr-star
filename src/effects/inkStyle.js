@@ -49,9 +49,10 @@ export function createInkStyle(scene, renderer) {
       sh.uniforms.uInk = uInk;
       sh.uniforms.uInkHatch = mat.userData.inkHatch;
       sh.uniforms.uInkBands = { value: C.bands };
+      sh.uniforms.uInkPaint = { value: mat.userData.paintGlow ? 1 : 0 };   // 1 = a ship painted by its corners: its shadow side glows in its own paint, not grey
       sh.vertexShader = 'varying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;');
       if (!THREE.ShaderChunk.lights_lambert_pars_fragment.includes('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );')) console.warn('inkStyle: three.js lambert chunk changed, cel shading off');
-      sh.fragmentShader = 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
+      sh.fragmentShader = 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
         + sh.fragmentShader
           .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment)
           .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
@@ -60,7 +61,10 @@ export function createInkStyle(scene, renderer) {
              float inkStep = smoothstep( uInkBands.x - 0.03, uInkBands.x + 0.03, dotNL ) * 0.55 + smoothstep( uInkBands.y - 0.03, uInkBands.y + 0.03, dotNL ) * 0.45;
              dotNL = mix( dotNL, inkStep, uInk );`)
           .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
-            `if ( uInk > 0.5 ) {
+            `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+               if ( uInkPaint > 0.5 && emissive.r < 0.5 ) totalEmissiveRadiance *= vColor.rgb * 3.0;   // (brighter than that = the white hit flash)
+             #endif
+             if ( uInk > 0.5 ) {
                // pen hatching, projected onto the plane the surface mostly faces (object space)
                vec3 an = abs( vInkN );
                vec2 hp = an.x > an.y && an.x > an.z ? vInkPos.zy : ( an.y > an.z ? vInkPos.xz : vInkPos.xy );
