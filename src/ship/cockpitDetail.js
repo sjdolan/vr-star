@@ -9,7 +9,6 @@
 //   walls           panel plates with rivets, hazard stripes, stencilled labels, pipes and a glowing
 //                   coolant conduit whose stripes flow faster with the throttle
 //   rear            vent grille with a spinning fan, fire extinguisher, fuse rack with lamps, cable looms
-//   seat            side bolsters, harness straps and buckles
 //   feet            floor grating and rudder pedals that move with your yaw
 //   little life     drifting dust motes
 //
@@ -20,6 +19,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
+import { pedalParts, fittingMat } from './fittings.js';
 import { metalTexture, uvBox, onCockpitPalette, cockpitPalette } from './textures.js';
 
 const COL = CONFIG.cockpit.colors;
@@ -177,10 +177,9 @@ export function createCockpitDetail(ship, glowMat) {
     // pipes under the armrest + brackets
     for (const [y, r, c] of [[-0.46, 0.016, 0x5a6578], [-0.5, 0.011, 0x8794a8]]) B.cyl(sx * 0.875, y, 0.1, r, 1.8, c, Math.PI / 2, 0, 0, 12);
     for (let k = 0; k < 6; k++) B.box(sx * 0.875, -0.48, -0.7 + k * 0.32, 0.05, 0.07, 0.03, 0x1c2129);
-    // a junction box with a valve wheel
-    B.box(x - sx * 0.03, -0.64, 0.7, 0.06, 0.14, 0.1, 0x3d4655);
-    B.cyl(x - sx * 0.07, -0.64, 0.7, 0.03, 0.01, 0xb02a20, 0, 0, Math.PI / 2, 14);
-    B.box(x - sx * 0.075, -0.64, 0.7, 0.01, 0.05, 0.008, 0xb02a20);
+    // the oxygen regulator: the seat's hose plugs in here (right), its twin is the radio (left)
+    B.box(x - sx * 0.03, -0.62, 0.5, 0.06, 0.16, 0.18, 0x3d4655); B.box(x - sx * 0.062, -0.62, 0.5, 0.006, 0.13, 0.15, 0x151a21);
+    for (let k = 0; k < 3; k++) B.cyl(x - sx * 0.068, -0.575, 0.45 + k * 0.05, 0.011, 0.012, [0x8794a8, 0xff8c1a, 0x8794a8][k], 0, 0, Math.PI / 2, 12);
   }
   // dash lower slope, between the stick and throttle: an annunciator bank of backlit tiles + toggle guards
   { B.setMatrix(T(0, -0.535, -0.615).multiply(new THREE.Matrix4().makeRotationX(0.5)));
@@ -209,7 +208,7 @@ export function createCockpitDetail(ship, glowMat) {
   const zr = 0.885;
   // vent grille (slats) + frame, fan sits behind
   B.box(0.5, -0.5, zr, 0.34, 0.34, 0.012, 0x14171d);
-  for (let k = 0; k < 9; k++) B.box(0.5, -0.64 + k * 0.032, zr - 0.012, 0.3, 0.008, 0.012, 0x5a6578, 0.4);
+  for (let k = 0; k < 9; k++) B.box(0.5, -0.64 + k * 0.032, zr - 0.03, 0.3, 0.008, 0.012, 0x5a6578, 0.4);
   // fire extinguisher
   B.cyl(-0.62, -0.42, zr - 0.04, 0.05, 0.3, 0xb02a20, 0, 0, 0, 12);
   B.cyl(-0.62, -0.25, zr - 0.04, 0.02, 0.04, 0x14171d, 0, 0, 0, 8);
@@ -219,20 +218,6 @@ export function createCockpitDetail(ship, glowMat) {
   for (let r = 0; r < 4; r++) for (let k = 0; k < 10; k++) B.box(-0.22 + k * 0.049, 0.02 + r * 0.06, zr - 0.012, 0.03, 0.04, 0.01, hc(k + r), 0, 0, 0);
   // cable loom hanging down the bulkhead
   for (let k = 0; k < 5; k++) B.cyl(-0.32 + k * 0.012, 0.15, zr - 0.04, 0.007, 0.9, [0x14171d, 0xff8c1a, 0x14171d, 0x58d8ff, 0x1c2129][k], 0, 0, 0.05 * k, 6);
-
-  // ===== SEAT ====================================================================================
-  for (const sx of [-1, 1]) {
-    B.box(sx * 0.27, -0.28, 0.5, 0.07, 0.7, 0.14, 0x2a313c, 0, sx * 0.25, 0);    // back bolsters
-    B.box(sx * 0.27, -0.69, 0.22, 0.07, 0.09, 0.5, 0x2a313c, 0, 0, 0);            // cushion bolsters
-    B.box(sx * 0.19, 0.2, 0.56, 0.05, 0.24, 0.1, 0x333b48, 0, sx * 0.3, 0);       // head wings
-    B.box(sx * 0.11, -0.22, 0.495, 0.055, 0.82, 0.012, 0x8a3b12);                   // harness straps
-    B.box(sx * 0.11, 0.17, 0.52, 0.055, 0.012, 0.1, 0x8a3b12);
-    B.box(sx * 0.13, -0.64, 0.45, 0.07, 0.012, 0.012, 0x8a3b12, 0, 0, 0.0);
-  }
-  B.box(0, -0.52, 0.495, 0.05, 0.05, 0.015, 0xb8c2d2); // chest buckle
-  B.cyl(0, -0.52, 0.5, 0.012, 0.012, 0xff8c1a, Math.PI / 2, 0, 0, 10);
-  // seat stitching lines
-  for (let k = 0; k < 5; k++) B.box(0, -0.45 + k * 0.17, 0.494, 0.42, 0.004, 0.004, 0x14171d);
 
   // ===== FLOOR: grating on the keel under the pedals (the rest of the floor is glass) ===============
   for (let k = 0; k < 9; k++) B.box(0, -1.075, -1.0 + k * 0.1, 0.46, 0.012, 0.03, 0x3d4655);
@@ -341,22 +326,17 @@ export function createCockpitDetail(ship, glowMat) {
   }
 
   // ===== SPINNING FAN ===========================================================================
-  const fan = new THREE.Group(); fan.position.set(0.5, -0.5, zr - 0.03);
+  const fan = new THREE.Group(); fan.position.set(0.5, -0.5, zr - 0.012);
   { const bm = new THREE.MeshLambertMaterial({ color: 0x8794a8, side: THREE.DoubleSide });
     for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.022, 0.003), bm); b.position.set(0.04, 0, 0); b.rotation.set(0, 0, 0); const g = new THREE.Group(); g.add(b); g.rotation.z = k * Math.PI * 2 / 5; b.rotation.x = 0.5; fan.add(g); }
     fan.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 10).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3d4655 }))); }
   root.add(fan);
 
   // ===== RUDDER PEDALS ==========================================================================
-  const pedals = [];
+  const pedals = [], pedalGeo = pedalParts();
   for (const sx of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(sx * 0.15, -0.9, -0.31);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.15), new THREE.MeshLambertMaterial({ color: 0x3d4655, emissive: 0x14171d }));
-    plate.position.set(0, 0.0, -0.05); g.add(plate);
-    const ribs = new THREE.Mesh(mergeGeometries([0, 1, 2, 3].map((k) => new THREE.BoxGeometry(0.11, 0.006, 0.01).translate(0, 0.013, -0.1 + k * 0.035))), new THREE.MeshLambertMaterial({ color: 0x14171d }));
-    g.add(ribs);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 6), new THREE.MeshLambertMaterial({ color: 0x8794a8 }));
-    arm.position.set(0, -0.12, 0.05); arm.rotation.x = 0.4; g.add(arm);
+    g.add(new THREE.Mesh(pedalGeo, fittingMat()));
     g.rotation.x = 0.5; root.add(g); pedals.push({ g, sx });
   }
 

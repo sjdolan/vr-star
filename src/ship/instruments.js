@@ -16,6 +16,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { metalTexture, uvBox, onCockpitPalette, refreshPlate } from './textures.js';
 
+import { stickParts, throttleParts, dashTrimParts, fittingMat } from './fittings.js';
+
 const C = CONFIG.cockpit;
 const COL = C.colors;
 let BG = 'rgba(14,6,2,0.93)';   // (a Collective fighter's screens are indigo: see createInstruments)
@@ -101,60 +103,31 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
   return cv;
 }
 
-// ---- the flight stick and the throttle -------------------------------------
-const darkMat = new THREE.MeshLambertMaterial({ color: 0x4a5565, emissive: 0x141a22 });
-const gripMat = new THREE.MeshLambertMaterial({ color: 0x7d8ba1, emissive: 0x20283a });
+// ---- the flight stick and the throttle (their shapes are in fittings.js) -------------------------------------
 const glowDim = new THREE.Color(0x6a3408), glowHot = new THREE.Color(0xffa31a);
 
 function buildStick(parent) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), pivot = new THREE.Group(), P = stickParts();
   root.position.set(...C.stickPos);
   root.rotation.y = -0.12; // angled a touch toward the pilot
-  const base = new THREE.Mesh(mergeGeometries([
-    new THREE.CylinderGeometry(0.07, 0.085, 0.07, 16).translate(0, -0.02, 0),
-    new THREE.ConeGeometry(0.05, 0.06, 14).translate(0, 0.045, 0),
-  ]), darkMat);
-  root.add(base);
-  const pivot = new THREE.Group();
   pivot.position.y = 0.04;
-  root.add(pivot);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.12, 8).translate(0, 0.06, 0), darkMat);
-  const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.075, 4, 10).translate(0, 0.16, 0), gripMat);
-  grip.rotation.x = -0.18; // grip leans forward a little
-  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, 0.016), new THREE.MeshBasicMaterial({ color: 0xff5a2a }));
-  trigger.position.set(0, 0.17, -0.028);
-  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex() });
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), hatMat);
-  hat.position.set(0, 0.215, -0.006);
-  pivot.add(shaft, grip, trigger, hat);
+  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex(), toneMapped: false });
+  pivot.add(new THREE.Mesh(P.grip, fittingMat()), new THREE.Mesh(P.lit, hatMat));
+  root.add(pivot); root.updateMatrix();
   parent.add(root);
-  return { root, pivot, hatMat };
+  return { root, pivot, hatMat, base: P.base.applyMatrix4(root.matrix) };
 }
 
 function buildThrottle(parent) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), pivot = new THREE.Group(), P = throttleParts();
   root.position.set(...C.throttlePos);
   root.rotation.y = 0.12;
-  const plate = new THREE.Mesh(mergeGeometries([
-    new THREE.BoxGeometry(0.085, 0.05, 0.3).translate(0, -0.03, 0),
-    new THREE.BoxGeometry(0.02, 0.012, 0.26).translate(0, 0.0, 0),
-  ]), darkMat);
-  root.add(plate);
-  // small mark lines along the slot (idle ... full ... boost)
-  const marks = [];
-  for (let i = 0; i <= 5; i++) marks.push(new THREE.BoxGeometry(0.05, 0.004, 0.006).translate(0, -0.003, -0.12 + i * 0.048));
-  root.add(new THREE.Mesh(mergeGeometries(marks), new THREE.MeshBasicMaterial({ color: 0xff9d2e })));
-  const pivot = new THREE.Group();
-  pivot.position.set(0, 0.0, 0.1); // hinge at the back of the slot
-  root.add(pivot);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.14, 0.026).translate(0, 0.07, 0), darkMat);
-  const knob = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.06, 4, 10).translate(0, 0.17, 0), gripMat);
-  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex() });
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), hatMat);
-  hat.position.set(0, 0.2, -0.02);
-  pivot.add(arm, knob, hat);
+  pivot.position.set(...P.hinge);
+  const hatMat = new THREE.MeshBasicMaterial({ color: glowDim.getHex(), toneMapped: false });
+  pivot.add(new THREE.Mesh(P.lever, fittingMat()), new THREE.Mesh(P.lit, hatMat));
+  root.add(new THREE.Mesh(P.baseLit, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })), pivot); root.updateMatrix();
   parent.add(root);
-  return { root, pivot, hatMat };
+  return { root, pivot, hatMat, base: P.base.applyMatrix4(root.matrix) };
 }
 
 // ---- wireframe copy of a target's model (cached per target) ------------------
@@ -228,6 +201,7 @@ export function createInstruments(ship) {
 
   // --- Sticks ---
   const stick = buildStick(root), thr = buildThrottle(root);
+  root.add(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
   const sm = { pitch: 0, roll: 0 };
 
   // --- Target hologram holder: sits just above the target panel glass ---

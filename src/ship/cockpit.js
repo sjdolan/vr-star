@@ -15,6 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { metalTexture, uvBox, onCockpitPalette, setShipPaint, projectUV } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { seatParts, fittingMat } from './fittings.js';
 import { buildCollectiveShell } from './collectiveCockpit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -208,17 +209,14 @@ function buildTub(group, kind, hullMat, glowMat, bulk = null) {
   const heavy = kind !== 'kestrel', bass = kind === 'bassdrop', hull = [], glow = [], glass = [], flat = (g) => (g.index ? g.toNonIndexed() : g);
   // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
   const bulkTop = bulk ? 0.3 : heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
+  const seat = seatParts(bulk ? kind : 'classic'); group.add(new THREE.Mesh(seat.soft, fittingMat()));   // (fittings.js)
   const bulkhead = [box([0, (bulkTop - 1.15) / 2, 0.92], [1.9, bulkTop + 1.15, 0.06])];
   if (bulk) {   // cut to the outline of the canopy: bulk = its corners, right sill to left sill
     const sh = new THREE.Shape(); sh.moveTo(0.95, -1.15); for (const [x, y] of bulk) sh.lineTo(x, y); sh.lineTo(-0.95, -1.15);
-    bulkhead[0] = projectUV(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }).toNonIndexed(), 0.3).translate(0, 0, 0.89);
+    bulkhead[0] = projectUV(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }), 0.3).translate(0, 0, 0.89);
   }
   hull.push(
-    box([0, -0.72, 0.25], [0.55, 0.1, 0.6]),       // seat cushion
-    box([0, -0.2, 0.55], [0.5, 1.0, 0.1]),         // seat back
-    box([0, 0.2, 0.6], [0.3, 0.22, 0.1]),          // headrest
-    box([0, -0.93, 0.25], [0.2, 0.34, 0.24]),      // seat pedestal
-    box([0, -1.08, 0.25], [0.5, 0.04, 0.5]),       // pedestal foot
+    ...seat.shell,
     ...bulkhead,                                    // rear bulkhead (behind the seat)
     box([-0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),    // lower side wall (left) below the sill
     box([0.93, -0.75, 0.1], [0.06, 0.7, 1.9]),     // lower side wall (right)
