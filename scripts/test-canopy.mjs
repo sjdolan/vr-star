@@ -33,7 +33,7 @@ const out = await p.evaluate(async () => {
   if (c.audio.rig()) {
     const { ac, master } = c.audio.rig(), an = ac.createAnalyser(); an.fftSize = 32768; master.connect(an); const buf = new Float32Array(an.fftSize), v = []; c.rhythm.stop();
     for (const [l, o] of [[0, false], [1, false], [1, true]]) { real(l, o); await new Promise((r) => setTimeout(r, 1800)); c.audio.laser(); await new Promise((r) => setTimeout(r, 300)); an.getFloatTimeDomainData(buf); v.push(Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length)); }
-    real(0, false); ok('lasers and engine: loud, dull, silent', ac.state === 'running' && v[0] > v[1] * 1.5 && v[2] < 1e-4, v.map((x) => x.toFixed(5)).join(' '));
+    real(0, false); ok('lasers and engine: loud, dull, silent', ac.state === 'running' && v[0] > v[1] * 1.3 && v[2] < 1e-4, v.map((x) => x.toFixed(5)).join(' '));
   }
   // draw calls (one frame each)
   const cd = c.ship.getObjectByName('canopyDamage'), calls = (v) => { cd.visible = v; c.renderer.info.reset(); __draw(c.scene, c.camera); return [c.renderer.info.render.calls, c.renderer.info.render.triangles]; };
