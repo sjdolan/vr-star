@@ -71,14 +71,13 @@ function text(g, str, x, y, px, col, align = 'left', weight = 'bold', maxW = und
 const bezelTex = metalTexture();
 const bezelMat = new THREE.MeshLambertMaterial({ map: bezelTex, color: 0xa8b8b4, emissive: 0x0c1110 });
 onCockpitPalette((P) => { bezelMat.color.setHex(P ? P.dash || 0xffffff : 0xa8b8b4); bezelMat.emissive.setHex(P ? P.glow : 0x0c1110); });
-const screwMat = new THREE.MeshLambertMaterial({ color: 0x9aa7a3 });
+const pods = [];   // the frames of all the panels, merged into one mesh by createInstruments
 function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = true }) {
   const cv = makeCanvas(cw, ch);
   const grp = new THREE.Group();
   grp.position.set(...pos);
   grp.rotation.set(tilt, yaw, 0, 'YXZ');
   if (pod) { // a dark pod behind the glass so the panel looks mounted, not floating
-    // (pod + frame bars are one mesh, the four screws another: 2 draw calls instead of 9, which counts twice in VR)
     const parts = [new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05).translate(0, 0, -0.026)];
     // a chunky bevelled frame around the glass, with corner screws (X3-style armoured display)
     const fb = 0.028, fd = 0.045, fh = 0.05;
@@ -87,12 +86,10 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
       [-w / 2 - fb / 2 + 0.004, 0, fb, h, fd], [w / 2 + fb / 2 - 0.004, 0, fb, h, fd],
     ];
     for (const [x, y, bw, bh, bd] of bars) parts.push(uvBox(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 0.2).translate(x, y, bd / 2 - 0.012));
-    grp.add(new THREE.Mesh(mergeGeometries(parts), bezelMat));
-    const screws = [];
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      screws.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 8).rotateX(Math.PI / 2).translate(sx * (w / 2 + fb / 2 - 0.004), sy * (h / 2 + fb / 2 - 0.004), fd - 0.01));
+      parts.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 6).rotateX(Math.PI / 2).translate(sx * (w / 2 + fb / 2 - 0.004), sy * (h / 2 + fb / 2 - 0.004), fd - 0.01));
     }
-    grp.add(new THREE.Mesh(mergeGeometries(screws), screwMat));
+    grp.updateMatrix(); pods.push(mergeGeometries(parts).applyMatrix4(grp.matrix));
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({ map: cv.tex, transparent: true, toneMapped: false }));
@@ -198,6 +195,8 @@ export function createInstruments(ship) {
   const left = mountPanel(root, { pos: [-0.543, -0.355, -0.647], yaw: 0.55, w: 0.27, h: 0.27, cw: 384, ch: 384 });
   const targetP = mountPanel(root, { pos: [-0.11, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
   const radarP = mountPanel(root, { pos: [0.2, -0.385, -0.735], w: 0.22, h: 0.22, cw: 256, ch: 256 });
+
+  root.add(new THREE.Mesh(mergeGeometries(pods.splice(0)), bezelMat));
 
   // --- Sticks ---
   const stick = buildStick(root), thr = buildThrottle(root);

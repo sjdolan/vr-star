@@ -93,7 +93,8 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const nose = hoopPoints([tip.z, tip.w, tip.h, 0]);
   const rows = [nose, ...[...(S.glassHoops || []), ...S.hoops].map(hoopPoints)].map(whole);
   const last = rows[rows.length - 1]; if (last[0].z < S.tail) rows.push(last.map((p) => V(p.x, p.y, S.tail)));
-  for (let i = 0; i < rows.length - 1; i++) skin(rows[i], rows[i + 1], pts);
+  // only overhead: the windscreen and the lower side panes are left clear, because blending over the whole view costs the Quest frame rate
+  for (let i = 1; i < rows.length - 1; i++) skin(rows[i].slice(1, -1), rows[i + 1].slice(1, -1), pts);
   const bare0 = (S.glassHoops || []).length, panes = [rows.slice(0, bare0 + 2)];   // where the glass can crack (canopyDamage.js): from frame to frame
   for (let i = bare0 + 1; i < rows.length - 1; i++) panes.push([rows[i], rows[i + 1]]);
 
