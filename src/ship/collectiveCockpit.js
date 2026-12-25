@@ -94,6 +94,7 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const rows = [nose, ...[...(S.glassHoops || []), ...S.hoops].map(hoopPoints)].map(whole);
   const last = rows[rows.length - 1]; if (last[0].z < S.tail) rows.push(last.map((p) => V(p.x, p.y, S.tail)));
   for (let i = 0; i < rows.length - 1; i++) skin(rows[i], rows[i + 1], pts);
+  const panes = rows.slice(0, -1).map((row, i) => [row, rows[i + 1]]);   // (where the glass can crack: canopyDamage.js)
 
   // ---- sunset stripes: along the top of the dash and down the side walls ----
   for (let k = 0; k < 3; k++) {
@@ -126,6 +127,7 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const paint = own.children[0].material.clone(); paint.color.setHex(0xffffff); paint.vertexColors = true;
   mesh(skinParts, paint).name = 'ownHull';
   const nm = mesh(neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); nm.name = 'neon';
+  group.userData.panes = panes;
   return group;
 }
 

@@ -73,6 +73,8 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
   root.userData.screen = scope.update;
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
   scr.position.set(0, -0.27, -0.424); scr.rotation.x = -0.35; root.add(scr);
+  // where the glass between the ribs can crack (canopyDamage.js): rows round the dome
+  root.userData.panes = [[0.08, 0.32, 0.55, 0.8, 1.05].map((a) => Array.from({ length: 25 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 12) * Math.cos(a), Math.sin(a), Math.sin(i * Math.PI / 12) * Math.cos(a)).multiplyScalar(R)))];
   root.visible = false;
   return root;
 }

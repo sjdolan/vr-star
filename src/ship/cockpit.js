@@ -95,7 +95,7 @@ export function createCockpit(ship) {
   const frameMats = [hullMat, kestrelMat, bassMat], own = frameMats.map((m) => [m.color.getHex(), m.emissive.getHex()]);
   onCockpitPalette((P) => { own[0] = [P ? P.tint : 0xf0f8f6, P ? P.glow : 0x1d2625]; });
   const setTint = (c) => frameMats.forEach((m, i) => { m.color.setHex(c == null ? own[i][0] : c); if (c == null) m.emissive.setHex(own[i][1]); else m.emissive.setHex(c).multiplyScalar(0.14); });
-  return { object: root, glowMat, setVariant, setTint, get variant() { return variant; }, update() {} };
+  return { object: root, glowMat, setVariant, setTint, get variant() { return variant; }, get shell() { return Object.values(shells).find((s) => s.visible); }, update() {} };
 }
 
 function buildShell(kind, hullMat, glowMat) {
@@ -201,7 +201,28 @@ function buildShell(kind, hullMat, glowMat) {
   if (heavy) glow.push(box([-0.3, 0.575, 0.6], [0.03, 0.008, 0.6]), box([0.3, 0.575, 0.6], [0.03, 0.008, 0.6]));   // roof edge lights
   group.add(new THREE.Mesh(mergeGeometries(glow.map(flat)), glowMat));
   group.add(glassMesh(mergeGeometries(glass.map(flat))));
+  group.userData.panes = shellPanes(kind);
   return group;
+}
+
+// Where the glass of these canopies can crack (canopyDamage.js): each pane is rows of points, from the sill upward.
+function shellPanes(kind) {
+  const P = (list) => list.map((p) => V(...p)), both = (rows) => [rows, rows.map((r) => r.map(mirrorX))].map((rs) => rs.map(P));
+  if (kind === 'kestrel') {   // the bubble (same centre and size as the dome above), as far back as the hoop
+    return [[0.12, 0.4, 0.7, 1.0].map((el) => Array.from({ length: 21 }, (_, i) => {
+      const az = (i / 20 - 0.5) * 3.6; return V(Math.sin(az) * Math.cos(el) * 1.05, -0.4 + Math.sin(el) * 1.02, -0.02 - Math.cos(az) * Math.cos(el) * 1.1);
+    }))];
+  }
+  if (kind === 'bassdrop') return [   // the front hoop, and the shoulder panes between the hoops
+    [P([[-1.12, 0.12, -0.5], [1.12, 0.12, -0.5]]), P([[-0.69, 0.62, -0.5], [0.69, 0.62, -0.5]])],
+    [P([[-1.12, -0.4, -0.5], [1.12, -0.4, -0.5]]), P([[-1.12, 0.12, -0.5], [1.12, 0.12, -0.5]])],
+    ...both([[[-1.12, -0.4, -0.5], [-1.0, -0.4, 0.12]], [[-1.12, 0.12, -0.5], [-1.0, 0.12, 0.12]], [[-0.69, 0.62, -0.5], [-0.62, 0.6, 0.12]]]),
+  ];
+  return [   // the windscreen, and the two side windows
+    [P([[-1.0, -0.4, -0.85], [1.0, -0.4, -0.85]]), P([[-0.42, 0.52, -0.3], [0.42, 0.52, -0.3]])],
+    ...both([[[-1.0, -0.4, -0.85], [-0.9, -0.4, 0]], [[-0.42, 0.52, -0.3], [-0.47, 0.42, 0]]]),
+    ...both([[[-0.9, -0.4, 0], [-0.9, -0.4, 0.62]], [[-0.47, 0.42, 0], [-0.55, 0.3, 0.62]]]),
+  ];
 }
 
 // The seat, side walls, rear bulkhead and glass floor every fighter shares, added to `group`.

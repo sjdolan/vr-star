@@ -53,7 +53,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   let encore = 0;            // shots left that count as PERFECT (Encore)
   const extras = [];         // extra shots still to come: { at: model time, shot }
   let wasFire = false, fireArmed = false, lastTickK = -1;
-  let shot = null;
+  let shot = null, glass = { level: 0, open: false };
 
   const rawNow = () => (ac ? ac.currentTime : performance.now() / 1000);
   // Model time: what the player is hearing / seeing right now (audio output delay and the latency setting removed).
@@ -159,6 +159,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     }
     if (ac) {
       if (!music) music = createMusic(rig);
+      music.canopy(glass.level, glass.open);
       music.start(t0, track);
     }
     lastUsed = -1; lastLoose = -1; jam = createJam(); combo = 0; perfectRow = 0; halfAfter = null; encore = 0; extras.length = 0; lastTickK = -1; shot = null;
@@ -204,6 +205,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     // A duel (src/net/duel.js): hold() after begin() keeps the song back; startSongAt(ms) lets go, with the first beat at that performance.now().
     hold() { held = true; },
     startSongAt(ms) { held = false; startAt = ms; },
+    // The state of the canopy (src/ship/canopyDamage.js): cracked glass muffles the music but not the beat; with the canopy gone the beat is all there is.
+    canopy(level, open) {
+      if (level === glass.level && open === glass.open) return;
+      glass = { level, open }; if (music) music.canopy(level, open);
+    },
     duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
     // lasers.js: one heavy shot to fire this frame, or null.

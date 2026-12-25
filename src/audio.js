@@ -4,9 +4,11 @@
 // the audio context is created on the first click / key press / VR entry.
 // ---------------------------------------------------------------------------
 import { CONFIG } from './config.js';
+import { createMuffle } from './muffle.js';
 
 export function createAudio() {
-  let ac = null, master = null, noise = null;
+  // Sound effects go to `master`, which passes through the canopy's muffling (see hull()) on its way to `volume`; the music and the radio go straight to `volume`.
+  let ac = null, volume = null, master = null, noise = null, muffle = null, heard = { level: 0, open: false };
 
   // An audio context with the game's buffer setting (also used by ui/calibrate.js, so that it measures the same delay).
   function openContext() {
@@ -22,14 +24,17 @@ export function createAudio() {
     if (!ac) {
       ac = openContext();
       if (!ac) return;
+      volume = ac.createGain();
+      volume.gain.value = CONFIG.audio.volume;
       master = ac.createGain();
-      master.gain.value = CONFIG.audio.volume;
+      muffle = createMuffle(ac); master.connect(muffle.input); muffle.output.connect(volume);
+      muffle.set(heard.level, heard.open ? 0 : 1);
       // Brick-wall limiter at the very end: in a big battle many sounds land at once, and without
       // this their sum clips (harsh distortion). Fast attack, high ratio, just under full scale.
       const limiter = ac.createDynamicsCompressor();
       limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
       limiter.attack.value = 0.002; limiter.release.value = 0.12;
-      master.connect(limiter); limiter.connect(ac.destination);
+      volume.connect(limiter); limiter.connect(ac.destination);
       // One second of white noise, reused for explosions.
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = noise.getChannelData(0);
@@ -103,6 +108,14 @@ export function createAudio() {
     src.start(); foe = { src, g, f, p, silent: true };
   }
 
+  // One splinter of glass: a short, high ring.
+  function ting(t, hz, vol) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.18);
+  }
+
   const api = {
     start, openContext,
     // Play a sound from a direction: audio.from(place, () => audio.explosion()).
@@ -120,7 +133,35 @@ export function createAudio() {
       if (foe.p) foe.p.pan.setTargetAtTime(where.pan, t, 0.06);
     },
     // The raw WebAudio pieces, for rhythm mode's music and beat clock (null until sound is unlocked).
-    rig() { return ac ? { ac, master, noise } : null; },
+    rig() { return ac ? { ac, master: volume, noise } : null; },
+    // The state of the canopy (src/ship/canopyDamage.js): level 0..1 muffles every sound effect, open = no air left to carry them: silence.
+    canopy(level, open) {
+      if (level === heard.level && open === heard.open) return;
+      const burst = open && !heard.open;
+      heard = { level, open };
+      if (muffle) muffle.set(level, open ? 0 : 1, burst ? CONFIG.canopyDamage.burstSeconds : 0);   // (the bang and the rush of air are still heard)
+    },
+    // The canopy glass cracks: a sharp snap and a few splinters.
+    glassCrack() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; f.type = 'highpass'; f.frequency.value = 2400;
+      g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + 0.32);
+      for (const [at, hz, vol] of [[0, 3100, 0.25], [0.05, 4300, 0.16], [0.09, 2650, 0.14], [0.17, 5200, 0.1]]) ting(t + at, hz, vol);
+    },
+    // The canopy goes: a crash of glass and the air rushing out.
+    glassBreak() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.Q.value = 0.6;
+      f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(300, t + 1.3);
+      g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + 1.35);
+      src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + 1.4);
+      for (let k = 0; k < 9; k++) ting(t + k * 0.045, 2300 + (k * 1370) % 3600, 0.24 - k * 0.018);
+    },
     // Rhythm mode's on-beat shot: a deep, weighty boom under the pew, and a different one for each timing grade:
     //   'perfect' full boom + a bright two-note chime, 'good' full boom + one soft lower note, 'fair' a duller, quieter, thinner shot.
     heavyLaser(grade = 'good') {
@@ -438,6 +479,8 @@ export function createAudio() {
     shieldHit: [0.35, () => 'shieldHit', () => 1, () => []],
     hullHit: [0.4, () => 'hullHit', () => 1, () => []],
     shieldDown: [0.75, () => 'shieldDown', () => 1, () => []],
+    glassCrack: [0.4, () => 'glassCrack', () => 1, () => []],
+    glassBreak: [1.45, () => 'glassBreak', () => 1, () => []],
     crash: [0.65, () => 'crash', (k = 1) => k, () => [1]],
     rockHit: [0.12, () => 'rockHit', (v = 1) => v, () => [1], ['rockHit', 2], 0.03],
   };
