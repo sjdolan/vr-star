@@ -43,10 +43,17 @@ function hoopPoints([z, w, h, lean]) {
   return [[w, 0], [w * 0.9, h * 0.52], [w * 0.52, h * 0.92], [0, h]].map(([x, y]) => V(x, SILL + y, z + lean * (y / h)));
 }
 const whole = (half) => [...half, ...half.slice(0, -1).reverse().map((p) => V(-p.x, p.y, p.z))];   // right sill, over the top, left sill
-const flat = (g) => (g.index ? g.toNonIndexed() : g);
+export const flat = (g) => (g.index ? g.toNonIndexed() : g);
+// one flat colour in the corners of a shape (for the lit sunset parts: bare geometry, no texture)
+export function painted(geo, c) {
+  const g = flat(geo), col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.toArray(a, i * 3);
+  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
 
 // A flat armoured band from a to b: `wide` along the ship, `thick` toward the pilot; plus its light strip on the inside.
-function band(a, b, wide, thick, hull, glow) {
+export function band(a, b, wide, thick, hull, glow) {
   const Y = b.clone().sub(a), len = Y.length(); Y.normalize();
   const mid = a.clone().add(b).multiplyScalar(0.5);
   const X = V(0, 0, 0.1).sub(mid); X.addScaledVector(Y, -X.dot(Y)).normalize();   // toward the pilot
@@ -55,20 +62,17 @@ function band(a, b, wide, thick, hull, glow) {
   add(hull, thick, len, wide, 0); add(hull, thick * 0.5, len * 0.92, wide * 0.6, thick * 0.6);
   add(glow, 0.01, len * 0.9, Math.min(0.02, wide * 0.2), thick * 0.85 + 0.004);
 }
+// a shape without texture coordinates (glass)
+export const bare = (q) => { q = flat(q); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q; };
 // a strip of glass between two rows of points
-function skin(A, B, out) {
+export function skin(A, B, out) {
   for (let i = 0; i < A.length - 1; i++) out.push(A[i], B[i], A[i + 1], A[i + 1], B[i], B[i + 1]);
 }
 
 export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const S = SHIPS[kind], group = new THREE.Group(); group.name = 'shell-collective-' + kind;
   const hull = [], glow = [], neon = [], pts = [];
-  const lit = (geo, c) => {
-    const g = flat(geo), col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.toArray(a, i * 3);
-    for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); neon.push(g);
-  };
+  const lit = (geo, c) => neon.push(painted(geo, c));
   const block = (x, y, z, w, h, d) => hull.push(flat(uvBox(new THREE.BoxGeometry(w, h, d), w, h, d)).translate(x, y, z));
 
   // ---- the hoops, with a knuckle at each corner ----
@@ -106,7 +110,6 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const rear = whole(hoopPoints(S.hoops[S.hoops.length - 1])), T = tub(group, rear.map((p) => [p.x, p.y]));   // (the bulkhead is cut to the last hoop)
   mesh(hull, frameMat); mesh([...glow, ...T.glow], glowMat);
   const g = new THREE.BufferGeometry().setFromPoints(pts); g.computeVertexNormals();
-  const bare = (q) => { q = flat(q); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q; };
   group.add(sunsetGlassMesh(mergeGeometries([g, ...T.glass].map(bare))));
 
   // ---- your own ship outside, one mesh for the hull (its two paints in the corners), one for everything lit ----

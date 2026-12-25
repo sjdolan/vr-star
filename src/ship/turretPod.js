@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metalTexture, uvBox } from './textures.js';
 import { glassPane, glassMesh } from './glass.js';
+import { collectivePod } from './collectiveBridge.js';
 import { CONFIG } from '../config.js';
 
 const flat = (g) => (g.index ? g.toNonIndexed() : g);
@@ -16,9 +17,10 @@ function box(p, s) { const g = uvBox(new THREE.BoxGeometry(s[0], s[1], s[2]), s[
 // flank: 0 = a top / belly turret; +1 / -1 = a flank turret (Bastion): the pod stays upright, faces outboard and
 // sits lower, so its rim ring is under your eye line when you look out sideways.
 // face: +1 = the seat faces the bow, -1 = the stern (a top / belly turret faces away from the middle of the ship, like its gun at rest).
+// own: the class, on the Collective's ships: their own canopy and seat (collectiveBridge.js).
 // root.userData.screen(ctx) = refresh the little display on the gun yoke (seats.js calls it while you sit here).
 // root.userData.head = where a VR player's head goes (ship space); root.quaternion = which way they face.
-export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null, face = 1) {
+export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null, face = 1, own = null) {
   const root = new THREE.Group(); root.name = 'turretPod';
   root.position.copy(eye);
   if (flank) { root.rotation.y = -flank * Math.PI / 2; root.position.y -= 0.75; }
@@ -26,6 +28,17 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
   // VR head: a seated eye height above the cushion (the desktop camera of a flank pod sits higher, to see over the rim)
   root.userData.head = root.position.clone().add(new THREE.Vector3(0, flank ? 0.2 : 0, 0).applyQuaternion(root.quaternion));
   ship.add(root);
+  root.add(...(own ? collectivePod(own === 'corvette' ? 'talon' : 'bassdrop', glowMat, !!flank) : sharedPod(glowMat)));
+  const scope = scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL'));
+  root.userData.screen = scope.update;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
+  scr.position.set(0, -0.27, -0.424); scr.rotation.x = -0.35; root.add(scr);
+  root.visible = false;
+  return root;
+}
+
+// The shared pod: round ribs, a plain seat, two consoles.
+function sharedPod(glowMat) {
   const mat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xdfe8f2, emissive: 0x1a2028 });
   const parts = [], glow = [];
   const R = 0.95;
@@ -67,14 +80,7 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
     glow.push(box([s * 0.62, -0.3, -0.1], [0.12, 0.012, 0.6]));
   }
   glow.push(box([0, -0.8, -0.5], [0.9, 0.012, 0.012]));
-  const gm = new THREE.Mesh(mergeGeometries(glow), glowMat);
-  root.add(new THREE.Mesh(mergeGeometries(parts), mat), gm, glassMesh(glassGeo));
-  const scope = scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL'));
-  root.userData.screen = scope.update;
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
-  scr.position.set(0, -0.27, -0.424); scr.rotation.x = -0.35; root.add(scr);
-  root.visible = false;
-  return root;
+  return [new THREE.Mesh(mergeGeometries(parts), mat), new THREE.Mesh(mergeGeometries(glow), glowMat), glassMesh(glassGeo)];
 }
 
 // The display on the gun yoke: which turret this is, the loaded gun, and the ship's shield and hull. Redrawn only when one of them changes.
