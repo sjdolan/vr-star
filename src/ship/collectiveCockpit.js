@@ -94,7 +94,8 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const rows = [nose, ...[...(S.glassHoops || []), ...S.hoops].map(hoopPoints)].map(whole);
   const last = rows[rows.length - 1]; if (last[0].z < S.tail) rows.push(last.map((p) => V(p.x, p.y, S.tail)));
   for (let i = 0; i < rows.length - 1; i++) skin(rows[i], rows[i + 1], pts);
-  const panes = rows.slice(0, -1).map((row, i) => [row, rows[i + 1]]);   // (where the glass can crack: canopyDamage.js)
+  const bare0 = (S.glassHoops || []).length, panes = [rows.slice(0, bare0 + 2)];   // where the glass can crack (canopyDamage.js): from frame to frame
+  for (let i = bare0 + 1; i < rows.length - 1; i++) panes.push([rows[i], rows[i + 1]]);
 
   // ---- sunset stripes: along the top of the dash and down the side walls ----
   for (let k = 0; k < 3; k++) {

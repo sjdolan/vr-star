@@ -7,13 +7,15 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.setDefaultTimeout(90000);
 p.on('pageerror', (e) => errs.push(String(e.stack || e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 400)); });
 await p.addInitScript(() => {
-  let q = [], t = 0; window.requestAnimationFrame = (f) => { q.push(f); return q.length; };
+  let q = [], t = 0; performance.now = () => t;   // (the game's clock only moves with the frames we step)
+  window.requestAnimationFrame = (f) => { q.push(f); return q.length; };
   window.__step = (n = 1, dt = 16) => { for (let i = 0; i < n; i++) { t += dt; const r = q; q = []; r.forEach((f) => f(t)); } }; window.__auto = setInterval(() => __step(1, 50), 120);
   localStorage.setItem('vrstar.lobby', JSON.stringify({ ffa: false, slots: [{ on: true, ship: 'talon', team: 1 }, { on: true, ship: 'talon', team: 2 }, ...Array(8).fill({ on: false, ship: 'talon', team: 2 })] }));
 });
-await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && __vrstar.game); await p.waitForTimeout(3000); await p.keyboard.press('Space');
-for (let i = 0; i < 40; i++) { await p.waitForTimeout(1000); if (await p.evaluate(() => __vrstar.game.state === 'playing')) break; if (i % 6 === 5) await p.keyboard.press('Space'); }
+await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && __vrstar.game); await p.waitForTimeout(3000); await p.keyboard.press('Space', { delay: 250 });
+for (let i = 1; i <= 80 && await p.evaluate(() => __vrstar.game.state !== 'playing'); i++) { await p.waitForTimeout(500); if (i % 6 === 0 && await p.evaluate(() => !__vrstar.loading.busy && __vrstar.game.state !== 'playing')) await p.keyboard.press('Space', { delay: 250 }); }
 await p.waitForTimeout(2500);
+if (await p.evaluate(() => __vrstar.game.state) !== 'playing') { console.log('FAIL: the fight did not start'); await b.close(); process.exit(1); }
 await p.evaluate(() => {
   clearInterval(__auto); document.querySelectorAll('button').forEach((x) => { if (/VR/.test(x.textContent)) x.style.display = 'none'; });
   const c = __vrstar, cam = c.camera, set = cam.rotation.set.bind(cam.rotation), eye = cam.position.clone();

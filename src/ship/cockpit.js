@@ -209,13 +209,13 @@ function buildShell(kind, hullMat, glowMat) {
 function shellPanes(kind) {
   const P = (list) => list.map((p) => V(...p)), both = (rows) => [rows, rows.map((r) => r.map(mirrorX))].map((rs) => rs.map(P));
   if (kind === 'kestrel') {   // the bubble (same centre and size as the dome above), as far back as the hoop
-    return [[0.12, 0.4, 0.7, 1.0].map((el) => Array.from({ length: 21 }, (_, i) => {
+    const dome = [0.12, 0.4, 0.7, 1.0].map((el) => Array.from({ length: 21 }, (_, i) => {
       const az = (i / 20 - 0.5) * 3.6; return V(Math.sin(az) * Math.cos(el) * 1.05, -0.4 + Math.sin(el) * 1.02, -0.02 - Math.cos(az) * Math.cos(el) * 1.1);
-    }))];
+    }));
+    dome.edges = [true]; return [dome];   // (framed only along the bottom)
   }
-  if (kind === 'bassdrop') return [   // the front hoop, and the shoulder panes between the hoops
-    [P([[-1.12, 0.12, -0.5], [1.12, 0.12, -0.5]]), P([[-0.69, 0.62, -0.5], [0.69, 0.62, -0.5]])],
-    [P([[-1.12, -0.4, -0.5], [1.12, -0.4, -0.5]]), P([[-1.12, 0.12, -0.5], [1.12, 0.12, -0.5]])],
+  if (kind === 'bassdrop') return [   // the front hoop (it stands nearer than the dash: only what is above the dash), and the shoulder panes between the hoops
+    Object.assign([P([[-1.12, -0.14, -0.5], [1.12, -0.14, -0.5]]), P([[-1.12, 0.12, -0.5], [1.12, 0.12, -0.5]]), P([[-0.69, 0.62, -0.5], [0.69, 0.62, -0.5]])], { edges: [false, true, true, true] }),
     ...both([[[-1.12, -0.4, -0.5], [-1.0, -0.4, 0.12]], [[-1.12, 0.12, -0.5], [-1.0, 0.12, 0.12]], [[-0.69, 0.62, -0.5], [-0.62, 0.6, 0.12]]]),
   ];
   return [   // the windscreen, and the two side windows

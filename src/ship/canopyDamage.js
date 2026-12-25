@@ -10,7 +10,8 @@
 //
 // The cracks are thin strips of triangles on the panes themselves (every cockpit, bridge and turret pod lists its own in
 // userData.panes), not a see-through picture over the view: next to nothing to draw on the Quest. One mesh, one draw call,
-// and none at all while the glass is whole. A pane is a list of rows of points (left to right, bottom row first).
+// and none at all while the glass is whole. A pane is a list of rows of points (left to right, bottom row first);
+// its `edges` = which of its sides [bottom, top, left, right] sit in a frame, where splinters can stay behind (all, if it does not say).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -41,7 +42,7 @@ function sizeOf(rows) {
 
 export function createCanopyDamage(ctx, { ship, cockpit }) {
   const C = CONFIG.canopyDamage;
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false });
   const root = new THREE.Group(); root.name = 'canopyDamage'; ship.add(root);
   const mesh = (verts, index) => {
     const g = new THREE.BufferGeometry();
@@ -70,7 +71,8 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     return cockpit.shell;
   }
   const panesOf = (g) => (g && g.userData.panes) || [];
-  const ahead = (p) => -p.z / p.length();   // the cosine of the angle off dead ahead
+  // the cosine of the angle off dead ahead (in a turret: off where the gun rests, 15 degrees up)
+  const ahead = (p) => (ctx.seats && ctx.seats.pod ? p.y * 0.259 - p.z * 0.966 : -p.z) / p.length();
 
   // Where on the glass a hit from `dir` lands: the nearest spot that is not dead ahead, not behind you, and not on another crack.
   function spot(dir, taken, pod) {
@@ -146,7 +148,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     const panes = panesOf(place), round = panes.reduce((s, r) => { const [a, b] = sizeOf(r); return s + 2 * (a + b); }, 0), step = Math.max(0.05, round / RIM * 2.4);
     for (const rows of panes) {
       const [pw, ph] = sizeOf(rows);
-      for (const [len, across, f] of [[pw, ph, (s, d) => [s, d]], [pw, ph, (s, d) => [s, 1 - d]], [ph, pw, (s, d) => [d, s]], [ph, pw, (s, d) => [1 - d, s]]]) {
+      for (const [len, across, f] of [[pw, ph, (s, d) => [s, d]], [pw, ph, (s, d) => [s, 1 - d]], [ph, pw, (s, d) => [d, s]], [ph, pw, (s, d) => [1 - d, s]]].filter((x, k) => !rows.edges || rows.edges[k])) {
         for (let s = 0, was = step * 0.3 / across; s < 1 && n < RIM - 1;) {
           // one broken-off edge after the other, now and then a long splinter; each its own shade, so they read as separate pieces
           const l = step * (0.35 + R() * 1.5) / len, e = Math.min(1, s + l), next = Math.min(0.32, step * (0.15 + R() * 0.7 + (R() < 0.22 ? 1.3 : 0)) / across);
