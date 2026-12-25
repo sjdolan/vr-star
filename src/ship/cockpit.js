@@ -80,7 +80,7 @@ export function createCockpit(ship) {
   const frameMat = new THREE.MeshLambertMaterial({ map: metalTexture(), color: 0xffffff, emissive: 0x1d2625 });
   onCockpitPalette((P) => { frameMat.color.setHex(P ? P.frame || P.tint : 0xf0f8f6); frameMat.emissive.setHex(P ? P.glow : 0x1d2625); });
   for (const k of ['talon', 'kestrel', 'bassdrop']) {
-    const c = buildCollectiveShell(k, frameMat, glowMat); buildTub(c.group, k, hullMat, glowMat, c.bulk); shells['collective-' + k] = c.group;
+    shells['collective-' + k] = buildCollectiveShell(k, frameMat, glowMat, (group, bulk) => buildTub(group, k, hullMat, bulk));
   }
   for (const k in shells) root.add(shells[k]);
   let variant = 'talon';
@@ -152,7 +152,7 @@ function buildShell(kind, hullMat, glowMat) {
     }
   }
   if (heavy) glow.push(...beamLog.strips(0.05, null, V(0, 0, 0.15), 0.72));
-  buildTub(group, kind, hullMat, glowMat);
+  { const T = buildTub(group, kind, hullMat); glow.push(...T.glow); glass.push(...T.glass); }
   if (heavy) {
     // --- Talon armour: a visor brow over the windscreen, armour cladding on the A-pillars, cheek plates ---
     if (!bass) hull.push(...chamfer([0, 0.6, -0.36], [1.0, 0.09, 0.2], -0.35));             // visor brow
@@ -205,7 +205,8 @@ function buildShell(kind, hullMat, glowMat) {
 }
 
 // The seat, side walls, rear bulkhead and glass floor every fighter shares, added to `group`.
-function buildTub(group, kind, hullMat, glowMat, bulk = null) {
+// Returns its light strips and glass, for the canopy to merge with its own.
+function buildTub(group, kind, hullMat, bulk = null) {
   const heavy = kind !== 'kestrel', bass = kind === 'bassdrop', hull = [], glow = [], glass = [], flat = (g) => (g.index ? g.toNonIndexed() : g);
   // --- seat on a pedestal (the floor under it is glass), walls, rear bulkhead ---
   const bulkTop = bulk ? 0.3 : heavy ? 1.15 : 0.62;  // the Kestrel's bulkhead stops at a low turtle-deck behind your head
@@ -237,7 +238,8 @@ function buildTub(group, kind, hullMat, glowMat, bulk = null) {
   glass.push(glassPane([0, -1.12, -0.12], 1.86, 1.86));
   glow.push(box([0, -0.5, 0.88], [1.2, 0.01, 0.01]), box([0, 0.4, 0.88], [bulk ? 0.8 : 1.2, 0.01, 0.01]));   // across the bulkhead
   glow.push(box([0, -1.07, -0.14], [1.7, 0.008, 0.012]), box([0, -1.07, 0.76], [1.7, 0.008, 0.012]));          // floor frame edge lights
-  group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat), new THREE.Mesh(mergeGeometries(glow.map(flat)), glowMat), glassMesh(mergeGeometries(glass.map(flat))));
+  group.add(new THREE.Mesh(mergeGeometries(hull.map(flat)), hullMat));
+  return { glow, glass };
 }
 
 // A box with chamfered (cut) top edges, tilted by rx about X and rz about Z: armour plating.

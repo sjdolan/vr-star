@@ -39,7 +39,7 @@ function kit() {
   };
   return {
     add,
-    pad: (w, h, d, r, colour, ...at) => add(new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.15 && r > 0.015 ? 2 : 1, r), colour, ...at),
+    pad: (w, h, d, r, colour, ...at) => add(new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.19 && r > 0.028 ? 2 : 1, r), colour, ...at),
     cyl: (r0, r1, len, colour, ...at) => add(new THREE.CylinderGeometry(r0, r1, len, 12), colour, ...at),
     tube: (pts, r, colour, seg = 20) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, 6, false), colour),
     done: () => mergeGeometries(list),

@@ -3,7 +3,8 @@
 // (enemies/collectiveModels.js): the same faceted hoops over the same shape of glass, sunset stripes and team-colour light,
 // and your own ship around you: the nose ahead, the wings, engines and fins when you look over your shoulder.
 //
-//   buildCollectiveShell(kind, frameMat, glowMat) -> { group, bulk }   kind: 'talon' (Sawtooth) | 'kestrel' (Arp) | 'bassdrop'
+//   buildCollectiveShell(kind, frameMat, glowMat, tub) -> the finished cockpit   kind: 'talon' (Sawtooth) | 'kestrel' (Arp) | 'bassdrop'
+//   tub(bulk) adds the seat, walls and floor and returns their { glow, glass }, so lights and glass are one draw call each.
 //
 // The pilot's eye is at (0,0,0), forward is -Z, the canopy sill is at y = -0.4 (see cockpit.js, which adds the seat, walls and floor).
 // ---------------------------------------------------------------------------
@@ -59,7 +60,7 @@ function skin(A, B, out) {
   for (let i = 0; i < A.length - 1; i++) out.push(A[i], B[i], A[i + 1], A[i + 1], B[i], B[i + 1]);
 }
 
-export function buildCollectiveShell(kind, frameMat, glowMat) {
+export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const S = SHIPS[kind], group = new THREE.Group(); group.name = 'shell-collective-' + kind;
   const hull = [], glow = [], neon = [], pts = [];
   const lit = (geo, c) => {
@@ -101,24 +102,31 @@ export function buildCollectiveShell(kind, frameMat, glowMat) {
   }
 
   const mesh = (list, mat) => { const m = new THREE.Mesh(mergeGeometries(list.map(flat)), mat); group.add(m); return m; };
-  mesh(hull, frameMat); mesh(glow, glowMat);
+  const rear = whole(hoopPoints(S.hoops[S.hoops.length - 1])), T = tub(group, rear.map((p) => [p.x, p.y]));   // (the bulkhead is cut to the last hoop)
+  mesh(hull, frameMat); mesh([...glow, ...T.glow], glowMat);
   const g = new THREE.BufferGeometry().setFromPoints(pts); g.computeVertexNormals();
-  group.add(sunsetGlassMesh(g));
+  const bare = (q) => { q = flat(q); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q; };
+  group.add(sunsetGlassMesh(mergeGeometries([g, ...T.glass].map(bare))));
 
-  // ---- your own ship outside, one mesh for the hull, one for the dark parts, one for everything lit ----
+  // ---- your own ship outside, one mesh for the hull (its two paints in the corners), one for everything lit ----
   const own = S.build(TEAM).body, [ex, ey, ez] = S.eye;
+  const skinParts = [];
   own.children.forEach((m, i) => {
     const wide = w0 / S.scale, cut = [[-wide, wide, -99, 99, ez - 1.12 / S.scale, ez + 0.97 / S.scale]];   // a shaft for the cockpit, open above and below
     cut.push([-1.9, 1.9, -99, ey - 1.35 / S.scale, ez - 3, ez + 3]);                                                // the belly near you: nothing may hide the view through the glass floor
     if (i > 0) cut.push([-1.6, 1.6, S.sill - 0.26, 9, ...S.canopy]);                                          // the painted glass and its frame
     let geo = m.geometry; for (const c of cut) geo = cutBox(geo, c);
     geo.translate(-ex, -ey, -ez).scale(S.scale, S.scale, S.scale); geo.computeBoundingSphere();
-    if (i < 2) { const o = new THREE.Mesh(geo, m.material); o.name = 'ownHull'; group.add(o); }
+    if (i < 2) {
+      const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) m.material.color.toArray(a, k * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); skinParts.push(geo);
+    }
     else neon.push(geo);
   });
+  const paint = own.children[0].material.clone(); paint.color.setHex(0xffffff); paint.vertexColors = true;
+  mesh(skinParts, paint).name = 'ownHull';
   const nm = mesh(neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); nm.name = 'neon';
-  const rear = whole(hoopPoints(S.hoops[S.hoops.length - 1]));
-  return { group, bulk: rear.map((p) => [p.x, p.y]) };
+  return group;
 }
 
 // Cut a box-shaped hole [x0, x1, y0, y1, z0, z1] in a (non-indexed) mesh: triangles are split at the box's faces and the pieces inside dropped.
