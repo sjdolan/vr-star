@@ -1545,7 +1545,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function hitEffects(dt) {
     hullFlash = Math.max(0, hullFlash - dt);
     shieldFlash = Math.max(0, shieldFlash - dt);
-    for (const m of hullMats) m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
+    for (const m of hullMats) if (hullFlash <= 0 && m.userData.restGlow) m.emissive.copy(m.userData.restGlow); else m.emissive.setScalar(hullFlash > 0 ? 0.9 : 0.08);
     if (lod) {   // far away: show the merged copy (shipLod.js), 5 times a second
       lodClock -= dt;
       if (lodClock <= 0) { lodClock = 0.2; ctx.camera.getWorldPosition(lodCam); lod.update(lodCam); }

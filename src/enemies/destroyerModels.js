@@ -4,8 +4,8 @@
 //            on the belly. Bridge tower amidships.
 //   BASTION  a 90 m broadside brick (hex-section hull, armoured sponsons). Three turrets on each flank, the
 //            middle one of each side a heavy triple. Blind off the nose and the tail.
-// The hulls built here are worn by the Syndicate and the Authority; the Collective's own are in collectiveCapitals.js, the Choir's in
-// factionModels.js. All of them carry the same turrets in the same places (lanceTurrets, bastionTurrets).
+// The hulls built here are worn by the Authority; the Collective's own are in collectiveCapitals.js, the Syndicate's in
+// syndicateCapitals.js, the Choir's in factionModels.js. All of them carry the same turrets in the same places (lanceTurrets, bastionTurrets).
 // Ship space: x right, y up, -z forward. Like the corvette, the origin is the pilot's eye in the bridge, so the
 // player's own destroyer sits round the camera; the bridge tower is its own mesh ('tower', no ink outline, roof
 // left off on the player's ship) so you see out of it.
@@ -23,6 +23,7 @@ import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './sh
 import { turretGroup } from './corvetteModel.js';
 import { CONFIG } from '../config.js';
 import * as collective from './collectiveCapitals.js';
+import { buildRattletrap, buildRattletrapWide } from './syndicateCapitals.js';
 import { dressCapital, buildDiesIrae, buildDiesIraeWide } from './factionModels.js';
 
 export const DESTROYERS = ['lance', 'bastion'];
@@ -147,6 +148,7 @@ function buildBastion(kind, accent, faction) {
 // faction: a rival faction's dress (phase 5a): its palette, plus its touches on the hull (factionModels.js dressCapital)
 export function buildDestroyer(cls, kind, accent, faction = null) {
   if (!faction || faction === 'collective') return (cls === 'bastion' ? collective.buildBastion : collective.buildLance)(kind, accent);
+  if (faction === 'syndicate') return (cls === 'bastion' ? buildRattletrapWide : buildRattletrap)(kind, accent);
   if (faction === 'choir') return (cls === 'bastion' ? buildDiesIraeWide : buildDiesIrae)(kind, accent);   // the Choir's own hulls, with the same guns
   const out = cls === 'bastion' ? buildBastion(kind, accent, faction) : buildLance(kind, accent, faction);
   if (kind !== 'player') dressCapital(out, faction, cls === 'bastion' ? { len: 80, w: 15.6, h: 5.5, y: 0, z: 4 } : { len: 100, w: 9.2, h: 5, y: 0, z: -2 }, accent);

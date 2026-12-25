@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// corvetteModel.js - the corvettes. The Collective's is the Sequencer (collectiveCapitals.js), the Choir's the Vesper (factionModels.js).
-// Built here: the shared hull that the Syndicate and the Authority wear, the "Bulwark": a 46 m gunship with a bridge tower, two bow gun
+// corvetteModel.js - the corvettes. The Collective's is the Sequencer (collectiveCapitals.js), the Choir's the Vesper (factionModels.js),
+// the Syndicate's the Backbeat (syndicateCapitals.js).
+// Built here: the shared hull that the Authority wears, the "Bulwark": a 46 m gunship with a bridge tower, two bow gun
 // sponsons, big twin engines, and two ball turrets (dorsal on the back, ventral under the belly).
 // An original design. Ship space: x right, y up, -z forward. The pilot's eyes (0,0,0) sit inside
 // the bridge tower, so from inside the hull's inner faces are culled and you see out through the
@@ -15,6 +16,7 @@ import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, finish, tex } from './sh
 import { factionPalette } from './destroyerModels.js';
 import { dressCapital, buildVesperHull } from './factionModels.js';
 import { buildSequencer } from './collectiveCapitals.js';
+import { buildBackbeat } from './syndicateCapitals.js';
 
 export const HULL_Y = -5.3; // hull centre line, metres below the pilot's eyes
 
@@ -59,6 +61,7 @@ export function ballTurrets(body, hull, dark) {
 
 export function buildCorvette(kind = 'foe', accent = 0xc24bff, faction = null) {
   if (!faction || faction === 'collective') return buildSequencer(kind, accent);
+  if (faction === 'syndicate') return buildBackbeat(kind, accent);
   if (faction === 'choir') {   // the Choir's own hull, with the same guns in the same places
     const v = buildVesperHull(kind, accent); v.body.children.forEach((m) => { m.position.y += HULL_Y; });
     const turrets = ballTurrets(v.body, v.M.hull, v.M.dark);

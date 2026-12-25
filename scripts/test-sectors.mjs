@@ -1,7 +1,7 @@
 // Phase 5b browser test: a new run opens on the story cards, each sector's boss flies on its pulsar map with the owner's ships,
 // winning a boss shows its last words and moves to the next sector, the finale ends the run; screenshots of the new maps.
 // Needs vite dev on :5199 and PW_PATH (a module exporting playwright's chromium).  node scripts/test-sectors.mjs [outdir]
-const { chromium } = await import(process.env.PW_PATH || 'playwright');
+const PWM = await import(process.env.PW_PATH || 'playwright'); const { chromium } = PWM.default || PWM;
 const out = process.argv[2] || '/tmp/sectors';
 const fs = await import('fs'); fs.mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
