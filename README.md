@@ -51,7 +51,22 @@ With it on, slow original synthwave plays (84 BPM, generated in the browser) and
    - **SIDE BY SIDE**: both of you against AI ships, with up to three AI wingmen. The host's machine flies every AI ship. Shot down, you take over a wingman's ship, with the damage it has; if none is left, you watch.
 3. The host presses **START**. The song and the fight begin at the same moment on both. Afterwards you are back on the same screen, still connected, for a rematch.
 
-Nobody can pause: the menu opens over the running fight. The mixing deck does not count with two players. The two machines find each other through the free public PeerJS service, then talk directly to each other (or through its relay if a router will not allow that). The code is in `src/net/`, the numbers in `CONFIG.net`. Tests: `scripts/test-duel.mjs` and `scripts/test-coop.mjs`.
+### A wingman in your campaign
+
+The owner of the campaign (best on the Quest) presses **INVITE** on the sector map (key I) and reads out the code. The other player (best on a PC, whose machine then flies all the AI ships) chooses **TWO PLAYERS**, **JOIN** and types it.
+
+- The owner makes every choice, holds the money and has the only save. Between missions the wingman sees the owner's screen and can click it to point at something.
+- The wingman flies one of the owner's squad: **CONNECT PLAYER 2** in the hangar chooses the ship. With nobody to fly, a wingman in an Arp turns up, once a run.
+- Both fly in Patrol, Ace Duel, Skirmish, Elite Hunt, Bomber Escort and Destroyer Strike. In all other missions the owner flies alone for now.
+- Hits and kills pay half with two. Patrol and Ace Duel have one more enemy.
+- The wingman shot down takes over another ship of the squad, or watches. The owner shot down with no ship left ends the run, as always.
+- A pause stops both games. If the wingman leaves or the line breaks, the mission counts as never flown.
+
+The code is in `src/net/campaign.js`, the test is `scripts/test-together.mjs`.
+
+### Good to know
+
+In a duel or a side-by-side fight nobody can pause: the menu opens over the running fight. The mixing deck does not count there; in a campaign the owner's counts for both. The two machines find each other through the free public PeerJS service, then talk directly to each other (or through its relay if a router will not allow that). The code is in `src/net/`, the numbers in `CONFIG.net`. Tests: `scripts/test-duel.mjs` and `scripts/test-coop.mjs`.
 
 ## Boost
 

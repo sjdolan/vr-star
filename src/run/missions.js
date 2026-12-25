@@ -99,11 +99,11 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 
 // The mission grows with the squad you bring (CONFIG.run.scaling): more enemy fighters, spread over the start and the mission's own waves.
 // Returns { moreFoes, tougher, squadPay }: enemies added, steps the boss got tougher because there was no room for more, and the extra win bonus.
-function growFoes(slots, M, joined, given, level, owner, max) {
+function growFoes(slots, M, joined, given, level, owner, max, mate) {
   const S = CONFIG.run.scaling, out = { moreFoes: 0, tougher: 0, squadPay: 0 };
   const points = joined.reduce((a, e) => a + (S.weight[e.ship] || 1), 0) - given;
-  if (M.solo || !M.foes.length || points <= 0) return out;
-  const want = Math.round(points * S.foes), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
+  if ((M.solo && !mate) || !M.foes.length || points <= 0) return out;
+  const want = M.solo ? S.duoFoes : Math.round(points * S.foes), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
   const when = M.script && M.script.type === 'rescue' ? waves : [undefined, ...waves];   // (a rescue starts quietly: they come with the hunters)
   while (out.moreFoes < want && slots.length < max) {
     const [s, pilot] = S.ships[out.moreFoes % S.ships.length], fs = factionShip(s, owner);
@@ -130,8 +130,10 @@ function growFoes(slots, M, joined, given, level, owner, max) {
 // extras = your own pilots for this mission (phase 6, run/fleet.js): [{ ship, pilot, faction, name, tag, level, lives, order }] in priority order.
 //   They take a generic mission wingman's place first (a plain SAWTOOTH / ARP on your side), then any free slot; the rest sit it out.
 //   A solo mission (M.solo: duels, races, mining) takes none.
+// mate = the tag of the ship another player flies in this mission (src/net/campaign.js), or null: that one comes along on a solo mission too,
+//   with CONFIG.run.scaling.duoFoes more enemies, and always gets slot 1.
 // aces = the Descant pilots who fly this one (run/people.js acesFor): they take the foes marked `ace`, first come first served.
-export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = []) {
+export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = [], mate = null) {
   const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = M.maxShips || R.maxShips;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
@@ -168,7 +170,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   // --- your fleet, wingmen and loaners (phase 6) ---
   const joined = [], benched = [], given = slots.filter((s, i) => i > 0 && s.team === 1 && !s.hold && !s.role && !s.paint && !s.defector && (s.ship === 'talon' || s.ship === 'kestrel')).length;
   if (extras && extras.length) {
-    const list = M.solo ? [] : extras.slice(0, R.fleet.squad - 1);
+    const list = M.solo ? extras.filter((e) => e.tag === mate) : extras.slice(0, R.fleet.squad - 1).sort((a, b) => (b.tag === mate) - (a.tag === mate));
     for (const e of extras) if (!list.includes(e)) benched.push(e);
     const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && !sl.keep && (sl.ship === 'talon' || sl.ship === 'kestrel');
     for (const e of list) {
@@ -179,7 +181,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
       else benched.push(e);
     }
   }
-  const grown = growFoes(slots, M, joined, given, foeLevel, owner, N);
+  const grown = growFoes(slots, M, joined, given, foeLevel, owner, N, mate);
   // the finale's allied wing stays away if it would make you more than they are, their later waves counted
   const count = (t) => slots.reduce((a, s) => a + (s.on && s.team === t ? shipCount(s.ship, s.role) : 0), 0);
   for (let j; helpers && count(1) > count(2) && (j = slots.findLastIndex((s) => s.wing)) > 0; helpers--) slots.splice(j, 1);
@@ -187,6 +189,8 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   // A quiet start (script.quiet): the enemies who would be there from the beginning come as the first wave instead
   const quiet = M.script && M.script.quiet;
   if (quiet) for (const s of slots) if (s.on && s.team === 2 && !s.hold) s.hold = 'first';
+  const at = mate ? slots.findIndex((s) => s.tag === mate) : -1;
+  if (at > 1) slots.splice(1, 0, slots.splice(at, 1)[0]);   // (the other player comes right after you)
   while (slots.length < N) slots.push({ on: false, ship: 'talon', team: 2, pilot: 'ace' });
   // Help on call (standing.bossHelp): extra slots beyond the mission's own, held back until a roll brings them in (objectives.js bossHelp).
   const help = [];

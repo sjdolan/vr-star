@@ -378,6 +378,8 @@ export function createMusic({ ac, master, noise }) {
       if (!timer) timer = setInterval(pump, 40);
       pump();
     },
+    // Move what is still to come by so many seconds (+ = later); the notes of the next half second are already on their way.
+    shift(secs) { t0 += secs; },
     stop() {
       if (timer) { clearInterval(timer); timer = null; }
       const now = ac.currentTime;

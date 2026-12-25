@@ -207,7 +207,7 @@ export function createHud(view, entities) {
       const peak = (vignetteMat.userData && vignetteMat.userData.peak) || 0.5;
       vignette.visible = flash > 0;
       vignetteMat.opacity = peak * Math.min(1, flash / 0.3);
-      if (ctx.player.dead && !ctx.player.spectator && !(ctx.match && ctx.match.fade.alpha > 0.05)) { vignetteMat.color.copy(red); vignette.visible = true; vignetteMat.opacity = 0.35; }
+      if (ctx.player.dead && !ctx.player.spectator && ctx.game.state !== 'duel' && !(ctx.match && ctx.match.fade.alpha > 0.05)) { vignetteMat.color.copy(red); vignette.visible = true; vignetteMat.opacity = 0.35; }
       if (!msgHold && msg.visible) { msgTime -= dt; if (msgTime <= 0) msg.visible = false; }
     },
   };

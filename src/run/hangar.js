@@ -48,6 +48,8 @@ export function createHangar({ ctx, run, ui, act }) {
     const bottom = [];
     if (c.own && !c.flag) bottom.push({ do: () => run.setFlag(c.id), label: 'FLY THIS SHIP', col: CYAN });
     if (!c.flag) { const flies = c.badge === 'FLIES WITH YOU', full = !flies && run.squadFull(); bottom.push({ do: () => run.setRest(c.id, flies), label: flies ? 'TO RESERVE' : full ? 'SQUAD IS FULL' : 'JOIN SQUAD', col: full ? '#6a7c88' : flies ? VIOLET : GREEN }); }
+    const mate = run.mate();   // another player is here: whom do they fly?
+    if (run.party && !c.flag && c.badge === 'FLIES WITH YOU' && run.matesCanFly(c.ship)) bottom.push({ do: () => run.setMate(c.id), label: mate && mate.id === c.id ? 'PLAYER 2 FLIES IT' : 'CONNECT PLAYER 2', col: '#ff8af0' });
     const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
     bottom.push({ do: () => setCockpitPalette(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${COCKPIT_SHORT[cur]}`, col: COCKPIT_COL[cur] },
       { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: 'BACK TO MAP', col: '#7fb6d6' });
@@ -105,7 +107,7 @@ export function createHangar({ ctx, run, ui, act }) {
       g.fillStyle = sel ? 'rgba(53,224,255,0.20)' : hovered === i ? 'rgba(53,224,255,0.12)' : 'rgba(20,50,80,0.6)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
       g.strokeStyle = on ? '#ffffff' : sel ? CYAN : 'rgba(127,182,214,0.35)'; g.lineWidth = on ? 5 : sel ? 3 : 2; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
       g.fillStyle = e.col; rrect(r.x + 10, r.y + 10, 7, r.h - 20, 3); g.fill();
-      const tag = e.flag ? 'YOU' : e.badge !== 'FLIES WITH YOU' ? 'RESERVE' : ORDERS[e.order || 'free'].tag;
+      const p2 = run.mate(), tag = e.flag ? 'YOU' : p2 && p2.id === e.id ? 'PLAYER 2' : e.badge !== 'FLIES WITH YOU' ? 'RESERVE' : ORDERS[e.order || 'free'].tag;
       text(e.name, r.x + 30, cy - up, fit(e.name, r.w - (tag ? 145 : 50), r.h < 60 ? 21 : 25), '#ffffff', 'left');
       text(e.type, r.x + 30, cy + down, r.h < 60 ? 15 : 17, '#9fd8ee', 'left', 'normal');
       if (tag) text(tag, r.x + r.w - 16, cy - up, r.h < 60 ? 15 : 17, e.flag ? CYAN : e.badge !== 'FLIES WITH YOU' ? '#8aa0ac' : '#ffe27a', 'right');
@@ -160,7 +162,7 @@ export function createHangar({ ctx, run, ui, act }) {
   }
 
   const api = {
-    get key() { return `${cockpitPaletteName()}|${picked}|${focus.row}${focus.i}|${hovered}|${ctx.ink && ctx.ink.on}|${run.data ? JSON.stringify([run.data.fleet, run.data.patch, run.data.loans]) : ''}`; },
+    get key() { return `${cockpitPaletteName()}|${picked}|${focus.row}${focus.i}|${hovered}|${ctx.ink && ctx.ink.on}|${(run.mate() || {}).id}${!!run.party}|${run.data ? JSON.stringify([run.data.fleet, run.data.patch, run.data.loans]) : ''}`; },
     get focus() { return focus; }, get picked() { return picked; }, rows: () => rows(chosen()), list: crew,   // (for the tests)
     reset() { focus = { row: 'list', i: 0 }; hovered = null; picked = run.data.flag; },
     draw() {

@@ -9,18 +9,21 @@
 //   - The arena: the host sends a seed, both build the same one (world/random.js). `sameArena` compares the two.
 //   - The beat: the clocks are compared all the time; the host names the moment of the first beat, and each machine starts its own copy of the
 //     song so that it is heard then. A shot is judged on the machine that fired it, so a slow line never spoils anybody's timing.
+//   - A CAMPAIGN (campaign.js): the one who shows the code is the OWNER of a campaign and picks the missions, but the one who joins has the clock and
+//     the AI: so there the owner is the `guest` below, and the one who typed the code is the host.
 //   - The host picks the arena, song and lives, starts the match and calls the result.
 //
-// ctx.duel = { on (a match is being loaded or flown), holding (waiting for the first beat), guest, phase, ... } `phase`: off | calling | lobby | match
-// Messages: { k: 'hello' | 'me' | 'setup' | 'start' | 'ready' | 'go' | 's' shot | 'h' hit | 'down' | 'over' | 'quit' | 'full' | 'ping' | 'pong' | 'p' position }
+// ctx.duel = { on (a match is being loaded or flown), holding (waiting for the first beat), guest, phase, role, ... } `role`: null | 'owner' | 'wing' (in a campaign); `phase`: off | calling | lobby | match
+// Messages: { k: 'hello' | 'me' | 'setup' | 'start' | 'ready' | 'go' | 's' shot | 'h' hit | 'down' | 'over' | 'quit' | 'full' | 'hold' a pause | 'sync' where the song is, after one | 'ping' | 'pong' | 'p' position }
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { createLink } from './link.js';
 import { createCoop } from './coop.js';
+import { createCampaign } from './campaign.js';
 
-const PROTOCOL = 2;   // raise it when the messages or the arena builder change: two different versions then refuse each other
+const PROTOCOL = 3;   // raise it when the messages or the arena builder change: two different versions then refuse each other
 const WHY = {
   nobody: 'No game with that code. Check it with the host.', service: 'Cannot reach the meeting service. Is this machine online?',
   blocked: 'Found no way through to the other machine. Try both on the same Wi-Fi.', browser: 'This browser cannot connect to another player.',
@@ -42,6 +45,8 @@ export function createDuel(ctx, { lasers, world }) {
 
   let link = null, queue = [], them = null, foe = null, news = null, start = null;
   let heard = 0, pingT = 0, sendT = 0, seq = 0, sentReady = false, theyReady = null, myPrint = null, goAt = Infinity, judge = 0, over = false, checked = false;
+  let waiting = null;          // the owner's next mission, come while the last one is still fading out here
+  let frozen = false, holds = { me: false, them: false }, yielded = false;
   let offset = 0, best = [];   // the other machine's clock minus ours (ms), from the quickest of the last answers
 
   const fv = new THREE.Vector3(), fw = new THREE.Vector3(), fq = new THREE.Quaternion();
@@ -49,13 +54,20 @@ export function createDuel(ctx, { lasers, world }) {
   const hostNow = () => now() + (api.guest ? offset : 0);
 
   const api = {
-    phase: 'off', guest: false, code: null, note: '', wins: [0, 0], ping: 0, sameArena: true, MAP_IDS,
+    phase: 'off', role: null, guest: false, code: null, note: '', wins: [0, 0], ping: 0, sameArena: true, MAP_IDS,
     get on() { return api.phase === 'match'; },
     get holding() { return api.phase === 'match' && now() < goAt; },
     get setup() { return setup; }, get myShip() { return myShip; }, get them() { return them; }, get foe() { return foe; },   // (the other player's ship, on whichever side)
     get mate() { return coop.on ? foe : null; }, get coop() { return coop; },
-    get canStart() { return api.phase === 'lobby' && !api.guest && !!them && them.back; },
+    get campaign() { return camp; },
+    get lead() { return api.on && api.role === 'wing' && foe && !foe.dead ? foe : null; },   // (whose campaign it is: AI wingmen told to stay with 'me' mean them)
+    keeps: (f) => (api.on && api.role === 'owner' ? (f === foe ? 2 : f === coop.kept ? 1 : 0) : 0),   // (run/fleet.js: the ships to teleport into last)
+    get frozen() { return frozen; }, get heldBy() { return holds.me ? 'me' : holds.them ? 'them' : null; },
+    get canPause() { return api.on && !!api.role && !over && !api.holding; },
+    pause, still,
+    get canStart() { return api.phase === 'lobby' && !api.role && !api.guest && !!them && them.back; },
     host() { open(false); link.host(); },
+    invite() { open(true, true); link.host(); },   // (to your campaign)
     join(code) { open(true); api.code = code; link.join(code); },
     leave() { if (link) { const l = link; link = null; l.close(); } off(''); },
     setShip(id) { myShip = id; keep(); tell(); },
@@ -70,28 +82,32 @@ export function createDuel(ctx, { lasers, world }) {
   };
   ctx.duel = api;
   const coop = createCoop(ctx, { send: (m) => { if (link) link.send(m); }, sendFast: (m) => { if (link) link.sendFast(m); }, now: hostNow, posAt: () => posAt, matchId: () => start.seed, foe: () => foe, follow,
+    yielded: () => { yielded = true; ctx.player.dead = true; ctx.entities.emit('playerDestroyed', { killer: null }); yielded = false; api.news('PLAYER 1 TOOK OVER YOUR SHIP'); },
     finish: (outcome) => { link.send({ k: 'over', outcome }); finish(outcome); } });
+  const camp = createCampaign(ctx, { link: () => link, remote: () => remote(), puppet: (i) => coop.puppet(i), begin: (s) => ready(s) });
+  const party = { prepare: camp.prepare };
   const keep = () => { try { localStorage.setItem('vrstar.duel', JSON.stringify({ ...setup, ship: myShip })); } catch (e) { /* fine */ } };
   const tell = () => { if (link && link.open) link.send({ k: 'me', ship: myShip, back: api.phase === 'lobby', setup: api.guest ? null : setup }); };
 
   // ---- the connection ----
-  function open(guest) {
+  function open(guest, campaign = false) {
     api.leave();
-    api.guest = guest; api.phase = 'calling'; api.note = ''; api.code = null; api.wins = [0, 0]; api.ping = 0;
+    api.role = campaign ? 'owner' : null; api.guest = guest; api.phase = 'calling'; api.note = ''; api.code = null; api.wins = [0, 0]; api.ping = 0;
     queue = []; best = []; offset = 0; them = null; heard = now();
     const mine = link = createLink({
       onCode: (code) => { if (link === mine) api.code = code; },
-      onOpen: () => { if (link !== mine) return; heard = now(); link.send({ k: 'hello', v: PROTOCOL, ship: myShip, setup: guest ? null : setup }); ping(); },
+      onOpen: () => { if (link !== mine) return; heard = now(); link.send({ k: 'hello', v: PROTOCOL, ship: myShip, setup: guest ? null : setup, camp: api.role === 'owner' ? 1 : 0 }); ping(); },
       onMessage: (m) => { if (link === mine) { heard = now(); receive(m); } },
       onClose: (why) => { if (link === mine) { link = null; queue.push({ k: 'lost', why }); } },
     });
   }
-  function off(note) { api.phase = 'off'; api.note = note; api.code = null; them = null; }
+  function off(note) { api.phase = 'off'; api.role = null; waiting = null; ctx.run.party = null; camp.reset(); hold('me', false, true); hold('them', false, true); api.note = note; api.code = null; them = null; }
   function lost(why) {
     if (link) { const l = link; link = null; l.close(); }
-    const flying = api.on; api.note = WHY[why] || '';
+    const flying = api.on, scrap = flying && api.role === 'owner' && !over; api.note = WHY[why] || '';
+    if (scrap) ctx.run.scrapMission();
     if (flying) ctx.openMenu(null);
-    off(WHY[why] || '');
+    off((WHY[why] || '') + (scrap ? ' That mission counts as never flown.' : ''));
   }
   function ping() { if (link) link.sendFast({ k: 'ping', t: now() }); }
   // Clock news is dealt with the moment it lands (a frame's wait would spoil it); all the rest waits for the next frame.
@@ -109,10 +125,15 @@ export function createDuel(ctx, { lasers, world }) {
   }
 
   // ---- a match ----
-  function begin(s) {
+  function ready(s) {
     start = s; api.phase = 'match'; api.note = '';
     news = null; seq = 0; sentReady = false; theyReady = null; myPrint = null; goAt = Infinity; judge = 0; over = false; checked = false; api.sameArena = true;
     world.reseed(s.seed);
+    if (s.camp && api.role === 'wing') ctx.mix.lend(s.mix);
+  }
+  function begin(s) {
+    ready(s);
+    if (s.camp) { const spec = camp.mission(s); ctx.fighters.ensure(spec.lobby.slots.length - 1); ctx.loadMission(spec); return; }
     const [me, other] = api.guest ? [s.ships[1], s.ships[0]] : s.ships;
     const slot = (ship, team) => ({ on: true, ship, team, pilot: 'ace', lives: s.lives });
     const co = s.mode === 'coop', a = slot(me, 1), b = { ...slot(other, 2), name: api.guest ? 'PLAYER 1' : 'PLAYER 2', remote: remote() };
@@ -123,7 +144,8 @@ export function createDuel(ctx, { lasers, world }) {
   ctx.entities.on('launch', () => {
     if (!api.on) return;
     foe = ctx.fighters.all.find((f) => f.active && f.remote) || null; if (foe) foe.downAt = 0;   // (always the first one)
-    if (start.mode === 'coop') coop.begin(api.guest);
+    if (start.mode === 'coop' || start.camp) coop.begin(api.guest, !!start.camp);
+    if (start.camp && api.role === 'wing') camp.hurt(start);
     ctx.match.scripted = true;   // (the host calls the result: verdict below)
     ctx.rhythm.hold();
   });
@@ -159,34 +181,41 @@ export function createDuel(ctx, { lasers, world }) {
     f.defenses.shield = n.s; f.defenses.hull = n.h;
   }
   lasers.events.onShot = (from, dir, inherit, damage, scale) => { if (api.on && link) link.send({ k: 's', t: Math.round(hostNow()), o: vec(from), d: vec(dir, r4), v: vec(inherit), z: scale }); };
-  ctx.entities.on('playerDestroyed', ({ killer }) => { if (api.on && link) link.send({ k: 'down', n: seq, shot: killer === foe, lives: ctx.player.lives }); });
+  ctx.entities.on('playerDestroyed', ({ killer }) => { if (api.on && link) link.send({ k: 'down', n: seq, shot: killer === foe, lives: ctx.player.lives, y: yielded ? 1 : 0 }); });
+  ctx.entities.on('matchOver', () => { if (api.on && api.role === 'owner' && !over && ctx.player.out && link) { link.send({ k: 'over', outcome: 'lose' }); finish('lose'); } });   // (you are out: so is your campaign)
+  ctx.entities.on('hit', (e) => { if (api.on && api.role === 'wing' && link && !(e.target && e.target.noPay)) link.send({ k: 'hp', g: e.grade || (e.heavy ? 'good' : 'plain') }); });   // (the owner's purse is paid for it)
   // Back at the menu: the match was finished, or somebody left it
   ctx.entities.on('menuOpen', () => {
     if (!api.on) return;
-    world.reseed(null); label(''); coop.end(); foe = null; start = null;
-    if (!over && link) { link.send({ k: 'quit' }); api.note = api.note || 'You left the match.'; }
+    world.reseed(null); label(''); told = ''; coop.end(); ctx.mix.lend(null); hold('me', false, true); hold('them', false, true); foe = null; start = null;
+    if (!over && link) { link.send({ k: 'quit' }); api.note = api.note || (api.role ? 'You left the fight.' : 'You left the match.'); }
     api.phase = 'lobby'; tell();
   });
   function finish(outcome) {
     if (over) return;
-    over = true; api.wins[0] += outcome === 'win' ? 1 : 0; api.wins[1] += outcome === 'lose' ? 1 : 0;
+    over = true;
+    if (api.role) { api.note = outcome === 'win' ? 'Mission won!' : 'PLAYER 1 is down, and the campaign with them.'; ctx.match.conclude(outcome); return; }
+    api.wins[0] += outcome === 'win' ? 1 : 0; api.wins[1] += outcome === 'lose' ? 1 : 0;
     api.note = (coop.on ? { win: 'You won it together!', lose: 'The enemy won: none of you are left.' } : { win: 'You won!', lose: 'The other player won.', draw: 'A draw: you both went down together.' })[outcome];
     ctx.match.conclude(outcome);
   }
 
   const tmp = new THREE.Vector3(), from = new THREE.Vector3(), dir = new THREE.Vector3(), inherit = new THREE.Vector3();
   function handle(m) {
-    if (coop.handle(m)) return;
+    if (coop.handle(m) || (api.role && camp.handle(m))) return;
     switch (m.k) {
       case 'lost': lost(m.why); break;
       case 'full': lost('full'); break;
       case 'hello':
         if (m.v !== PROTOCOL) { lost('version'); break; }
+        if (m.camp) { api.role = 'wing'; api.guest = false; }
+        if (api.role === 'owner') ctx.run.party = party;
         them = { ship: N.ships.includes(m.ship) ? m.ship : N.ships[0], back: true }; api.phase = 'lobby';
         if (m.setup) them.setup = m.setup;
         break;
       case 'me': if (them) { them.ship = N.ships.includes(m.ship) ? m.ship : them.ship; them.back = m.back; if (m.setup) them.setup = m.setup; } break;
-      case 'start': if (api.guest && api.phase === 'lobby' && MAPS[m.map]) begin(m); break;
+      case 'start': if (m.camp) { if (api.role === 'wing' && MAPS[m.map]) waiting = m; break; }
+        if (api.guest && api.phase === 'lobby' && MAPS[m.map]) begin(m); break;
       case 'ready': theyReady = m.print; break;
       case 'go': goAt = now() + (m.at - hostNow()); ctx.rhythm.startSongAt(goAt); break;
       case 's': {
@@ -199,9 +228,23 @@ export function createDuel(ctx, { lasers, world }) {
         break;
       }
       case 'h': if (api.on && !over) ctx.player.hit(m.d, tmp.fromArray(m.at).add(ctx.ship.position).clone(), { source: foe, net: true }); break;
-      case 'down': if (foe) { foe.lives = m.lives + 1; foe.blowUp(m.shot ? ctx.player : null); foe.downAt = m.n; } break;
+      case 'down':
+        if (!foe) break;
+        if (m.y) { foe.lives = m.lives; foe.out = !m.lives; foe.downAt = m.n; break; }   // (you took their ship: it is not lost)
+        foe.lives = m.lives + 1; if (api.role === 'owner') ctx.run.shipLost(foe.runTag);
+        foe.blowUp(m.shot ? ctx.player : null); foe.downAt = m.n; break;
+      case 'hold': plan('them', m.on, m.at); break;
+      case 'sync': {
+        if (!api.on || frozen || !ctx.rhythm.started) break;
+        const ahead = songAt() - (hostNow() - m.t) / 1000 - m.x;
+        if (Math.abs(ahead) > N.campaign.offBeat) ctx.rhythm.shift(ahead);
+        break;
+      }
       case 'over': finish(m.outcome); break;
-      case 'quit': if (api.on && !over) { over = true; api.note = 'The other player left the match.'; ctx.openMenu(null); } break;
+      case 'quit':
+        waiting = null; if (!api.on || over) break;
+        if (api.role === 'owner') { ctx.run.scrapMission(); camp.news = 'PLAYER 2 left the fight: it counts as never flown'; }
+        over = true; api.note = api.role ? 'PLAYER 1 called it off.' : 'The other player left the match.'; ctx.openMenu(null); break;
       default:
     }
   }
@@ -215,7 +258,12 @@ export function createDuel(ctx, { lasers, world }) {
     if (!link || !link.open) return;
     pingT -= dt; if (pingT <= 0) { pingT = best.length < 8 ? 0.15 : N.pingSeconds; ping(); }
     const quiet = (now() - heard) / 1000;
-    if (quiet > N.lostAfter) { lost('silent'); return; }
+    if (quiet > (frozen ? N.campaign.lostPaused : N.lostAfter)) { lost('silent'); return; }
+    if (api.role === 'owner') {
+      if (['title', 'menu', 'single', 'players', 'duel'].includes(ctx.game.state)) { api.leave(); return; }   // (you left your campaign)
+      if (them) camp.update();
+    }
+    if (waiting && api.phase === 'lobby' && ctx.game.state === 'duel') { const s = waiting; waiting = null; begin(s); return; }
     if (!api.on || ctx.game.state !== 'playing') return;
 
     if (!sentReady) { sentReady = true; myPrint = print(); link.send({ k: 'ready', print: myPrint }); }
@@ -242,9 +290,44 @@ export function createDuel(ctx, { lasers, world }) {
       }
     }
     const left = (goAt - now()) / 1000;
-    if (left > 0) label(goAt === Infinity ? 'WAITING FOR THE OTHER PLAYER' : left > 3 ? 'GET READY' : String(Math.ceil(left)));
+    if (told && now() < toldTill) label(told);
+    else if (left > 0) label(goAt === Infinity ? 'WAITING FOR THE OTHER PLAYER' : left > 3 ? 'GET READY' : String(Math.ceil(left)));
     else label(!over && news && (hostNow() - news.t) / 1000 > N.waitingAfter ? 'WAITING FOR THE OTHER PLAYER' : !api.sameArena && left > -5 ? 'WARNING: THE ROCKS MAY NOT MATCH' : '');
   }
+
+  // ---- a pause in a campaign: both games stand still, from the same moment on ----
+  const timers = {};
+  function audioRuns(on) { const rig = ctx.audio.rig && ctx.audio.rig(); if (rig) (on ? rig.ac.resume() : rig.ac.suspend()).catch(() => {}); }
+  function hold(who, on, quietly = false) {
+    if (quietly) { clearTimeout(timers[who]); }
+    holds[who] = on; const want = holds.me || holds.them;
+    if (want === frozen) return;
+    frozen = want; audioRuns(!frozen);
+    if (frozen) label('PAUSED');
+    clearTimeout(timers.sync); if (!frozen && !quietly && !api.guest) timers.sync = setTimeout(sync, N.campaign.syncMs, 2);
+  }
+  // Browsers take their time to let the sound go on, and not equally long: the machine with the clock says where its song is, the other follows.
+  const songAt = () => { const k = ctx.rhythm.clock(); return k.m - k.t0; };
+  function sync(again) {
+    if (!api.on || frozen || !link || !ctx.rhythm.started) return;
+    link.send({ k: 'sync', t: hostNow(), x: songAt() }); if (again) timers.sync = setTimeout(sync, N.campaign.syncMs * 2, again - 1);
+  }
+  function plan(who, on, at) { clearTimeout(timers[who]); timers[who] = setTimeout(() => { if (api.on) hold(who, on); }, Math.max(0, at - hostNow())); }
+  function pause(on) {   // (your pause menu opened or closed)
+    if (!api.on || !link || !api.role) return;
+    const at = hostNow() + N.campaign.pauseMs;
+    link.send({ k: 'hold', on, at }); plan('me', on, at);
+  }
+  // Every frame of a pause: only the line is kept alive
+  function still(dt) {
+    frameAt = 0;
+    const todo = queue; queue = []; for (const m of todo) handle(m);
+    pingT -= dt; if (link && link.open && pingT <= 0) { pingT = N.pingSeconds; ping(); }
+    if (link && (now() - heard) / 1000 > N.campaign.lostPaused) lost('silent');
+    if (frozen) label(holds.me ? 'PAUSED' : 'PAUSED BY THE OTHER PLAYER');
+  }
+  let told = '', toldTill = 0;
+  api.news = (text) => { told = text; toldTill = now() + 5000; };
 
   // ---- a line of words above the crosshair ----
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
