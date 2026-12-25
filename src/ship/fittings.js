@@ -24,6 +24,22 @@ export const SEAT_LOOKS = {
   bassdrop: { pad: 0x2b2558, pipe: 0xffd84a },
 };
 
+// A box with cut edges: 44 triangles (a rounded one has 108 or more, and an outline doubles that).
+function cutBox(w, h, d, r) {
+  const H = [w / 2, h / 2, d / 2], c = Math.min(r * 0.7, ...H.map((v) => v * 0.95)), pos = [], A = V(0, 0, 0), B = V(0, 0, 0);
+  const pt = (s, ax) => V(...[0, 1, 2].map((k) => s[k] * (k === ax ? H[k] : H[k] - c)));   // the corner with signs s, on the face of axis ax
+  const tri = (a, b, e) => { A.subVectors(b, a); B.subVectors(e, a); A.cross(B); if (A.dot(a) < 0) [b, e] = [e, b]; pos.push(...a.toArray(), ...b.toArray(), ...e.toArray()); };
+  const quad = (a, b, e, f) => { tri(a, b, e); tri(a, e, f); };
+  for (let ax = 0; ax < 3; ax++) {
+    const u = (ax + 1) % 3, v = (ax + 2) % 3, S = (a, b, e) => { const s = [0, 0, 0]; s[ax] = a; s[u] = b; s[v] = e; return s; };
+    for (const a of [-1, 1]) quad(pt(S(a, -1, -1), ax), pt(S(a, 1, -1), ax), pt(S(a, 1, 1), ax), pt(S(a, -1, 1), ax));
+    for (const b of [-1, 1]) for (const e of [-1, 1]) quad(pt(S(-1, b, e), u), pt(S(1, b, e), u), pt(S(1, b, e), v), pt(S(-1, b, e), v));
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri(...[0, 1, 2].map((k) => pt([x, y, z], k)));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+const padShape = (w, h, d, r) => { const m = Math.max(w, h, d); return m < 0.022 ? new THREE.BoxGeometry(w, h, d) : r >= 0.028 ? new RoundedBoxGeometry(w, h, d, 1, r) : cutBox(w, h, d, r); };
+
 let shared = null;
 export function fittingMat() { return shared || (shared = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1d2a })); }
 
@@ -39,16 +55,16 @@ function kit() {
   };
   return {
     add,
-    pad: (w, h, d, r, colour, ...at) => add(new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.19 && r > 0.028 ? 2 : 1, r), colour, ...at),
-    cyl: (r0, r1, len, colour, ...at) => add(new THREE.CylinderGeometry(r0, r1, len, 12), colour, ...at),
-    tube: (pts, r, colour, seg = 20) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, 6, false), colour),
+    pad: (w, h, d, r, colour, ...at) => add(padShape(w, h, d, r), colour, ...at),
+    cyl: (r0, r1, len, colour, ...at) => add(new THREE.CylinderGeometry(r0, r1, len, r1 < 0.012 ? 6 : r1 < 0.03 ? 9 : 14), colour, ...at),
+    tube: (pts, r, colour, seg = 14) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, 5, false), colour),
     done: () => mergeGeometries(list),
   };
 }
 
 // A hand grip: oval rings up a leaning centre line, with finger grooves on the front (-Z). rings = [y, half width, half depth, z of the centre]
 function handGrip(rings, grooves) {
-  const seg = 14, N = grooves ? 26 : 8, pos = [], idx = [], curve = [1, 2, 3].map((k) => new THREE.SplineCurve(rings.map((r, i) => new THREE.Vector2(i / (rings.length - 1), r[k]))));
+  const seg = 12, N = grooves ? 20 : 4, pos = [], idx = [], curve = [1, 2, 3].map((k) => new THREE.SplineCurve(rings.map((r, i) => new THREE.Vector2(i / (rings.length - 1), r[k]))));
   const ys = new THREE.SplineCurve(rings.map((r, i) => new THREE.Vector2(i / (rings.length - 1), r[0])));
   for (let i = 0; i <= N; i++) {
     const t = i / N, y = ys.getPoint(t).y, [w, d, cz] = curve.map((c) => c.getPoint(t).y);
@@ -70,7 +86,7 @@ export function stickParts() {
   B.cyl(0.066, 0.074, 0.026, METAL, 0, -0.022, 0);
   for (const x of [-1, 1]) for (const z of [-1, 1]) B.cyl(0.007, 0.007, 0.008, METAL, x * 0.069, -0.028, z * 0.069);
   const boot = []; for (let i = 0; i <= 10; i++) boot.push(new THREE.Vector2(0.058 - i * 0.0042 + (i % 2 ? 0.006 : 0), -0.012 + i * 0.0075));   // bellows
-  B.add(new THREE.LatheGeometry(boot, 18), RUBBER);
+  B.add(new THREE.LatheGeometry(boot, 14), RUBBER);
   // the moving part: y = 0 is the gimbal
   G.cyl(0.0095, 0.012, 0.08, METAL, 0, 0.03, 0);
   G.cyl(0.019, 0.016, 0.014, DARK, 0, 0.055, 0);
@@ -157,11 +173,11 @@ export function seatParts(look = 'classic') {
   K.pad(0.2, 0.17, 0.075, 0.032, C.pad, 0, 0.235, zb(0.235), LEAN * 0.55); K.tube([[-0.085, 0.165, zb(0.165) - 0.037], [0, 0.158, zb(0.158) - 0.042], [0.085, 0.165, zb(0.165) - 0.037]], 0.005, C.pipe, 8);
   for (const s of [-1, 1]) K.tube([[s * 0.113 - 0.075, -0.695, -0.035], [s * 0.113, -0.69, -0.044], [s * 0.113 + 0.075, -0.695, -0.035]], 0.005, C.pipe, 8);
   // the ejection handle: a striped loop at the front of the seat
-  { const c = new THREE.CatmullRomCurve3([[-0.034, -0.74, -0.075], [-0.045, -0.685, -0.09], [0, -0.655, -0.097], [0.045, -0.685, -0.09], [0.034, -0.74, -0.075]].map((p) => V(...p))), n = 12;
-    for (let k = 0; k < n; k++) { const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 8); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW); } }
+  { const c = new THREE.CatmullRomCurve3([[-0.034, -0.74, -0.075], [-0.045, -0.685, -0.09], [0, -0.655, -0.097], [0.045, -0.685, -0.09], [0.034, -0.74, -0.075]].map((p) => V(...p))), n = 9;
+    for (let k = 0; k < n; k++) { const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 6); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW); } }
   // the oxygen hose and radio lead, from the seat to the right wall
-  { const P = [[0.3, -0.5, 0.5], [0.37, -0.64, 0.4], [0.5, -0.72, 0.32], [0.66, -0.66, 0.42], [0.86, -0.62, 0.5]]; K.tube(P, 0.017, 0x4a4e60, 34);
-    const c = new THREE.CatmullRomCurve3(P.map((p) => V(...p))); for (let k = 1; k < 18; k++) { const p = c.getPoint(k / 18), t = c.getTangent(k / 18), g = new THREE.TorusGeometry(0.0175, 0.0035, 3, 8); g.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), V(1, 1, 1))); K.add(g, DARK); }
+  { const P = [[0.3, -0.5, 0.5], [0.37, -0.64, 0.4], [0.5, -0.72, 0.32], [0.66, -0.66, 0.42], [0.86, -0.62, 0.5]]; K.tube(P, 0.017, 0x4a4e60, 18);
+    const c = new THREE.CatmullRomCurve3(P.map((p) => V(...p))); for (let k = 1; k < 12; k++) { const p = c.getPoint(k / 12), t = c.getTangent(k / 12), g = new THREE.CylinderGeometry(0.0215, 0.0215, 0.007, 7, 1, true).rotateX(PI / 2); g.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), V(1, 1, 1))); K.add(g, DARK); }
     K.pad(0.05, 0.06, 0.05, 0.01, METAL, 0.3, -0.49, 0.5); }
   return { shell, soft: K.done() };
 }
