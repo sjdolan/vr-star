@@ -2,15 +2,28 @@
 <script type="module">
 import * as THREE from 'three';
 import { buildFactionShip } from '/src/enemies/factionModels.js';
-import * as A from '/src/enemies/authorityModels.js';
+import { frameOf, dirOf, turretAllows } from '/src/weapons/turrets.js';
 import { buildCorvette } from '/src/enemies/corvetteModel.js';
 import { buildDestroyer } from '/src/enemies/destroyerModels.js';
 import { buildFreighter } from '/src/enemies/freighterModel.js';
 import { createInkStyle } from '/src/effects/inkStyle.js';
 const T = 0xff4a3a, f = 'authority';
-const S = { staccato: ['STACCATO light · now', () => buildFactionShip('staccato', T)], allegro: ['ALLEGRO fighter · now', () => buildFactionShip('allegro', T)], sforzando: ['SFORZANDO bomber · now', () => buildFactionShip('sforzando', T)],
- tamburo: ['TAMBURO gunboat · now', () => buildFactionShip('tamburo', T)], corvette: ['MARCATO corvette · now', () => buildCorvette('foe', T, f)], lance: ['FORTISSIMO destroyer · now', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['FORTISSIMO, wide · now', () => buildDestroyer('bastion', 'foe', T, f)], freighter: ['CONTINUO freighter · now', () => buildFreighter('authority', T)] };
-for (const [k, n, f2] of [['staccato', 'STACCATO light', A.buildStaccato], ['allegro', 'ALLEGRO fighter', A.buildAllegro], ['sforzando', 'SFORZANDO bomber', A.buildSforzando], ['tamburo', 'TAMBURO gunboat', A.buildTamburo], ['corvette', 'MARCATO corvette', (t) => A.buildMarcato('foe', t)], ['lance', 'FORTISSIMO destroyer', (t) => A.buildFortissimo('foe', t)], ['bastion', 'FORTISSIMO, wide', (t) => A.buildFortissimoWide('foe', t)], ['freighter', 'CONTINUO freighter', A.buildContinuo]]) S[k + '2'] = [n + ' · new', () => f2(T)];
+const S = { staccato: ['STACCATO light', () => buildFactionShip('staccato', T)], allegro: ['ALLEGRO fighter', () => buildFactionShip('allegro', T)], sforzando: ['SFORZANDO bomber', () => buildFactionShip('sforzando', T)],
+ tamburo: ['TAMBURO gunboat', () => buildFactionShip('tamburo', T)], corvette: ['MARCATO corvette', () => buildCorvette('foe', T, f)], lance: ['FORTISSIMO destroyer', () => buildDestroyer('lance', 'foe', T, f)], bastion: ['FORTISSIMO, wide', () => buildDestroyer('bastion', 'foe', T, f)], freighter: ['CONTINUO freighter', () => buildFreighter('authority', T)] };
+// Which directions can each turret fire that its own hull blocks? window.arcs(ship) -> per turret: [[az, el], ...] every 10 / 6 degrees
+window.arcs = (key) => {
+  const s = S[key][1](), res = {}; s.root.updateMatrixWorld(true); const hull = s.body.children.filter((m) => m.isMesh), rc = new THREE.Raycaster();
+  hull.forEach((m) => { m.material.side = THREE.DoubleSide; });
+  for (const p of s.turrets) {
+    const t = frameOf({ ...p }), bad = []; let free = 0; const org = new THREE.Vector3(); p.pitchGroup.getWorldPosition(org);
+    for (let el = -12; el <= 90; el += 6) for (let az = -180; az < 180; az += 10) {
+      const d = dirOf(t, az * Math.PI / 180, el * Math.PI / 180, new THREE.Vector3()); if (!turretAllows(t, d)) continue;
+      free++; rc.set(org.clone().addScaledVector(d, 3.2 * (p.scale || 1)), d); if (rc.intersectObjects(hull, false).length) bad.push([az, el]);
+    }
+    res[p.id] = [free, bad.length, bad.map((q) => q.join('/')).join(' ')];
+  }
+  return res;
+};
 const V = { front: [-0.62, 0.36, -0.8], rear: [0.62, 0.36, 0.8], side: [-1, 0.08, 0], top: [-0.01, 1, 0.02], below: [-0.6, -0.6, -0.7] };
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 window.sheet = (keys, views, w, h, cols) => {

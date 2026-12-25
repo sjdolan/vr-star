@@ -2,8 +2,7 @@
 // factionModels.js - the rival factions' own ships (design doc phase 5a). All original designs.
 //
 //   OFF-BEAT SYNDICATE  has files of its own: syndicateModels.js (fighters), syndicateCapitals.js (the big ships)
-//   METRONOME AUTHORITY clean, symmetrical, matching panels. White hulls, navy stripes, amber lights.
-//      STACCATO light, ALLEGRO fighter, SFORZANDO bomber, TAMBURO gunboat (drum hull, 4 turrets)
+//   METRONOME AUTHORITY has a file of its own: authorityModels.js (all its ships)
 //   PULSAR CHOIR        tall spires, cathedral arches, organ-pipe engines, stained-glass canopies.
 //                       Bone white, violet glow, GOLD trim round the stained glass.
 //      CANTOR light, CHORISTER fighter, REQUIEM bomber, CANTICLE gunboat (bell towers, 3 turrets)
@@ -11,7 +10,7 @@
 // Colours come from CONFIG.factions[faction]. accent = the team colour: it lights the wingtip beads (so you can still tell
 // sides apart), the faction's own colour lights the canopy, strips and engines.
 // Every builder returns { root, body, hullMats, turrets? } like shipModels.js (turret parts as destroyerModels.js).
-// dressCapital() adds each faction's touches to the shared corvette / destroyers / freighter.
+// dressCapital() adds the Choir's touches to the plain freighter.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -19,6 +18,7 @@ import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, tex } from './shipModels
 import { mountTurrets, LANCE_EYE, BASTION_EYE } from './destroyerModels.js';
 import { buildScat, buildShuffle, buildLowdown } from './syndicateModels.js';
 import { buildHiHat } from './syndicateCapitals.js';
+import { buildStaccato, buildAllegro, buildSforzando, buildTamburo } from './authorityModels.js';
 
 const GLASS = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0];   // stained glass: ruby, sapphire, emerald, amber, violet
 const PI = Math.PI;
@@ -83,122 +83,6 @@ function organPipes(b, x0, y, z, n, r, span, lenMax, lenMin) {
     b.add('fire', new THREE.SphereGeometry(r * 0.85, 8, 6), x, y, z + len + 0.05, 0, 0, 0, 1, 1, 0.9);
   }
 }
-// ====================================================================== AUTHORITY ======================================================================
-
-// STACCATO: a crisp arrowhead light fighter. One engine, twin fins, navy stripes along the leading edges, amber lights.
-function buildStaccato(accent) {
-  const M = factionMats('authority', accent), b = makeBuilder();
-  b.add('hull', lathe([[0, -3.4], [0.55, -3.2], [0.72, -2.0], [0.7, 0.6], [0.5, 2.6], [0.24, 4.2], [0, 5.2]], 14, 0.8));
-  b.add('glow', new THREE.SphereGeometry(0.55, 12, 8), 0, 0.46, -0.7, 0, 0, 0, 0.75, 0.55, 1.8);
-  b.add('hull', rbox(0.85, 0.12, 2.2, 0.05), 0, 0.38, -0.7);
-  b.add('dark', rbox(0.18, 0.12, 4.6, 0.03), 0, 0.58, 1.2);   // navy spine stripe
-  for (const s of [-1, 1]) {
-    b.add('hull', plate([[0.4, -2.6], [3.8, 2.8], [3.4, 3.4], [0.5, 2.6]], 0.14, 0.04), 0, -0.05, 0, 0, 0, 0, s, 1, 1);
-    b.add('trim', rbox(0.22, 0.06, 6.2, 0.02), s * 2.05, 0.06, 0.15, 0, s * 0.56, 0);   // leading-edge stripe
-    b.add('dark', plate([[0.9, 0.6], [2.6, 2.6], [2.4, 2.9], [0.9, 2.3]], 0.04, 0.01), 0, 0.1, 0, 0, 0, 0, s, 1, 1);
-    b.add('dark', cylZ(0.08, 0.1, 2.4, 8), s * 0.95, -0.14, -1.6);
-    b.add('hull', rbox(0.08, 1.1, 1.3, 0.03), s * 0.6, 0.75, 3.0, 0, 0, s * 0.18);
-    b.add('glow', rbox(0.04, 0.04, 0.9, 0.01), s * 0.62, 1.3, 3.0);
-    b.add('accent', new THREE.SphereGeometry(0.15, 8, 6), s * 3.7, -0.05, 3.1);
-  }
-  b.add('hull', cylZ(0.46, 0.52, 1.6, 12), 0, 0, 3.6);
-  b.add('dark', cylZ(0.4, 0.5, 0.4, 12), 0, 0, 4.5);
-  b.add('fire', new THREE.SphereGeometry(0.42, 10, 8), 0, 0, 4.65, 0, 0, 0, 1, 1, 1.5);
-  b.add('glow', new THREE.SphereGeometry(0.1, 6, 4), 0, -0.6, -2.2);
-  return finishF(b, M);
-}
-
-// ALLEGRO: the Authority line fighter. Long straight wings with wingtip cannons, twin engines, twin fins, a navy stripe on every panel.
-function buildAllegro(accent) {
-  const M = factionMats('authority', accent), b = makeBuilder();
-  b.add('hull', lathe([[0, -5.2], [0.9, -5.0], [1.2, -3.6], [1.2, -0.6], [1.0, 2.4], [0.7, 4.6], [0.4, 6.4], [0, 7.6]], 16, 0.8));
-  b.add('glow', new THREE.SphereGeometry(0.82, 14, 10), 0, 0.78, -1.4, 0, 0, 0, 0.75, 0.55, 1.9);
-  b.add('hull', rbox(1.2, 0.14, 3.4, 0.06), 0, 0.68, -1.4);
-  b.add('trim', rbox(0.34, 0.08, 6.0, 0.02), 0, 0.98, 1.8);
-  b.add('dark', rbox(0.9, 0.7, 2.0, 0.1), 0, -0.85, -3.4);   // chin intake
-  b.add('glow', rbox(0.6, 0.12, 0.08, 0.02), 0, -0.82, -4.42);
-  for (const s of [-1, 1]) {
-    b.add('hull', plate([[1.0, -0.6], [6.6, -0.2], [6.6, 1.4], [1.0, 2.4]], 0.2, 0.05), 0, -0.1, 0, 0, 0, 0, s, 1, 1);
-    b.add('trim', plate([[1.6, -0.15], [6.2, 0.15], [6.2, 0.55], [1.6, 0.35]], 0.04, 0.01), 0, 0.08, 0, 0, 0, 0, s, 1, 1);   // navy stripe
-    b.add('dark', plate([[2.0, 1.2], [5.8, 1.0], [5.8, 1.3], [2.0, 1.7]], 0.04, 0.01), 0, 0.08, 0, 0, 0, 0, s, 1, 1);
-    b.add('hull', cylZ(0.24, 0.26, 2.4, 10), s * 6.75, -0.1, -0.2);   // wingtip cannon
-    b.add('dark', cylZ(0.1, 0.12, 3.0, 8), s * 6.75, -0.1, -2.9);
-    b.add('accent', new THREE.SphereGeometry(0.2, 8, 6), s * 6.75, -0.1, 1.2);
-    b.add('hull', cylZ(0.62, 0.7, 3.4, 14), s * 1.6, 0, 3.6);
-    b.add('trim', torusZ(0.66, 0.08, 6, 18), s * 1.6, 0, 2.0);
-    b.add('dark', cylZ(0.52, 0.64, 0.5, 14), s * 1.6, 0, 5.5);
-    b.add('fire', new THREE.SphereGeometry(0.56, 12, 8), s * 1.6, 0, 5.7, 0, 0, 0, 1, 1, 1.5);
-    b.add('hull', rbox(0.12, 1.8, 2.2, 0.04), s * 1.6, 1.4, 4.2);
-    b.add('trim', rbox(0.14, 0.3, 2.0, 0.02), s * 1.6, 2.0, 4.2);
-    b.add('glow', new THREE.SphereGeometry(0.12, 6, 4), s * 1.6, 2.35, 5.2);
-    for (let k = 0; k < 3; k++) b.add('dark', rbox(0.6, 0.04, 0.8, 0.02), s * 0.72, 0.8, 0.2 + k * 1.2, 0, 0, s * 0.4);
-  }
-  return finishF(b, M);
-}
-
-// SFORZANDO: the Authority bomber. A wide flat armoured wedge, a raised centre deck, navy chevrons, twin engine pods, bomb bay.
-function buildSforzando(accent) {
-  const M = factionMats('authority', accent), b = makeBuilder();
-  for (const s of [-1, 1]) {
-    b.add('hull', plate([[0, -8.2], [7.2, 3.8], [6.6, 6.0], [0, 5.2]], 1.0, 0.18), 0, 0, 0, 0, 0, 0, s, 1, 1);
-    b.add('dark', plate([[0.6, -5.6], [5.4, 2.6], [5.0, 3.4], [0.6, 3.0]], 0.08, 0.02), 0, 0.55, 0, 0, 0, 0, s, 1, 1);
-    for (let k = 0; k < 3; k++) b.add('trim', rbox(0.3, 0.06, 2.6, 0.02), s * (1.1 + k * 0.9), 0.62, -3.2 + k * 1.6, 0, s * 0.53, 0);   // navy chevrons
-    b.add('hull', cylZ(0.9, 1.0, 4.0, 14), s * 3.4, 0.1, 5.6);
-    b.add('dark', cylZ(0.76, 0.9, 0.6, 14), s * 3.4, 0.1, 7.8);
-    b.add('fire', new THREE.SphereGeometry(0.8, 12, 8), s * 3.4, 0.1, 8.05, 0, 0, 0, 1, 1, 1.5);
-    b.add('hull', cylZ(0.3, 0.32, 2.6, 10), s * 4.2, -0.3, -1.4);
-    b.add('dark', cylZ(0.14, 0.16, 2.8, 8), s * 4.2, -0.3, -4.0);
-    b.add('hull', rbox(0.16, 1.8, 2.4, 0.05), s * 5.6, 1.0, 4.6);
-    b.add('glow', new THREE.SphereGeometry(0.16, 6, 4), s * 5.6, 1.95, 5.6);
-    b.add('glow', new THREE.SphereGeometry(0.16, 6, 4), s * 6.3, 0, 4.6);
-    b.add('accent', new THREE.SphereGeometry(0.3, 8, 6), s * 7.0, 0.0, 4.0);
-  }
-  b.add('hull', rbox(2.6, 1.3, 9.0, 0.3), 0, 0.9, -0.2);
-  b.add('glow', new THREE.SphereGeometry(0.95, 14, 10), 0, 1.6, -2.6, 0, 0, 0, 0.8, 0.55, 1.7);
-  b.add('hull', rbox(1.6, 0.18, 3.4, 0.06), 0, 1.5, -2.6);
-  b.add('trim', rbox(0.4, 0.1, 8.6, 0.02), 0, 1.58, 1.6);
-  b.add('dark', rbox(1.8, 0.7, 5.4, 0.1), 0, -0.85, 0.6);
-  b.add('glow', new THREE.SphereGeometry(0.55, 10, 8), 0, -1.1, -1.4);
-  return finishF(b, M);
-}
-
-// TAMBURO: a 40 m drum. A short fat cylinder with navy bands, amber light rings, a domed bridge at the front, a ring of six
-// nozzles aft, and four turrets round the drum (top, belly, port, starboard). No forward guns.
-function buildTamburo(accent) {
-  const M = factionMats('authority', accent), b = makeBuilder();
-  b.add('hull', cylZ(9, 9, 22, 28), 0, 0, 0);
-  for (const z of [-7, 7]) b.add('trim', torusZ(9.05, 0.7, 8, 32), 0, 0, z);
-  for (const z of [-10.8, 10.8]) b.add('glow', torusZ(8.7, 0.22, 6, 32), 0, 0, z);
-  b.add('dark', cylZ(6.5, 8.4, 4, 28), 0, 0, -12.8);
-  b.add('hull', new THREE.SphereGeometry(6.5, 20, 12, 0, PI * 2, 0, PI / 2), 0, 0, -14.6, -PI / 2, 0, 0, 1, 0.55, 1);
-  b.add('glow', torusZ(4.6, 0.3, 6, 28), 0, 0, -17.6);
-  b.add('glow', rbox(7, 0.6, 0.3, 0.05), 0, 2.2, -17.2);
-  b.add('dark', cylZ(7.8, 9, 3, 28), 0, 0, 12.4);
-  for (let k = 0; k < 6; k++) {
-    const a = k * PI / 3 + PI / 6, x = Math.cos(a) * 5, y = Math.sin(a) * 5;
-    b.add('dark', cylZ(1.5, 1.8, 2.6, 14), x, y, 14.6);
-    b.add('fire', new THREE.SphereGeometry(1.4, 12, 8), x, y, 16.0, 0, 0, 0, 1, 1, 1.3);
-  }
-  b.add('fire', new THREE.SphereGeometry(1.8, 12, 8), 0, 0, 15.6, 0, 0, 0, 1, 1, 1.1);
-  for (const [x, y, rz] of [[0, 9.6, 0], [0, -9.6, PI], [9.6, 0, -PI / 2], [-9.6, 0, PI / 2]]) {
-    b.add('hull', rbox(0.5, 4, 6, 0.1), x * 1.06, y * 1.06, 9.2, 0, 0, rz);   // four fins, all the same
-    b.add('trim', rbox(0.55, 1.2, 5.6, 0.05), x * 1.12, y * 1.12, 9.2, 0, 0, rz);
-  }
-  for (let k = 0; k < 8; k++) { const a = k * PI / 4; b.add('dark', rbox(0.3, 0.3, 10, 0.05), Math.cos(a) * 9.1, Math.sin(a) * 9.1, 0, 0, 0, a); }
-  b.add('accent', new THREE.SphereGeometry(0.6, 8, 6), 6.4, 6.4, 0); b.add('accent', new THREE.SphereGeometry(0.6, 8, 6), -6.4, 6.4, 0);
-  b.add('accent', new THREE.SphereGeometry(0.6, 8, 6), 6.4, -6.4, 0); b.add('accent', new THREE.SphereGeometry(0.6, 8, 6), -6.4, -6.4, 0);
-  const out = finishF(b, M);
-  const aft = [0, 0, 1, 22];
-  out.turrets = mountTurrets(out.body, M, ZERO, [
-    { id: 'top', label: 'TOP', mount: 'top', pos: [0, 9.0, -2], scale: 1.1, rules: { elMin: -4, elMax: 90, cones: [aft] } },
-    { id: 'belly', label: 'BELLY', mount: 'belly', pos: [0, -9.0, -2], scale: 1.1, rules: { elMin: -4, elMax: 90, cones: [aft] } },
-    { id: 'port', label: 'PORT', mount: 'port', pos: [-9.0, 0, -2], scale: 1.1, rules: { elMin: -4, elMax: 90, cones: [aft] } },
-    { id: 'stbd', label: 'STBD', mount: 'starboard', pos: [9.0, 0, -2], scale: 1.1, rules: { elMin: -4, elMax: 90, cones: [aft] } },
-  ]);
-  out.length = 40;
-  return out;
-}
-
 // ======================================================================== CHOIR ========================================================================
 
 // a stained-glass canopy: a dome of coloured panes with gold ribs between them
@@ -621,22 +505,14 @@ const BUILDERS = { scat: buildScat, shuffle: buildShuffle, lowdown: buildLowdown
 export const hasFactionModel = (cls) => !!BUILDERS[cls];
 export function buildFactionShip(cls, accent) { return BUILDERS[cls](accent); }
 
-// ---- The shared big ships in faction dress (corvette, Lance / Bastion, freighter) ----
-// Their palette comes from the faction (corvetteModel / destroyerModels look it up); this adds each faction's touches on top,
-// scaled to the hull: size = { len, w, h, y, z } (length, half width, half height, hull centre height and centre z, ship space).
+// ---- The plain freighter in the Choir's dress ----
+// Its palette comes from CONFIG.paints (freighterModel.js); this adds the Choir's touches on top, scaled to the hull: size = { len, w, h, y, z } (length, half width, half height, hull centre height and centre z, ship space).
 export function dressCapital(out, fk, size, accent) {
   const F = CONFIG.factions[fk];
   if (!F || fk === 'collective') return;
   const M = factionMats(fk, accent), b = makeBuilder();
   const { len, w, h, y = 0, z = 0 } = size;
-  if (fk === 'authority') {
-    // navy bands round the hull and amber running lights in matched pairs
-    for (const t of [-0.3, -0.1, 0.1, 0.3]) b.add('trim', rbox(w * 2.06, h * 0.08, len * 0.03, 0.03), 0, y + h * 1.0, z + t * len);
-    for (const s of [-1, 1]) {
-      b.add('trim', rbox(0.25, h * 0.25, len * 0.8, 0.03), s * (w + 0.12), y, z);
-      for (let k = 0; k < 5; k++) b.add('glow', new THREE.SphereGeometry(0.35, 6, 4), s * (w + 0.3), y - h * 0.35, z - len * 0.35 + k * len * 0.175);
-    }
-  } else if (fk === 'choir') {
+  if (fk === 'choir') {
     // spires along the spine with gold tips, lancet windows down the flanks
     for (let k = 0; k < 3; k++) { const zz = z - len * 0.2 + k * len * 0.2, hh = h * (2.8 - Math.abs(k - 1) * 0.9); b.add('hull', rbox(h * 0.6, h * 0.5, h * 0.6, 0.1), 0, y + h * 1.0, zz); b.add('dark', coneUp(h * 0.4, hh, 4), 0, y + h * 1.2, zz, 0, PI / 4, 0); b.add('trim', coneUp(h * 0.1, h * 0.5, 6), 0, y + h * 1.2 + hh, zz); b.add('glow', new THREE.SphereGeometry(h * 0.08, 6, 4), 0, y + h * 1.75 + hh, zz); }
     for (const s of [-1, 1]) for (let k = 0; k < 4; k++) window(b, s * (w + 0.1), y - h * 0.3, z - len * 0.3 + k * len * 0.18, Math.min(2.2, h * 0.4), Math.min(5, h * 0.9), s * PI / 2, k + (s > 0 ? 1 : 0), 1);

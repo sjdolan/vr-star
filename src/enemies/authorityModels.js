@@ -1,6 +1,5 @@
 // ---------------------------------------------------------------------------
-// authorityModels.js - MOCK-UPS of new Metronome Authority ships (not used by the game yet).
-// One drill-ground style: white armour in crisp matching plates over a navy core, everything mirrored and evenly spaced, amber visors,
+// authorityModels.js - the Metronome Authority's own ships. One drill-ground style: white armour in crisp matching plates over a navy core, everything mirrored and evenly spaced, amber visors,
 // engines that are plain rectangular slots standing in a row, and rows of amber marks at exact intervals along the flanks.
 //   STACCATO light        an arrowhead whose wings stand clear of the body on short struts
 //   ALLEGRO fighter       forward-swept wings with a long cannon on each tip
@@ -9,7 +8,10 @@
 //   MARCATO corvette      a slab-sided warship with an upright ram bow
 //   FORTISSIMO destroyer  a long hull split into two blades at the bow (Lance guns); a broad three-hulled one (Bastion guns)
 //   CONTINUO freighter    identical containers in perfect rank and file
-// All the lit parts are ONE mesh with painted corners. accent = the team colour, on wingtips and fin tops.
+// All the painted parts of a ship are ONE mesh with coloured corners and all the lit parts another, so a ship is 2 meshes + turrets.
+// accent = the team colour, on wingtips and fin tops. Builders return { root, body, hullMats, turrets? } like shipModels.js.
+// kind 'player' = your own ship: you sit in its bridge, so the bridge is only its outer shell (seen through from inside).
+// Guns and turrets sit where the other factions' ships have them. Crash shapes: world/shipShapes.js 'class|authority'.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -20,11 +22,11 @@ import { ballTurrets, turretGroup, HULL_Y } from './corvetteModel.js';
 import { loft, octo, flat } from './collectiveModels.js';
 
 const PI = Math.PI;
+const PAINT = { hull: 0xf6f8ff, navy: 0x3550a8, dark: 0x39415e };
 const AMBER = new THREE.Color(0xffa21f), HOT = new THREE.Color(0xfff0bf), DEEP = new THREE.Color(0xc9620a), SMOKE = new THREE.Color(0x3a2230);
 
 function kit(accent, panel = 0) {
-  const L = (color, emissive) => new THREE.MeshLambertMaterial({ map: tex, color, emissive });
-  const M = { hull: L(0xf6f8ff, 0x1c2234), navy: L(0x3550a8, 0x0e1530), dark: L(0x39415e, 0x0f1322) }, b = makeBuilder(), lit = [];
+  const b = makeBuilder(), lit = [];
   const team = new THREE.Color(accent), m = new THREE.Matrix4(), q = new THREE.Quaternion();
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {   // colour: a Color, 'team' or (x, y, z) -> Color
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, c = new Float32Array(p.count * 3), col = colour === 'team' ? team : colour;
@@ -35,12 +37,24 @@ function kit(accent, panel = 0) {
     lit.push(g);
   };
   const finish = () => {
-    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-    for (const k of ['hull', 'navy', 'dark']) { const mesh = b.build(k, M[k]); if (!mesh) continue; if (panel) projectUV(mesh.geometry, panel); body.add(mesh); }
+    const root = new THREE.Group(), body = new THREE.Group(), parts = []; root.add(body);
+    for (const key of ['hull', 'navy', 'dark']) {
+      const mesh = b.build(key, null); if (!mesh) continue;
+      const g = mesh.geometry, n = g.attributes.position.count, c = new Float32Array(n * 3), cc = new THREE.Color(PAINT[key]);
+      if (panel) projectUV(g, panel);
+      for (let i = 0; i < n; i++) cc.toArray(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
+    }
+    const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true;   // (inkStyle.js: the shadow side glows in each corner's paint)
+    body.add(new THREE.Mesh(mergeGeometries(parts), hull));
     body.add(new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
-    return { root, body, hullMats: [M.hull, M.navy, M.dark] };
+    const L = (color) => { const mat = new THREE.MeshLambertMaterial({ map: tex, color }); mat.emissive.copy(mat.color).multiplyScalar(0.24); mat.userData.restGlow = mat.emissive.clone(); return mat; };
+    const M = { hull: L(PAINT.hull), dark: L(PAINT.dark) };   // the turrets
+    // the see-through bridge of your own ship: you look out through its culled inner faces, so it gets no ink outline
+    const shell = b.build('shell', M.hull); if (shell) { shell.userData.inkNoOutline = true; body.add(shell); }
+    return { root, body, hullMats: [hull, M.hull, M.dark], M };
   };
-  return { b, neon, finish, M };
+  return { b, neon, finish };
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
@@ -91,11 +105,12 @@ function towerSlice(y0, y1, w0, w1, a0, a1, c0, c1, ch) {
   const f = (y, w, z0, z1) => [y, [[0, -z0], [w - ch, -z0], [w, -z0 - ch], [w, -z1 + ch], [w - ch, -z1], [0, -z1]]];
   return loft([f(y0, w0, a0, c0), f(y1, w1, a1, c1)]).rotateX(-PI / 2);
 }
-function bridge({ b, neon }, y, z0, z1, w, h) {
+function bridge({ b, neon }, y, z0, z1, w, h, kind = 'foe') {
   const T = (key, u0, u1, o, col) => {   // the tower between heights u0 and u1 (0..1), grown by o
     const W = (u) => w * (1 - 0.3 * u) + o, A = (u) => z0 + h * 0.42 * u - o, C = (u) => z1 - h * 0.18 * u + o, g = towerSlice(y + u0 * h, y + u1 * h, W(u0), W(u1), A(u0), A(u1), C(u0), C(u1), w * 0.26);
     if (col) neon(g, col); else b.add(key, g);
   };
+  if (kind === 'player') { T('shell', 0, 1, 0); return; }
   T('hull', 0, 0.6, 0); T('navy', 0.22, 0.32, w * 0.02); T('dark', 0.58, 0.64, w * 0.05);
   T(null, 0.62, 0.8, -w * 0.03, (x, yy) => (yy > y + h * 0.7 ? AMBER : HOT));
   T('dark', 0.79, 0.85, w * 0.06); T('hull', 0.84, 1, -w * 0.05);
@@ -211,7 +226,7 @@ export function buildTamburo(accent) {
   }
   for (const x of [-1, 1]) for (const y of [-1, 1]) { b.add('hull', loft([R(13, 2.5, 2.1), R(17, 2.5, 2.1)]), x * 2.75, y * 2.35, 0); slots(K, x * 2.75, y * 2.35, 17.2, 1.95, 1.5, 3, 0.45); }
   const out = K.finish(), rules = { elMin: -4, elMax: 90, cones: [[0, 0, 1, 22]] };
-  out.turrets = mountTurrets(out.body, K.M, new THREE.Vector3(), [['top', 0, 9.0], ['belly', 0, -9.0], ['port', -9.0, 0], ['starboard', 9.0, 0]].map(([mount, x, y]) => ({ id: mount, label: mount.toUpperCase(), mount, pos: [x, y, -2], scale: 1.1, rules })));
+  out.turrets = mountTurrets(out.body, out.M, new THREE.Vector3(), [['top', 0, 9.0], ['belly', 0, -9.0], ['port', -9.0, 0], ['starboard', 9.0, 0]].map(([mount, x, y]) => ({ id: mount, label: mount.toUpperCase(), mount, pos: [x, y, -2], scale: 1.1, rules })));
   out.length = 40;
   return out;
 }
@@ -232,7 +247,7 @@ export function buildMarcato(kind, accent) {
   const hull = [S(-27, 0.25, 0.5, 0.4, 1.5, 1.0, -1.8, -2.4), S(-18, 1.9, 2.9, 1.6, 2.2, 1.2, -1.8, -2.9), S(-8, 3.2, 4.9, 2.8, 3.1, 1.6, -1.8, -3.5), S(11, 3.4, 5.2, 3.2, 3.5, 1.8, -1.8, -3.6), S(18, 2.9, 4.4, 2.8, 2.9, 1.5, -1.5, -2.8)];
   b.add('navy', loft(hull));
   b.add('hull', sleeve(hull, -26.95, -10, 0.12)); b.add('navy', sleeve(hull, -14.2, -13, 0.25)); b.add('navy', sleeve(hull, -12.4, -11.9, 0.25));
-  b.add('dark', loft([S(-28, 0.2, 0.35, 0.3, 1.2, 0.8, -1.9, -2.6), S(-25.4, 0.7, 1.05, 0.8, 1.85, 1.15, -1.95, -2.75)]));   // the ram bow
+  b.add('dark', sleeve(hull, -27.7, -25.2, 0.24));   // the ram bow
   flankPlates(K, 5.0, 0, -9.5, 11.5, 5, 1.5, 0.45);
   b.add('hull', loft([S(-9.5, 2.9, 3.1, 3.2, 3.6, 3.4, 3.1, 2.5), S(12, 3.1, 3.4, 3.5, 4.0, 3.8, 3.3, 2.5), S(17.5, 2.6, 2.9, 3.1, 3.2, 3.0, 2.6, 2.0)]));                // the deck
   for (let k = 0; k < 5; k++) b.add('navy', rbox(3.4 - k * 0.1, 0.22, 0.7, 0.05), 0, 2.45 + 0.08 * k, -17.6 + k * 1.5, -0.07, 0, 0);
@@ -250,10 +265,11 @@ export function buildMarcato(kind, accent) {
     for (let k = 0; k < 5; k++) neon(box(0.1, k % 4 ? 0.5 : 0.95, 0.3), AMBER, s * 10.93, 0, 4.6 + k * 1.5);
   }
   slots(K, 0, 0.1, 18.2, 2.6, 1.3, 4, 0.4);
-  bridge(K, 3.6, -5, 5.6, 3.0, 5.4); mast(K, 8.9, 3.4, 3.2);
+  bridge(K, 3.6, -5, 5.6, 3.0, 5.4, kind); mast(K, 8.9, 3.4, 3.2);
   const out = K.finish();
   for (const m of out.body.children) m.position.y += HULL_Y;
-  out.turrets = ballTurrets(out.body, K.M.hull, K.M.dark); out.length = 47;
+  out.turrets = ballTurrets(out.body, out.M.hull, out.M.dark); out.length = 47;
+  out.turrets[0].blocked = [[-6, 6, -90, 50], [-22, 22, -90, 39], [-32, 32, -90, 3], [95, 125, -90, 14], [-125, -95, -90, 14]];   // (the dorsal turret: the bridge and its mast, the fins)
   return out;
 }
 
@@ -264,9 +280,10 @@ export function buildFortissimo(kind, accent) {
   b.add('navy', loft(hull));
   b.add('hull', sleeve(hull, -40.9, -23, 0.2)); b.add('navy', sleeve(hull, -27.4, -25.4, 0.4)); b.add('navy', sleeve(hull, -24.8, -24.1, 0.4));
   // the two blades, and the lit slot between them
+  const blade = [S(-61, 0.15, 0.3, 0.2, 0.9, 0.6, -0.9, -1.3), S(-52, 0.8, 1.3, 0.8, 2.3, 1.5, -1.7, -2.8), S(-39, 1.5, 2.2, 1.4, 3.7, 2.4, -2.4, -4.3)];
   for (const s of [-1, 1]) {
-    b.add('hull', loft([S(-61, 0.15, 0.3, 0.2, 0.9, 0.6, -0.9, -1.3), S(-52, 0.8, 1.3, 0.8, 2.3, 1.5, -1.7, -2.8), S(-39, 1.5, 2.2, 1.4, 3.7, 2.4, -2.4, -4.3)]), s * 4.0, 0, 0);
-    b.add('dark', loft([S(-62, 0.1, 0.2, 0.1, 0.6, 0.4, -0.8, -1.2), S(-58, 0.42, 0.72, 0.45, 1.5, 1.0, -1.3, -2.0)]), s * 4.0, 0, 0);
+    b.add('hull', loft(blade), s * 4.0, 0, 0);
+    b.add('dark', sleeve(blade, -61.5, -57, 0.15), s * 4.0, 0, 0);
     b.add('navy', loft([S(-48.6, 1.1, 1.72, 1.1, 2.95, 1.95, -2.05, -3.5), S(-46.6, 1.2, 1.85, 1.2, 3.2, 2.1, -2.15, -3.7)]), s * 4.0, 0, 0);
     neon(box(0.15, 1.0, 13), AMBER, s * 2.0, 0, -47);
   }
@@ -275,7 +292,7 @@ export function buildFortissimo(kind, accent) {
   b.add('hull', loft([S(-37, 4.4, 4.9, 5.2, 5.5, 5.2, 4.8, 4.5), S(37, 4.6, 5.1, 5.4, 5.9, 5.6, 5.0, 4.5)])); b.add('hull', loft([S(-34, 4.0, 4.8, 4.8, -4.5, -5.2, -5.6, -6.1), S(40, 4.0, 4.8, 4.8, -4.5, -5.2, -5.8, -6.2)]));   // deck and keel
   for (let k = 0; k < 8; k++) b.add('navy', rbox(6.4, 0.3, 1.1, 0.08), 0, 5.75, -21.5 + k * 2.2);
   for (const [z, y, r] of [[-30, 5.6, 4], [28, 5.75, 3.6]]) b.add('dark', new THREE.CylinderGeometry(r, r * 1.05, 0.5, 8).rotateY(PI / 8), 0, y, z);
-  bridge(K, 5.7, -3, 13, 4.4, 8.6); mast(K, 14.2, 9, 5);
+  bridge(K, 5.7, -3, 13, 4.4, 8.6, kind); mast(K, 14.2, 9, 5);
   for (const s of [-1, 1]) {
     for (const z of [24, 38]) b.add('dark', rbox(5, 1.6, 4, 0.3), s * 9.5, 0, z);
     b.add('hull', loft([R(15, 1.4, 2.6), R(19, 2.4, 4.2), R(49, 2.4, 4.2)]), s * 13, 0, 0); b.add('dark', rbox(2.6, 4.6, 0.7, 0.1), s * 13, 0, 15);
@@ -286,8 +303,10 @@ export function buildFortissimo(kind, accent) {
     neon(box(0.3, 0.5, 26), 'team', s * 13, 4.25, 27);
   }
   slots(K, 0, 0, 47.4, 4.6, 2.9, 5, 0.7);
-  const out = K.finish();
-  out.turrets = mountTurrets(out.body, K.M, LANCE_EYE, lanceTurrets()); out.body.position.copy(LANCE_EYE).negate(); out.length = 113;
+  const out = K.finish(), defs = lanceTurrets();
+  defs[1].rules.sectors = [[-6, 6, -90, 32], [-30, 30, -90, 20], [115, 145, -90, 14], [-145, -115, -90, 14]];   // (the aft turret: the bridge and its mast, the fins)
+  defs[3].rules.sectors = [[-15, 15, -90, -4]];   // (the turret in front of it)
+  out.turrets = mountTurrets(out.body, out.M, LANCE_EYE, defs); out.body.position.copy(LANCE_EYE).negate(); out.length = 113;
   return out;
 }
 
@@ -295,15 +314,15 @@ export function buildFortissimo(kind, accent) {
 export function buildFortissimoWide(kind, accent) {
   const K = kit(accent, 9), { b, neon } = K;
   const mid = [S(-52, 1.2, 2.0, 1.4, 1.6, 0.9, -2.2, -3.2), S(-38, 4.6, 6.4, 4.2, 4.2, 2.4, -3.0, -5.6), S(-24, 6.0, 8.0, 5.6, 6.0, 3.4, -3.4, -6.6), S(34, 6.0, 8.0, 5.6, 6.2, 3.4, -3.4, -6.6), S(41, 5.4, 7.2, 5.0, 5.2, 3.0, -3.0, -5.4)];
-  b.add('hull', loft(mid)); b.add('dark', loft([S(-53.5, 1.0, 1.7, 1.2, 1.1, 0.6, -2.2, -3.1), S(-48.5, 2.2, 3.3, 2.1, 2.5, 1.5, -2.6, -4.2)])); neon(box(2.9, 0.4, 0.3), AMBER, 0, -0.8, -53.55);
+  b.add('hull', loft(mid)); b.add('dark', sleeve(mid, -53, -48.2, 0.18)); neon(box(2.6, 0.4, 0.3), AMBER, 0, -0.8, -53.05);
   b.add('navy', sleeve(mid, -34, -30.6, 0.2)); b.add('navy', sleeve(mid, -29.6, -28.4, 0.2)); b.add('navy', sleeve(mid, 27, 31, 0.2));
   b.add('hull', loft([S(-40, 2.6, 3.0, 3.4, 5.0, 4.6, 4.0, 3.2), S(-22, 4.2, 4.7, 5.0, 7.0, 6.7, 6.0, 5), S(1, 4.2, 4.7, 5.0, 7.0, 6.7, 6.0, 5)]));
   for (let k = 0; k < 8; k++) b.add('navy', rbox(6.2, 0.35, 1.3, 0.08), 0, 7.0, -20 + k * 2.6);
-  bridge(K, 6.1, 3, 22, 5.6, 9.4); mast(K, 15.4, 17, 5.5);
+  bridge(K, 6.1, 3, 22, 5.6, 9.4, kind); mast(K, 15.4, 17, 5.5);
   for (const s of [-1, 1]) {
     for (const z of [-14, 5, 24]) b.add('dark', rbox(5, 4, 7, 0.4), s * 8.6, 0, z);
     const side = [S(-40, 0.4, 0.8, 0.6, 1.8, 1.1, -1.6, -2.6), S(-28, 2.0, 3.0, 2.0, 4.2, 2.6, -2.6, -4.4), S(-23, 2.6, 3.7, 2.6, 4.7, 3.2, -3.0, -4.9), S(33, 2.6, 3.7, 2.6, 4.7, 3.2, -3.0, -4.9), S(38, 2.2, 3.2, 2.2, 4.0, 2.6, -2.6, -4.2)];
-    b.add('navy', loft(side), s * 12, 0, 0); b.add('hull', sleeve(side, -39.95, -24.4, 0.15), s * 12, 0, 0); b.add('hull', sleeve(side, 32, 37.9, 0.15), s * 12, 0, 0); b.add('dark', loft([S(-41, 0.3, 0.6, 0.4, 1.4, 0.8, -1.6, -2.4), S(-37, 1.0, 1.65, 1.15, 2.7, 1.7, -2.0, -3.3)]), s * 12, 0, 0);
+    b.add('navy', loft(side), s * 12, 0, 0); b.add('hull', sleeve(side, -39.95, -24.4, 0.15), s * 12, 0, 0); b.add('hull', sleeve(side, 32, 37.9, 0.15), s * 12, 0, 0); b.add('dark', sleeve(side, -40.7, -36.8, 0.3), s * 12, 0, 0);
     // three gun bays, all alike, each round one turret
     for (const z of [-16, 4, 24]) {
       b.add('hull', loft([S(-8.6, 2.6, 3.0, 2.6, 4.9, 3.4, -3.2, -5.1), S(-7, 2.8, 3.95, 2.8, 5.2, 3.6, -3.4, -5.4), S(7, 2.8, 3.95, 2.8, 5.2, 3.6, -3.4, -5.4), S(8.6, 2.6, 3.0, 2.6, 4.9, 3.4, -3.2, -5.1)]), s * 12, 0, z);
@@ -317,7 +336,7 @@ export function buildFortissimoWide(kind, accent) {
   }
   slots(K, 0, 0, 41.4, 5.0, 3.4, 5, 0.75);
   const out = K.finish();
-  out.turrets = mountTurrets(out.body, K.M, BASTION_EYE, bastionTurrets()); out.body.position.copy(BASTION_EYE).negate(); out.length = 95;
+  out.turrets = mountTurrets(out.body, out.M, BASTION_EYE, bastionTurrets()); out.body.position.copy(BASTION_EYE).negate(); out.length = 95;
   return out;
 }
 
@@ -325,7 +344,7 @@ export function buildFortissimoWide(kind, accent) {
 export function buildContinuo(accent) {
   const K = kit(accent, 6), { b, neon } = K;
   const bow = [S(-41, 2.4, 3.0, 2.2, 0.2, -0.4, -2.2, -3.2), S(-34, 4.8, 6.2, 4.4, 2.2, 0.8, -2.6, -4.6), S(-24, 5.6, 7.2, 5.2, 3.2, 1.4, -2.8, -5.2)];
-  b.add('hull', loft(bow)); b.add('dark', loft([S(-41.8, 2.2, 2.7, 2.0, -0.1, -0.6, -2.2, -3.0), S(-39.6, 3.0, 3.75, 2.7, 0.75, 0.05, -2.4, -3.75)])); neon(box(4.2, 0.3, 0.3), AMBER, 0, -1.4, -41.85);
+  b.add('hull', loft(bow)); b.add('dark', sleeve(bow, -41.5, -39.2, 0.14)); neon(box(4.2, 0.3, 0.3), AMBER, 0, -1.4, -41.55);
   b.add('navy', sleeve(bow, -34.6, -33.2, 0.15)); b.add('navy', sleeve(bow, -32.6, -32.1, 0.15));
   bridge(K, 2.6, -32.5, -22, 4.6, 5.4);
   b.add('dark', loft([R(-24, 1.9, 1.9), R(26, 1.9, 1.9)]));
@@ -341,7 +360,7 @@ export function buildContinuo(accent) {
   const eng = [R(22.2, 7.4, 5.4), R(24.6, 8.8, 6.4), R(33, 8.8, 6.4), R(35.4, 7.8, 5.4)]; b.add('hull', loft(eng)); b.add('navy', sleeve(eng, 27, 29.6, 0.15)); b.add('navy', sleeve(eng, 30.6, 31.3, 0.15));
   for (const x of [-4.9, 0, 4.9]) slots(K, x, 0, 35.8, 1.8, 3.6, 2, 0.5);
   for (const s of [-1, 1]) { fin(K, [[0, 24], [6, 30], [6, 34.6], [0, 33.5]], 0.45, 7.4, 5.4, 0.12, s); neon(box(0.2, 0.45, 8.6), 'team', s * 6.78, -0.8, -28.6, 0, s * 0.1, 0); }
-  const out = K.finish(), pos = [0, 7.95, -26.4], t = turretGroup(K.M.hull, K.M.dark, 0.8);   // one light turret on the bridge roof
+  const out = K.finish(), pos = [0, 7.95, -26.4], t = turretGroup(out.M.hull, out.M.dark, 0.8);   // one light turret on the bridge roof
   t.group.position.set(...pos); out.body.add(t.group);
   out.turrets = [{ id: 'dorsal', up: 1, base: new THREE.Vector3(...pos), yawGroup: t.yawGroup, pitchGroup: t.pitchGroup, muzzles: t.muzzles, mount: t.group, dome: t.dome }];
   return out;

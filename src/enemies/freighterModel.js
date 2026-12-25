@@ -5,8 +5,8 @@
 // Ship space: x right, y up, -z forward, origin at the middle of the spine (the player never flies it).
 //
 // FACTION PAINT SLOT: buildFreighter(paintKey, accent) takes its colours from CONFIG.paints[paintKey]
-//   { name, hull, dark, emi, cargo: [colours of the containers], stripe }. Phase 5 reskins every faction's freighter by
-//   adding a paint (the Collective's SUSTAIN, the Syndicate's BOOTLEG, the Authority's CONTINUO, the Choir's OFFERTORY).
+//   { name, hull, dark, emi, cargo: [colours of the containers], stripe }. The hull built
+//   here is worn by the Choir's OFFERTORY; the other factions have their own (SUSTAIN, BOOTLEG, CONTINUO).
 // Returns { root, body, hullMats, turrets, length } like the corvette.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -16,6 +16,7 @@ import { CONFIG } from '../config.js';
 import { dressCapital } from './factionModels.js';
 import { buildSustain } from './collectiveCapitals.js';
 import { buildBootleg } from './syndicateCapitals.js';
+import { buildContinuo } from './authorityModels.js';
 
 export const FREIGHTER_LENGTH = 74;
 
@@ -28,6 +29,7 @@ export function buildFreighter(paintKey = 'collective', accent = 0x35e0ff) {
   const P = paintOf(paintKey);
   if (P === CONFIG.paints.collective) return { ...buildSustain(accent), length: FREIGHTER_LENGTH, paint: P };   // the Collective's own hull
   if (P === CONFIG.paints.syndicate) return { ...buildBootleg(accent), length: FREIGHTER_LENGTH, paint: P };   // the Syndicate's
+  if (P === CONFIG.paints.authority) return { ...buildContinuo(accent), length: FREIGHTER_LENGTH, paint: P };   // the Authority's
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
   const glow = new THREE.MeshBasicMaterial({ color: P.stripe, toneMapped: false });
