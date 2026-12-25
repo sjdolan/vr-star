@@ -19,7 +19,7 @@ const out = await p.evaluate(async () => {
   for (const f of c.fighters.all) f.hit = () => {}; c.CONFIG.enemy.fireRange = 0; const mix = c.mix.damage; c.mix.damage = () => 1;
   const fresh = () => { P.respawn(); P.protect = 0; __step(2); }, hit = (dmg) => { P.protect = 0; P.defenses.shield = 0; P.hit(dmg, null, {}); __step(1); }, rnd = Math.random;
   const lucky = (fn, v = 0) => { let first = true; Math.random = () => (first ? (first = false, v) : rnd()); try { fn(); } finally { Math.random = rnd; } };
-  const D = P.defenses, set = (h) => { D.hull = D.maxHull * h; __step(1); };
+  const D = P.defenses, home = c.ship.position.clone(), set = (h) => { c.ship.position.copy(home);   /* (or it drifts into the station) */ D.hull = D.maxHull * h; __step(1); };
   fresh(); set(0.6); for (let i = 0; i < 3; i++) lucky(() => hit(4)); ok('above 30% no hit cracks it', c.canopy.level === 0, `hull ${D.hullFraction.toFixed(2)}`);
   set(0.34); P.protect = 0; D.shield = 12; lucky(() => { P.hit(4, null, {}); __step(1); }); ok('a hit the shields take does nothing', c.canopy.level === 0);
   set(0.34); lucky(() => hit(4)); const l1 = c.canopy.level; ok('below 30% a hit cracks it', l1 > 0 && c.canopy.cracks === 1 && last()[0] > 0 && !last()[1], `level ${l1.toFixed(2)}`);
@@ -34,7 +34,7 @@ const out = await p.evaluate(async () => {
   const diff = () => { const a = calls(false), z = calls(true); return `+${z[0] - a[0]} draw call, +${z[1] - a[1]} triangles`; };
   const w = diff(); ok('whole glass costs nothing', w.startsWith('+0 '), w); set(0.34); for (let i = 0; i < 7; i++) { set(0.29); lucky(() => hit(0.4)); } __step(30, 50); ok('seven cracks', c.canopy.cracks === 7, diff());
   let t0 = Date.now(); set(0.29); lucky(() => hit(0.4)); ok('time for a hit with 7 cracks', true, `${Date.now() - t0} ms incl. 2 game frames`);
-  set(0.2); lucky(() => hit(4)); __step(40, 50); ok('open', c.canopy.open, diff());
+  set(0.2); lucky(() => hit(4)); __step(4, 50); ok('open', c.canopy.open, diff());
   // turret: the same damage follows you to the other seat and back
   fresh(); c.classes.apply('corvette'); __step(3); set(0.29); lucky(() => hit(D.maxHull * 0.05)); c.seats.go('dorsal'); __step(20, 60); const root = cd.position.length(); ok('cracks follow into a turret', c.canopy.cracks === 1 && c.seats.current === 'dorsal' && root > 1, `pod at ${root.toFixed(1)} m`);
   c.seats.go('pilot'); __step(20, 60); ok('and back to the bridge', cd.position.length() === 0 && c.canopy.cracks === 1);
