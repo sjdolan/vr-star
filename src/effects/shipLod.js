@@ -41,7 +41,7 @@ export function createShipLod(model, radius) {
   const body = model.body || model.root;
   model.root.updateMatrixWorld(true);
   _inv.copy(body.matrixWorld).invert();
-  const lit = [], glow = [];
+  const lit = [], glow = []; let paintGlow = false;
   body.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || (o.userData && o.userData.inkOutline) || !shown(o, body)) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
@@ -50,12 +50,13 @@ export function createShipLod(model, radius) {
     const unlit = mat.isMeshBasicMaterial || (mat.emissive && lum(mat.emissive) * (mat.emissiveIntensity ?? 1) > lum(mat.color) * 0.8);
     _c.copy(unlit && !mat.isMeshBasicMaterial ? mat.emissive : mat.color);
     if (!unlit && mat.map) _c.multiplyScalar(L.mapShade);   // (the metal texture darkens the colour on average)
+    if (!unlit && mat.userData.paintGlow) paintGlow = true;
     (unlit ? glow : lit).push(bake(o.geometry, _m, _c, mat.vertexColors));
   });
   const far = new THREE.Group(); far.name = 'shipLod'; far.visible = false;
   let litMat = null;
   if (lit.length) {
-    litMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+    litMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 }); litMat.userData.paintGlow = paintGlow;
     const mesh = new THREE.Mesh(mergeGeometries(lit), litMat); mesh.name = 'shipLodLit'; far.add(mesh);
   }
   if (glow.length) {

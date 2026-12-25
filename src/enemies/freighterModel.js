@@ -15,6 +15,7 @@ import { turretGroup } from './corvetteModel.js';
 import { CONFIG } from '../config.js';
 import { dressCapital } from './factionModels.js';
 import { buildSustain } from './collectiveCapitals.js';
+import { buildBootleg } from './syndicateCapitals.js';
 
 export const FREIGHTER_LENGTH = 74;
 
@@ -26,6 +27,7 @@ export function paintOf(key) {
 export function buildFreighter(paintKey = 'collective', accent = 0x35e0ff) {
   const P = paintOf(paintKey);
   if (P === CONFIG.paints.collective) return { ...buildSustain(accent), length: FREIGHTER_LENGTH, paint: P };   // the Collective's own hull
+  if (P === CONFIG.paints.syndicate) return { ...buildBootleg(accent), length: FREIGHTER_LENGTH, paint: P };   // the Syndicate's
   const hull = new THREE.MeshLambertMaterial({ map: tex, color: P.hull, emissive: P.emi });
   const dark = new THREE.MeshLambertMaterial({ map: tex, color: P.dark, emissive: P.emi });
   const glow = new THREE.MeshBasicMaterial({ color: P.stripe, toneMapped: false });
