@@ -304,7 +304,7 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
     cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
-    cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.every;
+    cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.first;
     say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
     const sp = cur.spec;
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
