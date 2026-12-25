@@ -10,6 +10,7 @@
 // A timer schedules notes a short way ahead, so a slow frame cannot make the music stutter.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { createMuffle } from '../muffle.js';
 import { TRACKS } from './tracks.js';
 import { createFactionVoices, FACTION_VOICES } from './factionVoices.js';
 import { createFolkVoices, FOLK_VOICES } from './folkVoices.js';
@@ -22,12 +23,16 @@ export function createMusic({ ac, master, noise }) {
   const R = CONFIG.rhythm;
   let track = TRACKS[0], spb = 60 / track.bpm, sixteenth = spb / 4; // (set again by start)
 
-  // --- Mix: everything goes to `bus`, then a gentle compressor, then the game's master volume ---
-  let bus = ac.createGain(); bus.gain.value = 0;
+  // --- Mix: everything goes to `bus` (the kick: `beat`), then `mix`, a gentle compressor, then the game's master volume ---
+  // The kick has its own way there (`beat`): when the canopy is damaged everything else is muffled, but the beat stays clear.
+  let bus = ac.createGain(), beat = ac.createGain();
+  const mix = ac.createGain(); mix.gain.value = 0;
+  const muffle = createMuffle(ac); bus.connect(muffle.input); muffle.output.connect(mix); beat.connect(mix);
+  let heart = false;   // the canopy is gone: the kick is a heartbeat, and nothing else is heard
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -20; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
   const dip = ac.createGain();   // (dipped under a voice on the radio: duck())
-  bus.connect(comp); comp.connect(dip); dip.connect(master);
+  mix.connect(comp); comp.connect(dip); dip.connect(master);
 
   // Reverb: a synthetic room (decaying noise). Convolution is the heaviest thing on the audio
   // thread, so the tails are kept short: 1.6 s for the room, 0.4 s for the gated snare (its gate
@@ -80,8 +85,20 @@ export function createMusic({ ac, master, noise }) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(accent ? 1.0 : 0.8, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-    o.connect(g); g.connect(bus);
+    o.connect(g); g.connect(beat);
     o.start(t); o.stop(t + 0.36);
+  }
+  // The heartbeat: "lub" exactly on the beat, a softer "dub" just after it. Low and round, felt more than heard, with enough
+  // overtone in the lub to come through on the headset's small speakers.
+  function heartbeat(t, accent) {
+    for (const [at, hz, vol, len] of [[0, 62, accent ? 1.25 : 1.1, 0.2], [0.23, 74, 0.6, 0.15]]) {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(hz * 1.9, t + at); o.frequency.exponentialRampToValueAtTime(hz, t + at + 0.05);
+      f.type = 'lowpass'; f.frequency.value = 320;
+      g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + at + len);
+      o.connect(f); f.connect(g); g.connect(beat);
+      o.start(t + at); o.stop(t + at + len + 0.02);
+    }
   }
   function snare(t) {
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -248,22 +265,23 @@ export function createMusic({ ac, master, noise }) {
     play.bake = (...args) => { const key = keyOf(args); if (!baked.has(key)) bake(key, args); };
     function bake(key, args) {
       if (!OAC || !CONFIG.audio.prerender || bakedBytes > BAKE_MAX_BYTES) return;
-      const keep = [ac, noise, bus, padBus, echo, reverbIn, gate];
+      const keep = [ac, noise, bus, beat, padBus, echo, reverbIn, gate];
       try {
         const off = new OAC(1, Math.ceil(ac.sampleRate * secs(...args)), ac.sampleRate);
         const nb = off.createBuffer(1, noise.length, ac.sampleRate); nb.getChannelData(0).set(noise.getChannelData(0));
         // every send points at the one offline output: a node connected twice to the same place counts once,
         // so the buffer holds the voice's signal exactly once, ready to be sent to each real bus at playback
-        ac = off; noise = nb; bus = padBus = echo = reverbIn = gate = off.destination;
+        ac = off; noise = nb; bus = beat = padBus = echo = reverbIn = gate = off.destination;
         body(0, ...args);
         baked.set(key, 'pending');
         off.startRendering().then((buf) => { baked.set(key, buf); bakedBytes += buf.length * 4; }).catch(() => baked.set(key, 'failed'));
-      } catch (e) { baked.set(key, 'failed'); } finally { [ac, noise, bus, padBus, echo, reverbIn, gate] = keep; }
+      } catch (e) { baked.set(key, 'failed'); } finally { [ac, noise, bus, beat, padBus, echo, reverbIn, gate] = keep; }
     }
     return play;
   }
   const V = {
-    kick: voice('kick', kick, () => [bus], () => 0.37),
+    kick: voice('kick', kick, () => [beat], () => 0.37),
+    heartbeat: voice('heartbeat', heartbeat, () => [beat], () => 0.41),
     snare: voice('snare', snare, () => [bus, gate], () => 0.26),
     hat: voice('hat', hatX, () => [bus], (vol, open) => (open ? 0.19 : 0.07)),
     bass: voice('bass', bassX, () => [bus], (midi, len) => len + 0.03),
@@ -282,7 +300,8 @@ export function createMusic({ ac, master, noise }) {
     const V = VV;
     const inBar = step % 16, bars = track.bars, bar = Math.floor(step / 16) % bars.length, loop = Math.floor(step / (16 * bars.length));
     if (inBar % 4 === 0) {                                           // every beat
-      V.kick(t, inBar === 0);
+      if (VV.dry || !heart) V.kick(t, inBar === 0);
+      if (VV.dry || heart) V.heartbeat(t, inBar === 0);
       if (!VV.dry) envelope(padBus.gain, t, [[t, -0.65], [t + spb * 0.8, 0]]);    // pumping: the pads dip as the kick lands and swell back
     }
     if (inBar === 4 || inBar === 12) {                               // beats 2 and 4
@@ -341,6 +360,8 @@ export function createMusic({ ac, master, noise }) {
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
     prepare, prepareSteps,
+    // The canopy (src/ship/canopyDamage.js): level 0..1 muffles everything but the beat; open = only the beat is left, as a heartbeat.
+    canopy(level, open) { heart = open; muffle.set(level, open ? 0 : 1); },
     // A voice on the radio for `secs` seconds: the music steps back a little, and comes up again after it.
     duck(secs, level) { const t = ac.currentTime, g = dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(level, t, 0.06); g.setTargetAtTime(1, t + secs, 0.25); },
     recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
@@ -351,18 +372,18 @@ export function createMusic({ ac, master, noise }) {
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
       echo.delayTime.setValueAtTime(sixteenth * (trk.echo || 3), ac.currentTime);
       t0 = startTime; nextStep = 0;
-      bus.gain.cancelScheduledValues(ac.currentTime);
-      bus.gain.setValueAtTime(bus.gain.value, ac.currentTime);
-      bus.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1), ac.currentTime + 0.4);
+      mix.gain.cancelScheduledValues(ac.currentTime);
+      mix.gain.setValueAtTime(mix.gain.value, ac.currentTime);
+      mix.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1), ac.currentTime + 0.4);
       if (!timer) timer = setInterval(pump, 40);
       pump();
     },
     stop() {
       if (timer) { clearInterval(timer); timer = null; }
       const now = ac.currentTime;
-      bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(bus.gain.value, now);
-      bus.gain.linearRampToValueAtTime(0, now + 0.8);
+      mix.gain.cancelScheduledValues(now);
+      mix.gain.setValueAtTime(mix.gain.value, now);
+      mix.gain.linearRampToValueAtTime(0, now + 0.8);
     },
   };
 }

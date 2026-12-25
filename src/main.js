@@ -170,6 +170,7 @@ ctx.reticle = reticle;
 entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.
+import { createCanopyDamage } from './ship/canopyDamage.js';
 import { createDifficulty } from './difficulty.js';
 import { createMix } from './mix.js';
 import { createMixingDeck } from './ui/mixingDeck.js';
@@ -202,6 +203,7 @@ entities.add({ update(dt) { if (ctx.turrets && ctx.classes.big() && ctx.game && 
 const modes = createModes(ctx);                 // makes ctx.ships / ctx.applyMode
 createSpawns(ctx);                              // where ships start (team groups) and come back (far from enemies)
 const match = createMatch(ctx, camera);         // lives, respawn fade, spectating, match end
+entities.add(createCanopyDamage(ctx, { ship, cockpit }));   // cracks in the glass when the hull is nearly gone, and what you hear through it
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage

@@ -180,6 +180,9 @@ export function createDestroyerBridge(ship, glowMat, cls) {
     if (rear) m.rotation.y = Math.PI; else m.rotation.x = -0.75;
     root.add(m);
   }
+  // where the glass can crack (canopyDamage.js): the front above the consoles, and the side walls
+  const low = (-0.75 - PIT) / (TOP - PIT);
+  root.userData.panes = [[bot.map((p, i) => p.clone().lerp(top[i], low)), top], ...[-1, 1].map((s) => [-0.6, TOP].map((y) => [-0.9, 0.5, BACK].map((z) => V(s * HW, y, z))))];
   root.visible = false;
   return { root };
 }

@@ -4,7 +4,7 @@
 // The other factions keep the shared rooms in bridge.js, destroyerBridge.js and turretPod.js.
 //
 //   createCollectiveBridge(ship, glowMat, 'corvette' | 'lance' | 'bastion') -> { root }
-//   collectivePod(look, glowMat) -> [meshes]   the gunner's seat, for turretPod.js (y up = away from the hull)
+//   collectivePod(look, glowMat) -> { meshes, panes }   the gunner's seat, for turretPod.js (y up = away from the hull)
 //
 // Origin = the pilot's eye, -z forward. The dash with its screens is the fighters' (instruments.js), so nothing here may stand in front of it.
 // ---------------------------------------------------------------------------
@@ -62,9 +62,11 @@ export function createCollectiveBridge(ship, glowMat, cls) {
   const foot = whole(R.nose.map(([x, z]) => V(x, R.low, z))), first = hoop(front, R.low);
   for (let i = 0; i < 5; i++) K.band(foot[i], foot[i + 1], 0.12, 0.07);
   for (const i of [1, 2, 3, 4]) K.band(foot[i], first[i], 0.075, 0.05);
+  const panes = root.userData.panes = [[foot, first]];   // where the glass can crack (canopyDamage.js)
   if (big) {   // a rail across it below your line of sight
     const t = (-1.15 - R.low) / (R.shoulder - R.low), mid = foot.map((p, i) => p.clone().lerp(first[i], i === 2 || i === 3 ? t * (R.shoulder - R.low) / (R.top - R.low) : t));
     for (let i = 1; i < 4; i++) K.band(mid[i], mid[i + 1], 0.06, 0.04, true);
+    panes[0][0] = mid;   // (above the rail only: the crew desks stand below it)
   } else for (let i = 0; i < 5; i++) K.panel(foot[i].clone().setY(R.low - 0.2), foot[i + 1].clone().setY(R.low - 0.2), 0.4, i !== 2);
 
   // ---- the hoops, the rails between them, the glass; balconies in some bays ----
@@ -74,6 +76,8 @@ export function createCollectiveBridge(ship, glowMat, cls) {
     for (const i of [1, 2, 3, 4]) K.frame.push(flat(new THREE.CylinderGeometry(thick * 0.8, thick * 0.8, big ? 0.2 : 0.17, 8).rotateX(PI / 2)).translate(P[i].x, P[i].y, P[i].z));
     if (!k) return;
     const A = hoop(R.hoops[k - 1], R.rear), wing = R.wings && R.wings.includes(k - 1);
+    const bay = (a, b) => panes.push([A.slice(a, b + 1), P.slice(a, b + 1)]), side = wing ? 1 : 0;   // (not across the way out to a balcony, nor on the solid roof)
+    if (k === R.hoops.length - 1) { bay(side, 2); bay(3, 5 - side); } else bay(side, 5 - side);
     for (let i = 0; i < 5; i++) {
       const s = i ? -1 : 1, solid = i === 2 && k === R.hoops.length - 1;   // the roof is solid only over the back
       if (solid) K.box(K.wall, 0, R.top + 0.03, (A[2].z + z) / 2, R.roof * 2, 0.05, z - A[2].z);
@@ -149,6 +153,7 @@ export function createCollectiveBridge(ship, glowMat, cls) {
     K.panel(V(s * W, -0.75, front), V(s * W, -0.75, back), 0.4, true);
   }
 
+  for (const p of panes) p.facets = true;
   root.add(...K.meshes());
   // screens: one picture for both desks' and the back wall's displays each
   const show = (tex, w, h, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); m.rotation.set(rx, ry, 0, 'YXZ'); m.position.set(x, y, z); root.add(m); };
@@ -176,7 +181,8 @@ export function collectivePod(look, glowMat, tall = false) {   // tall: a flank 
     K.glow.push(new THREE.BoxGeometry(0.02, 0.008, 0.5).rotateY(s * 0.12).translate(s * 0.51, -0.432, -0.08));
     for (let k = 0; k < 3; k++) K.lit(SUNSET[k], s * 0.494, -0.52 - k * 0.05, -0.08, 0.006, 0.028, 0.56, 0, s * 0.12);
   }
-  return K.meshes();
+  rows.facets = true;
+  return { meshes: K.meshes(), panes: [rows] };
 }
 
 // ---- code-drawn displays: indigo glass, a sunset grid ----

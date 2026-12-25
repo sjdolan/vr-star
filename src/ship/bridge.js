@@ -87,6 +87,12 @@ export function createBridge(ship, glowMat) {
   }
   const plot = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), new THREE.MeshBasicMaterial({ map: stationScreen('TACTICAL', true), toneMapped: false }));
   plot.position.set(0, 0.35, 1.91); plot.rotation.y = Math.PI; root.add(plot);
+  // where the glass can crack (canopyDamage.js): the front, the side windows and the skylight
+  root.userData.panes = [
+    [[V(-W, -0.55, -1.2), V(W, -0.55, -1.2)], [V(-1.25, 1.05, -0.9), V(1.25, 1.05, -0.9)]],
+    ...[-1, 1].flatMap((s) => [[-1.2, 0.3], [0.3, 1.9]].map(([a, b]) => [-0.55, 1.05].map((y) => [V(s * W, y, a), V(s * W, y, b)]))),
+    [[V(-1.85, 1.11, -0.9), V(1.85, 1.11, -0.9)], [V(-1.85, 1.11, 1.2), V(1.85, 1.11, 1.2)]],
+  ];
   root.visible = false;
   return { root };
 }

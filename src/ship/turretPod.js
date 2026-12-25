@@ -28,7 +28,8 @@ export function createTurretPod(ship, glowMat, eye, up, flank = 0, label = null,
   // VR head: a seated eye height above the cushion (the desktop camera of a flank pod sits higher, to see over the rim)
   root.userData.head = root.position.clone().add(new THREE.Vector3(0, flank ? 0.2 : 0, 0).applyQuaternion(root.quaternion));
   ship.add(root);
-  root.add(...(own ? collectivePod(own === 'corvette' ? 'talon' : 'bassdrop', glowMat, !!flank) : sharedPod(glowMat)));
+  const kit = own ? collectivePod(own === 'corvette' ? 'talon' : 'bassdrop', glowMat, !!flank) : sharedPod(glowMat);
+  root.add(...kit.meshes); root.userData.panes = kit.panes;   // (panes: where the glass can crack, canopyDamage.js)
   const scope = scopeScreen(label || (up < 0 ? 'VENTRAL' : 'DORSAL'));
   root.userData.screen = scope.update;
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), new THREE.MeshBasicMaterial({ map: scope.tex, toneMapped: false }));
@@ -80,7 +81,10 @@ function sharedPod(glowMat) {
     glow.push(box([s * 0.62, -0.3, -0.1], [0.12, 0.012, 0.6]));
   }
   glow.push(box([0, -0.8, -0.5], [0.9, 0.012, 0.012]));
-  return [new THREE.Mesh(mergeGeometries(parts), mat), new THREE.Mesh(mergeGeometries(glow), glowMat), glassMesh(glassGeo)];
+  // the glass between the ribs: rows round the dome, framed along the rim
+  const dome = [0.08, 0.32, 0.55, 0.8, 1.05].map((a) => Array.from({ length: 25 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 12) * Math.cos(a), Math.sin(a), Math.sin(i * Math.PI / 12) * Math.cos(a)).multiplyScalar(R)));
+  dome.edges = [true];
+  return { meshes: [new THREE.Mesh(mergeGeometries(parts), mat), new THREE.Mesh(mergeGeometries(glow), glowMat), glassMesh(glassGeo)], panes: [dome] };
 }
 
 // The display on the gun yoke: which turret this is, the loaded gun, and the ship's shield and hull. Redrawn only when one of them changes.

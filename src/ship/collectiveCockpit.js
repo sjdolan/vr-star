@@ -99,6 +99,8 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const last = rows[rows.length - 1]; if (last[0].z < S.tail) rows.push(last.map((p) => V(p.x, p.y, S.tail)));
   // only overhead: the windscreen and the lower side panes are left clear, because blending over the whole view costs the Quest frame rate
   for (let i = 1; i < rows.length - 1; i++) skin(rows[i].slice(1, -1), rows[i + 1].slice(1, -1), pts);
+  const bare0 = (S.glassHoops || []).length, panes = [rows.slice(0, bare0 + 2)];   // where the glass can crack (canopyDamage.js): from frame to frame
+  for (let i = bare0 + 1; i < rows.length - 1; i++) panes.push([rows[i], rows[i + 1]]);
 
   // ---- sunset stripes: along the top of the dash and down the side walls ----
   for (let k = 0; k < 3; k++) {
@@ -130,6 +132,7 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
   const paint = own.children[0].material.clone(); paint.color.setHex(0xffffff); paint.vertexColors = true;
   mesh(skinParts, paint).name = 'ownHull';
   const nm = mesh(neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); nm.name = 'neon';
+  group.userData.panes = panes;
   return group;
 }
 

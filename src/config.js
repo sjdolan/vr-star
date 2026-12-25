@@ -377,6 +377,27 @@ export const CONFIG = {
     rechargeRate: 0.98,     // shield points per second while recharging (about 12 s from empty; +40%)
   },
 
+  // --- The canopy (src/ship/canopyDamage.js): with the hull nearly gone, hits crack the glass, and in the end it can blow out ---
+  // Cracks muffle every sound but the beat. With the canopy open there is no sound left except the beat, which becomes your heartbeat.
+  canopyDamage: {
+    enabled: true,
+    crackBelow: 0.3,         // hits that leave less hull than this (share of the full hull) can crack the glass; a repair does not mend it, only a new ship does
+    breakBelow: 0.15,        // ...and hits that leave less than this can destroy the canopy
+    crackChance: 0.8,        // the chance for a hit that costs `perHit` of your hull (bigger hits: likelier, smaller ones: less likely,
+    breakChance: 0.65,       // so big ships, which take many small hits, are not luckier or unluckier than fighters)
+    perHit: 0.083,
+    firstCrack: 0.35, moreCracks: 0.25,   // how much the damage (0..1) goes up: at the first crack, and at each one after it
+    creepSeconds: 60,        // cracks spread by themselves: this long from the first splinter to the worst (0 = they stay as they are)
+    max: 7,                  // cracks at once
+    sizeDeg: [15, 25],       // how far a crack reaches from its middle, as seen from your seat
+    lineDeg: 0.15,           // thickness of the lines
+    aheadClearDeg: 11,       // no cracks this close to dead ahead: you still have to aim
+    muffleFromHz: 2600, muffleToHz: 260,   // sounds above this are cut: at the first splinter, and at the worst
+    muffleVolume: 0.6,       // loudness at the worst (1 = no change)
+    muffleSeconds: 0.12,     // how quickly it changes
+    burstSeconds: 0.5,       // the canopy breaking is heard for this long before the silence
+  },
+
   // --- The enemy fighter: the "Talon" ---
   enemy: {
     name: 'SAWTOOTH',
