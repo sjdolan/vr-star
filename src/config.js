@@ -577,9 +577,9 @@ export const CONFIG = {
       // turrets: Syndicate fighters carry small bolted-on turrets (AI-crewed, they fire at whoever is in reach).
       scat: { base: 'kestrel', faction: 'syndicate', label: 'SCAT', blurb: 'Syndicate light fighter. Odd wings, one big engine, a bit slower than an Arp but tougher.', card: 'light, scrappy',
         flight: { maxSpeed: 0.96 }, defenses: { maxHull: 1.25 }, ai: { mult: { cruiseSpeed: 0.96, maxSpeed: 0.96 } } },
-      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Boxy and patched up, with a bolted-on tail turret.', card: 'fighter + tail turret',
+      shuffle: { base: 'talon', faction: 'syndicate', label: 'SHUFFLE', blurb: 'Syndicate fighter. Two engines and two wings, none of them a pair, with a bolted-on tail turret.', card: 'fighter + tail turret',
         defenses: { maxShield: 0.85, maxHull: 1.2 }, flight: { maxPitchRate: 0.94, maxYawRate: 0.94 }, ai: { mult: { turnRate: 0.94 } } },
-      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. A fuel tank with guns: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
+      lowdown: { base: 'bassdrop', faction: 'syndicate', label: 'LOWDOWN', blurb: 'Syndicate bomber. Broad, low and armoured: bombs on the bar line and two bolted-on turrets.', card: 'bomber + 2 turrets',
         defenses: { maxShield: 0.8, maxHull: 1.15 } },
       staccato: { base: 'kestrel', faction: 'authority', label: 'STACCATO', blurb: 'Authority light fighter. A crisp arrowhead: very fast, flies in tight formation.', card: 'light, formation',
         flight: { maxSpeed: 1.04 }, defenses: { maxShield: 1.15 }, ai: { mult: { cruiseSpeed: 1.04, maxSpeed: 1.04 } } },
@@ -595,7 +595,7 @@ export const CONFIG = {
         defenses: { maxShield: 1.15, maxHull: 0.9 } },
       // --- Gunboats (design doc: a small capital ship, NO forward guns, turrets only). AI pilots only for now (no bridge to fly from yet).
       hihat: {
-        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 42 m. Cobbled from cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
+        faction: 'syndicate', label: 'HI-HAT', blurb: 'Syndicate gunboat, 53 m. A tug hung with cargo pods, five turrets bolted on all over. No forward guns.', card: 'gunboat, 5 turrets',
         capital: true, noGuns: true, aiOnly: true, gunboat: true,
         hitRadius: 15, crashRadius: 13,
         defenses: { maxShield: 1.2, maxHull: 2.8 },
