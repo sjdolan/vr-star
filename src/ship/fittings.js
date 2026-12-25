@@ -16,12 +16,12 @@ import { uvBox } from './textures.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const GRIP = 0x9298bc, DARK = 0x323648, METAL = 0xd2d9ee, RUBBER = 0x474b60, RED = 0xff3b30, AMBER = 0xffa52e, YELLOW = 0xf2c230, CYAN = 0x58d8ff;
-// pad = cushions, pipe = the piping round them, strap = harness
+// pad = cushions, pipe = the piping round them
 export const SEAT_LOOKS = {
-  classic: { pad: 0x3b3f4c, pipe: 0xff8c1a, strap: 0xb5552a },
-  talon: { pad: 0x35306e, pipe: 0xff3f8e, strap: 0xff8f3a },
-  kestrel: { pad: 0x4c5090, pipe: 0xffb03a, strap: 0xff3f8e },
-  bassdrop: { pad: 0x2b2558, pipe: 0xffd84a, strap: 0xff3f8e },
+  classic: { pad: 0x3b3f4c, pipe: 0xff8c1a },
+  talon: { pad: 0x35306e, pipe: 0xff3f8e },
+  kestrel: { pad: 0x4c5090, pipe: 0xffb03a },
+  bassdrop: { pad: 0x2b2558, pipe: 0xffd84a },
 };
 
 let shared = null;
@@ -42,20 +42,6 @@ function kit() {
     pad: (w, h, d, r, colour, ...at) => add(new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.15 && r > 0.015 ? 2 : 1, r), colour, ...at),
     cyl: (r0, r1, len, colour, ...at) => add(new THREE.CylinderGeometry(r0, r1, len, 12), colour, ...at),
     tube: (pts, r, colour, seg = 20) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, 6, false), colour),
-    // a strap: a flat ribbon along a line of points, lying with its width along X
-    strap: (pts, w, colour, t = 0.007) => {
-      const P = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))).getPoints(18), pos = [];
-      const face = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-      for (let i = 0; i < P.length - 1; i++) {
-        const nr = (k) => { const d = P[Math.min(k + 1, P.length - 1)].clone().sub(P[Math.max(k - 1, 0)]); return V(0, -d.z, d.y).normalize().multiplyScalar(t); };
-        const c = (k, sx, up) => { const n = nr(k); return [P[k].x + sx * w / 2, P[k].y + (up ? n.y : -n.y), P[k].z + (up ? n.z : -n.z)]; };
-        const j = i + 1;
-        face(c(i, -1, 1), c(i, 1, 1), c(j, 1, 1), c(j, -1, 1)); face(c(i, 1, 0), c(i, -1, 0), c(j, -1, 0), c(j, 1, 0));
-        face(c(i, 1, 1), c(i, 1, 0), c(j, 1, 0), c(j, 1, 1)); face(c(i, -1, 0), c(i, -1, 1), c(j, -1, 1), c(j, -1, 0));
-      }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); add(g, colour);
-    },
-    webbing(pts, w, colour) { this.strap(pts, w, colour); this.strap(pts, w * 0.55, new THREE.Color(colour).multiplyScalar(0.72), 0.0085); },   // woven: a darker band down the middle
     done: () => mergeGeometries(list),
   };
 }
@@ -134,7 +120,7 @@ export function throttleParts() {
   return { base: B.done(), baseLit: S.done(), lever: G.done(), lit: L.done(), hinge: [0, -0.012, z0] };
 }
 
-// ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions, a five-point harness and the striped handle ----
+// ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions and the striped handle ----
 export function seatParts(look = 'classic') {
   const C = SEAT_LOOKS[look] || SEAT_LOOKS.classic, K = kit(), shell = [];
   const plate = (x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => {
@@ -170,15 +156,6 @@ export function seatParts(look = 'classic') {
   for (let k = 0; k < 5; k++) K.pad(0.35 - (k > 3 ? 0.05 : 0), 0.108, 0.07, 0.03, C.pad, 0, -0.62 + k * 0.113, zb(-0.62 + k * 0.113), LEAN * 0.55);              // ribbed back
   K.pad(0.2, 0.17, 0.075, 0.032, C.pad, 0, 0.235, zb(0.235), LEAN * 0.55); K.tube([[-0.085, 0.165, zb(0.165) - 0.037], [0, 0.158, zb(0.158) - 0.042], [0.085, 0.165, zb(0.165) - 0.037]], 0.005, C.pipe, 8);
   for (const s of [-1, 1]) K.tube([[s * 0.113 - 0.075, -0.695, -0.035], [s * 0.113, -0.69, -0.044], [s * 0.113 + 0.075, -0.695, -0.035]], 0.005, C.pipe, 8);
-  // the harness: over the shoulders, round the hips, up between the legs, all into one round buckle lying on the seat
-  const by = -0.665, bz = 0.29;
-  for (const s of [-1, 1]) {
-    K.webbing([[s * 0.085, 0.12, zb(0.12) - 0.02], [s * 0.085, 0.05, zb(0.05) - 0.05], [s * 0.095, -0.3, zb(-0.3) - 0.043], [s * 0.1, -0.56, zb(-0.56) - 0.048], [s * 0.085, -0.665, 0.41], [s * 0.035, by, bz + 0.03]], 0.05, C.strap);
-    K.pad(0.058, 0.03, 0.012, 0.004, METAL, s * 0.09, -0.2, zb(-0.2) - 0.05, LEAN * 0.55); K.pad(0.03, 0.01, 0.014, 0.003, DARK, s * 0.09, -0.2, zb(-0.2) - 0.054, LEAN * 0.55);   // adjusters
-    K.tube([[s * 0.262, -0.68, 0.42], [s * 0.18, -0.672, 0.36], [s * 0.04, by + 0.002, bz]], 0.011, C.strap, 12);
-  }
-  K.webbing([[0, by, bz - 0.03], [0, -0.69, 0.18], [0, -0.725, 0.06]], 0.045, C.strap);
-  K.cyl(0.036, 0.04, 0.016, METAL, 0, by + 0.012, bz); K.cyl(0.024, 0.024, 0.008, RED, 0, by + 0.024, bz); K.pad(0.036, 0.004, 0.007, 0.0015, METAL, 0, by + 0.029, bz); K.pad(0.007, 0.004, 0.036, 0.0015, METAL, 0, by + 0.029, bz);
   // the ejection handle: a striped loop at the front of the seat
   { const c = new THREE.CatmullRomCurve3([[-0.034, -0.74, -0.075], [-0.045, -0.685, -0.09], [0, -0.655, -0.097], [0.045, -0.685, -0.09], [0.034, -0.74, -0.075]].map((p) => V(...p))), n = 12;
     for (let k = 0; k < n; k++) { const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 8); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW); } }
