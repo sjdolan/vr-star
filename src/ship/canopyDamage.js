@@ -4,7 +4,7 @@
 //   hull under crackBelow   a hit may crack the glass on the side it came from. Cracks also creep on by themselves.
 //                           The more damage, the more muffled the music and the sound effects. The beat stays clear.
 //   hull under breakBelow   a hit may blow the canopy out: open space, silence, and the beat becomes your heartbeat.
-//   hull repaired           back above crackBelow the glass is whole again (a kill or a repair can do it). A new life: new glass.
+//   hull repaired           the glass stays as it is: broken is broken. (Above crackBelow the cracks only stop creeping.) New glass comes with a new life or the next fight.
 //
 //   ctx.canopy = { level 0..1, open, cracks }     Numbers: CONFIG.canopyDamage. Sound: muffle.js, audio.canopy(), rhythm.canopy().
 //
@@ -231,13 +231,14 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     update(dt) {
       const on = playing(), d = ctx.player.defenses;
       hullWas = d.hullFraction;
-      if (level > 0 && (!on || hullWas >= C.crackBelow)) whole();
+      if (level > 0 && !on) whole();
       if (level > 0) {
         const p = around(); if (p !== place) { place = p; refit(); }
         if (!open) {   // new cracks shoot out, old ones creep on
+          const creep = C.creepSeconds && hullWas < C.crackBelow ? dt / C.creepSeconds : 0;
           let fast = false;
-          for (const c of cracks) { if (c.grown < 1) { c.grown = Math.min(1, c.grown + dt / 0.16); fast = true; } if (C.creepSeconds) c.spread = Math.min(1, c.spread + dt / C.creepSeconds); }
-          if (C.creepSeconds) level = Math.min(1, level + dt / C.creepSeconds);
+          for (const c of cracks) { if (c.grown < 1) { c.grown = Math.min(1, c.grown + dt / 0.16); fast = true; } c.spread = Math.min(1, c.spread + creep); }
+          level = Math.min(1, level + creep);
           if (fast || (redraw -= dt) <= 0) { redraw = 0.25; shade(); }
         }
         if (flying > 0) flyOn(dt);

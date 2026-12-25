@@ -25,9 +25,9 @@ const out = await p.evaluate(async () => {
   set(0.34); lucky(() => hit(4)); const l1 = c.canopy.level; ok('below 30% a hit cracks it', l1 > 0 && c.canopy.cracks === 1 && last()[0] > 0 && !last()[1], `level ${l1.toFixed(2)}`);
   set(0.29); lucky(() => hit(2), 0.99); ok('an unlucky roll does not', c.canopy.cracks === 1); set(0.29); lucky(() => hit(4)); ok('the next one makes it worse', c.canopy.level > l1 + 0.2 && c.canopy.cracks === 2);
   const l2 = c.canopy.level; __step(60, 100); ok('it creeps on', c.canopy.level > l2 + 0.03, `${l2.toFixed(2)} -> ${c.canopy.level.toFixed(2)}`);
-  D.repair({ hull: D.maxHull * 0.2 }); __step(1); ok('repaired above 30%: whole again', c.canopy.level === 0 && last()[0] === 0);
+  D.repair({ hull: D.maxHull * 0.2 }); { const l = c.canopy.level, n = c.canopy.cracks; __step(100, 50); ok('repaired above 30%: still cracked, no worse', l > 0 && c.canopy.level === l && c.canopy.cracks === n && last()[0] > 0, l.toFixed(2)); } fresh(); ok('new ship: whole', c.canopy.level === 0 && last()[0] === 0);
   set(0.2); lucky(() => hit(4)); ok('below 15% it can go', c.canopy.open && last()[1]); const g = c.ship.getObjectByName('cockpit').children.find((x) => x.visible); let glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('the glass is gone', glass === 0);
-  D.repair({ hull: 3 }); __step(1); ok('a small repair does not bring it back', c.canopy.open); D.repair({ hull: 20 }); __step(1); glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('a big one does, glass and sound', !c.canopy.open && glass > 0 && !last()[1]);
+  D.repair({ hull: 3 }); __step(1); ok('a small repair does not bring it back', c.canopy.open); D.repair({ hull: 20 }); __step(1); glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('nor does a big one', c.canopy.open && glass === 0 && last()[1]);
   set(0.2); lucky(() => hit(4)); hit(400); ok('destroyed while open', P.dead && c.canopy.open); for (let i = 0; i < 200 && (P.dead || c.match.phase !== 'alive'); i++) __step(1, 100); ok('new life, new canopy', !c.canopy.open && c.canopy.level === 0 && !last()[1]);
   // the running sound chain: a laser's loudness as it leaves the muffling, whole / cracked / open
   if (c.audio.rig()) {

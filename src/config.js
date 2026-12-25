@@ -381,7 +381,7 @@ export const CONFIG = {
   // Cracks muffle every sound but the beat. With the canopy open there is no sound left except the beat, which becomes your heartbeat.
   canopyDamage: {
     enabled: true,
-    crackBelow: 0.3,         // hits that leave less hull than this (share of the full hull) can crack the glass; repaired above it, the glass is whole again
+    crackBelow: 0.3,         // hits that leave less hull than this (share of the full hull) can crack the glass; a repair does not mend it, only a new ship does
     breakBelow: 0.15,        // ...and hits that leave less than this can destroy the canopy
     crackChance: 0.8,        // the chance for a hit that costs `perHit` of your hull (bigger hits: likelier, smaller ones: less likely,
     breakChance: 0.65,       // so big ships, which take many small hits, are not luckier or unluckier than fighters)
