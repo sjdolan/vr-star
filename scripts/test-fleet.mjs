@@ -53,7 +53,7 @@ console.log(JSON.stringify(m));
 ok(m.lives === 2, 'Teleporter + 1 other ship = 2 lives');
 ok(m.mine.length === 2 && m.mine.every((x) => x.endsWith('/' + m.myTeam)), 'escort and wingman are on your side: ' + m.mine.join(' '));
 const escortCls = await ev(() => window.__vrstar.run.data.fleet[1].ship);
-await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
+await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.CONFIG.eject.lastChance = 0; c.player.hit(99999, c.ship.position); });
 await wait(1000); await alive();
 m = await ev(() => { const c = window.__vrstar; const esc = c.fighters.all.find((f) => f.runTag && f.runTag.startsWith('ship:')); return { dead: c.player.dead, cls: c.shipClass, flag: c.run.mission.flag, escActive: esc ? esc.active : null, inShips: esc ? c.ships.includes(esc) : null, lives: c.player.lives, state: c.game.state, over: c.match.over }; });
 console.log(JSON.stringify(m));
@@ -88,7 +88,7 @@ await ev(() => window.__vrstar.run.startMission({ id: 't3', kind: 'patrol', row:
 await wait(2500);
 m = await ev(() => { const c = window.__vrstar; return { lives: c.player.lives, mine: c.fighters.all.filter((f) => f.active && f.runTag).length }; });
 ok(m.lives === 1 && m.mine === 0, 'all in reserve: nobody of yours on the field, one life ' + JSON.stringify(m));
-await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
+await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.CONFIG.eject.lastChance = 0; c.player.hit(99999, c.ship.position); });
 await ended();
 m = await ev(() => ({ mode: window.__vrstar.runScreen.mode, out: window.__vrstar.run.last && window.__vrstar.run.last.outcome, over: window.__vrstar.run.data.over }));
 ok(m.out === 'lose' && m.over, 'your ship destroyed with nobody to jump into: run over ' + JSON.stringify(m));

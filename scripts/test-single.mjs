@@ -60,7 +60,7 @@ if (on('missions')) {
     const r = await ev(([kind, sector, how]) => {
       const c = window.__vrstar; c.run.startSingle({ kind, sector, place: null, upgrades: i3(sector), fleet: ['bassdrop', 'corvette', 'talon', 'lance', null, 'kestrel'] }); function i3(n) { return n % 3; }
       window.__step(200); const m = c.run.mission, out = { state: c.game.state, map: m.spec.map, joined: m.spec.joined.length, label: m.spec.label, foes: m.spec.lobby.slots.filter((x) => x.on && x.team === 2).length };
-      if (how === 'lose') { c.player.defenses.shield = 0; for (let n = 0; n < 5; n++) c.player.hit(9999, c.ship.position.clone(), {}); } else c.match.conclude(how, 'x', 'y');
+      if (how === 'lose') { c.CONFIG.eject.lastChance = 0; c.player.defenses.shield = 0; for (let n = 0; n < 5; n++) c.player.hit(9999, c.ship.position.clone(), {}); } else c.match.conclude(how, 'x', 'y');
       for (let n = 0; n < 1500 && c.game.state === 'playing'; n++) window.__step(1);
       return { ...out, after: c.game.state, got: c.singleScreen.last && c.singleScreen.last.outcome, data: c.run.data, held: c.fighters.all.filter((f) => f.mount).length };
     }, [kind, sector, how]);

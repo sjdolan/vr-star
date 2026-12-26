@@ -147,7 +147,7 @@ export function createHangar({ ctx, run, ui, act }) {
   function drawOrders(c, orders) {
     S.title(c.flag ? 'YOU FLY THIS ONE' : 'ORDERS', X, 626, 30, c.flag ? CYAN : '#ffe27a');
     if (c.flag) {
-      const msg = run.hasTeleporter() ? 'Teleporter fitted: when this ship dies you jump into another of your ships flying with you.' : 'No Teleporter: if this ship dies, the run ends. Traders sell one.';
+      const msg = run.hasTeleporter() ? 'Teleporter fitted: when this ship dies you jump into another of your ships flying with you.' : 'No Teleporter: if you die with this ship, the run ends. Eject in time and another of your ships can fetch you.';
       wrap(`${msg} Pick another ship on the left to give it orders or to fly it yourself.`, RW, 20).forEach((ln, i) => text(ln, X, 664 + i * 28, 20, '#cfe8ff', 'left', 'normal'));
       return;
     }
