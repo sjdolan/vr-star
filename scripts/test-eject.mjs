@@ -108,6 +108,9 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
 
   await start('boss', ['kestrel*']); await eject(); await p.evaluate(() => { const c = __vrstar; for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); }); e = await ending();
   ok(e.outcome === 'fail' && e.stays && !e.done, 'a lost boss fight: the boss is still there', JSON.stringify(e));
+  await start('boss', ['kestrel*']); await eject();
+  r = await p.evaluate(() => { const c = __vrstar, own = c.objective.reserveDue; c.eject.choose('wait'); c.objective.reserveDue = () => true; for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); __step(240); const waits = !c.match.over; c.objective.reserveDue = own; __step(200); return { waits, then: !!c.match.over }; });
+  ok(r.waits && r.then, 'a boss fight, nobody left, but a reserve ship on its way: the fight goes on', JSON.stringify(r)); await ending();
 
   await start('skirmish', ['kestrel*']); await eject(); await p.evaluate(() => { __vrstar.eject.choose('quit'); __vrstar.eject.choose('quit'); }); e = await ending();
   ok(e.outcome === 'lose' && e.over, 'EXIT MISSION is the same as dying', JSON.stringify(e));
