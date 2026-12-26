@@ -611,6 +611,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     const helpNote = M.boss ? bossHelpText(sec, d.sectorIdx, d.standing) : ''; if (helpNote) lines.push(`${helpNote}.`);
+    if (spec.bench.length) lines.push(`In reserve: ${spec.bench.map((e) => e.name.replace(/^YOUR /, '')).join(', ')}. When you lose a ship and no faction sends help, one flies in.`);
     if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
     cover = { n, from: sel, art: { key: `${d.seed}|${d.sectorIdx}|${n.id}|${d.stats.missions}|${d.flag}|${d.ship}|${lines.join()}`, kind: n.kind, label: M.label, place: MAPS[run.placeOf(n)].label, issue: d.stats.missions + 1, danger: { level, of: names.length, name: names[level - 1] },
       bonus: spec.bonus + (spec.squadPay || 0), lines, owner: owner(), ...coverCast(spec), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };

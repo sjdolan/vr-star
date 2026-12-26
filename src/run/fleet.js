@@ -158,12 +158,12 @@ export function createFleet(ctx, run) {
     return { fac, n };
   };
 
-  // --- a mission's extra pilots: your squad ---
-  run.fleetExtras = () => {
-    const d = D(), out = [];
-    for (const s of run.reserves()) if (!s.rest) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
-    for (const l of d.loans) if (!l.rest) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
-    for (const w of d.patch) if (!w.rest) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
+  // --- a mission's extra pilots: your squad (rest = the ones in reserve instead, who may join a boss fight later) ---
+  run.fleetExtras = (rest = false) => {
+    const d = D(), out = [], on = (e) => !!e.rest === rest;
+    for (const s of run.reserves()) if (on(s)) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    for (const l of d.loans) if (on(l)) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
+    for (const w of d.patch) if (on(w)) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
     return out;
   };
 
@@ -173,8 +173,15 @@ export function createFleet(ctx, run) {
   run.fleetBegin = (m) => {
     m.squad = run.squad().length;
     m.flag = D().flag; m.lost = new Set(); m.recruits = [];
+    m.waiting = new Set((m.spec.bench || []).map((e) => e.tag));   // (in reserve: not in the fight yet)
     // owned escorts carry their damage, like your own ship
     for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
+  };
+  // A ship of your reserve joins the boss fight (run/objectives.js): it brings its damage, and with the TELEPORTER it is one more to jump into
+  run.reserveIn = (f) => {
+    const m = run.mission, s = D().fleet.find((x) => 'ship:' + x.id === f.runTag);
+    m.waiting.delete(f.runTag);
+    if (s) { f.setHullFrac(s.hull); if (run.hasTeleporter() && !ctx.player.out) ctx.player.lives++; }
   };
   // the ships you could still jump into: your own ships alive on the field, nearest first (one left in the hangar is out of reach)
   const kept = (f) => (ctx.duel && ctx.duel.keeps ? ctx.duel.keeps(f) : 0);   // (the second player's ship, or the one kept for them, comes last)
@@ -252,7 +259,7 @@ export function createFleet(ctx, run) {
     const d = D(), news = [];
     if (!m.lost) return news;
     // escorts that made it home keep their damage
-    for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
+    for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.waiting.has('ship:' + s.id) && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
     const old = d.flag;
     if (m.flag !== old) { const L = label(run.flagship({ ...d, flag: m.flag }).ship); news.push(m.adrift ? `your ${L} brought you home: it is now your ship (the HANGAR lets you pick another)` : m.jumped ? `TELEPORTED into your ${L}: it is now your ship` : `your ${L} picked you up: it is now your ship`); d.flag = m.flag; }
     for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${label(s.ship)} was destroyed: LOST`); }

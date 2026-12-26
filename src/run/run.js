@@ -175,7 +175,7 @@ export function createRun(ctx) {
 
   // --- Mission life-cycle ---
   run.placeOf = (node) => data.place || placeFor(node, run.sectorDef, data.seed);
-  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces, run.together(kind) ? run.tagOf(run.mate()) : null);
+  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces, run.together(kind) ? run.tagOf(run.mate()) : null, run.fleetExtras(true));
   // A second player flies along in this mission (src/net/campaign.js)?
   run.together = (kind) => !!run.party && !data.trial && CONFIG.net.campaign.missions.includes(kind) && !!run.mate();
   // flyMission = the way in for a player: loads in small steps first (loading.js). startMission = at once (the test scripts).
