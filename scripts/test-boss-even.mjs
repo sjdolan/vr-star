@@ -47,8 +47,8 @@ ok(r.log.every((x) => x.near > 1200), 'nobody turns up in the middle of the figh
 ok(L.some((x) => x.unpaid) && L.filter((x) => x.unpaid).every((x) => x.foes <= 3), 'later launches: three at most, unpaid');
 r = await p.evaluate(() => { const T = window.__t, c = window.__vrstar, f = T.foes().find((x) => x.noPay) || c.fighters.all.find((x) => x.noPay && !x.dead); if (!f) return null; const m = c.run.mission.money, k = c.run.mission.kills; c.entities.emit('hit', { target: f, point: f.position, damage: 2, heavy: true, perfect: true }); T.kill(f); return { paid: c.run.mission.money - m, kills: c.run.mission.kills - k }; });
 ok(!r || (r.paid === 0 && r.kills === 1), 'a fighter launched again counts as a kill but pays nothing ' + J(r));
-// good standing: most of its escorts are gone or yours, and still it launches, soon and never past even
-r = await p.evaluate(async () => { const T = window.__t, s0 = T.start(0, ['kestrel', 'bassdrop', 'talon', 'corvette'], { authority: 0, syndicate: 5 }); return { s0, log: await T.run(70) }; });
+// good standing: its escorts are all gone or yours, and still it launches, soon and never past even
+r = await p.evaluate(async () => { const T = window.__t, S = window.__vrstar.CONFIG.run.standing, was = S.defect; S.defect = [1, 1, 1, 1, 1, 1]; const s0 = T.start(0, ['kestrel', 'bassdrop', 'talon', 'corvette'], { authority: 0, syndicate: 5 }); S.defect = was; return { s0, log: await T.run(70) }; });
 L = r.log.filter((x) => x.foes); console.log(J(r));
 ok(L.length >= 2 && L[0].t < 20 && L[1].t < 55 && L.every((x) => x.after[1] <= x.after[0]), 'badly outnumbered: it launches early and often: ' + L.map((x) => `${x.t}s ${x.after.join('v')}`).join(', '));
 // help from a faction: never past even
