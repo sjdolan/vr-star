@@ -228,8 +228,9 @@ entities.add(targeting);
 entities.on('fire', (e) => {
   if (e && e.heavy) { // rhythm mode's heavy shot
     audio.heavyLaser(e.grade);
-    xrInput.pulse('right', e.perfect ? 0.9 : e.grade === 'fair' ? 0.4 : 0.6, 70);
-    desktopInput.rumble(e.perfect ? 0.6 : 0.4, 0.4, 90);
+    const B = CONFIG.rhythm.shotBuzz, b = e.perfect ? B.perfect : B[e.grade] || B.good;
+    xrInput.pulse('right', ...b.quest);
+    desktopInput.rumble(...b.pad);
     return;
   }
   audio.laser();
