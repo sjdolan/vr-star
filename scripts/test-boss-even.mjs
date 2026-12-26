@@ -62,10 +62,10 @@ r = await p.evaluate(async () => {
   const s0 = T.start(2, ['talon'], undefined, ['kestrel', 'bassdrop', 'corvette'], true); let next = 5, lost = 0; const lives = [c.player.lives];
   const mine = () => c.ships.filter((x) => x !== c.player && !x.out && !x.dead && x.team === c.player.team);
   const log = await T.run(100, (t) => { if (t > next && lost < 3) { next += 30; lost++; T.kill(mine()[0]); lives.push(c.player.lives); } if (t > 95 && lives.length < 5) lives.push(c.player.lives); });
-  const m = c.run.mission, due = c.objective.reserveDue(), waiting = [...m.waiting], hulls = c.fighters.all.filter((f) => f.runTag && f.slot && f.name.startsWith('YOUR') && f.active && !f.out).map((f) => +(f.hull / f.maxHull).toFixed(2));
+  const m = c.run.mission, waiting = [...m.waiting], hulls = c.fighters.all.filter((f) => f.runTag && f.slot && f.name.startsWith('YOUR') && f.active && !f.out).map((f) => +(f.hull / f.maxHull).toFixed(2));
   c.match.conclude('win'); await T.run(0); const D = c.run.data; m.squad = 0; c.run.fleetEnd(m, true);
   c.CONFIG.run.standing.bossHelp.chance = chance;
-  return { s0, lost, log, bench: m.spec.bench.length, waiting: waiting.length, due, hulls, lives, home: D.fleet.filter((s) => s.rest).map((s) => s.hull) };
+  return { s0, lost, log, bench: m.spec.bench.length, waiting: waiting.length, hulls, lives, home: D.fleet.filter((s) => s.rest).map((s) => s.hull) };
 });
 L = r.log.filter((x) => x.friends); console.log(J(r));
 const inn = L.reduce((a, x) => a + x.friends, 0);

@@ -335,7 +335,7 @@ export function createObjectives(ctx, { scene, ship }) {
   const lostShips = () => ctx.fighters.all.filter((f) => f.active && f.out && f.team === playerTeam()).length + (ctx.run.mission.lost.has('ship:' + ctx.run.mission.flag) ? 1 : 0);
   // How many of your reserve may still take the place of a ship that is gone
   const reserveDue = () => (cur && cur.bench ? Math.min(benched().length, lostShips() - cur.called) : 0);
-  api.reserveDue = () => (cur && cur.script.type === 'boss' ? reserveDue() : 0);
+  api.reserveDue = () => !!cur && cur.script.type === 'boss' && reserveDue() > 0 && benched().some((f) => shipCount(f.held.slot.cls) <= -lead());   // (somebody of yours is about to come)
   function callReserve(room, most = Infinity) {
     const pick = []; let due = Math.min(most, reserveDue());
     for (const f of benched()) { const k = shipCount(f.held.slot.cls); if (due <= 0) break; if (k > room) continue; pick.push(f); room -= k; due--; }
@@ -348,7 +348,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   const isCapital = (f) => !!(CONFIG.classes.list[f.cls] || {}).capital;
   const weigh = (list) => list.reduce((a, s) => a + shipCount(s === ctx.player ? ctx.shipClass : s.cls, s.role), 0);
-  const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count)
+  const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && !s.adrift && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count; not if you are out in your ejector seat)
   // The boss's launches (CONFIG.run.bossLaunch): its own waves when their time comes, then its reserve and its lost fighters again and again. Never past
   // even numbers: a wave with no room for all of it sends what fits, and the rest later. (A defector in the wave counts for your side.)
   function bossLaunches() {
