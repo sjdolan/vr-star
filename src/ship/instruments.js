@@ -15,9 +15,9 @@ import { bindings } from '../input/bindings.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { metalTexture, uvBox, onCockpitPalette, refreshPlate } from './textures.js';
+import { metalTexture, uvBox, projectUV, onCockpitPalette, refreshPlate } from './textures.js';
 
-import { stickParts, throttleParts, dashTrimParts, fittingMat } from './fittings.js';
+import { stickParts, throttleParts, mountParts, dashTrimParts, fittingMat } from './fittings.js';
 
 const C = CONFIG.cockpit;
 const COL = C.colors;
@@ -186,7 +186,9 @@ export function createInstruments(ship) {
   const dashTex = metalTexture().clone(); dashTex.repeat.set(3, 3); dashTex.needsUpdate = true;
   const dashMat = new THREE.MeshLambertMaterial({ map: dashTex, color: 0x8a9a96, emissive: 0x0b1010, side: THREE.DoubleSide });
   onCockpitPalette((P) => { dashMat.color.setHex(P ? P.dash || 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); refreshPlate(dashTex); });
-  root.add(new THREE.Mesh(dg, dashMat));
+  // the stick and the throttle stand on brackets that are part of the dash: the same mesh and paint
+  const stick = buildStick(root), thr = buildThrottle(root), mounts = [[stick, 'stick'], [thr, 'throttle']].map(([P, name]) => { const M = mountParts(name); for (const k in M) M[k].applyMatrix4(P.root.matrix); return M; });
+  root.add(new THREE.Mesh(mergeGeometries([dg, ...mounts.map((M) => projectUV(M.shell, 1))]), dashMat));
 
   const lamps = [], lampCols = [];
   const lampColors = [0xff8a1a, 0x58d8ff, 0xff8a1a, 0x7dff6b, 0xff8a1a];
@@ -198,8 +200,9 @@ export function createInstruments(ship) {
     const n = g.attributes.position.count, arr = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) { arr[k * 3] = col.r; arr[k * 3 + 1] = col.g; arr[k * 3 + 2] = col.b; }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    lamps.push(g);
+    g.deleteAttribute('uv'); lamps.push(g.toNonIndexed());
   }
+  for (const M of mounts) lamps.push(M.lit);   // (and the light line round each bracket)
   root.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
 
   // --- Panels ---
@@ -211,7 +214,6 @@ export function createInstruments(ship) {
   root.add(new THREE.Mesh(mergeGeometries(pods.splice(0)), bezelMat));
 
   // --- Sticks ---
-  const stick = buildStick(root), thr = buildThrottle(root);
   const stickRing = handleRing(stick.pivot, STICK_HANDLE, 0.06, true), thrRing = handleRing(thr.pivot, THROTTLE_HANDLE, 0.085, false);
   root.add(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
   const sm = { pitch: 0, roll: 0 };
