@@ -13,6 +13,7 @@
 // The destroyers' heavy triple turrets (any side, AI-crewed) fire these same flak shells: api.fireAI(...).
 // api.onShell(kind, pos, dir, inherit, dmg, owner) is told of every shell fired, api.show(...) launches one another player's machine fired (src/net/coop.js).
 // ---------------------------------------------------------------------------
+import { bindings } from '../input/bindings.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { segmentHitShip, distanceToShip } from '../world/shipShapes.js';
@@ -23,7 +24,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   const api = { mode: 'plasma', label: () => (api.mode === 'plasma' ? 'PLASMA (auto on beat + half beat)' : 'FLAK (on the beat)') + '  |  X = swap gun' };
 
   // one short line for the gunner's head-up display (ship/statusArcs.js)
-  api.shortLabel = (vr) => `${api.mode === 'plasma' ? 'PLASMA' : 'FLAK'}   ${vr ? 'left stick click' : 'X'}: ${api.mode === 'plasma' ? 'FLAK' : 'PLASMA'}`;
+  api.shortLabel = (vr) => `${api.mode === 'plasma' ? 'PLASMA' : 'FLAK'}   ${vr ? bindings.say(bindings.vr, 'weapon') : 'X'}: ${api.mode === 'plasma' ? 'FLAK' : 'PLASMA'}`;
 
   // --- shared shapes ---
   const ball = new THREE.SphereGeometry(1, 12, 8);

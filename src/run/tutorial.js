@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { bindings, pressWords } from '../input/bindings.js';
 
 const DEG = Math.PI / 180;
 
@@ -48,11 +49,21 @@ export function createTutorial(ctx, ship, kit) {
   }
 
   // What to call the controls: the headset's, or the keyboard's and the Xbox pad's.
-  const words = () => (ctx.controls.vr
-    ? { fire: 'Pull the right trigger', steer: 'Right stick steers, left stick up is faster.', boost: 'Hold the left trigger', target: 'A picks a target.',
-      side: 'Squeeze a grip: right or left.', lift: 'Hold Y for up, X for down.', drift: 'B', back: 'Pull the left stick back' }
-    : { fire: 'Press F (pad: right trigger)', steer: 'Arrow keys steer, W is faster (pad: right and left stick).', boost: 'Hold Space (pad: A)', target: 'T picks a target (pad: Y).',
-      side: 'Hold L or J (pad: d-pad right or left).', lift: 'Hold I or K (pad: d-pad up or down).', drift: 'V (pad: B)', back: 'Hold S (pad: left stick back)' });
+  function words() {
+    if (!ctx.controls.vr) {
+      const say = (a) => bindings.say('pad', a), other = bindings.option('pad', 'swap') ? 'right' : 'left', steer = other === 'left' ? 'right' : 'left';
+      return { fire: `Press F (pad: ${say('fire')})`, steer: `Arrow keys steer, W is faster (pad: ${steer} and ${other} stick).`, boost: `Hold Space (pad: ${say('boost')})`, target: `T picks a target (pad: ${say('target')}).`,
+        side: `Hold L or J (pad: ${say('slideR')} or ${say('slideL')}).`, lift: `Hold I or K (pad: ${say('slideU')} or ${say('slideD')}).`, drift: `V (pad: ${say('drift')})`, back: `Hold S (pad: ${other} stick back)` };
+    }
+    const id = bindings.vr, say = (a) => bindings.say(id, a), swap = bindings.option(id, 'swap');
+    const w = { fire: pressWords(id, 'fire'), boost: `Hold the ${say('boost')}`.replace(/the ([ABXY])$/, '$1'), target: `${pressWords(id, 'target')} for a target.`, drift: say('drift') };
+    if (id === 'hands') {
+      const S = swap ? 'Right' : 'Left';
+      return { ...w, steer: 'Hold the triggers to grip the stick and the throttle.', side: `${S} thumbstick: right or left.`, lift: `${S} thumbstick: forward is up, back is down.`, back: 'Pull the throttle back past the click' };
+    }
+    return { ...w, steer: swap ? 'Left stick steers, right stick up is faster.' : 'Right stick steers, left stick up is faster.', side: `${pressWords(id, 'slideR')}, or the ${say('slideL')}.`.replace(/the ([ABXY])\.$/, '$1.'),
+      lift: `Hold ${say('slideU')} for up, ${say('slideD')} for down.`, back: `Pull the ${swap ? 'right' : 'left'} stick back` };
+  }
 
   let cur = null, step = 0, t = 0, n = 0, doneT = 0, rings = [], marker = null, prev = new THREE.Vector3(), jammed = false;
   const live = () => cur && !cur.over;

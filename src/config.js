@@ -137,7 +137,7 @@ export const CONFIG = {
 
   // --- VR controllers ---
   xr: {
-    // QUEST LAYOUT (Stephen's, 22 Dec):
+    // QUEST LAYOUT (Stephen's, 22 Dec; the buttons can be changed in the game: src/input/bindings.js):
     //   right stick = pitch + yaw  left stick = roll (left / right) + throttle (up / down)
     //   left trigger = boost       right trigger = fire
     //   grips = slide left / right (squeeze harder = stronger)   Y / X = slide up / down   A = next target   B = drift
@@ -148,6 +148,16 @@ export const CONFIG = {
     gripDeadZone: 0.08,         // grips (thrusters): a resting finger is ignored
     gripCurve: 1.3,
     throttleRate: 1.2,          // left stick full push: throttle change per second (was 0.6)
+    // HANDS-ON FLYING (CONTROLS screen, off by default): hold a trigger to take hold of the cockpit's stick / throttle (src/input/grab.js)
+    handsOn: {
+      reach: 0.18,              // take hold within this far (m) of the handle
+      tiltDeg: 32,              // tilt your hand this far for full stick...
+      stickTravel: 0.12,        // ...or move it this far (m); the two add up
+      deadZone: 0.07, curve: 1.4,
+      throttleTravel: 0.2,      // move your hand this far (m) from stop to full ahead (reverse: half of it)
+      throttleGap: 0.015,       // the catch at zero: pull through this much (m) for reverse
+      gripDeadZone: 0.25,       // rolling with the grips: a hand closed round the stick squeezes a little by itself
+    },
     holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
     turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (right stick, like the Xbox pad)
   },

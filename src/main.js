@@ -66,6 +66,7 @@ import { createRunHud } from './run/runHud.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
+import { createControlsScreen } from './ui/controlsScreen.js';
 
 // --- Renderer (light settings for the Quest 3) ---
 // TRIAL (pause menu RENDERER): three.js's newer renderer on WebGL, which draws both VR eyes in one pass (src/render/multiview.js)
@@ -112,7 +113,7 @@ const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
 const cockpit = createCockpit(ship);
-addHandModels([renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)].map((g) => { rig.add(g); return g; }));
+addHandModels(xrInput.grips.map((g) => { rig.add(g); return g; }));
 
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
@@ -139,6 +140,13 @@ world.load(MAPS[loadStore('vrstar.map')] ? loadStore('vrstar.map') : CONFIG.maps
 entities.add(world.entity);
 entities.add(cockpit);
 const instruments = createInstruments(ship);
+ctx.grab = xrInput.grab;                 // hands-on flying: taking hold of the stick and the throttle (input/grab.js)
+xrInput.grab.cockpit = {
+  active: () => !!ctx.game && ctx.game.state === 'playing' && !ctx.paused && !!ctx.player && !ctx.player.dead && !seats.gunner && !match.controlsLocked,
+  gunner: () => !!ctx.game && ctx.game.state === 'playing' && !ctx.paused && !!seats.gunner,
+  handle: instruments.handle,
+  toShip: (v) => v.applyQuaternion(rig.quaternion).add(rig.position),
+};
 entities.add(instruments);               // dash panels, flight stick and throttle
 const interior = [instruments.object];   // things hidden while you sit in a corvette turret
 let detail = null;
@@ -337,6 +345,7 @@ entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambu
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
+const controlsScreen = createControlsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // which button does what (settings, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const settingsScreen = createSettingsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // look, VR detail, sound, difficulty (from the title screen)
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
@@ -345,7 +354,7 @@ ctx.profiles = createProfiles(ctx);   // several players on one device, each wit
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -411,9 +420,10 @@ renderer.setAnimationLoop(() => {
   const thrWas = controls.throttle;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
+  if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held; }   // (a hand on the stick is not drawn beside it)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
-  if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
+  if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; renderer.render(scene, camera); return; }   // paused: everything stands still
   if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // two players, and one of them paused: both games stand still
   if (duel.on && pauseMenu.paused) { controls.throttle = thrWas; controls.fire = controls.boost = controls.driftToggle = false; controls.pitch = controls.yaw = controls.roll = controls.thrustX = controls.thrustY = controls.thrustZ = 0; }   // (the menu is open but the duel goes on: hands off)

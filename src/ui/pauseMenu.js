@@ -15,7 +15,7 @@ import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
 const W = 800, H = 994;
-const ITEMS = ['RESUME', 'CALIBRATE SOUND', 'MIXING DECK', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
+const ITEMS = ['RESUME', 'CALIBRATE SOUND', 'MIXING DECK', 'CONTROLS', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -27,7 +27,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   panel.position.set(0, 0, -L.panelDistance * 0.9); panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
   ship.add(panel);
 
-  const rects = ITEMS.map((_, i) => ({ x: 120, y: 164 + i * 92, w: 560, h: 76 }));
+  const rects = ITEMS.map((_, i) => ({ x: 120, y: 160 + i * 83, w: 560, h: 69 }));
   let shared = false;   // (this pause holds up the other player too)
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
@@ -44,7 +44,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
         : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : live() ? 'NOT WITH 2 PLAYERS' : 'NOT IN THE TUTORIAL'}`
           : label === 'PERFORMANCE' ? `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}` : label);
   const live = () => !!(ctx.duel && ctx.duel.on);   // (another player is out there)
-  const barred = (label) => live() && ['CALIBRATE SOUND', 'MIXING DECK', 'RENDERER'].includes(label);
+  const barred = (label) => live() && ['CALIBRATE SOUND', 'MIXING DECK', 'CONTROLS', 'RENDERER'].includes(label);
   const deckMode = () => ctx.mix.live;   // (null in the tutorial and in a duel: always flown as tuned)
   function draw(note = '') {
     const labels = ITEMS.map(face), key = [sel, note, live(), shared, ...labels].join('|');
@@ -76,13 +76,14 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     if (i === 0) setPaused(false);
     else if (ITEMS[i] === 'CALIBRATE SOUND') { panel.visible = false; ctx.calibrate.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'MIXING DECK') { if (deckMode()) { panel.visible = false; ctx.deck.open(deckMode(), () => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); } }
+    else if (ITEMS[i] === 'CONTROLS') { panel.visible = false; ctx.controlsScreen.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else if (ITEMS[i] === 'VR DETAIL') { if (ctx.vrDetail) ctx.vrDetail.next(); draw(); }
     else if (ITEMS[i] === 'RENDERER') { draw('Reloading...'); setTimeout(() => setMultiview(!ctx.multiview), 50); }
     else if (ITEMS[i] === 'PERFORMANCE') { if (ctx.perf) ctx.perf.toggle(); draw(); }
     else { setPaused(false); if (ctx.openMenu) ctx.openMenu(null); }
   }
-  const covered = () => ctx.calibrate.isOpen || ctx.deck.isOpen;   // another screen is up over this one
+  const covered = () => ctx.calibrate.isOpen || ctx.deck.isOpen || ctx.controlsScreen.isOpen;   // another screen is up over this one
   // mouse: click an item (or click anywhere else to do nothing)
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   element.addEventListener('pointerdown', (e) => {
@@ -112,13 +113,14 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     update(dt, controls, inVR) {
       const playing = ctx.game && ctx.game.state === 'playing';
       if (!playing) { if (paused) setPaused(false); lastToggle = !!controls.pauseToggle; return false; }
-      if (controls.pauseToggle && !lastToggle) setPaused(!paused, inVR);
-      lastToggle = !!controls.pauseToggle;
+      const toggle = !!(paused ? controls.pauseClose : controls.pauseToggle);
+      if (toggle && !lastToggle) setPaused(!paused, inVR);
+      lastToggle = toggle || !!controls.pauseToggle;
       if (!paused) return false;
       const nav = Math.abs(controls.pauseNavY || 0) > 0.6 ? Math.sign(controls.pauseNavY) : 0;
       if (nav && nav !== lastNav) { sel = (sel - nav + ITEMS.length) % ITEMS.length; audio.select && audio.select(); }
       lastNav = nav;
-      const press = inVR ? (controls.menuA || controls.menuSelect) : (controls.fire || controls.boost || controls.menuSelect);   // Quest: A or right trigger
+      const press = inVR ? (controls.menuA || controls.menuSelect) : (controls.menuFire || controls.menuA || controls.menuSelect);   // Quest: A or right trigger
       if (!press) armed = true;
       if (armed && press && !lastSel) choose(sel);
       lastSel = !!press;

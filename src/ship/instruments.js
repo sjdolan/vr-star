@@ -11,6 +11,7 @@
 // panels are canvases on small planes, redrawn only when their numbers change (the radar and the wings have a top rate).
 // Original design: it borrows only the idea of orange holographic panels on a dark canopy frame.
 // ---------------------------------------------------------------------------
+import { bindings } from '../input/bindings.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
@@ -102,6 +103,17 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
 
 // ---- the flight stick and the throttle (their shapes are in fittings.js) -------------------------------------
 const glowDim = new THREE.Color(0x6a3408), glowHot = new THREE.Color(0xffa31a);
+// Hands-on flying: where your hand goes (from the pivot), and a ring round it while you are not holding on.
+const STICK_HANDLE = new THREE.Vector3(0, 0.13, -0.007), THROTTLE_HANDLE = new THREE.Vector3(0, 0.156, 0);
+function handleRing(pivot, at, radius, flat) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.0035, 6, 28), new THREE.MeshBasicMaterial({ color: 0x58d8ff, transparent: true, toneMapped: false }));
+  m.position.copy(at); if (flat) m.rotation.x = Math.PI / 2; m.visible = false; pivot.add(m);
+  return m;
+}
+function showRing(ring, on, G, time) {
+  ring.visible = !!on && !G.held;
+  if (ring.visible) { ring.material.opacity = G.near ? 1 : 0.35 + 0.25 * Math.sin(time * 4); ring.scale.setScalar(G.near ? 1.15 : 1); }
+}
 
 function buildStick(parent) {
   const root = new THREE.Group(), pivot = new THREE.Group(), P = stickParts();
@@ -200,6 +212,7 @@ export function createInstruments(ship) {
 
   // --- Sticks ---
   const stick = buildStick(root), thr = buildThrottle(root);
+  const stickRing = handleRing(stick.pivot, STICK_HANDLE, 0.06, true), thrRing = handleRing(thr.pivot, THROTTLE_HANDLE, 0.085, false);
   root.add(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
   const sm = { pitch: 0, roll: 0 };
 
@@ -331,7 +344,7 @@ export function createInstruments(ship) {
     g.beginPath(); g.moveTo(22, 128); g.lineTo(178, 128); g.moveTo(100, 50); g.lineTo(100, 206); g.stroke();
     if (!t) {
       text(g, 'NO LOCK', 280, 110, 30, COL.main, 'center');
-      text(g, vr ? 'A to lock' : 'T / pad Y to lock', 280, 146, 20, COL.main, 'center', 'normal');
+      text(g, vr ? `${bindings.short(bindings.vr, 'target')} to lock` : `T / pad ${bindings.short('pad', 'target')} to lock`, 280, 146, 20, COL.main, 'center', 'normal');
     } else {
       text(g, t.name || 'TARGET', 196, 62, 28, '#ffd34a', 'left', 'bold', 172);
       text(g, closing >= 0 ? 'CLOSING' : 'PULLING AWAY', 196, 98, 18, COL.main);
@@ -398,18 +411,25 @@ export function createInstruments(ship) {
 
   return {
     object: root,
+    // Where a handle is now, in ship space (hands-on flying: input/grab.js).
+    handle(name, out) {
+      const P = name === 'stick' ? stick : thr;
+      P.pivot.updateMatrix(); P.root.updateMatrix();
+      return out.copy(name === 'stick' ? STICK_HANDLE : THROTTLE_HANDLE).applyMatrix4(P.pivot.matrix).applyMatrix4(P.root.matrix);
+    },
     update(dt, ctx) {
       if (!root.visible) return;   // (in a turret, nobody can see any of it)
       const flight = ctx.flight.state, ctl = ctx.controls;
       // ---- stick + throttle follow the input ----
       const k = 1 - Math.exp(-dt * 16);
       sm.pitch += (ctl.pitch - sm.pitch) * k;
-      sm.roll += (ctl.roll - sm.roll) * k;
+      sm.roll += ((ctl.handsOn ? ctl.yaw : ctl.roll) - sm.roll) * k;   // (hands-on flying: sideways turns the ship)
       stick.pivot.rotation.x = sm.pitch * C.stickThrow;   // pull back (nose up) = the stick leans toward you
       stick.pivot.rotation.z = -sm.roll * C.stickThrow;   // roll right = the stick leans right
       stick.hatMat.color.copy(ctl.fire ? glowHot : glowDim);
       thr.pivot.rotation.x = C.throttleIdle + (C.throttleFull - C.throttleIdle) * flight.throttle; // idle = lever back toward you, full = forward
       thr.hatMat.color.copy(flight.boosting ? glowHot : glowDim);
+      const G = ctx.grab; showRing(stickRing, ctl.handsOn, G.stick, ctx.elapsed); showRing(thrRing, ctl.handsOn, G.throttle, ctx.elapsed);
 
       // The three number panels take turns (one a frame, ~24-30 Hz each in VR): each redraw re-uploads its texture,
       // and three uploads in one frame are a stutter on the Quest.

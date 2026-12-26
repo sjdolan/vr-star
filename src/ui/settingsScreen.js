@@ -3,14 +3,15 @@
 //
 //   ctx.game.state is 'settings' while it is up. ctx.openSettings() shows it; TITLE MENU / Esc / B goes back to the title screen.
 //   Arrows / d-pad / stick move, Enter / A / trigger change the setting (or open its screen), or click / point.
-//   Nothing is stored here: each setting remembers itself (inkStyle.js, main.js ctx.vrDetail, perf.js, mix.js, rhythm.js, multiview.js).
+//   Nothing is stored here: each setting remembers itself (inkStyle.js, main.js ctx.vrDetail, perf.js, mix.js, rhythm.js, multiview.js, bindings.js).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
 import { fontsReady } from './comic.js';
 import { setMultiview } from '../render/multiview.js';
+import { bindings } from '../input/bindings.js';
 
-const W = 1280, H = 960, COLS = 2, X = 60, Y = 156, GAP = 28, BW = (W - 2 * X - GAP) / COLS, BH = 150;
+const W = 1280, H = 960, COLS = 2, X = 60, Y = 156, GAP = 24, BW = (W - 2 * X - GAP) / COLS, BH = 122;
 const CYAN = '#35e0ff', PINK = '#ff8af0', GOLD = '#ffe27a', GREEN = '#5dff8a', DIM = '#7fb6d6';
 const DETAIL = { high: 'The sharpest picture in the headset', medium: 'A little softer, and runs smoother', low: 'The softest, for when big fights stutter' };
 
@@ -28,6 +29,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'campaign', label: `CAMPAIGN: ${ctx.mix.word('campaign')}`, sub: 'How hard it is: opens the mixing deck', col: GOLD, do: () => deck('campaign') },
       { id: 'skirmish', label: `SKIRMISH: ${ctx.mix.word('skirmish')}`, sub: 'How hard it is: opens the mixing deck', col: GOLD, do: () => deck('skirmish') },
       { id: 'sound', label: 'CALIBRATE SOUND', sub: `For your headphones. Now ${ms > 0 ? '+' : ''}${ms} ms`, col: CYAN, do: () => { P.mesh.visible = false; ctx.calibrate.open(back); } },
+      { id: 'controls', label: 'CONTROLS', sub: `Quest and Xbox buttons. Hands-on flying: ${bindings.handsOn ? 'ON' : 'OFF'}`, col: CYAN, do: () => { P.mesh.visible = false; ctx.controlsScreen.open(back); } },
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },
       { id: 'renderer', label: `RENDERER: ${trial ? 'BOTH EYES (TEST)' : 'STANDARD'}`, sub: 'A test for the Quest. Changing it reloads the game', col: DIM, do: () => { note = 'Reloading...'; setTimeout(() => setMultiview(!trial), 50); } },
       { id: 'back', label: 'TITLE MENU', sub: 'Your settings are saved', col: GREEN, do: leave },
@@ -37,7 +39,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
   const hit = (p) => items().findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
     ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
-    isOpen: () => game.state === 'settings' && !ctx.calibrate.isOpen,   // (the mixing deck has a game.state of its own)
+    isOpen: () => game.state === 'settings' && !ctx.calibrate.isOpen && !ctx.controlsScreen.isOpen,   // (the mixing deck has a game.state of its own)
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; press(); } },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
   });
@@ -69,8 +71,9 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       if (game.state !== 'settings') { if (up && game.state !== 'deck') { up = false; P.mesh.visible = false; } return false; }
       const inp = P.input(ctx.controls, inVR), n = items().length;
       if (inp.back) { audio.select(); leave(); return true; }
-      if (inp.x) { sel += sel % COLS ? -1 : 1; audio.select(); } else if (inp.y) { sel = (sel + inp.y * COLS + n) % n; audio.select(); }
-      if (inp.ok) { press(); if (game.state !== 'settings' || ctx.calibrate.isOpen) return true; }
+      if (inp.x) { const to = sel + (sel % COLS ? -1 : 1); if (to < n) { sel = to; audio.select(); } }
+      else if (inp.y) { const rows = Math.ceil(n / COLS), row = (Math.floor(sel / COLS) + inp.y + rows) % rows; sel = Math.min(n - 1, row * COLS + (sel % COLS)); audio.select(); }
+      if (inp.ok) { press(); if (game.state !== 'settings' || ctx.calibrate.isOpen || ctx.controlsScreen.isOpen) return true; }
       P.size(inVR); draw();
       return true;
     },
