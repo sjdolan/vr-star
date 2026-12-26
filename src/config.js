@@ -1209,7 +1209,7 @@ export const CONFIG = {
     // Missions grow with the squad you bring (run/missions.js): each pilot of yours counts `weight` points (1 if not listed), less the
     // wingmen the mission gives anyway. Every point brings `foes` more enemy fighters, and each of those adds `pay` credits to the win bonus.
     // A mission's own `growBy` replaces `foes` (a convoy's escorts: about one more for every ship you add).
-    // `fewerBy` instead sets the enemy total: that many fewer than your ships, you and every big ship counted as one (Destroyer Strike, the destroyer included).
+    // `escorts` instead lists them outright, for a squad of 1 (just you, with the wingman the mission gives), 2, 3... of your own ships, you included and every ship counted as one (Destroyer Strike).
     // At a boss with no room left for more ships, each missing one makes the boss `bossTough` tougher instead.
     scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.4, pay: 35, bossTough: 0.08, duoFoes: 1, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },   // duoFoes: extra enemies when a second player comes along on a solo mission
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
@@ -1303,7 +1303,7 @@ export const CONFIG = {
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }], ['talon', 'hunter', null, { hold: 'c' }], ['talon', 'ace', null, { hold: 'c' }]],
                   easy: { foes: [['talon', 'ace'], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'c' }], ['kestrel', 'hunter', null, { hold: 'c' }]] },
                   script: { type: 'waves', win: 'time', time: 120, guard: true, intro: 'PROTECT THE CORVETTE', quiet: { seconds: 10, from: 'guard', msg: 'FIRST WAVE' }, waves: [{ group: 'a', at: 35, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 65, from: 'guard', msg: 'WAVE 3' }, { group: 'c', at: 95, from: 'guard', msg: 'FINAL WAVE' }] } },
-      strike:   { danger: 4, label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and any escort it has', info: 'LANCE (weakened in sector 1), with escorts if you bring more than 3 ships', roles: { escort: 'foe', focus: 'ally' }, bonus: 350, fewerBy: 2, allies: [['talon', 'ace']],
+      strike:   { danger: 4, label: 'DESTROYER STRIKE', blurb: 'knock out a crippled destroyer (its shields and hull scale with the sector) and any escort it has', info: 'LANCE (weakened in sector 1), with more escorts the bigger your squad', roles: { escort: 'foe', focus: 'ally' }, bonus: 350, escorts: [0, 1, 2, 2, 3, 3], allies: [['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { strike: true }]], scaleBySector: [0.2, 0.45, 1], script: { type: 'strike' } },
       asteroidrun: { danger: 3, solo: true, label: 'ASTEROID RUN', blurb: 'fly through the belt to THREE beacons, past the hunters; more of them lie in wait on the way to the second and third', info: '3 fast ARP hunters (+20% speed), 2 more before beacons 2 and 3; rocks are solid', bonus: 250, allies: [],
                   foes: [['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }], ['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }], ['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }],
