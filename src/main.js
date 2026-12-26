@@ -67,6 +67,7 @@ import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
 import { createControlsScreen } from './ui/controlsScreen.js';
+import { offline } from './offline/offline.js';
 
 // --- Renderer (light settings for the Quest 3) ---
 // TRIAL (pause menu RENDERER): three.js's newer renderer on WebGL, which draws both VR eyes in one pass (src/render/multiview.js)
@@ -498,4 +499,5 @@ ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(
 
 // Handy for testing in the browser console (and for automated checks).
 window.__vrstar = ctx;
+ctx.offline = offline;   // is the game saved for playing without internet (src/offline/)
 ctx.CONFIG = CONFIG;   // (tests and the AI training scripts tweak numbers through this)

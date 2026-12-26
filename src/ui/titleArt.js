@@ -4,6 +4,7 @@
 //
 //   const A = createTitleArt(W, H, title, onReady)   A.canvas = the picture; onReady() when the lettering and ships have loaded
 //   A.box(g, r, label, sub, on, tilt)                a menu button that looks like a comic caption box
+//   A.tag(g, x, y, text)                             a small printed label, centred on x
 //
 // The two ships are pictures of the game's own models in the ink look (title/*.webp). The lettering is Bangers (comic.js).
 // Both are built into the code, so the single-file PC version has them too.
@@ -83,9 +84,17 @@ export function createTitleArt(W, H, title, onReady = () => {}) {
     c.restore();
   }
 
+  function tag(c, x, y, text) {
+    c.save(); c.font = 'bold 21px system-ui, "Segoe UI", Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const w = c.measureText(text).width + 28;
+    c.fillStyle = INK; c.fillRect(x - w / 2, y - 19, w, 38);
+    c.fillStyle = '#ffe93b'; c.fillText(text, x, y + 1);
+    c.restore();
+  }
+
   const load = (src) => { const img = new Image(); img.src = src; return img.decode().catch(() => {}).then(() => img); };
   paint(new Image(), new Image());   // something to show until the pieces are ready
   Promise.all([load(sawtoothUrl), load(choristerUrl), fontsReady])
     .then(([sawtooth, chorister]) => { paint(sawtooth, chorister); onReady(); });
-  return { canvas, box };
+  return { canvas, box, tag };
 }

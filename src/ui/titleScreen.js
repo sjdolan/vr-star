@@ -10,8 +10,10 @@
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
 import { createTitleArt } from './titleArt.js';
+import { offline } from '../offline/offline.js';
 
 const W = 1280, H = 960, TILT = [-2, 1, -1.2, 0.8, 1, -0.8, -1, 1.2];   // (degrees each caption box is turned)
+const OFFLINE = { saving: 'Saving for offline play...', ready: 'Ready to play offline', new: 'New version: reload to play it' };
 
 export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch, game = ctx.game;
@@ -34,7 +36,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   function draw() {
     const save = ctx.run && ctx.run.summary(), ms = ctx.rhythm.latencyMs, timed = load('vrstar.rhythmLatency') !== null, learnt = load('vrstar.tutorialDone') === '1';
     const sector = save && CONFIG.run.sectors[save.sectorIdx || 0];
-    const who = ctx.profiles.current.name, k = [sel, who, !!save, sector && sector.name, ms, timed, learnt].join('|');
+    const who = ctx.profiles.current.name, k = [sel, who, !!save, sector && sector.name, ms, timed, learnt, offline.state].join('|');
     if (k === key) return;
     key = k;
     P.g.clearRect(0, 0, W, H); P.g.drawImage(art.canvas, 0, 0);
@@ -48,6 +50,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       player: [who, 'Playing now. Press to change player'],
       calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],
     };
+    if (OFFLINE[offline.state]) art.tag(P.g, 674, 902, OFFLINE[offline.state]);
     ITEMS.forEach((id, i) => { if (i !== sel) art.box(P.g, rect(i), ...face[id], false, TILT[i]); });
     art.box(P.g, rect(sel), ...face[ITEMS[sel]], true, 0);   // the chosen one last, so it lies on top
     P.flush();
