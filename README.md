@@ -11,6 +11,14 @@ An original arcade starfighter game that runs in the web browser of a **Meta Que
 
 Tip: bookmark the page so you can open it again quickly.
 
+### Playing without internet
+
+Open the page once while online and wait until the title screen says **Ready to play offline**. From then on the same link or bookmark opens without internet, with your campaign and settings. Two players still needs internet.
+
+When you open the game online it also looks for a newer version and saves it in the background. The title screen then says **New version: reload to play it**. If you do not reload, you get it the next time you open the game. Clearing the browser's data removes the saved game *and* your campaign.
+
+(`src/offline/`: `sw.js` keeps the copy, `offline.js` is the page's side. `vite.config.js` writes the list of files at build time. `vite dev` and the one-file PC build do not use it. Test: `node scripts/test-offline.mjs`.)
+
 ## Controls (Quest)
 
 | Control | What it does |
