@@ -1244,12 +1244,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     qErr.copy(root.quaternion).invert().premultiply(qTarget);          // qTarget * inverse(q): the turn still to make (world frame)
     if (qErr.w < 0) { qErr.x = -qErr.x; qErr.y = -qErr.y; qErr.z = -qErr.z; qErr.w = -qErr.w; }
     const ang = 2 * Math.acos(Math.min(1, qErr.w)), s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
-    const maxRate = E.turnRate * skill().turn * (swOn ? CONFIG.swivel.turnMul : turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed)) * DEG;   // (swivelling is done on the jets, so its speed does not matter)
+    const jets = swOn || (gotoNow && f.rescue && isBig(f.cls));   // (it turns on its jets: in a swivel, or on its way to an ejector seat)
+    const maxRate = E.turnRate * skill().turn * (jets ? CONFIG.swivel.turnMul : turnMul(f.drift ? f.vel.length() : f.speed, E.minSpeed, E.maxSpeed)) * DEG;   // (swivelling is done on the jets, so its speed does not matter)
     wAxis.set(0, 0, 0);
     // Heavy ships have a fixed, slow angular acceleration (turnAccelDeg). The turn rate asked for is capped
     // so the ship can always brake to a stop exactly on target (rate <= sqrt(2 * accel * angle left));
     // without that cap a slow-accelerating ship overshoots, swings back, and shakes on the spot.
-    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * (swOn ? CONFIG.swivel.accelMul : 1) * DEG;
+    const acc = (E.turnAccelDeg || AI.turnAccel * (E.turnAccelMul || 1)) * (jets ? CONFIG.swivel.accelMul : 1) * DEG;
     if (s > 1e-5) wAxis.set(qErr.x / s, qErr.y / s, qErr.z / s).multiplyScalar(Math.min(ang * AI.turnGain, maxRate, Math.sqrt(2 * acc * 0.8 * ang)));
     // Per-axis limits in the ship's own frame: yaw (and roll) are not faster than the player's would be.
     wLoc.copy(wAxis).applyQuaternion(qTmp.copy(root.quaternion).invert());
@@ -1346,8 +1347,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (gotoNow && f.rescue) {
       const d = f.goto.distanceTo(root.position), a = v1.copy(f.goto).sub(root.position).angleTo(fwd);
       // the fastest at which its turning circle still reaches them: a destroyer at full speed would go round and round and never arrive
-      const turn = a < 0.05 ? Infinity : 0.3 * E.turnRate * skill().turn * DEG * d / Math.sin(Math.min(a, Math.PI / 2));
-      return Math.min(d > 700 ? E.maxSpeed * E.boostMultiplier : clamp(d * CONFIG.eject.slowDown, E.minSpeed, E.maxSpeed), Math.max(turn, 5));
+      const turn = a < 0.05 ? Infinity : 0.3 * E.turnRate * (isBig(f.cls) ? CONFIG.swivel.turnMul : 1) * skill().turn * DEG * d / Math.sin(Math.min(a, Math.PI / 2));
+      const go = d > 700 ? E.maxSpeed * E.boostMultiplier : clamp(d * CONFIG.eject.slowDown, E.minSpeed, E.maxSpeed);
+      // a big ship that faces the wrong way turns first and then goes (at speed it was kilometres off before it had come round)
+      const facing = isBig(f.cls) ? clamp(1.4 - a, 0.35, 1) : 1;
+      return Math.min(go * facing, Math.max(turn, 5));
     }
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
@@ -1525,9 +1529,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     else {
       if (swiveller()) swivel(dt); else swOn = false;   // (before the steps that keep it off its post, rocks and other ships: those still win)
       if (!swOn) holdPost();
-      if (!skipAvoid && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
+      const fetching = gotoNow && f.rescue && isBig(f.cls);   // (a big ship on its way to an ejector seat: no wide berths and no swerving for fighters, or it never gets there; rocks and big ships it still avoids)
+      if (!skipAvoid && !fetching && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
-      avoidShips(f, desired, ctx);   // and do not ram other ships (they are solid now)
+      avoidShips(f, desired, fetching ? { ships: ctx.ships.filter((s) => isBig(s.cls)), player: ctx.player, shipClass: ctx.shipClass } : ctx);   // and do not ram other ships (they are solid now)
       if (!(confined || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
       separate();
       if (f.daze > 0) {   // thrown off course (knock): the nose is dragged aside, unless it has to dodge something
