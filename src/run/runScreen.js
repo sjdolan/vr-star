@@ -202,7 +202,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
       if (hasLevel(n.kind)) { const lv = ctx.difficulty.clamp(difficultyFor(n.kind, n.row, sector()) + ctx.mix.value('campaign', 'skill')); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
-      text(M.script && ['rings', 'mine'].includes(M.script.type) ? '+ credits for rings / ore, medals for speed' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
+      text(M.script && M.script.type === 'rings' ? '+ ' + medalPay(M.script) : M.script && M.script.type === 'mine' ? '+ credits for ore' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
     } else if (n) {
       const M = R.nodes[n.kind], col = KIND_COL[n.kind];
@@ -602,9 +602,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   let cover = null;           // { n, from (its place in the map's choices), art }
   const coverGo = { x: 850, y: 836, w: 380, h: 80 }, coverBack = { x: 440, y: 836, w: 300, h: 80 };
   const sentence = (s) => { const t = s.trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); };
+  const medalPay = (s) => { const k = ((s.countBySector || [])[run.data.sectorIdx] || s.count) / s.count; return `gold ${Math.round(s.gold * k)}, silver ${Math.round(s.silver * k)}, bronze ${Math.round(s.bronze * k)}`; };   // (the ring trial)
   function openCover(n) {
     const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), aces = run.people.acesFor(n), spec = run.specFor(n.kind, n.row, aces);
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
+    if (M.script && M.script.type === 'rings') lines.push(sentence(`Your time decides your pay: ${medalPay(M.script)}`));
     if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
