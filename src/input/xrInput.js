@@ -24,6 +24,7 @@
 //
 // Controllers can connect late, disconnect, or be hand-tracking (no gamepad), so every read below is null-checked.
 // ---------------------------------------------------------------------------
+import { createBuzzGate } from './buzz.js';
 import { CONFIG } from '../config.js';
 import { stepThrottle } from './throttle.js';
 import { bindings } from './bindings.js';
@@ -160,9 +161,11 @@ export function createXRInput(xr, rig) {
   }
 
   // Short buzz in a controller ('left' or 'right'). Safe if there is no haptics support.
+  const buzzGate = createBuzzGate();
   function pulse(hand, intensity, ms) {
     const gp = padOf(hand);
     const act = gp && ((gp.hapticActuators && gp.hapticActuators[0]) || gp.vibrationActuator);
+    if (!act || !buzzGate(hand, intensity, ms)) return;
     try {
       if (act && act.pulse) act.pulse(intensity, ms);
       else if (act && act.playEffect) act.playEffect('dual-rumble', { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity });

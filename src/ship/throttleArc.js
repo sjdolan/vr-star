@@ -2,9 +2,7 @@
 // throttleArc.js - where your throttle is set, on a thin arc just outside the shield arc (the throttle is your left hand).
 //
 //   The notch is zero. The arc fills upwards from it for ahead (THR) and downwards for reverse (REV, yellow); at zero it says STOP.
-//   It shows the lever, not the speed: the ship takes a moment to catch up.
-//   Two marks, one ahead and one in reverse, show the least throttle that gives full turning (cornering.js). Turning goes by the
-//   ship's real speed, so the marks light up green only while it is fast enough: in a boost or a drift too.
+//   It shows the lever, not the speed: the ship takes a moment to catch up. The real speed is on the other side (speedArc.js).
 //
 // It hangs on ctx.view (main.js) like the shield and hull arcs. A gunner does not see it: the AI has the throttle then.
 // One mesh, recoloured only when the throttle moves a step, and labels drawn once, so it costs next to nothing.
@@ -12,7 +10,6 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { cornerSpeed } from './cornering.js';
 
 const DEG = Math.PI / 180;
 
@@ -39,29 +36,15 @@ export function createThrottleArc(view) {
   for (let i = 0; i < N; i++) block(A.innerDeg, A.outerDeg, -A.halfSpanDeg + i * span, -A.halfSpanDeg + (i + 1) * span);
   const zero = -A.halfSpanDeg + nBack * span;
   block(A.innerDeg - A.notchDeg, A.outerDeg + A.notchDeg, zero - 0.4, zero + 0.4);
-  const marks = [1, -1].map(() => { block(A.innerDeg, A.outerDeg, 0, 0); return pos.length / 3 - 4; });   // (placed by placeMarks)
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  const colors = new THREE.Float32BufferAttribute(new Float32Array((N + 3) * 4 * 4), 4);   // (rgb + how solid)
+  const colors = new THREE.Float32BufferAttribute(new Float32Array((N + 1) * 4 * 4), 4);   // (rgb + how solid)
   geo.setAttribute('color', colors); geo.setIndex(idx);
   const arc = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...base }));
   arc.renderOrder = 1001; root.add(arc);
   const ahead = new THREE.Color(A.color), reverse = new THREE.Color(A.reverseColor);
   const paint = (i, col, alpha) => { for (let k = 0; k < 4; k++) colors.setXYZW(i * 4 + k, col.r, col.g, col.b, alpha); };
-  const turning = new THREE.Color(A.turnColor);
   paint(N, ahead, 1);
-  // The marks stand on the throttle that settles at the corner speed: a pointer on the outside of the arc.
-  let placed = null;
-  function placeMarks(frac) {
-    if (frac === placed) return;
-    placed = frac;
-    marks.forEach((b, k) => {
-      const a = zero + (k ? -1 : 1) * frac / A.step * span, p = geo.attributes.position;
-      [[A.outerDeg + 0.15, 0], [A.outerDeg + 1.1, -1], [A.outerDeg + 1.1, 1], [A.outerDeg + 0.15, 0]].forEach(([r, s], i) =>
-        p.setXYZ(b + i, -Math.cos((a + s * 1.6) * DEG) * at(r), Math.sin((a + s * 1.6) * DEG) * at(r), 0));
-      p.needsUpdate = true;
-    });
-  }
 
   // the word under the arc: three little pictures, one shown at a time
   const labels = {};
@@ -76,22 +59,14 @@ export function createThrottleArc(view) {
     s.renderOrder = 1001; s.visible = false; root.add(s); labels[word] = s;
   }
 
-  let shown = null, full = null;
+  let shown = null;
   return {
     object: root,
-    get steps() { return shown; }, get fullTurn() { return full; },
+    get steps() { return shown; },
     update(dt, ctx) {
       const p = ctx.player;
       root.visible = !!p && !p.dead && !!ctx.game && ctx.game.state === 'playing' && !(ctx.seats && ctx.seats.gunner);
       if (!root.visible) return;
-      const F = CONFIG.flight, fs = ctx.flight.state, corner = cornerSpeed(F.maxSpeed);
-      placeMarks(corner / F.maxSpeed);
-      const quick = (fs.drift ? fs.vel.length() : Math.abs(fs.speed)) >= corner - 0.5;   // (the speed flight.js turns by)
-      if (quick !== full) {
-        full = quick;
-        for (const i of [N + 1, N + 2]) paint(i, full ? turning : ahead, full ? 1 : A.turnOff);
-        colors.needsUpdate = true;
-      }
       const n = throttleSteps(ctx.controls.throttle, A.step);
       if (n === shown) return;
       shown = n;

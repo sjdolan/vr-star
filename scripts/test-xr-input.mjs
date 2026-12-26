@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createXRInput } from '../src/input/xrInput.js';
 import { CONFIG } from '../src/config.js';
+import { createBuzzGate } from '../src/input/buzz.js';
 import { bindings } from '../src/input/bindings.js';
 
 let failures = 0;
@@ -100,6 +101,15 @@ check('both stick clicks = recentre only', click([lp, rp]) === 'recenterSeat', c
 check('hold left stick click = next seat only', click([lp], 45) === 'seatCycle');
 input.pulse('right', 0.5, 20); // must not crash even with no haptics
 check('haptic pulse without actuator: no crash', true);
+{ // a beat tick must not cut a stronger buzz short, and a stronger one always gets through
+  let t = 0; const gate = createBuzzGate(() => t), { beatBuzz, barBuzz, shotBuzz } = CONFIG.rhythm;
+  gate('right', ...shotBuzz.perfect.quest); t = 30;
+  check('beat tick just after a shot: the shot carries on', !gate('right', ...beatBuzz.quest));
+  check('...but the other hand still ticks', gate('left', ...beatBuzz.quest));
+  t = 1000; check('beat tick on its own plays', gate('right', ...beatBuzz.quest));
+  t = 1020; check('a shot just after the beat takes over', gate('right', ...shotBuzz.fair.quest));
+  t = 2000; gate('right', ...barBuzz.quest); t = 2020; check('a shot just after the bar line takes over', gate('right', ...shotBuzz.good.quest));
+}
 
 // --- the CONTROLS screen's layouts (bindings.js) ---
 const step = (n = 1) => { for (let i = 0; i < n; i++) input.update(controls, 1 / 60); };
