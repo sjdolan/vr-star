@@ -49,6 +49,24 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
   ok(r.turned > 0.5, 'the arrow keys look round', r.turned.toFixed(2));
   r = await p.evaluate(() => { const c = __vrstar, f = c.eject.rescuers()[0]; f.position.copy(c.ship.position); f.position.x += 1500; f.position.y += 300; const from = f.position.distanceTo(c.ship.position); c.eject.choose('help'); const t0 = c.elapsed; __step(30); return { from, name: f.name, goto: !!f.goto, want: c.eject.want }; });
   await p.shot('help-coming');
+  // the pick-up: it flies up in front of you, side-on; from all round, no hit counts, never too near
+  const fly = await p.evaluate(() => {
+    const c = __vrstar, f = c.eject.helper, V = f.position.constructor, home = c.ship.position, o = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.5236, d = new V(Math.sin(a), [0, 0.3, -0.3][i % 3], Math.cos(a)).normalize(); f.position.copy(home).addScaledVector(d, 105); f.speed = 35; f.vel.copy(d).multiplyScalar(-35); f.velocity.copy(f.vel); f.quaternion.setFromUnitVectors(new V(0, 0, -1), d.clone().negate());
+      if (!__until(() => c.eject.phase !== 'out', 8)) { o.push({ i, no: 1 }); continue; }
+      if (c.eject.phase === 'boarding') { o.push({ i, dark: 1 }); break; }
+      let near = 1e9, jump = 0, was = f.position.clone(), n = 0, hull = f.defenses.hull; (f.realHit || f.hit)(99999, f.position, {});
+      while ((c.eject.phase === 'pickup' || c.eject.phase === 'boarding') && !(c.match.fade.alpha > 0.7) && n++ < 300) { const ph = f.position.clone(); __step(1); near = Math.min(near, f.position.distanceTo(home)); jump = Math.max(jump, f.position.distanceTo(ph)); if (i < 11 && c.eject.phase === 'pickup' && n > 1 && f.speed < 2.6) { was = null; for (let k = 0; k < 20; k++) __step(1); break; } }
+      const to = f.position.clone().sub(home), look = new V(); c.camera.getWorldDirection(look); const nose = new V(0, 0, -1).applyQuaternion(f.quaternion);
+      o.push({ i, near: +near.toFixed(1), jump: +jump.toFixed(2), secs: +(n / 30).toFixed(1), off: Math.round(look.angleTo(to) * 57.3), side: Math.round(nose.angleTo(to) * 57.3), at: +to.length().toFixed(1), alive: !f.dead && f.defenses.hull === hull, r: f.radius });
+      if (i < 11) { f.dead = true; __step(2); f.dead = false; f.position.copy(home).x += 1500; c.eject.air = 90; if (c.eject.phase !== 'out') { o.push({ i, stuck: c.eject.phase }); break; } c.eject.choose('help'); }
+    }
+    return o;
+  });
+  const flew = fly.filter((x) => x.near);
+  ok(flew.length >= 10 && flew.every((x) => x.near > x.r + 4 && x.jump < 2.5 && x.alive), `it comes from ${flew.length} of 12 sides without bumping into you, and nothing can hit it then`, JSON.stringify(fly));
+  ok(flew.filter((x) => x.off < 30 && Math.abs(x.side - 90) < 20 && x.at < 30).length >= flew.length * 0.8, 'and stops in front of your eyes, side-on');
   r = { ...r, ...await p.evaluate(() => { const c = __vrstar, P = c.player, t0 = c.elapsed; const got = __until(() => !P.adrift, 80), secs = c.elapsed - t0; __step(20); const f = c.fighters.all[0]; return { got, secs, cls: c.shipClass, dead: P.dead, lives: P.lives, phase: c.match.phase, helperLives: f.lives, helperDead: f.dead, goto: !!f.goto, visible: c.eject.phase }; }) };
   ok(r.got && r.cls === 'kestrel' && !r.dead && r.lives === 2 && r.phase === 'alive' && r.helperLives === 2 && r.helperDead && !r.goto, `fetched in ${r.secs.toFixed(0)} s: you fly its ship, its pilot lost the life`, JSON.stringify(r)); await p.shot('fetched');
   r = await p.evaluate(() => { const c = __vrstar, f = c.fighters.all[0]; return { back: __until(() => !f.dead, 20) }; }); ok(r.back, 'its pilot comes back on the next life');
@@ -58,6 +76,20 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
   ok(!r.adrift && r.out && r.spect && !r.phase, 'out of air on the last life: a spectator', JSON.stringify(r));
   await p.close();
 }
+
+// ---------------- the biggest ships: slow to turn, and they must not run you over ----------------
+await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
+  const p = await open({ ffa: false, slots: [slot('talon', 1), slot(kind, 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
+  await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2500); await stop(p);
+  const r = await p.evaluate(() => {
+    const c = __vrstar, P = c.player, V = c.ship.position.constructor; __calm(); P.protect = 0; c.eject.go(); __step(40);
+    const f = c.eject.rescuers()[0], t0 = c.elapsed; f.position.copy(c.ship.position); f.position.x += 640; f.position.z += 480; c.eject.choose('help');
+    let near = 1e9; const h = f.radius * 2.4;
+    for (let i = 0; i < 2800 && P.adrift; i++) { __step(1); if (c.eject.phase !== 'pickup') continue; const n = new V(0, 0, -1).applyQuaternion(f.quaternion), d = f.position.clone().sub(c.ship.position); near = Math.min(near, d.addScaledVector(n, Math.max(-h, Math.min(h, -d.dot(n)))).length()); }
+    return { got: !P.dead, secs: Math.round(c.elapsed - t0), near: +near.toFixed(1), r: f.radius, cls: c.shipClass };
+  });
+  ok(r.got && r.cls === kind && r.near > r.r * 0.6 + 2, `a ${kind} reaches you from 800 m in ${r.secs} s`, JSON.stringify(r)); await p.close();
+}));
 
 // ---------------- the campaign ----------------
 {

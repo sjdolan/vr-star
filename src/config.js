@@ -401,8 +401,15 @@ export const CONFIG = {
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
     driftSpeed: 0.8,          // and how fast (m/s) you drift on
     lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
-    pickupRange: 90,          // the ship that fetches you has to come this close (m)...
+    pickupRange: 90, bigRange: 6,   // the ship that fetches you has to come this close (m; a big, slow-turning one: + bigRange x its radius)...
     slowDown: 0.35,           // ...and slows to this x the distance left (m/s) as it does
+    pickup: {                 // ...then it flies a curve to a spot in front of you, side-on, so that you see what fetches you
+      gap: 8, perRadius: 1.5,   // how far off (m) it stops: gap + this x its radius (further if there is no room to turn)
+      seconds: [2.8, 5.2], bigTime: 1.6,   // the flight takes this long, depending on the distance; big ships x bigTime
+      endSpeed: 2.5,            // it creeps on at this speed (m/s)
+      showSeconds: 1,           // and you look at it this long before the picture goes dark
+      keepOff: 5,               // no part of it comes nearer to your seat than this (m)
+    },
     boardSeconds: 0.6,        // the fade to black before you are in its cockpit
     aloneSeconds: 5,          // campaign: nobody left to fight for you for this long = the fight is lost
     muffled: 0.55,            // how dull everything sounds through your helmet (0..1)

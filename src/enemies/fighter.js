@@ -114,7 +114,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     setSelected(on) { f.selected = on; marker.material = on && !isAlly ? selectedMat : markerMat; },
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
-      if (f.dead) return;
+      if (f.dead || f.docked) return;
       if (f.remote) { f.remote.hit(damage, point, extra); return; }   // another player's ship: their machine keeps the score
       damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
       const r = defenses.damage(damage);
@@ -139,7 +139,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.rescue = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.rescue = false; f.docked = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -1343,7 +1343,12 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // The slowest it flies in a turning fight. Full turning comes back below this (cornering.js), but in tests a slower AI got far fewer shots in, and a faster one was hit more.
   const fightSpeed = () => E.minSpeed + AI.corner.fightFrac * (E.maxSpeed - E.minSpeed);
   function speedTarget0(dist) {
-    if (gotoNow && f.rescue) { const d = f.goto.distanceTo(root.position); return d > 700 ? E.maxSpeed * E.boostMultiplier : clamp(d * CONFIG.eject.slowDown, E.minSpeed, E.maxSpeed); }
+    if (gotoNow && f.rescue) {
+      const d = f.goto.distanceTo(root.position), a = v1.copy(f.goto).sub(root.position).angleTo(fwd);
+      // the fastest at which its turning circle still reaches them: a destroyer at full speed would go round and round and never arrive
+      const turn = a < 0.05 ? Infinity : 0.3 * E.turnRate * skill().turn * DEG * d / Math.sin(Math.min(a, Math.PI / 2));
+      return Math.min(d > 700 ? E.maxSpeed * E.boostMultiplier : clamp(d * CONFIG.eject.slowDown, E.minSpeed, E.maxSpeed), Math.max(turn, 5));
+    }
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (swOn) return E.minSpeed * CONFIG.swivel.speed;
@@ -1503,6 +1508,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   function live(dt) {
     if (f.mount) { mounted(dt); return; }
+    if (f.docked) { defenses.update(dt); f.hitAge += dt; f.target = null; if (turretSys) turretSys.update(dt); hitEffects(dt); return; }   // (ship/eject.js flies it: it is picking you up)
     if (!possess) defenses.update(dt);
     gotoNow = false;
     if (f.route) routeFly(dt); else chooseTarget(dt);
