@@ -35,7 +35,7 @@ export function createReticle(ship) {
   for (const p of parts) { p.renderOrder = 1000; g.add(p); }
   ship.add(g);
 
-  const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a);
+  const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a), edgeColor = new THREE.Color(0xffa040);   // (edge: a turret at the limit of its reach)
   let flash = 0, hidden = false;
   const goal = new THREE.Vector3();
   return {
@@ -45,7 +45,7 @@ export function createReticle(ship) {
     setHidden(on) { hidden = on; nose.visible = !on; if (!on) g.quaternion.identity(); },
     update(dt, ctx) {
       flash = Math.max(0, flash - dt);
-      if (hidden && ctx && ctx.seats && ctx.seats.gunner) { g.position.copy(ctx.seats.reticlePos); g.quaternion.copy(ctx.seats.reticleQuat); mat.color.copy(flash > 0 ? hitColor : normal); g.scale.setScalar(flash > 0 ? 1.25 : 1); return; }
+      if (hidden && ctx && ctx.seats && ctx.seats.gunner) { g.position.copy(ctx.seats.reticlePos); g.quaternion.copy(ctx.seats.reticleQuat); mat.color.copy(flash > 0 ? hitColor : ctx.seats.atEdge ? edgeColor : normal); g.scale.setScalar(flash > 0 ? 1.25 : 1); return; }
       // Slide smoothly toward the gimbal aim point (or back to the nose when the gimbal is off).
       const aim = ctx && ctx.gimbalAim;
       if (aim) goal.copy(aim).multiplyScalar(dist); else goal.set(0, 0, -dist);
