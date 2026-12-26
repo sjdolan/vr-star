@@ -408,7 +408,7 @@ export const CONFIG = {
       seconds: [2.8, 5.2], bigTime: 1.6,   // the flight takes this long, depending on the distance; big ships x bigTime
       endSpeed: 2.5,            // it creeps on at this speed (m/s)
       showSeconds: 1,           // and you look at it this long before the picture goes dark
-      keepOff: 5,               // no part of it comes nearer to your seat than this (m)
+      keepOff: 8,               // no part of it comes nearer to your seat than this (m)
     },
     boardSeconds: 0.6,        // the fade to black before you are in its cockpit
     aloneSeconds: 5,          // campaign: nobody left to fight for you for this long = the fight is lost
