@@ -21,14 +21,14 @@ const LOOK = {
 const SECOND = ['skirmish', 'bomber', 'aceduel', 'raid', 'rescue', 'asteroidrun', 'mining', 'boss'];   // (these use the second scheme)
 // The small line above the mission's name
 const STRAP = {
-  patrol: 'ONE ON ONE!', skirmish: 'DOGFIGHT!', elite: 'HUNT THE HUNTERS!', bomber: 'STOP THE BOMBER!', ambush: "IT'S AN...", aceduel: 'TWO SHIPS, ONE WINNER!', holdline: '90 SECONDS!',
+  patrol: 'ONE ON ONE!', skirmish: 'DOGFIGHT!', elite: 'HUNT THE HUNTERS!', bomber: 'STOP THE BOMBER!', ambush: "IT'S AN...", aceduel: 'TWO SHIPS, ONE WINNER!', holdline: 'TWO MINUTES!',
   strike: 'AIM FOR THE BIG ONE!', asteroidrun: 'MIND THE ROCKS!', timetrial: 'RACE THE CLOCK!', mining: 'STRIKE IT RICH!', escort: 'PRECIOUS CARGO!', raid: 'STOP THAT CONVOY!', salvage: 'FINDERS KEEPERS!',
   hardpoints: 'CRACK IT OPEN!', trench: 'RIGHT DOWN THEIR THROAT!', dive: 'TOO HOT TO FOLLOW!', rescue: 'NO PILOT LEFT BEHIND!', sosPilot: 'ANYBODY OUT THERE?', sosShip: 'ANYBODY OUT THERE?', sosTrap: 'ANYBODY OUT THERE?', boss: 'SHOWDOWN WITH',
 };
 // What to do, where the map's own line (config.js `blurb`) only counts the pilots: the caption's next line does that already
 export const COVER_BLURB = {
   patrol: 'A straight duel, one against one.', skirmish: 'A straight fight: shoot down every enemy ship.', elite: 'The best pilots in the sector are hunting you. Get them first.',
-  bomber: 'Shoot down the bomber and its escort.', strike: 'Knock out the destroyer and its escort.',
+  bomber: 'Shoot down the bomber and its escort.', strike: 'Knock out the destroyer and any escort.',
 };
 const WARD = { holdline: 'corvette', escort: 'freighter', sosShip: 'freighter' };   // the ship you protect is the one on the cover
 

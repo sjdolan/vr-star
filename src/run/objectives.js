@@ -435,7 +435,7 @@ export function createObjectives(ctx, { scene, ship }) {
     for (const w of cur.waves) {
       if (w.fired) continue;
       const byTime = w.at !== undefined && cur.t >= w.at, byKill = w.afterKills !== undefined && cur.kills >= w.afterKills;
-      if (byTime || byKill) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); }
+      if (byTime || byKill) sendWave(w);
     }
     if (s.win === 'time') {
       if (!s.quiet || cur.t >= s.quiet.seconds) cur.timeLeft -= dt;   // (the clock starts when they arrive)
@@ -452,7 +452,14 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   // why: shown on the results screen for a fail; detail: a pay breakdown shown for a win
   function finish(outcome, why = '', detail = '') { if (cur.over) return; cur.over = true; if (ctx.match) { ctx.match.conclude(outcome, why); if (ctx.match.result) ctx.match.result.detail = detail; } }
-  function timedWaves() { for (const w of cur.waves || []) if (!w.fired && w.at !== undefined && cur.t >= w.at) { w.fired = true; releaseGroup(w.group, w.from || 'behind', w.msg); } }
+  function timedWaves() { for (const w of cur.waves || []) if (!w.fired && w.at !== undefined && cur.t >= w.at) sendWave(w); }
+  // A wave arrives, but never more ships in the air than CONFIG.run.maxShips: the ones there is no room for yet follow as soon as others are shot down
+  function sendWave(w) {
+    const waiting = ctx.fighters.all.filter((f) => f.held && f.held.group === w.group).length, room = CONFIG.run.maxShips - ctx.ships.filter((s) => !s.out).length;
+    if (waiting && room <= 0) return;
+    releaseGroup(w.group, w.from || 'behind', w.sent ? '' : w.msg, room);
+    w.sent = true; w.fired = waiting <= room;
+  }
 
   // ---------------- ASTEROID RUN ----------------
   // Three beacons in a chain. The first lies BEYOND the hunters (head for where they are, and go a good way past them); the next two bend away from there.
@@ -954,7 +961,7 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.gate.pulse(pulseOf(), 1);
     // newly arrived escorts: guard the richest freighter still flying
     const live = frs.filter((f) => alive(f) && !f.jumping);
-    if (cur.waves.some((w) => w.fired)) for (const f of ctx.fighters.all) if (f.active && !f.held && alive(f) && f.team !== playerTeam() && f.cls !== 'freighter' && !alive(f.guard) && live.length) { f.guard = [...live].sort((a, b) => cargoValue(b) - cargoValue(a))[0]; f.noRecall = true; }
+    if (cur.waves.some((w) => w.sent)) for (const f of ctx.fighters.all) if (f.active && !f.held && alive(f) && f.team !== playerTeam() && f.cls !== 'freighter' && !alive(f.guard) && live.length) { f.guard = [...live].sort((a, b) => cargoValue(b) - cargoValue(a))[0]; f.noRecall = true; }
     timedWaves();
     // your wingman covers you: it goes for the escort on your tail, else the escort nearest you (the freighters are your job)
     cur.focusClock -= dt;
