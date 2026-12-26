@@ -77,7 +77,7 @@ export function bossHelpers(sectorDef, sectorIdx, standing) {
   const H = CONFIG.run.standing.bossHelp;
   if (!standing || sectorIdx + 1 < H.from) return [];
   return ['authority', 'syndicate'].filter((f) => f !== (sectorDef && sectorDef.faction))
-    .map((faction) => ({ faction, chance: H.chance[Math.max(0, Math.min(H.chance.length - 1, Math.floor(standing[faction] || 0)))] })).filter((h) => h.chance > 0);
+    .map((faction) => { const i = Math.max(0, Math.min(H.chance.length - 1, Math.floor(standing[faction] || 0))); return { faction, chance: (H.easier[faction] || [])[i] ?? H.chance[i] }; }).filter((h) => h.chance > 0);
 }
 export function bossHelpText(sectorDef, sectorIdx, standing) {
   const hs = bossHelpers(sectorDef, sectorIdx, standing);

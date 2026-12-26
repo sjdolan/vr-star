@@ -1265,8 +1265,9 @@ export const CONFIG = {
       // boss counts) less the ships on your side (you count), so help never takes you past even numbers; the first ship is sure and each
       // further one has the same chance again. No room for them: they do not come yet, and the roll waits until there is.
       // Nobody sends help? Then your own reserve comes in, for ships of yours that were shot down (run/objectives.js bossHelp).
+      // `easier` = a faction's own chances at the lowest standings instead (you fight your way through the Syndicate's sector, so +2 is hard to reach).
       // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
-      bossHelp: { from: 2, first: 20, every: 25, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
+      bossHelp: { from: 2, first: 20, every: 25, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], easier: { syndicate: [0, 0.15] }, ship: 'talon', max: 5, level: 3 },
     },
     // A boss goes on launching fighters for as long as its battleship flies (run/objectives.js bossLaunches), but only to even the numbers:
     // never more enemies than there are ships on your side (`even`; the boss's own waves wait for room too). `every` = the least time between
