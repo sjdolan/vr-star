@@ -136,10 +136,10 @@ export function createRun(ctx) {
   run.abandon = () => { if (!data && run.hasSave()) run.resume(); if (data && !data.over) sendHome(); data = null; store(KEY, null); run.last = null; };
 
   // --- Money ---
-  function pay(amount) {
+  function pay(amount, items = null) {   // items: of the ship the second player flies, for what they earn
     if (!mission || amount <= 0) return;
     const me = data.fleet.find((s) => s.id === mission.flag) || run.flagship();   // (the ship you are in now: its Salvage Rig counts)
-    amount *= creditMult(me.items);
+    amount *= creditMult(items || me.items);
     mission.money += amount;
     ctx.entities.emit('runMoney', { amount, total: data.money + mission.money });
   }
@@ -156,25 +156,33 @@ export function createRun(ctx) {
     if (e.perfect) mission.perfect++;
     if (e.perfect || e.grade === 'fair' || e.heavy) mission.onBeat++;
     if (e.target && e.target.noPay) return;   // (a fighter the boss launched again: run/objectives.js bossLaunches)
-    if (e.perfect) pay(R.money.perfect);
-    else if (e.grade === 'fair') pay(R.money.fair);
-    else if (e.heavy) pay(R.money.onBeat);
-    else pay(R.money.hit);
+    pay(hitPay(e) * share());
   });
+  const hitPay = (e) => (e.perfect ? R.money.perfect : e.grade === 'fair' ? R.money.fair : e.heavy ? R.money.onBeat : R.money.hit);
+  const share = () => (mission.two ? CONFIG.net.campaign.pay : 1);   // (two players: both earn, half as much each)
+  run.mateHit = (e, items) => { if (run.inMission && mission && mission.two) pay(hitPay(e) * share(), items); };
   // your timing, for the XP: every trigger press counts (a miss while jammed too)
   ctx.entities.on('rhythmShot', (e) => { if (run.inMission && mission) mission.shots[e.grade]++; });
   for (const miss of ['rhythmMiss', 'rhythmJammed']) ctx.entities.on(miss, () => { if (run.inMission && mission) mission.misses++; });
   ctx.entities.on('enemyDestroyed', (e) => {
-    if (!run.inMission || !mission || !e.byPlayer) return;
-    mission.kills++; if (!(e.enemy && e.enemy.noPay)) pay(R.money.kill);
+    if (!run.inMission || !mission) return;
+    const mate = mission.two && e.killer && e.killer.remote && !e.killer.remote.ai;   // (the second player's kill pays into your purse)
+    if (!e.byPlayer && !mate) return;
+    if (e.byPlayer) mission.kills++;
+    if (!(e.enemy && e.enemy.noPay)) pay(R.money.kill * share(), mate ? e.killer.slot.items || {} : null);
   });
   run.currentMoney = () => Math.round((data ? data.money : 0) + (mission ? mission.money : 0));
 
   // --- Mission life-cycle ---
   run.placeOf = (node) => data.place || placeFor(node, run.sectorDef, data.seed);
-  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces);
+  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces, run.together(kind) ? run.tagOf(run.mate()) : null);
+  // A second player flies along in this mission (src/net/campaign.js)?
+  run.together = (kind) => !!run.party && !data.trial && CONFIG.net.campaign.missions.includes(kind) && !!run.mate();
   // flyMission = the way in for a player: loads in small steps first (loading.js). startMission = at once (the test scripts).
-  run.flyMission = (node) => { const spec = planMission(node); ctx.loadMission(spec, () => begin(node, spec)); };
+  run.flyMission = (node) => {
+    const two = run.together(node.kind), plan = planMission(node), spec = two ? run.party.prepare(plan) : plan;
+    ctx.loadMission(spec, () => begin(node, spec, two));
+  };
   run.startMission = (node) => begin(node, planMission(node));
   function planMission(node) {
     const spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
@@ -192,8 +200,8 @@ export function createRun(ctx) {
     spec.tempo = run.rules.tempo;
     return spec;
   }
-  function begin(node, spec) {
-    mission = { node, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
+  function begin(node, spec, two = false) {
+    mission = { node, two, money: 0, hits: 0, onBeat: 0, perfect: 0, kills: 0, shots: { perfect: 0, good: 0, fair: 0 }, misses: 0 };
     run.inMission = true;
     mission.spec = spec;
     ctx.fighters.ensure(mission.spec.lobby.slots.length - 1);
@@ -213,12 +221,15 @@ export function createRun(ctx) {
     ctx.entities.emit('singleOver', { outcome: result ? result.outcome : 'quit', detail: (result && (result.detail || (result.outcome === 'fail' && result.names))) || '', label: m.spec.label, kills: m.kills, lost, time: ctx.game.sortieTime });
   }
 
+  // The second player is gone in the middle of a mission: back to the map as if it had never been flown (then call ctx.openMenu(null)).
+  run.scrapMission = () => { if (mission && run.inMission) mission.scrapped = true; };
   let endHull = 1;
   run.noteHull = () => { endHull = Math.max(0, Math.min(1, ctx.player.defenses.hullFraction)); };
   run.endMission = (result) => {
     const m = mission, node = m.node;
     run.inMission = false;
     if (data.trial) { endSingle(result); return; }
+    if (m.scrapped && !result) { run.people.missionStart([]); run.people.missionEnd(m); run.codex.missionStart(); mission = null; ctx.entities.emit('runScrapped', {}); return; }
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);

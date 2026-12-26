@@ -58,6 +58,13 @@ export function createMatch(ctx, camera) {
     if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }
   };
 
+  // You were only watching, and there is a ship for you after all (src/net/coop.js): ctx.teleport puts you in it.
+  match.rejoin = () => {
+    if (!match.active || match.over || match.phase !== 'spectating') return;
+    const p = ctx.player; p.spectator = false; p.out = false; p.lives = 1;
+    match.phase = 'dying'; step = 2; t = Infinity;
+  };
+
   // Called by an AI ship when it is destroyed.
   match.shipDown = (s) => {
     if (!match.active) return;

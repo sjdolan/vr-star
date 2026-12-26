@@ -14,6 +14,8 @@
 //   MUSTER      the start of a run, if there are ships in storage: choose which of them come along.
 //   CONTACT     (phase 6) a faction contact: do a job for the Authority or the Syndicate (standing + fighters on loan).
 //
+//   INVITE      (I, or its button) a code for another player to join as your wingman (src/net/campaign.js). While they are here, run/runScreen's picture goes to them too.
+//
 //   MIXING DECK the difficulty faders (ui/mixingDeck.js): X, pad / Quest Y, or its button on the map.
 //
 //   Keyboard: arrows / Tab choose a node, Enter / Space fly it, Esc back to the lobby (the run stays saved). Click works too.
@@ -54,7 +56,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   let ask = null, taking = [];   // a follow-up question on the card screens; the stored ships picked for a new run
   let hint = null;   // the HANGAR reminder over the map: { sel: 0 = open the hangar, 1 = later }. Once a run, the first time you have more ships than places
-  let mode = 'map', sel = 0, sinceShow = 0, armed = false, confirmAbandon = false, drawnKey = '';
+  let mode = 'map', sel = 0, sinceShow = 0, armed = false, confirmAbandon = false, drawnKey = '', drawn = 0;
   let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true, lastMix = true;
   const tick = () => audio.select();
 
@@ -69,11 +71,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const button = (r, label, color, on) => S.button(r, label, { on, tint: color });
 
   // --- Layout (canvas pixels) ---
-  const launchBtn = { x: 640, y: 820, w: 320, h: 76 };
-  const lobbyBtn = { x: 40, y: 820, w: 180, h: 76 };
-  const abandonBtn = { x: 980, y: 820, w: 260, h: 76 };
-  const shipBtn = { x: 240, y: 820, w: 160, h: 76 };   // the HANGAR
-  const mixBtn = { x: 420, y: 820, w: 200, h: 76 };   // the mixing deck (difficulty)
+  const launchBtn = { x: 744, y: 820, w: 276, h: 76 };
+  const lobbyBtn = { x: 40, y: 820, w: 150, h: 76 };
+  const abandonBtn = { x: 1032, y: 820, w: 208, h: 76 };
+  const shipBtn = { x: 202, y: 820, w: 150, h: 76 };   // the HANGAR
+  const inviteBtn = { x: 552, y: 820, w: 180, h: 76 };   // another player
+  const mixBtn = { x: 364, y: 820, w: 176, h: 76 };   // the mixing deck (difficulty)
   const backBtn = { x: 490, y: 850, w: 300, h: 70 };
   const contBtn = { x: 390, y: 800, w: 500, h: 84 };
   const newBtn = { x: 330, y: 800, w: 300, h: 84 };
@@ -123,11 +126,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function joinText(n) {
     if (!combat(n.kind)) return '';
-    const ex = run.fleetExtras();
+    const ex = run.fleetExtras(), two = run.together(n.kind);
     if (!ex.length) return '';
-    if (missionDef(n.kind, sector()).solo) return `solo mission: your wingmen and other ships sit this one out${run.hasTeleporter() && run.reserves().length ? ' (nobody to teleport into)' : ''}`;
+    if (missionDef(n.kind, sector()).solo && !two) return `solo mission: your wingmen and other ships sit this one out${run.hasTeleporter() && run.reserves().length ? ' (nobody to teleport into)' : ''}`;
     const sp = run.specFor(n.kind, n.row, run.people.acesFor(n)), j = sp.joined.length, b = sp.benched.length;
-    return `with you: ${sp.joined.map((e) => e.name).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}${sp.squadPay ? `   |   for your squad: ${[sp.moreFoes ? `+${sp.moreFoes} enem${sp.moreFoes === 1 ? 'y' : 'ies'}` : '', sp.tougher ? 'a tougher boss' : ''].filter(Boolean).join(' and ')}, +${sp.squadPay} credits` : ''}`;
+    return `with you: ${sp.joined.map((e) => (two && e.tag === run.tagOf(run.mate()) ? `PLAYER 2 in ${e.name}` : e.name)).join(', ')}${b ? `   (${b} sit${b === 1 ? 's' : ''} out: no room)` : ''}${sp.squadPay ? `   |   for your squad: ${[sp.moreFoes ? `+${sp.moreFoes} enem${sp.moreFoes === 1 ? 'y' : 'ies'}` : '', sp.tougher ? 'a tougher boss' : ''].filter(Boolean).join(' and ')}, +${sp.squadPay} credits` : ''}`;
   }
 
   function drawMap(pulse) {
@@ -210,9 +213,40 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     button(launchBtn, av[sel] && !combat(av[sel].kind) ? (av[sel].kind === 'distress' ? 'LISTEN' : 'VISIT') : 'FLY MISSION', null, true);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     S.button(mixBtn, 'MIXING DECK', { sub: ctx.mix.word('campaign').toLowerCase(), tint: '#ffe93b' });
+    const D = ctx.duel;
+    S.button(inviteBtn, D && D.role === 'owner' ? (run.party ? 'PLAYER 2' : D.code ? `CODE ${D.code}` : 'ONE MOMENT') : 'INVITE', { sub: run.party ? mateLine(true) : 'a second player', tint: '#ff8af0' });
     button(abandonBtn, confirmAbandon ? 'SURE? CLICK AGAIN' : 'ABANDON RUN', '#ff7a6a', false, confirmAbandon ? 24 : 30);
     S.note('Arrows choose  |  Enter / Space fly  |  H / Back / Quest X hangar  |  X / pad Y mixing deck  |  Esc Patchbay (run is saved)  |  Xbox / Quest: stick, A fly, B Patchbay  |  or click / point + trigger', W / 2, 922, 16);
   }
+
+  // ---- another player ----
+  const mateLine = (short) => { const m = run.mate(); return !m ? (short ? 'has no ship' : 'There is no fighter in your squad for them to fly.') : short ? `flies ${(m.name || shipLabel(m.ship)).toLowerCase()}` : `They fly ${m.name ? `${m.name}'s ` : 'your '}${shipLabel(m.ship)}. The HANGAR has a button to change that.`; };
+  const inviteText = () => { const D = ctx.duel; return D ? [D.role, D.code, D.note, !!run.party, D.campaign.news, (run.mate() || {}).id].join() : ''; };
+  let guest = null;   // the INVITE card over the map: { sel: 0 = close, 1 = end it }
+  const guestClose = { x: 650, y: 600, w: 320, h: 84 }, guestEnd = { x: 310, y: 600, w: 310, h: 84 };
+  function openInvite() { const D = ctx.duel; if (!D) return; tick(); audio.start(); if (D.role !== 'owner') D.invite(); guest = { sel: 0 }; }
+  function closeInvite(end) { guest = null; tick(); if (end) ctx.duel.leave(); }
+  function drawInvite() {
+    const D = ctx.duel, here = !!run.party;
+    g.fillStyle = 'rgba(10,6,24,0.62)'; g.fillRect(0, 0, W, H);
+    S.panel(230, 210, 820, 520, '#ff8af0');
+    S.title(here ? 'PLAYER 2 IS HERE' : D.role !== 'owner' ? 'NOT CONNECTED' : D.code ? `CODE  ${D.code.split('').join(' ')}` : 'GETTING A CODE...', W / 2, 290, 76, '#ffe27a', 'center', 760);
+    const lines = here ? [mateLine(false), 'You choose the missions. Their machine flies the AI ships.', `In ${CONFIG.net.campaign.missions.map((k) => R.missions[k].label.toLowerCase()).join(', ')} you both fly.`, 'In all the others they wait here while you fly alone, for now.']
+      : D.role !== 'owner' ? [D.note || 'The invitation is over.'] : ['On the other machine (best on a PC): TWO PLAYERS, then JOIN, then this code.', 'They fly one of your squad. If you have nobody, a wingman in an ARP turns up, once a run.', 'You can close this card and carry on: the code stays good while your campaign is open.'];
+    let y = 370; for (const s of lines) for (const ln of wrap(s, 740, 25)) { text(ln, W / 2, y, 25, '#ffffff', 'center', 'normal'); y += 36; }
+    button(guestEnd, here ? 'DISCONNECT' : D.role === 'owner' ? 'CANCEL INVITE' : 'BACK', '#ff7a6a', guest.sel === 1); button(guestClose, D.role === 'owner' ? 'CLOSE' : 'TRY AGAIN', '#7fb6d6', guest.sel === 0);
+  }
+  function inviteOk() { if (guest.sel === 1) closeInvite(ctx.duel.role === 'owner'); else if (ctx.duel.role === 'owner') closeInvite(false); else { tick(); ctx.duel.invite(); } }
+  // where the second player points, on their picture of this screen
+  function drawMarker() {
+    const m = ctx.duel && ctx.duel.campaign.marker; if (!m) return;
+    const x = m.x * W, y = m.y * H;
+    for (const [w, c] of [[14, INK], [7, '#ff8af0']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, 44, 0, Math.PI * 2); g.stroke(); }
+    const tx = Math.max(90, Math.min(W - 90, x)), ty = y > 90 ? y - 66 : y + 70;
+    g.fillStyle = INK; rrect(tx - 82, ty - 18, 164, 36, 10); g.fill(); text('PLAYER 2', tx, ty + 1, 24, '#ff8af0');
+  }
+  // a line under the map's heading: a newcomer, or why the connection ended
+  function drawNews() { const D = ctx.duel, s = D && (D.campaign.news || (D.role !== 'owner' ? D.note : '')); if (s) S.note(s, W / 2, 650, 20); }
 
   // after a won mission, a failed one (you got away) or a retreat, the run goes on to the map
   const goesOn = (o) => (o.outcome === 'win' && !o.victory) || o.outcome === 'retreat' || o.outcome === 'fail';
@@ -500,11 +534,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const key = `${mode}|${sel}|${hint ? hint.sel : ''}|${confirmAbandon}|${pulse}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
+    const mk = ctx.duel && ctx.duel.campaign.marker, still = `${mode}|${sel}|${guest ? guest.sel : ''}|${mode === 'map' || mode === 'hangar' ? inviteText() : ''}|${mk ? mk.x + ',' + mk.y : ''}|${hint ? hint.sel : ''}|${confirmAbandon}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
+    const key = `${still}|${pulse}`;
     if (key === drawnKey) return;
+    if (!drawnKey.startsWith(still + '|')) drawn++;   // (the pulse alone is nothing new)
     drawnKey = key;
     if (mode === 'map') S.page(owner() || 'collective'); else if (mode === 'ship' || mode === 'hangar') S.page('hangar'); else g.clearRect(0, 0, W, H);   // (the others paint their own page)
-    if (mode === 'map') { drawMap(pulse); if (hint) drawHint(); } else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else if (mode === 'cover') drawCover(); else drawCards();
+    if (mode === 'map') { drawMap(pulse); drawNews(); if (hint) drawHint(); if (guest) drawInvite(); } else if (mode === 'ship') drawShip(); else if (mode === 'result') drawResult(); else if (mode === 'hangar') hangar.draw(); else if (mode === 'story') drawStory(); else if (mode === 'cover') drawCover(); else drawCards();
+    drawMarker();
     tex.needsUpdate = true;
   }
 
@@ -593,7 +630,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function closeHint(open) { hint = null; tick(); if (open) show('hangar'); }
   // --- Actions ---
-  function show(m) { mode = m; sel = 0; hint = null; if (m === 'map' && run.data && !run.data.over && run.overflowing() && !(run.data.flags || {}).hangarHint) { hint = { sel: 0 }; run.data.flags = { ...run.data.flags, hangarHint: true }; run.save(); } sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
+  function show(m) { mode = m; sel = 0; hint = null; guest = null; if (m === 'map' && run.data && !run.data.over && run.overflowing() && !(run.data.flags || {}).hangarHint) { hint = { sel: 0 }; run.data.flags = { ...run.data.flags, hangarHint: true }; run.save(); } sinceShow = 0; armed = false; confirmAbandon = false; drawnKey = ''; game.state = 'run'; panel.visible = true; lastA = lastBack = lastB = true; if (m === 'hangar') hangar.reset(); ctx.entities.emit('menuOpen', {}); }
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => {
     if (run.data.muster) { taking = []; ask = null; show('muster'); return; }   // (ships in storage: who comes along?)
@@ -675,6 +712,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
   }
   function ok() {
+    if (guest) { inviteOk(); return; }
     if (hint) { closeHint(hint.sel === 0); return; }
     if (mode === 'story') { storyOk(); return; }
     if (mode === 'cover') { if (sel === 0) launch(); else closeCover(); return; }
@@ -688,6 +726,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     } else pick();
   }
   function back() {
+    if (guest) { closeInvite(false); return; }
     if (hint) { closeHint(false); return; }
     if (mode === 'story') { if (!STORY[story.id].choice) storyOk(true); return; }
     if (mode === 'cover') { closeCover(); return; }
@@ -699,6 +738,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     else if (mode === 'shop' || mode === 'dock' || mode === 'contact') { run.leave(); show('map'); }   // (a reward cannot be backed out of: pick or skip)
   }
   function move(dx, dy) {
+    if (guest) { guest.sel = 1 - guest.sel; tick(); return; }
     if (hint) { hint.sel = 1 - hint.sel; tick(); return; }
     if (mode === 'hangar') { hangar.move(dx, dy); tick(); return; }
     const d = dx || dy;
@@ -709,6 +749,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     else if (cardMode()) { const n = entries().length; if (n) { sel = (sel + d + n) % n; if (mode === 'camp') ask = null; tick(); } }
   }
   function clickAt(p) {
+    if (guest) { if (inR(guestClose, p)) { guest.sel = 0; inviteOk(); } else if (inR(guestEnd, p)) { guest.sel = 1; inviteOk(); } return; }
     if (hint) { if (inR(hintGo, p)) closeHint(true); else if (inR(hintLater, p)) closeHint(false); return; }
     if (mode === 'story') { if (story && STORY[story.id].choice && story.shown >= story.lines.length) { if (inR(payBtn, p)) { sel = 0; storyOk(); } else if (inR(refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
     if (mode === 'hangar') { if (hangar.click(p)) tick(); return; }
@@ -717,6 +758,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const n = nodeAt(p), av = run.available();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
       if (inR(shipBtn, p)) { tick(); show('hangar'); return; }
+      if (inR(inviteBtn, p)) { openInvite(); return; }
       if (inR(mixBtn, p)) { openDeck(); return; }
       if (inR(launchBtn, p)) fly();
       else if (inR(lobbyBtn, p)) toLobby();
@@ -740,6 +782,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], Tab: [0, 1] }[e.code];
     if (step) { e.preventDefault(); move(...step); }
     else if (e.code === 'Enter' || e.code === 'Space') ok();
+    else if (e.code === 'KeyI' && mode === 'map' && !hint) { if (guest) closeInvite(false); else openInvite(); }
   });
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   element.addEventListener('pointerdown', (e) => {
@@ -753,18 +796,19 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   });
 
   ctx.entities.on('runMissionEnd', (o) => { if (o.story && o.story.length) playStory(o.story, () => { if (o.victory) openCamp(); else show('result'); }); else show('result'); });   // (a boss's last words, then the results)
+  ctx.entities.on('runScrapped', () => show('map'));   // (the second player left: that mission was never flown)
   ctx.openRun = () => {     // the lobby's RUN button
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
+  ctx.runScreen = { show, canvas, get drawn() { return drawn; }, openInvite, get guest() { return guest; }, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {
       panel, W, H,
       active: () => game.state === 'run',
       click: (p) => { if (armed) clickAt(p); },
-      hover: (p) => { if (hint) { if (inR(hintGo, p)) hint.sel = 0; else if (inR(hintLater, p)) hint.sel = 1; } else if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverBack, p)) sel = 1; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
+      hover: (p) => { if (guest) { if (inR(guestClose, p)) guest.sel = 0; else if (inR(guestEnd, p)) guest.sel = 1; } else if (hint) { if (inR(hintGo, p)) hint.sel = 0; else if (inR(hintLater, p)) hint.sel = 1; } else if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverBack, p)) sel = 1; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
     },
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {
@@ -787,7 +831,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship' || mode === 'hangar')) { tick(); show(mode === 'map' ? 'hangar' : 'map'); lastShip = true; return true; }
       lastShip = !!shipKey;
       const mixKey = q ? q.y : c.weaponSwap || c.targetNext;   // X / pad Y / Quest Y: the mixing deck
-      if (armed && mixKey && !lastMix && mode === 'map' && !hint) { lastMix = true; openDeck(); return true; }
+      if (armed && mixKey && !lastMix && mode === 'map' && !hint && !guest) { lastMix = true; openDeck(); return true; }
       lastMix = !!mixKey;
       if (game.state !== 'run') return false;   // (a button just took us away)
       if (mode === 'story') storyTick(dt);

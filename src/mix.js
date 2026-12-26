@@ -13,6 +13,7 @@
 //     damage(target, source)   what to multiply a hit by (ship/player.js and enemies/fighter.js ask for every hit)
 //     skill(ship)              levels to add to this pilot's own (enemies only)
 //     miss(ship)               what to multiply this pilot's aiming error by; spread(ship) degrees its turrets' shots may stray (enemies only)
+//     lend(theirs)             fly the campaign with another player's mix for now (what theirs.lent() gave), null = your own again (src/net/campaign.js)
 //   }
 // Armour is done as less damage per hit, not as bigger shields: so every bar, upgrade, repair and hull share works as before.
 // Saved in localStorage 'vrstar.mix': { skirmish: { id: pos }, campaign: { id: pos }, trigger: { mode: id } }; only what is not normal is stored.
@@ -45,6 +46,7 @@ export function createMix(ctx) {
   // The beat window is read straight from CONFIG.rhythm, and the campaign's upgrades add to it there. So it is scaled in place, and
   // end() puts the old numbers back (the launch screen takes the upgrades off first: last on, first off).
   const WINDOW = ['perfect', 'good', 'window'];
+  let borrowed = null;   // { steps, trigger }: the other player's mix, while you fly in their campaign
   let live = null, windowWas = null, windowNow = 1, leastXp = 1;
   const changed = () => { save(); if (live) leastXp = Math.min(leastXp, mix.xp(live)); };   // (turning it down for the hard part and up again at the end does not pay)
   function scaleWindow(k) { for (const w of WINDOW) CONFIG.rhythm[w] *= k / windowNow; windowNow = k; }
@@ -56,7 +58,9 @@ export function createMix(ctx) {
     reload: read,   // (another player: run/profiles.js)
     step: (mode, id) => steps[mode][id],
     pos: (mode, id) => steps[mode][id] - middle(byId[id]),
-    value: (mode, id) => byId[id].stops[steps[mode][id]],
+    value: (mode, id) => byId[id].stops[clamp(byId[id], (borrowed && mode === 'campaign' ? borrowed.steps : steps[mode])[id])],
+    lent: () => ({ steps: { ...steps.campaign }, trigger: trig.campaign }),
+    lend(theirs) { borrowed = theirs; },
     set(mode, id, step) {
       const to = clamp(byId[id], step);
       if (to === steps[mode][id]) return false;
@@ -70,7 +74,7 @@ export function createMix(ctx) {
     reset(mode) { mix.setPreset(mode, M.presets.findIndex((p) => p.at.every((v) => v === 0))); trig[mode] = null; changed(); },
     trigger: (mode) => trig[mode],
     setTrigger(mode, id) { trig[mode] = trig[mode] === id || !isTrig(id) ? null : id; changed(); },
-    get triggerNow() { return live ? trig[live] : null; },
+    get triggerNow() { return live ? (borrowed && live === 'campaign' ? borrowed.trigger : trig[live]) : null; },
     xp: (mode) => Math.min(1, Math.max(M.xp.least, 1 + M.xp.slope * mix.score(mode))),
     get missionXp() { return leastXp; },
     // -1 .. 1: every fader's own share of the way to its end, by how much it matters (CONFIG.mix: harder)
@@ -100,7 +104,7 @@ export function createMix(ctx) {
       if (!live) return 1;
       const you = ctx.player, v = (id) => mix.value(live, id), foe = enemy;
       let k = 1;
-      if (source && source !== you) k *= foe(source) ? v('guns') : v('wingmen');
+      if (source && source !== you && !(source.remote && !source.remote.ai)) k *= foe(source) ? v('guns') : v('wingmen');
       return k / (target === you ? v('self') : foe(target) ? v('armour') : v('wingmen'));
     },
     skill: (ship) => (enemy(ship) ? mix.value(live, 'skill') : 0),

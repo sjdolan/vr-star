@@ -413,6 +413,7 @@ renderer.setAnimationLoop(() => {
   if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; renderer.render(scene, camera); return; }   // paused: everything stands still
+  if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // two players, and one of them paused: both games stand still
   if (duel.on && pauseMenu.paused) { controls.throttle = thrWas; controls.fire = controls.boost = controls.driftToggle = false; controls.pitch = controls.yaw = controls.roll = controls.thrustX = controls.thrustY = controls.thrustZ = 0; }   // (the menu is open but the duel goes on: hands off)
   duel.update(dt);
   ctx.elapsed += dt;

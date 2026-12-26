@@ -2,6 +2,7 @@
 // pauseMenu.js - the pause menu (Esc, Xbox Start, Quest right stick click; also when the Quest's own Menu button opens the browser overlay).
 //
 // While it is up the whole game stands still (main.js stops updating) and the music / sound is suspended.
+// With another player in a campaign mission both games stop (src/net/duel.js pause).
 // In a duel against another player nothing stops: the menu lies over the running game, and what would hold up the game is switched off.
 // RESUME carries on; QUIT TO MAIN MENU ends the sortie and brings back the lobby (ctx.openMenu).
 // Choose with up / down (arrows, W / S, d-pad, stick) and fire / Enter / A to select, or click with the mouse.
@@ -27,6 +28,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   ship.add(panel);
 
   const rects = ITEMS.map((_, i) => ({ x: 120, y: 164 + i * 92, w: 560, h: 76 }));
+  let shared = false;   // (this pause holds up the other player too)
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
   function size(inVR) {
@@ -45,12 +47,13 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const barred = (label) => live() && ['CALIBRATE SOUND', 'MIXING DECK', 'RENDERER'].includes(label);
   const deckMode = () => ctx.mix.live;   // (null in the tutorial and in a duel: always flown as tuned)
   function draw(note = '') {
-    const labels = ITEMS.map(face), key = [sel, note, live(), ...labels].join('|');
+    const labels = ITEMS.map(face), key = [sel, note, live(), shared, ...labels].join('|');
     if (key === drawn) return;
     drawn = key;
-    S.page('pause'); S.heading(live() ? 'MENU' : 'PAUSED', W / 2, 86, 118);
+    S.page('pause'); S.heading(live() && !shared ? 'MENU' : 'PAUSED', W / 2, 86, 118);
     labels.forEach((label, i) => S.button(rects[i], label, { on: i === sel, usable: !barred(ITEMS[i]), tint: ITEMS[i] === 'QUIT TO MAIN MENU' ? '#ff7a6a' : null, px: 48 }));
     if (note) S.note(note, W / 2, H - 78, 22);
+    else if (shared) S.note('The other player is waiting too. QUIT: this mission ends for you both', W / 2, H - 78, 22);
     else if (live()) S.note('The fight goes on while this is open', W / 2, H - 78, 22);
     else if (ctx.vrDetail && ctx.vrDetail.pending) S.note('* the new VR resolution starts next time you enter VR (sharper / blurrier edges now)', W / 2, H - 78, 18);
     S.note('Up / down choose   Fire / Enter / A select   Esc / Start / Quest R-stick click resume', W / 2, H - 40, 18);
@@ -60,8 +63,10 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
 
   function setPaused(on, inVR) {
     if (on === paused) return;
+    const both = on ? !!(ctx.duel && ctx.duel.canPause) : shared; shared = on && both;
     paused = on; sel = 0; armed = false; panel.visible = on;
     const rig = audio.rig && audio.rig();
+    if (both) ctx.duel.pause(on);
     if (on) { size(inVR); draw(); if (!live() && rig && rig.ac.state === 'running') { rig.ac.suspend().catch(() => {}); wasAc = true; } else wasAc = false; }
     else if (rig && wasAc) rig.ac.resume().catch(() => {});
     ctx.paused = paused;

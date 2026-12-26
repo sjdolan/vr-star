@@ -11,6 +11,7 @@
 //           The shell bursts near any enemy or at the end of its flight, hurting everything inside the blast.
 // The AI gunners on your corvette still use the heavy bolts (turrets.js). Numbers: CONFIG.turretGuns.
 // The destroyers' heavy triple turrets (any side, AI-crewed) fire these same flak shells: api.fireAI(...).
+// api.onShell(kind, pos, dir, inherit, dmg, owner) is told of every shell fired, api.show(...) launches one another player's machine fired (src/net/coop.js).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -57,7 +58,8 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
     return { kind, mesh: g, glow, halo, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1, phase: Math.random() * 6.28, trail: 0, owner: null };
   }
   // owner: null = yours; else the AI ship that fired it (its team is spared, everyone else, you included, can be hit)
-  function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity) {
+  function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity, shown = false) {
+    if (api.onShell && !shown) api.onShell(kind, pos, dir, inherit, dmg, owner);
     const s = free[kind].pop() || make(kind), C = spec(kind);
     s.mesh.position.copy(pos); s.prev.copy(pos);
     s.vel.copy(dir).multiplyScalar(C.speed).add(inherit);
@@ -105,6 +107,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   function explode(pos, dmg, owner = null, bomb = false) {
     const blast = bomb ? B.blast : F.blast;
     burst(pos, blast, bomb);
+    if (!dmg) return;   // (a picture of another player's shell: their machine sees to the damage)
     for (const t of victims(owner)) {
       if (spared(t, owner)) continue;
       const dist = distanceToShip(t, pos);
@@ -116,6 +119,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   }
   // A destroyer's heavy turret (AI): one flak shell from pos along dir, inheriting the ship's velocity.
   api.fireAI = (pos, dir, inherit, dmg, owner) => launch('flak', pos, dir, dmg, owner, inherit);
+  api.show = (kind, pos, dir, inherit, dmg, owner) => launch(kind, pos, dir, dmg, owner, inherit, true);
   // A Bass Drop's bomb (yours: owner null; an AI's: the ship). Dropped from pos along dir, inheriting the ship's velocity.
   api.fireBomb = (pos, dir, inherit, dmg, owner = null) => launch('bomb', pos, dir, dmg, owner, inherit);
 
@@ -175,7 +179,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
           if (rockU >= 0 && rockU < u) continue;
           if (flak) explode(closest, s.dmg, s.owner, bomb);
           else {
-            t.hit(s.dmg, closest, { source: ctx.player }); ctx.entities.emit('hit', { target: t, point: closest.clone() });
+            if (!s.owner) t.hit(s.dmg, closest, { source: ctx.player }); if (!s.owner) ctx.entities.emit('hit', { target: t, point: closest.clone() });
             if (ctx.sparks) ctx.sparks.burst(closest, FX.plasma.hitSparks, 50, plasmaCol, { size: 4, life: 0.9, drag: 2.5, hueJitter: 0.06 });
           }
           done = true; break;

@@ -13,6 +13,8 @@
 //   Places: four fighters, one corvette and one destroyer (CONFIG.run.fleet.slots). When a slot is full, a new ship replaces one in it.
 //   Any ship of yours that is shot down (by AI or under you) is LOST for the run.
 //
+//   Another player may fly one of your squad (src/net/campaign.js): run.mate() = that ship, wingman or loaner.
+//
 //   run.fleetExtras()   the pilots to add to a mission (run/missions.js missionSpec extras), in priority order
 //   ctx.teleport        the hook match.js calls when your ship dies: { active(), canJump(), jump(), arrived(tp) }
 // ---------------------------------------------------------------------------
@@ -108,6 +110,20 @@ export function createFleet(ctx, run) {
   };
   run.hasTeleporter = () => !!(D().relics || {}).teleporter;
   run.addWingman = (w) => { const d = D(); if (d.patch.length >= CONFIG.run.patch.max) return null; const e = enlist({ id: newId('w'), ...w }); d.patch.push(e); return e; };
+  // --- a second player in one of your ships (src/net/campaign.js sets run.party while they are connected) ---
+  // They fly fighters: no gunboat, corvette or destroyer.
+  run.matesCanFly = (ship) => { const C = CONFIG.classes.list[ship] || {}; return ship !== 'corvette' && !C.capital && !C.gunboat && !C.noGuns && !C.npcOnly && !C.aiOnly; };
+  const fit = (e) => !e.rest && run.matesCanFly(e.ship);
+  // Whom they fly: the one you connected them to, else a wingman of The Patch, else whoever there is; null = nobody (or no second player)
+  run.mate = () => { const d = D(); if (!run.party || !d) return null; const l = run.squad().filter(fit); return l.find((e) => e.id === d.mate) || l.find((e) => d.patch.includes(e)) || l[0] || null; };
+  run.setMate = (id) => { const e = run.squad().find((x) => x.id === id); if (!e || !fit(e)) return false; D().mate = id; run.save(); return true; };
+  run.tagOf = (e) => { const d = D(); return (d.fleet.includes(e) ? 'ship:' : d.loans.includes(e) ? 'loan:' : 'wing:') + e.id; };
+  // Nobody for them to fly: once a run, a wingman in a light fighter turns up. Returns the newcomer, or null.
+  run.welcomeMate = () => {
+    const d = D(); if (!run.party || !d || d.over || d.muster || run.mate() || (d.flags || {}).freeMate || run.squadFull()) return null;
+    const e = run.addWingman({ ...run.makePilot(Math.random), ship: 'kestrel', pilot: 'ace' }); if (!e) return null;
+    d.flags = { ...d.flags, freeMate: true }; run.save(); return e;
+  };
   // hull repairs (trader, dock, after a win) fix every ship you own
   run.repairFleet = (share) => { const d = D(); d.hullFrac = Math.min(1, d.hullFrac + share); for (const s of d.fleet) if (s.id !== d.flag) s.hull = Math.min(1, s.hull + share); syncFlag(); };
   run.fleetNeedsRepair = () => { const d = D(); return d.hullFrac < 0.999 || run.reserves().some((s) => s.hull < 0.999); };
@@ -161,6 +177,7 @@ export function createFleet(ctx, run) {
     for (const s of run.reserves()) { const f = fighterOf('ship:' + s.id); if (f && f.setHullFrac) f.setHullFrac(s.hull); }
   };
   // the ships you could still jump into: your own ships alive on the field, nearest first (one left in the hangar is out of reach)
+  const kept = (f) => (ctx.duel && ctx.duel.keeps ? ctx.duel.keeps(f) : 0);   // (the second player's ship, or the one kept for them, comes last)
   function candidates() {
     const m = run.mission, d = D();
     if (!m) return [];
@@ -171,15 +188,18 @@ export function createFleet(ctx, run) {
       if (!f || f.dead || f.out) continue;
       out.push({ s, f, dist: f.position.distanceTo(ctx.ship.position) });
     }
-    return out.sort((a, b) => a.dist - b.dist);
+    return out.sort((a, b) => (kept(a.f) - kept(b.f)) || a.dist - b.dist);
   }
   ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost) m.lost.add('ship:' + m.flag); });
   ctx.entities.on('shipOut', (e) => {
-    const m = run.mission, tag = e.ship && e.ship.runTag;
-    if (!run.inMission || !m || !m.lost || !tag) return;
+    run.shipLost(e.ship && e.ship.runTag);
+  });
+  run.shipLost = (tag) => {
+    const m = run.mission;
+    if (!run.inMission || !m || !m.lost || !tag || m.lost.has(tag)) return;
     m.lost.add(tag);
     if (tag.startsWith('ship:') && run.hasTeleporter() && !ctx.player.out) ctx.player.lives = Math.max(1, ctx.player.lives - 1);   // one ship fewer to jump into
-  });
+  };
   ctx.teleport = {
     active: () => !!(run.inMission && run.mission && run.mission.lost && run.hasTeleporter()),
     canJump: () => candidates().length > 0,
@@ -196,7 +216,7 @@ export function createFleet(ctx, run) {
       if (ctx.items) ctx.items.restore();             // (your old ship's upgrades come off, the new class goes on, then that ship's own upgrades)
       ctx.classes.apply(c.s.ship);
       if (ctx.items) ctx.items.apply(c.s.items);
-      return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull };
+      return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull, from: c.f };
     },
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
   };

@@ -231,7 +231,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   function openMenu(result) {
     const missionOver = !!(ctx.run && ctx.run.inMission);   // a campaign mission ended (or you quit it): the run screens take over
     // a finished skirmish comes back to its lobby with the result; anything else (quit, lesson over, leaving the campaign) to the title screen
-    game.state = ctx.duel && ctx.duel.on ? 'duel' : missionOver ? 'run' : skipTitle || (result && !lesson) ? 'menu' : 'title';
+    game.state = missionOver ? 'run' : ctx.duel && ctx.duel.on ? 'duel' : skipTitle || (result && !lesson) ? 'menu' : 'title';
     if (lesson) result = null;
     lesson = false;
     game.result = missionOver ? null : result;

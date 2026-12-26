@@ -241,8 +241,9 @@ export function createObjectives(ctx, { scene, ship }) {
         f.focusMul = ES.orderFocusMul; f.noRecall = !!f.focus;   // (its target may be far from you: do not bring it back)
       } else {
         f.focus = null; f.focusMul = 0;
-        f.guard = f.order === 'defend' && ward ? ward : ctx.player;
-        if (f.guard === ctx.player) { f.guardClose = true; f.wingSlot = wing++; } else f.noRecall = true;
+        const lead = (ctx.duel && ctx.duel.lead) || ctx.player;   // (flying in another player's campaign: they gave the order)
+        f.guard = f.order === 'defend' && ward ? ward : lead;
+        if (f.guard === lead) { f.guardClose = true; f.wingSlot = wing++; } else f.noRecall = true;
       }
     }
   }
@@ -283,7 +284,7 @@ export function createObjectives(ctx, { scene, ship }) {
   // ---------------- DUEL (elite ace) ----------------
   function startDuel() {
     const f = enemies().find((s) => s.kind === 'foe');
-    cur.name = ACE_NAMES[Math.floor(Math.random() * ACE_NAMES.length)];
+    cur.name = ACE_NAMES[(cur.spec.seed ?? Math.floor(Math.random() * 1000)) % ACE_NAMES.length];
     if (f && f.aceId) cur.name = cur.spec.aces[0].name;   // (one of the Descant: they have a name already)
     else if (f) { f.name = withMarker(`ACE ${cur.name}`, shipMarker(f.cls, f.faction)); }
     say(`ACE ${cur.name}`, '#ff9a3a', 4);

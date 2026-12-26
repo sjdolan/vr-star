@@ -205,6 +205,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     // A duel (src/net/duel.js): hold() after begin() keeps the song back; startSongAt(ms) lets go, with the first beat at that performance.now().
     hold() { held = true; },
     startSongAt(ms) { held = false; startAt = ms; },
+    // After a pause for two: put the song so many seconds later (or, below 0, earlier) to be on the other machine's beat again.
+    shift(secs) { if (!api.started) return; t0 += secs; if (music && ac) music.shift(secs); },
     // The state of the canopy (src/ship/canopyDamage.js): cracked glass muffles the music but not the beat; with the canopy gone the beat is all there is.
     canopy(level, open) {
       if (level === glass.level && open === glass.open) return;

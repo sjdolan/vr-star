@@ -964,6 +964,8 @@ export const CONFIG = {
     judgeSeconds: 0.6,      // after the last ship goes down, how long the host waits before calling it (both down in that time = a draw)
     ships: ['talon', 'kestrel'], livesDefault: 3,
     // Side by side against the AI (src/net/coop.js): the host's machine flies every AI ship
+    // Another player as a wingman in your campaign (src/net/campaign.js): they fly in these missions, the others are still yours alone
+    campaign: { missions: ['patrol', 'aceduel', 'skirmish', 'elite', 'bomber', 'strike'], pay: 0.5, picHz: 3, picWidth: 960, picQuality: 0.6, pointSeconds: 5, pauseMs: 150, offBeat: 0.02, syncMs: 400, lostPaused: 300 },   // pay = share of the usual credits per hit and kill (two of you earn them); pic* = the picture of your map they see; pauseMs = notice before both games stop; lostPaused = lostAfter while paused
     aiHz: 20,               // how often it sends the other player where they all are
     coop: { wingmen: 2, wingmenMax: 3, foes: 4, foesMin: 2, foesMax: 6, wings: ['kestrel', 'talon'], foes: ['talon', 'kestrel', 'talon'] },
   },
@@ -1159,7 +1161,7 @@ export const CONFIG = {
     // Missions grow with the squad you bring (run/missions.js): each pilot of yours counts `weight` points (1 if not listed), less the
     // wingmen the mission gives anyway. Every point brings `foes` more enemy fighters, and each of those adds `pay` credits to the win bonus.
     // At a boss with no room left for more ships, each missing one makes the boss `bossTough` tougher instead.
-    scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.4, pay: 35, bossTough: 0.08, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },
+    scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.4, pay: 35, bossTough: 0.08, duoFoes: 1, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },   // duoFoes: extra enemies when a second player comes along on a solo mission
     playerLives: 1,          // death ends the run (unless you carry the TELEPORTER and own another ship)
     allyLives: 2, enemyLives: 1,   // enemies get ONE life in standard missions (a mission can still set its own, e.g. the boss)
     repairAfterWin: 0.3,     // hull repaired after a win, as a share of max hull (stand-in until repair docks / traders exist)

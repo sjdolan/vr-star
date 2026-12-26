@@ -177,7 +177,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!m) {
         m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint });
         models[key] = m; root.add(m.root);
-        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, waitReady: isBig(cls) && !CONFIG.classes.list[cls].npcOnly, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg * f.guns; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
+        if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, waitReady: isBig(cls) && !CONFIG.classes.list[cls].npcOnly, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg * f.guns; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); if (f.onShot) f.onShot(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg * f.guns, f); } });
       }
       if (!m.lod && m.body && CONFIG.lod) { try { m.lod = createShipLod(m, E.hitRadius); } catch (e) { console.warn('ship LOD failed', cls, e); m.lod = null; } }
@@ -1588,6 +1588,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
   f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
   f.vanish = () => { f.active = false; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); tgt = null; f.target = null; if (turretSys) turretSys.reset(); };
+  f.slipAway = () => { f.vanish(); f.active = true; };   // (another player who has just lost their ship to you, without a bang: src/net/campaign.js)
   const impulseStep = new THREE.Vector3();
   function drive(dt) {
     f.vel.copy(fl.vel); f.nudge.copy(fl.nudge); f.speed = fl.speed; f.drift = fl.drift; f.realigning = fl.realigning;
