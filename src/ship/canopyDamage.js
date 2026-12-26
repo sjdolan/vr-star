@@ -207,6 +207,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
   }
   const playing = () => ctx.game && ctx.game.state === 'playing' && ctx.player && !ctx.player.spectator;
 
+  ctx.entities.on('seatTurned', () => { if (level > 0) refit(); });   // (Quest: your turret seat turns, and its glass with it)
   ctx.entities.on('playerHit', (e) => {
     const d = ctx.player.defenses, h = d.hullFraction, lost = hullWas - h; hullWas = h;
     if (!C.enabled || !e.hullHit || lost <= 0 || h <= 0 || open || !playing()) return;
