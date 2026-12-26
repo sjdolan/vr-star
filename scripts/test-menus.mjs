@@ -55,6 +55,8 @@ await look('duel-join', () => { for (const code of ['ArrowRight', 'Enter', 'Digi
 await look('duel-code', (c) => { c.duel.guest = false; c.duel.phase = 'calling'; c.duel.code = '4271'; c.duel.setup.mode = 'duel'; });
 await look('duel-coop', (c) => { c.duel.setup.mode = 'coop'; });
 await p.evaluate(() => { const c = window.__vrstar; c.duel.phase = 'off'; c.duel.code = null; c.openLobby(); });
+await look('settings', (c) => { c.openSettings(); });
+await p.evaluate(() => window.__vrstar.openLobby());
 await look('sound', (c) => { c.calibrate.open(); });
 await press('Escape');
 

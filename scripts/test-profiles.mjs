@@ -22,7 +22,7 @@ await ev(() => {
 });
 const mine = await st(); ok(mine.xp === 700 && mine.ships === 1 && mine.save && mine.mix === 1, 'PLAYER 1 has progress ' + J(mine));
 await wait(500); await p.screenshot({ path: out + '/title.png' });
-await key('ArrowRight', 'Enter'); s = await st(); ok(s.state === 'players' && s.sel === 'p1', 'the name on the title screen opens the players'); 
+await key('ArrowRight', 'ArrowDown', 'Enter'); s = await st(); ok(s.state === 'players' && s.sel === 'p1', 'the name on the title screen opens the players'); 
 
 // a new player starts from nothing; the settings of the device stay
 s = await press('new'); ok(s.page === 'name' && s.name === 'PLAYER 2', 'NEW PLAYER asks for a name');

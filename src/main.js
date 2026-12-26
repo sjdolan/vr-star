@@ -52,6 +52,7 @@ import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
 import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
+import { createSettingsScreen } from './ui/settingsScreen.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
 import { createRadio } from './radio/radio.js';
@@ -337,13 +338,14 @@ entities.add(createRunHud(ship, ctx));          // credits counter during a run 
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
+const settingsScreen = createSettingsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // look, VR detail, sound, difficulty (from the title screen)
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
 const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
 ctx.profiles = createProfiles(ctx);   // several players on one device, each with their own campaign
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
-const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -434,6 +436,7 @@ renderer.setAnimationLoop(() => {
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen
+  if (settingsScreen.update(dt, inVR)) inMenu = true;        // ...or its settings
   if (singleScreen.update(dt, inVR)) inMenu = true;          // ...or the single mission screen
   if (playersScreen.update(dt, inVR)) inMenu = true;         // ...or the players
   if (duelScreen.update(dt, inVR)) inMenu = true;            // ...or the duel screen
