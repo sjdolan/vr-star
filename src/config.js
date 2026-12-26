@@ -1536,9 +1536,13 @@ export const CONFIG = {
     },
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
-    haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)
-    padRumble: true,        // soft tick in the Xbox pad too
-    hapticStrength: 0.22,
+    haptics: true,          // tick in both Quest controllers on every beat (stronger on the bar line)
+    padRumble: true,        // tick in the Xbox pad too
+    // How hard and how long each tick is. quest = [strength 0..1, ms], in both hands; pad = [heavy motor, light motor, ms].
+    beatBuzz: { quest: [0.65, 45], pad: [0.45, 0.5, 90] },
+    barBuzz: { quest: [1, 70], pad: [0.8, 0.9, 130] },
+    // Your own shot, by timing grade: longer than a beat tick, so it still stands out (Quest: right hand).
+    shotBuzz: { perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
     // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and
     // put back afterwards, so the normal game is untouched. Slower ships and a wider gimbal give you time to
     // line up and fire on the pulse instead of chasing.
