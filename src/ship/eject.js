@@ -7,7 +7,7 @@
 //   ADRIFT        you hang in space in your seat, with CONFIG.eject.oxygen seconds of air, and the fight goes on. Nobody shoots at you. You can:
 //                   give up      the same as being shot down (a campaign mission: the TELEPORTER still works, otherwise the run is over)
 //                   wait         your side fights on; what happens after the fight is below (campaign only)
-//                   help me      the AI ship of yours that can be here first drops everything and comes. Once it is near: a fade to black, and you
+//                   help me      the AI ship of yours that can be here first drops everything and comes. It pulls up in front of you, then a fade to black, and you
 //                                fly it. Shot down on the way? Then the next one comes.
 //                 Out of air = the same as being shot down.
 //   WHO CAN COME  the campaign: a ship you OWN that the AI flies. A wingman's or a loaner's fighter has only the one seat, and somebody is in it.
@@ -29,6 +29,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { nearStation } from '../world/keepout.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
 import { handleParts, seatParts, fittingMat, HANDLE_AT } from './fittings.js';
 
@@ -112,7 +113,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
 
   // ---------------- out ----------------
-  // phase: null, 'bang' (the screen is going dark), 'out', 'boarding' (a ship is here: going dark again), 'gone' (dead or fetched home: the picture is dark or about to be)
+  // phase: null, 'bang' (the screen is going dark), 'out', 'pickup' (a ship is here and pulls up in front of you), 'boarding' (going dark again), 'gone' (dead or fetched home: the picture is dark or about to be)
   let phase = null, t = 0, air = 0, want = null, helper = null, toast = '', toastT = 0, sure = 0, aloneT = 0, yaw = 0, pitch = 0, snapped = true, sel = 0, beepAt = 0, pushT = 0;
   const wreck = new THREE.Vector3(), away = new THREE.Vector3(), contact = { normal: new THREE.Vector3(), depth: 0 };
   const inRun = () => !!(run() && run().inMission);
@@ -165,7 +166,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
   function call(f) {
     if (helper === f) return;
-    if (helper) { helper.rescue = false; helper.goto = null; }
+    if (helper) { helper.rescue = helper.docked = false; helper.goto = null; }
     helper = f;
     if (f) { f.rescue = true; f.goto = ship.position; f.relight(); }
   }
@@ -182,6 +183,56 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     }
     audio.select();
   }
+
+  // The last bit of its way: a curve from where it is to a spot in front of your eyes, where it ends up side-on to you.
+  const dock = { from: new THREE.Vector3(), v0: new THREE.Vector3(), to: new THREE.Vector3(), v1: new THREE.Vector3(), seat: new THREE.Vector3(), T: 1, off: 0, side: 1, roll: 0 };
+  const cp = new THREE.Vector3(), cv = new THREE.Vector3(), side = new THREE.Vector3(), ahead = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion();
+  function curve(u) {   // (cp = where it is at u = 0..1, cv = its velocity there: a cubic through both ends with the speeds it has there)
+    const a = u * u, b = a * u, T = dock.T;
+    cp.copy(dock.from).multiplyScalar(2 * b - 3 * a + 1).addScaledVector(dock.v0, (b - 2 * a + u) * T).addScaledVector(dock.to, 3 * a - 2 * b).addScaledVector(dock.v1, (b - a) * T);
+    cv.copy(dock.from).sub(dock.to).multiplyScalar(6 * (a - u) / T).addScaledVector(dock.v0, 3 * a - 4 * u + 1).addScaledVector(dock.v1, 3 * a - 2 * u);
+  }
+  // Is there a clear way? In front of you if it can be, or else a bit to the side. False = no: then it simply goes dark, as you are close enough.
+  function planPickup(f) {
+    const K = E.pickup, r = f.radius, gap = K.gap + K.perRadius * r, speed = Math.max(18, f.velocity.length());
+    camera.getWorldDirection(ahead); const down = clamp(ahead.y, -0.15, 0.4), az = Math.atan2(-ahead.x, -ahead.z);
+    dock.from.copy(f.position); dock.v0.copy(f.velocity); dock.seat.copy(ship.position);
+    const big = r > 12, half = r * (big ? 2.4 : 1.4), wide = r * 0.6;   // (half its length, half its width)
+    for (const far of [1, 1.5, 2.1]) for (const turn of [0, 20, -20, 45, -45, 75, -75]) {
+      const a = az + turn * DEG;
+      ahead.set(-Math.sin(a), down, -Math.cos(a)).normalize(); side.crossVectors(ahead, UP).normalize();
+      dock.to.copy(ship.position).addScaledVector(ahead, gap * far);
+      const first = v.copy(dock.to).sub(dock.from).dot(side) >= 0 ? 1 : -1;   // (it crosses your view the way it was going anyway)
+      for (const s of [first, -first]) {
+        dock.v1.copy(side).multiplyScalar(s * K.endSpeed); dock.side = s;
+        dock.T = clamp(1.5 * dock.from.distanceTo(dock.to) / speed, K.seconds[0], K.seconds[1]) * (big ? K.bigTime : 1);
+        let clear = true;
+        for (let i = 1; i <= 24 && clear; i++) {
+          curve(i / 24);
+          v.copy(cp).sub(ship.position); w.copy(cv).normalize(); v.addScaledVector(w, clamp(-v.dot(w), -half, half));   // (the part of it that is nearest to you)
+          clear = v.length() > wide + K.keepOff && !(ctx.solids && ctx.solids.blocked(cp, r)) && !nearStation(cp, r);
+        }
+        if (clear) { f.docked = true; f.relight(); dock.roll = 0; return true; }
+      }
+    }
+    return false;
+  }
+  function flyIn(dt) {
+    const f = helper, u = phase === 'boarding' ? 1 : Math.min(1, t / dock.T);
+    if (phase === 'boarding') dock.off += dt; else dock.off = Math.max(0, t - dock.T);
+    curve(u); if (dock.off > 0) { cp.addScaledVector(dock.v1, dock.off); cv.copy(dock.v1); }
+    f.position.copy(cp).add(v.copy(ship.position).sub(dock.seat));   // (you both drift)
+    f.velocity.copy(cv); f.vel.copy(cv); f.nudge.set(0, 0, 0); f.speed = cv.length();
+    // nose along the curve; it leans into the turn, and in the end a little towards you, so that you look into the cockpit
+    side.copy(cv); const level = Math.hypot(cv.x, cv.z) * 0.5; side.y = clamp(side.y, -level, level);   // (no steep dives in your face)
+    m4.lookAt(v.set(0, 0, 0), side, UP); qt.setFromRotationMatrix(m4);
+    w.set(0, 0, -1).applyQuaternion(f.quaternion); const turn = Math.atan2(w.z * cv.x - w.x * cv.z, w.x * cv.x + w.z * cv.z);   // (above zero: to the left)
+    const lean = u < 0.8 ? clamp(turn * 2.5, -0.7, 0.7) : -dock.side * 0.22;
+    dock.roll += (lean - dock.roll) * (1 - Math.exp(-3 * dt));
+    qt.multiply(q.setFromAxisAngle(v.set(0, 0, 1), dock.roll));
+    f.quaternion.slerp(qt, 1 - Math.exp(-6 * dt));
+  }
+  function dark() { phase = 'boarding'; t = 0; ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: E.boardSeconds }); }
 
   // You are in the ship that came for you.
   function board(f) {
@@ -223,7 +274,13 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     t += dt; toastT -= dt; sure = Math.max(0, sure - dt);
     if (phase === 'bang') { if (t >= E.darkSeconds) { settle(); phase = 'out'; ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds }); } return; }
     const over = ctx.match.over;
+    if (phase === 'pickup') {
+      if (over || !helper || helper.dead) { if (helper) helper.docked = false; phase = 'out'; }
+      else { flyIn(dt); if (t >= dock.T + E.pickup.showSeconds) dark(); }
+      return;
+    }
     if (phase === 'boarding') {
+      if (!over && helper && helper.docked) flyIn(dt);
       if (over || !helper || helper.dead) { phase = 'out'; if (!over) ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds }); }
       else if (t >= E.boardSeconds) board(helper);
       return;
@@ -255,7 +312,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       }
       if (helper) {
         helper.goto = ship.position;
-        if (helper.position.distanceTo(ship.position) < E.pickupRange + helper.radius) { phase = 'boarding'; t = 0; ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: E.boardSeconds }); }
+        if (helper.position.distanceTo(ship.position) < E.pickupRange + helper.radius * (helper.radius > 12 ? E.bigRange : 1)) { if (planPickup(helper)) { phase = 'pickup'; t = 0; } else dark(); }
       }
     }
   }
