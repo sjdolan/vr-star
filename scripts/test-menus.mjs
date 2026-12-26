@@ -62,7 +62,7 @@ await press('Escape');
 
 // the mixing deck, with each of its faders and buttons chosen
 await p.evaluate(() => window.__vrstar.openLobby());
-for (let i = 0; i < 13; i++) { const words = await look(`deck-${i}`, (c, i) => { if (!c.deck.isOpen) { c.deck.open(i % 2 ? 'campaign' : 'skirmish', () => {}); window.__step(10); } if (i > 7) c.mix.setPreset(c.deck.mode, 4); for (let k = 0; k < (i ? 1 : 0); k++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); window.__step(3); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' })); } window.__step(60); }, i); ok(words.includes('ACCURACY') && words.includes('MASTER'), `deck-${i} is the deck`); }
+for (let i = 0; i < 13; i++) { const words = await look(`deck-${i}`, (c, i) => { if (!c.deck.isOpen) { c.deck.open(i % 2 ? 'campaign' : 'skirmish', () => {}); window.__step(10); } if (i > 7) c.mix.setPreset(c.deck.mode, i > 10 ? 4 : i > 9 ? 2 : 6); for (let k = 0; k < (i ? 1 : 0); k++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); window.__step(3); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' })); } window.__step(60); }, i); ok(words.includes('ACCURACY') && words.includes('MASTER'), `deck-${i} is the deck`); }
 await press('Escape'); await p.evaluate(() => window.__vrstar.openLobby());
 
 await look('patchbay-new', (c) => { ['run', 'vault', 'career'].forEach((k) => localStorage.removeItem('vrstar.' + k)); c.openPatchbay(); });
