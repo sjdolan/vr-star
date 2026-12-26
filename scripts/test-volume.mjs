@@ -34,7 +34,7 @@ let r = await ev(() => {
 ok(r[6].levels === '123' && r[7].levels === '233' && r[11].levels === '233', 'Volume 7: a level better in the first two sectors only: ' + J(Object.values(r).map((x) => x.levels)));
 ok(r[7].stock === 4 && r[8].stock === 3 && Math.abs(r[8].price / r[7].price - 1.2) < 0.03 && r[11].stock === 3, 'Volume 8: 3 upgrades on the shelf, 20% dearer: ' + J([r[7].price, r[8].price]));
 ok(r[8].tempo === 1 && r[9].tempo === 1.08 && r[11].tempo === 1.08, 'Volume 9: the songs go 8% faster');
-ok(r[10].foes === r[9].foes + 2 && r[10].last === r[9].last + 30 && r[10].gun && !r[9].gun, 'Volume 10: one more boss wave, with a gunboat: ' + J([r[9], r[10]]));
+ok(r[10].foes === r[9].foes + 2 && r[10].last === r[9].last + 38 && r[10].gun && !r[9].gun, 'Volume 10: one more boss wave, with a gunboat: ' + J([r[9], r[10]]));
 ok(r[10].repair && !r[11].repair && r[10].aces < 60 && r[11].aces === 60, `Volume 11: no free repair, an ace in every elite hunt (${r[10].aces} of 60 before)`);
 r = await ev(() => { const { run, CONFIG } = window.__vrstar, d = window.__fresh(6); delete d.volume; run.save(); run.resume(); return { v: run.volume, same: run.sectorDef === CONFIG.run.sectors[0] }; });
 ok(r.v === 6 && r.same, 'a run saved before there were volumes is a normal one');
@@ -42,7 +42,7 @@ ok(r.v === 6 && r.same, 'a run saved before there were volumes is a normal one')
 await ev(() => { window.__fresh(11, 0); window.__vrstar.run.data.hullFrac = 0.5; window.__fly('boss', 5); }); await flying(); await until(() => window.__vrstar.rhythm.started);
 r = await ev(() => { const c = window.__vrstar; return { bpm: c.rhythm.track.bpm, spb: c.rhythm.spb, plain: c.rhythm.tracks[4].bpm }; });
 ok(r.bpm === Math.round(r.plain * 1.08) && Math.abs(r.spb - 60 / r.bpm) < 1e-6, 'the boss song really plays faster: ' + J(r));
-await ev(() => { const c = window.__vrstar; c.player.protect = 999; Object.assign(c.CONFIG.run.bossLaunch, { even: false, every: 1 }); c.objective.state.t = 119; });
+await ev(() => { const c = window.__vrstar; c.player.protect = 999; Object.assign(c.CONFIG.run.bossLaunch, { even: false, every: 1 }); c.objective.state.t = 133; });
 const came = await until(() => window.__vrstar.fighters.all.some((f) => f.active && !f.held && !f.dead && f.cls === 'hihat')); ok(came, 'the HI-HAT gunboat is launched after the boss\'s own waves');
 await ev(() => { const c = window.__vrstar; for (const f of c.fighters.all.filter((x) => x.active && !x.held && x.team !== c.player.team)) f.hit(1e6, f.position.clone(), { source: c.player }); }); await landed();
 r = await ev(() => { const { run } = window.__vrstar; return { out: run.last.outcome, repaired: run.last.repaired, news: run.last.fleet, found: run.codex.found, saved: JSON.parse(localStorage.getItem('vrstar.codex')).beaten }; });

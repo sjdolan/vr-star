@@ -138,10 +138,10 @@ await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
   await start('patrol', ['kestrel']); r = await eject(); e = await ending();
   ok(!r.rescuers.length && e.outcome === 'fail' && e.ship === 'kestrel' && !e.over, 'a solo mission: lost at once, a ship from home collects you', JSON.stringify(e));
 
-  await start('boss', ['kestrel*']); await eject(); await p.evaluate(() => { const c = __vrstar; for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); }); e = await ending();
-  ok(e.outcome === 'fail' && e.stays && !e.done, 'a lost boss fight: the boss is still there', JSON.stringify(e));
+  await start('boss', ['kestrel*', 'talon*']); await eject(); r = await p.evaluate(() => { const c = __vrstar; c.eject.choose('wait'); for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); for (let i = 0; i < 40 && !c.match.over && !c.fighters.all.some((f) => f.active && f.runTag && !f.out); i++) __step(60); return { over: c.match.over, t: c.objective.state && Math.round(c.objective.state.t), inn: c.fighters.all.filter((f) => f.active && f.runTag && !f.out).map((f) => f.name) }; });
+  ok(!r.over && r.inn.length >= 1, 'a boss fight, everybody down: your reserve comes in and fights on', JSON.stringify(r));
   await start('boss', ['kestrel*']); await eject();
-  r = await p.evaluate(() => { const c = __vrstar, own = c.objective.reserveDue; c.eject.choose('wait'); c.objective.reserveDue = () => true; for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); __step(240); const waits = !c.match.over; c.objective.reserveDue = own; __step(200); return { waits, then: !!c.match.over }; });
+  r = await p.evaluate(() => { const c = __vrstar, own = c.objective.reserveDue; c.eject.choose('wait'); c.objective.reserveDue = () => true; for (const f of c.fighters.all) if (f.active && f.team === c.player.team) __down(f); __step(240); const waits = !c.match.over; c.objective.reserveDue = () => false; __step(200); return { waits, then: !!c.match.over }; });
   ok(r.waits && r.then, 'a boss fight, nobody left, but a reserve ship on its way: the fight goes on', JSON.stringify(r)); await ending();
 
   await start('skirmish', ['kestrel*']); await eject(); await p.evaluate(() => { __vrstar.eject.choose('quit'); __vrstar.eject.choose('quit'); }); e = await ending();

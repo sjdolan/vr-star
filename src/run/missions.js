@@ -132,8 +132,9 @@ function growFoes(slots, M, joined, given, level, owner, max, mate) {
 //   A solo mission (M.solo: duels, races, mining) takes none.
 // mate = the tag of the ship another player flies in this mission (src/net/campaign.js), or null: that one comes along on a solo mission too,
 //   with CONFIG.run.scaling.duoFoes more enemies, and always gets slot 1.
+// rest = your pilots in reserve, the same way: at a boss they may join when ships on your side are shot down (run/objectives.js bossHelp).
 // aces = the Descant pilots who fly this one (run/people.js acesFor): they take the foes marked `ace`, first come first served.
-export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = [], mate = null) {
+export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = [], mate = null, rest = []) {
   const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = M.maxShips || R.maxShips;
   const owner = (sectorDef && sectorDef.faction) || null;
   const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
@@ -202,6 +203,9 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
       help.push({ group, ships: most, ...h });
     }
   }
+  // Your own reserve, waiting to take the place of ships you lose
+  const bench = M.boss ? rest : [];
+  for (const e of bench) slots.push({ on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true, hold: 'bench' });
   // The boss's reserve (CONFIG.run.bossLaunch): light fighters of its own that never change sides, launched when it is outnumbered (objectives.js bossLaunches)
   if (M.boss) {
     const x = factionShip('kestrel', owner);
@@ -216,6 +220,6 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   }
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;
   return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map, owner, track: kind === 'boss' && sectorDef ? sectorDef.bossTrack : null, level: foeLevel,
-    defectors, lateDefectors, dropped, helpers, help, alone, joined, benched, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
+    defectors, lateDefectors, dropped, helpers, help, alone, joined, benched, bench, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
     script: M.script ? { ...M.script, ...(quiet ? { waves: [{ group: 'first', at: quiet.seconds, from: quiet.from, msg: quiet.msg }, ...M.script.waves] } : {}), sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }
