@@ -442,7 +442,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
-      if (game.state === 'title' || game.state === 'single' || game.state === 'duel' || game.state === 'players' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
+      if (game.state === 'title' || game.state === 'single' || game.state === 'duel' || game.state === 'players' || game.state === 'settings' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
       if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;

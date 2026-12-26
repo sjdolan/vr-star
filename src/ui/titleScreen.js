@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// titleScreen.js - the first thing you see: the game's name, and CAMPAIGN / SKIRMISH / SINGLE MISSION / DUEL / TUTORIAL / CALIBRATE SOUND, and who is playing.
+// titleScreen.js - the first thing you see: the game's name, and CAMPAIGN / SKIRMISH / SINGLE MISSION / DUEL / TUTORIAL / CALIBRATE SOUND / SETTINGS, and who is playing.
 //
 //   ctx.game.state is 'title' while it is up. ctx.openTitle() shows it (from the lobby's button), and so does ctx.openMenu(null)
 //   (quitting to the menu, leaving the campaign map). A finished skirmish goes to its lobby instead, to show the result.
@@ -11,15 +11,16 @@ import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
 import { createTitleArt } from './titleArt.js';
 
-const W = 1280, H = 960, TILT = [-2, 1, -1.2, 0.8, 1, -0.8, 1.2];   // (degrees each caption box is turned)
+const W = 1280, H = 960, TILT = [-2, 1, -1.2, 0.8, 1, -0.8, -1, 1.2];   // (degrees each caption box is turned)
 
 export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch, game = ctx.game;
   const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   let sel = 0, key = '';
 
-  const ITEMS = ['campaign', 'skirmish', 'single', 'duel', 'tutorial', 'calibrate', 'player'];
-  const rect = (i) => (ITEMS[i] === 'player' ? { x: 880, y: 844, w: 350, h: 78 } : { x: 46 + i * 6, y: 444 + i * 81, w: 410, h: 72 });
+  const ITEMS = ['campaign', 'skirmish', 'single', 'duel', 'tutorial', 'calibrate', 'settings', 'player'];
+  const RIGHT = { settings: { x: 880, y: 752, w: 350, h: 78 }, player: { x: 880, y: 844, w: 350, h: 78 } };   // (the boxes on the right)
+  const rect = (i) => (RIGHT[ITEMS[i]] || { x: 46 + i * 6, y: 444 + i * 81, w: 410, h: 72 });
   const hit = (p) => ITEMS.findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
     ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
@@ -43,6 +44,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       single: ['SINGLE MISSION', 'Any mission, any fleet'],
       duel: ['TWO PLAYERS', 'Duel another player, or fight the AI together'],
       tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this'],
+      settings: ['SETTINGS', 'Look, sound, difficulty, VR detail'],
       player: [who, 'Playing now. Press to change player'],
       calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],
     };
@@ -57,6 +59,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     if (id === 'campaign') { P.mesh.visible = false; ctx.openPatchbay(); }
     else if (id === 'skirmish') { P.mesh.visible = false; ctx.openLobby(); }
     else if (id === 'single') { P.mesh.visible = false; ctx.openSingle(); }
+    else if (id === 'settings') { P.mesh.visible = false; ctx.openSettings(); }
     else if (id === 'player') { P.mesh.visible = false; ctx.openPlayers(); }
     else if (id === 'duel') { P.mesh.visible = false; ctx.openDuel(); }
     else if (id === 'tutorial') { P.mesh.visible = false; ctx.loadMission(CONFIG.tutorial.mission); }
@@ -73,7 +76,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       if (!on) return false;
       const inp = P.input(ctx.controls, inVR);
       if (inp.y) { sel = (sel + inp.y + ITEMS.length) % ITEMS.length; audio.select(); }
-      if (inp.x) { sel = ITEMS[sel] === 'player' ? 0 : ITEMS.indexOf('player'); audio.select(); }   // (the box on the right)
+      if (inp.x) { sel = RIGHT[ITEMS[sel]] ? 0 : ITEMS.indexOf('settings'); audio.select(); }   // (across to the boxes on the right, and back)
       if (inp.ok) { choose(); return true; }
       P.size(inVR); draw();
       return true;

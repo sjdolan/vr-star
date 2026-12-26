@@ -260,7 +260,7 @@ export function createDuel(ctx, { lasers, world }) {
     const quiet = (now() - heard) / 1000;
     if (quiet > (frozen ? N.campaign.lostPaused : N.lostAfter)) { lost('silent'); return; }
     if (api.role === 'owner') {
-      if (['title', 'menu', 'single', 'players', 'duel'].includes(ctx.game.state)) { api.leave(); return; }   // (you left your campaign)
+      if (['title', 'menu', 'single', 'players', 'settings', 'duel'].includes(ctx.game.state)) { api.leave(); return; }   // (you left your campaign)
       if (them) camp.update();
     }
     if (waiting && api.phase === 'lobby' && ctx.game.state === 'duel') { const s = waiting; waiting = null; begin(s); return; }

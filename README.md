@@ -35,7 +35,7 @@ Tuning is in `src/config.js` under `xr` (dead zones, throttle rate, the hold tim
 
 ## Rhythm mode (experimental)
 
-On the title screen, **SINGLE MISSION** flies any campaign mission straight away, in the sector and with the fleet you choose. It never changes your campaign. **TUTORIAL** teaches the basics in a few minutes and **CALIBRATE SOUND** measures how late your headphones play the beat (tap along to a click for 15 seconds; also in the pause menu).
+On the title screen, **SINGLE MISSION** flies any campaign mission straight away, in the sector and with the fleet you choose. It never changes your campaign. **TUTORIAL** teaches the basics in a few minutes and **CALIBRATE SOUND** measures how late your headphones play the beat (tap along to a click for 15 seconds; also in the pause menu). **SETTINGS** has the pause menu's settings, so you can set them before a flight: the look, VR detail, how hard the campaign and skirmish are (the mixing deck), sound calibration, the frame rate readout and the test renderer.
 
 In the skirmish lobby there is a **RHYTHM MODE** switch (key **R**, Xbox **Back**, or click / point at it). It is ON by default.
 
