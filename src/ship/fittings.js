@@ -4,6 +4,7 @@
 //
 //   stickParts()    { base, grip, lit }   grip + lit turn about (0,0,0) = the gimbal
 //   throttleParts() { base, baseLit, lever }   lever turns about (0,0,0) = the hinge
+//   mountParts(which) { shell, lit }   what the stick ('stick') or throttle ('throttle') stands on: a bracket that grows out of the dash
 //   seatParts(look) { shell, soft }       shell: bare geometry for the painted hull metal; look = SEAT_LOOKS key
 //   dashTrimParts() the lower dash
 //   pedalParts()    one pedal, hinged at (0,0,0)
@@ -87,6 +88,7 @@ export function stickParts() {
   for (const x of [-1, 1]) for (const z of [-1, 1]) B.cyl(0.007, 0.007, 0.008, METAL, x * 0.069, -0.028, z * 0.069);
   const boot = []; for (let i = 0; i <= 10; i++) boot.push(new THREE.Vector2(0.058 - i * 0.0042 + (i % 2 ? 0.006 : 0), -0.012 + i * 0.0075));   // bellows
   B.add(new THREE.LatheGeometry(boot, 14), RUBBER);
+  B.add(new THREE.SphereGeometry(0.03, 10, 3, 0, 2 * PI, 0, 0.9), DARK, 0, 0.04, 0);   // the ball it turns on, filling the top of the boot: the shaft leaves through it at any angle
   // the moving part: y = 0 is the gimbal
   G.cyl(0.0095, 0.012, 0.08, METAL, 0, 0.03, 0);
   G.cyl(0.019, 0.016, 0.014, DARK, 0, 0.055, 0);
@@ -134,6 +136,28 @@ export function throttleParts() {
   G.pad(0.012, 0.008, 0.012, 0.003, CYAN, -0.024, 0.166, 0.0265, 1.0, 0, 0);
   L.pad(0.02, 0.005, 0.008, 0.002, 0xffffff, 0.022, 0.181, -0.012); L.pad(0.02, 0.005, 0.008, 0.002, 0xffffff, -0.022, 0.181, -0.012);          // lit in boost
   return { base: B.done(), baseLit: S.done(), lever: G.done(), lit: L.done(), hinge: [0, -0.012, z0] };
+}
+
+// ---- THE MOUNTS: a faceted bracket out of the slope of the dash under each control, so neither hangs in the air ----
+// In the same space as the control's base. shell: bare geometry for the dash's own paint (it is merged into the dash); lit: a light line round its lip.
+// top: its flat top, just under the top of the control's base plate; w: half width; front: how far it reaches toward you; foot: where its underside meets the dash [y, z]
+const MOUNTS = {
+  stick: { top: -0.041, w: 0.105, front: 0.118, foot: [-0.195, 0.055] },
+  throttle: { top: -0.034, w: 0.084, front: 0.178, foot: [-0.195, 0.055] },
+};
+export function mountParts(which) {
+  const { top, w, front, foot: [fy, fz] } = MOUNTS[which], LIP = 0.034, CUT = 0.036, BACK = -0.17;   // BACK: well inside the dash
+  const ring = (y, hw, z, cut) => [[-hw, BACK], [-hw, z - cut], [-hw + cut, z], [hw - cut, z], [hw, z - cut], [hw, BACK]].map(([x, zz]) => V(x, y, zz));
+  const rows = [ring(top, w - 0.008, front - 0.008, CUT), ring(top - 0.008, w, front, CUT), ring(top - LIP, w, front, CUT), ring(fy, w * 0.72, fz, CUT * 0.5)], pts = [];
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < 5; i++) { const [a, b, c, d] = [rows[r][i], rows[r + 1][i], rows[r + 1][i + 1], rows[r][i + 1]]; pts.push(a, b, c, a, c, d); }
+  for (let i = 1; i < 5; i++) { pts.push(rows[0][0], rows[0][i], rows[0][i + 1]); pts.push(rows[3][0], rows[3][i + 1], rows[3][i]); }
+  const shell = new THREE.BufferGeometry().setFromPoints(pts); shell.computeVertexNormals();
+  const L = kit(), edge = rows[1];
+  for (let i = 0; i < 5; i++) {
+    const a = edge[i], b = edge[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+    L.add(new THREE.BoxGeometry(Math.hypot(dx, dz), 0.005, 0.004), AMBER, (a.x + b.x) / 2, top - 0.022, (a.z + b.z) / 2, 0, Math.atan2(-dz, dx), 0);
+  }
+  return { shell, lit: L.done() };
 }
 
 // ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions and the striped handle ----
@@ -206,7 +230,7 @@ export function dashTrimParts() {
   K.pad(0.24, 0.014, 0.075, 0.006, DARK, 0, -0.607, -0.505, a);
   for (let k = 0; k < 5; k++) { const u = (k - 2) * 0.0125; K.pad(0.2, 0.008, 0.005, 0.002, METAL, 0, -0.607 + u * Math.sin(a) + 0.009 * Math.cos(a), -0.505 - u * Math.cos(a) + 0.009 * Math.sin(a), a); }
   for (const s of [-1, 1]) {
-    K.cyl(0.018, 0.021, 0.02, GRIP, s * 0.152, -0.6, -0.505, a); K.pad(0.004, 0.004, 0.018, 0.0015, AMBER, s * 0.152, -0.588, -0.518, a);
+    K.cyl(0.018, 0.021, 0.02, GRIP, s * 0.142, -0.6, -0.505, a); K.pad(0.004, 0.004, 0.018, 0.0015, AMBER, s * 0.142, -0.588, -0.518, a);
     K.pad(0.3, 0.24, 0.05, 0.02, RUBBER, s * 0.4, -0.82, -0.44); for (const y of [-0.77, -0.82, -0.87]) K.pad(0.26, 0.012, 0.012, 0.004, DARK, s * 0.4, y, -0.413);
   }
   return K.done();

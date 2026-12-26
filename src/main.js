@@ -34,6 +34,7 @@ import { createCollisions } from './world/collisions.js';
 import { createHud } from './ship/hud.js';
 import { createStatusArcs } from './ship/statusArcs.js';
 import { createThrottleArc } from './ship/throttleArc.js';
+import { createSpeedArc } from './ship/speedArc.js';
 import { createExplosions } from './effects/explosions.js';
 import { createComicHits } from './effects/comicHits.js';
 import { createSparks } from './effects/sparks.js';
@@ -220,14 +221,16 @@ entities.add(world.planetEntity);               // the big planet (or ice giant,
 entities.add(createHud(view, entities));
 entities.add(createStatusArcs(view));           // your shield and hull beside the crosshair
 entities.add(createThrottleArc(view));          // where the throttle is set, outside the shield arc
+entities.add(createSpeedArc(view));             // your real speed, outside the hull arc, with arrows where full turning starts
 const targeting = createTargeting(ship, view);
 ctx.targeting = targeting;
 entities.add(targeting);
 entities.on('fire', (e) => {
   if (e && e.heavy) { // rhythm mode's heavy shot
     audio.heavyLaser(e.grade);
-    xrInput.pulse('right', e.perfect ? 0.9 : e.grade === 'fair' ? 0.4 : 0.6, 70);
-    desktopInput.rumble(e.perfect ? 0.6 : 0.4, 0.4, 90);
+    const B = CONFIG.rhythm.shotBuzz, b = e.perfect ? B.perfect : B[e.grade] || B.good;
+    xrInput.pulse('right', ...b.quest);
+    desktopInput.rumble(...b.pad);
     return;
   }
   audio.laser();
