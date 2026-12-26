@@ -4,7 +4,7 @@
 //
 //   LIST     the ship you fly, your other ships, fighters on loan, The Patch: in the order they get a place in a mission
 //   ORDERS   for any ship the AI flies: no orders / attack objective / defend objective / stay with me (run/fleet.js ORDERS)
-//   BOTTOM   fly this ship, other ships fly with you or stay home, upgrades (the ship overview), back to the map
+//   BOTTOM   fly this ship, other ships fly with you or stay home, upgrades (the ship overview), back to the map or the mission's cover
 //
 //   Up / down pick a ship (or move between the rows on the right), right goes into its orders, left comes back to the list.
 //   api: reset() draw() move(dx, dy) ok() click(p) hover(p), get key (changes when it needs drawing again)
@@ -24,7 +24,7 @@ import { COCKPIT_PALETTE_NAMES, cockpitPaletteName, setCockpitPalette } from '..
 const COCKPIT_SHORT = { default: 'GREEN', sand: 'SAND', arctic: 'ARCTIC', teal: 'TEAL', lilac: 'LILAC', gold: 'GOLD' };
 const COCKPIT_COL = { default: '#7fa08c', sand: '#e0c890', arctic: '#9cc4e8', teal: '#5fd8c8', lilac: '#b8a0e8', gold: '#ffd34a' };
 
-export function createHangar({ ctx, run, ui, act }) {
+export function createHangar({ ctx, run, ui, act, backLabel }) {
   const { g, W, S, text, button, rrect, wrap, inR } = ui, R = CONFIG.run;
   const pictures = createShipPictures(ctx, PIC.w, PIC.h);
   let picked = null, focus = { row: 'list', i: 0 }, hovered = null;   // picked = the id of the ship shown; focus = where the cursor is
@@ -52,7 +52,7 @@ export function createHangar({ ctx, run, ui, act }) {
     if (run.party && !c.flag && c.badge === 'FLIES WITH YOU' && run.matesCanFly(c.ship)) bottom.push({ do: () => run.setMate(c.id), label: mate && mate.id === c.id ? 'PLAYER 2 FLIES IT' : 'CONNECT PLAYER 2', col: '#ff8af0' });
     const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
     bottom.push({ do: () => setCockpitPalette(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${COCKPIT_SHORT[cur]}`, col: COCKPIT_COL[cur] },
-      { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: 'BACK TO MAP', col: '#7fb6d6' });
+      { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: backLabel(), col: '#7fb6d6' });
     const w = (W - 80 - (bottom.length - 1) * 16) / bottom.length;
     bottom.forEach((b, i) => { b.rect = { x: 40 + i * (w + 16), y: 824, w, h: 68 }; });
     return { orders, bottom };
@@ -172,7 +172,7 @@ export function createHangar({ ctx, run, ui, act }) {
       S.panel(24, 132, W - 48, 680, '#b59bff');
       drawList(list, c); drawShip(c); drawOrders(c, r.orders);
       r.bottom.forEach((b, i) => button(b.rect, b.label, b.col, isOn('bottom', i), 23));
-      S.note('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: map   |   or click / point + trigger', W / 2, 922, 17);
+      S.note('Up / down: ship   |   Right: its orders   |   Enter / A: choose   |   Esc / B: back   |   or click / point + trigger', W / 2, 922, 17);
     },
     // the cursor: dx, dy = -1, 0 or 1
     move(dx, dy) {
