@@ -293,7 +293,7 @@ export function addHandModels(grips) {
     const top = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), knob);
     top.position.z = -0.065;
     g.add(handle, top);
-    grip.add(g);
+    grip.add(g); grip.userData.hand = g;   // (main.js hides it while it holds the stick or the throttle)
   }
 }
 

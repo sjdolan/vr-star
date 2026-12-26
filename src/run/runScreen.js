@@ -824,13 +824,13 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       lastNavY = navY;
       if (armed && c.menuA && !lastA) ok();
       lastA = !!c.menuA;
-      const backBtn = c.pauseToggle || (q ? q.b : c.driftToggle);
+      const backBtn = c.menuEsc || (q ? q.b : c.menuB);
       if (armed && backBtn && !lastBack) back();
       lastBack = !!backBtn;
-      const shipKey = q ? q.x : c.helpToggle;   // H / pad Back / Quest X: the ship overview
+      const shipKey = q ? q.x : c.menuHelp;   // H / pad Back / Quest X: the ship overview
       if (armed && shipKey && !lastShip && (mode === 'map' || mode === 'ship' || mode === 'hangar')) { tick(); show(mode === 'map' ? 'hangar' : 'map'); lastShip = true; return true; }
       lastShip = !!shipKey;
-      const mixKey = q ? q.y : c.weaponSwap || c.targetNext;   // X / pad Y / Quest Y: the mixing deck
+      const mixKey = q ? q.y : c.weaponSwap || c.menuY;   // X / pad Y / Quest Y: the mixing deck
       if (armed && mixKey && !lastMix && mode === 'map' && !hint && !guest) { lastMix = true; openDeck(); return true; }
       lastMix = !!mixKey;
       if (game.state !== 'run') return false;   // (a button just took us away)

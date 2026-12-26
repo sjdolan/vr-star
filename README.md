@@ -29,6 +29,21 @@ Tip: bookmark the page so you can open it again quickly.
 
 In a turret, point the right controller to aim.
 
+Every button can be changed under **SETTINGS > CONTROLS** (also in the pause menu), with a page for the Quest and one for the Xbox pad (`src/input/bindings.js`, `src/ui/controlsScreen.js`). Menus always keep their buttons.
+
+### Hands-on flying (off by default)
+
+Switch it on under **CONTROLS > QUEST**. You then fly by holding the cockpit's own stick and throttle (`src/input/grab.js`, tuning in `CONFIG.xr.handsOn`):
+
+| Control | What it does |
+| --- | --- |
+| **Right trigger**, hand at the stick | Hold on. Tilt or move your hand: back = nose up, sideways = turn. Let go and it centres |
+| **Left trigger**, hand at the throttle | Hold on. Push = faster, pull = slower, past the click at zero = reverse. It stays where you leave it |
+| **Left thumbstick** | Thrusters: slide left / right / up / down |
+| **Grips** | Roll left / right |
+| **A** | Fire |
+| **B** / **X** / **Y** | Next target / boost (hold) / drift |
+
 Menus (lobby and pause) work like the Xbox pad: either thumbstick moves, **A** or the **right trigger** clicks, **B** team, **Y** ship, **X** AI personality, right stick click pilot on / off, grips presets, left stick click map. You can also **point the right controller** at the panel and pull the trigger, like a mouse.
 
 Tuning is in `src/config.js` under `xr` (dead zones, throttle rate, the hold time for the seat change).

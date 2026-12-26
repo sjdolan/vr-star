@@ -18,6 +18,7 @@
 // The screen is a flat panel floating in front of your eyes (a child of the ship, drawn on top of everything).
 // Emits: menuOpen, launch.
 // ---------------------------------------------------------------------------
+import { bindings } from '../input/bindings.js';
 import * as THREE from 'three';
 import { CONFIG, factionOf, baseClass } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
@@ -29,6 +30,19 @@ import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
+// The controls summary at the foot of the page, as they are set now (CONTROLS in the settings).
+function padHelp() {
+  const k = (a) => bindings.short('pad', a).replace(/ STICK CLICK/g, '-click').replace(/D-PAD /g, 'D-'), sw = bindings.option('pad', 'swap'), std = bindings.sources('pad', 'slideU')[0] === 'up' && bindings.sources('pad', 'slideL')[0] === 'left';
+  return [`${sw ? 'L' : 'R'} stick steer    ${sw ? 'R' : 'L'} stick throttle / roll`, `${k('fire')} fire    ${k('boost')} boost    ${k('drift')} drift    ${k('target')} target`,
+    `${std ? 'D-pad' : ['slideU', 'slideD', 'slideL', 'slideR'].map(k).join(' ')} thrusters    ${k('rollL')} / ${k('rollR')} roll`, `Big ships: ${k('seat')} = next seat    ${k('pause')} = pause`];
+}
+function questHelp() {
+  const id = bindings.vr, sw = bindings.option(id, 'swap'), k = (a) => bindings.short(id, a).replace('TRIGGER', 'trigger').replace(' STICK CLICK', '-click').replace('GRIP', 'grip');
+  const last = `${k('pause')} pause    ${k('weapon')} turret gun (hold = seat)`, fire = `${k('fire')} fire    ${k('boost')} boost    ${k('target')} target    ${k('drift')} drift`;
+  if (id === 'hands') return ['Hold the triggers: grip the stick and the throttle', fire, `${sw ? 'R' : 'L'} stick thrusters    ${k('rollL')} / ${k('rollR')} roll`, last];
+  return [`${sw ? 'L' : 'R'} stick steer    ${sw ? 'R' : 'L'} stick throttle / roll`, fire, `${k('slideU')} / ${k('slideD')} slide up / down    ${k('slideL')} / ${k('slideR')} left / right`, last];
+}
 
 export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, match, onLaunch }) {
   const L = CONFIG.launch, LB = CONFIG.lobby, MC = CONFIG.match;
@@ -207,8 +221,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     // controls summary
     const cols = [
       ['KEYBOARD', ['W / S throttle, below 0 = reverse    Arrows steer', 'Q / E roll    F or Ctrl fire    Space boost', 'I K J L thrusters    V drift    T target', 'Big ships: 1-7 or Tab = seats    Esc = pause']],
-      ['XBOX PAD', ['R stick steer    L stick throttle / roll', 'RT fire    A boost / CLICK    B drift / TEAM    Y target / SHIP', 'D-pad thrusters    LB / RB roll', 'Big ships: R stick click = next seat    Start = pause']],
-      ['QUEST', ['R stick steer    L stick throttle / roll', 'RT fire    LT boost    A target    B drift', 'Y / X slide up / down    grips slide left / right', 'Clicks: R pause, L weapon (hold = seat), both recentre']],
+      ['XBOX PAD', padHelp()],
+      [bindings.handsOn ? 'QUEST: HANDS-ON FLYING' : 'QUEST', questHelp()],
     ];
     const cw = (W - 80) / 3, top = 834;
     cols.forEach(([head, lines], i) => {
@@ -464,17 +478,17 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
       if (pre && pre !== lastPre) setPreset(presetKeys.indexOf(preset || presetKeys[0]) + pre);
       lastPre = pre;
       // Xbox and Quest alike: A (Quest: or right trigger) clicks, B picks the team, Y picks the ship, X the AI personality.
-      const teamBtn = q ? q.b : c.driftToggle, shipBtn = q ? q.y : c.targetNext;
+      const teamBtn = q ? q.b : c.menuB, shipBtn = q ? q.y : c.menuY;
       if (teamBtn && !lastTarget) cycleTeam(cursor);
       lastTarget = !!teamBtn;
       if (shipBtn && !lastDrift) cycleShip(cursor);
       lastDrift = !!shipBtn;
-      const pilotBtn = q ? q.x : (!inVR && c.fire);
+      const pilotBtn = q ? q.x : c.menuX;
       if (pilotBtn && !lastPilotBtn) cyclePilot(cursor);                 // Xbox / Quest X: AI personality
       lastPilotBtn = !!pilotBtn;
-      if (c.helpToggle && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
-      lastHelp = !!c.helpToggle;
-      const onBtn = q ? q.rs : c.seatCycle;
+      if (c.menuHelp && !lastHelp) setRhythm(!game.rhythm);             // Xbox Back
+      lastHelp = !!c.menuHelp;
+      const onBtn = q ? q.rs : c.menuSeat;
       if (onBtn && !lastSeat) toggleOn(cursor);                          // right stick click (Xbox and Quest): pilot on / off
       lastSeat = !!onBtn;
       // Launch: Quest trigger, or keyboard / mouse. On the Xbox pad A is a CLICK: on LAUNCH it launches, on a pilot card it changes that pilot's ship (or adds the pilot).

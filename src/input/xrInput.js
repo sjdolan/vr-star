@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // xrInput.js - turns Quest controllers into the shared `controls` object.
 //
-// Stephen's layout (22 Dec), all tuning in CONFIG.xr:
+// The normal layout (Stephen's, 22 Dec; tuning in CONFIG.xr). Every button can be changed on the CONTROLS screen (bindings.js):
 //   RIGHT stick       pitch (push forward = nose down) and yaw
 //   LEFT stick        left / right = roll, up / down = throttle up / down
 //   GRIPS             thrusters: left grip slides left, right grip slides right (analogue: squeeze harder = stronger)
@@ -11,6 +11,10 @@
 //   LEFT stick click  turret weapon swap; HOLD it (CONFIG.xr.holdSeconds) = next seat (big ships)
 //   RIGHT stick click pause          BOTH stick clicks together = recentre your view
 //   (stick clicks act when you let go, so a two-stick click never also pauses / swaps)
+//
+// HANDS-ON FLYING (off by default, CONTROLS screen): hold a TRIGGER to take hold of the cockpit's stick / throttle and fly with those (grab.js).
+//   LEFT stick thrusters   GRIPS roll   A fire   B next target   X boost   Y drift   stick clicks as above
+//   In a turret there is nothing to hold: the right trigger fires there too.
 //
 // Menus (lobby, pause) work like the Xbox pad, plus pointing: see launchScreen.js, pauseMenu.js and vrPointer.js.
 // The raw buttons are also passed on in controls.xr = { a, b, x, y, ls, rs, lt, rt, lg, rg } for the menus.
@@ -22,6 +26,8 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { stepThrottle } from './throttle.js';
+import { bindings } from './bindings.js';
+import { createGrab } from './grab.js';
 
 // Dead zone + response curve for a value already scaled to -1..1.
 export function shapeAxis(v, deadZone, curve) {
@@ -67,6 +73,12 @@ export function createXRInput(xr, rig) {
     c.userData.inputSource && c.userData.inputSource.handedness === hand);
   const padOf = (hand) => { const c = byHand(hand); return c ? c.userData.inputSource.gamepad : null; };
 
+  // the hands themselves (not where they point), for taking hold of things
+  const gripSpaces = [0, 1].map((i) => (xr.getControllerGrip ? xr.getControllerGrip(i) : null));
+  const spaceOf = (hand) => { const c = byHand(hand); return c ? gripSpaces[controllers.indexOf(c)] : null; };
+  const grab = createGrab({ pulse, spaceOf, shape: shapeAxis });
+
+  let tap = null;     // the turret gun button being pressed right now: let go = swap, held = next seat
   let chord = null;   // the stick clicks being pressed right now (see update)
   const raw = { a: false, b: false, x: false, y: false, ls: false, rs: false, lt: false, rt: false, lg: 0, rg: 0 };
 
@@ -74,7 +86,6 @@ export function createXRInput(xr, rig) {
     const lp = padOf('left'), rp = padOf('right');
     const ls = readStick(lp), rs = readStick(rp);
     const thumb = (v) => shapeAxis(v, cfg.thumbDeadZone, cfg.thumbCurve);
-    const grip = (v) => shapeAxis(v, cfg.gripDeadZone, cfg.gripCurve);
 
     raw.a = readButton(rp, 4); raw.b = readButton(rp, 5);
     raw.x = readButton(lp, 4); raw.y = readButton(lp, 5);
@@ -85,32 +96,55 @@ export function createXRInput(xr, rig) {
     controls.vr = true;
 
     // --- flight ---
-    controls.pitch = thumb(rs.y) * (cfg.invertThumbPitch ? -1 : 1);   // push forward (y < 0) = nose down
-    controls.yaw = thumb(rs.x);
-    controls.roll = thumb(ls.x);
-    controls.boost = raw.lt;
-    controls.fire = raw.rt;
-    controls.thrustX = Math.max(-1, Math.min(1, grip(raw.rg) - grip(raw.lg)));
-    controls.thrustY = (raw.y ? 1 : 0) - (raw.x ? 1 : 0);   // Y = up, X = down
-    controls.thrustZ = 0;
-    const thr = thumb(-ls.y);   // left stick forward = more
-    stepThrottle(controls, thr * cfg.throttleRate, dt);   // below zero = reverse
-    controls.targetNext = raw.a;
-    controls.driftToggle = raw.b;
-    // stick clicks: decided on release (or when the left one has been held long enough)
-    controls.weaponSwap = false; controls.pauseToggle = false; controls.seatCycle = false;
-    if (raw.ls || raw.rs) {
-      if (!chord) chord = { l: false, r: false, t: 0, done: false };
-      chord.l = chord.l || raw.ls; chord.r = chord.r || raw.rs; chord.t += dt;
-      if (!chord.done && chord.l && !chord.r && raw.ls && chord.t >= cfg.holdSeconds) { controls.seatCycle = true; chord.done = true; }
-    } else if (chord) {
-      if (!chord.done) {
-        if (chord.l && chord.r) controls.recenterSeat = true;
-        else if (chord.l) controls.weaponSwap = true;
-        else controls.pauseToggle = true;
-      }
+    const id = bindings.vr, hands = id === 'hands';
+    const swap = bindings.option(id, 'swap'), invert = bindings.option(id, 'invert') !== cfg.invertThumbPitch;
+    const gripDead = hands ? cfg.handsOn.gripDeadZone : cfg.gripDeadZone;   // (a hand closed round a stick squeezes the grip a little)
+    // stick clicks act when you let go, so both together (= recentre) never also do what each one does
+    const clicked = { ls: false, rs: false };
+    let recentred = false;
+    if (raw.ls || raw.rs) { if (!chord) chord = { ls: false, rs: false }; chord.ls = chord.ls || raw.ls; chord.rs = chord.rs || raw.rs; }
+    else if (chord) {
+      if (chord.ls && chord.rs) { controls.recenterSeat = true; recentred = true; } else clicked[chord.ls ? 'ls' : 'rs'] = true;
       chord = null;
     }
+    const down = (action) => bindings.sources(id, action).some((b) => (b === 'lg' || b === 'rg' ? raw[b] > 0.5 : raw[b]));      // held
+    const press = (action) => bindings.sources(id, action).some((b) => (b in clicked ? clicked[b] : b === 'lg' || b === 'rg' ? raw[b] > 0.5 : raw[b]));
+    const amount = (action) => Math.max(0, ...bindings.sources(id, action).map((b) => (b === 'lg' || b === 'rg' ? shapeAxis(raw[b], gripDead, cfg.gripCurve) : raw[b] ? 1 : 0)));   // 0 .. 1: a grip squeezed harder = more
+
+    if (hands) {
+      const slide = swap ? rs : ls;
+      grab.update(controls, { left: raw.lt, right: raw.rt }, invert);
+      controls.throttleHold = null;
+      controls.roll = amount('rollR') - amount('rollL');
+      controls.thrustX = thumb(slide.x);
+      controls.thrustY = thumb(-slide.y);   // forward = up
+    } else {
+      const steer = swap ? ls : rs, other = swap ? rs : ls;
+      grab.release();
+      controls.pitch = thumb(steer.y) * (invert ? -1 : 1);   // push forward (y < 0) = nose down
+      controls.yaw = thumb(steer.x);
+      controls.roll = thumb(other.x);
+      controls.thrustX = amount('slideR') - amount('slideL');
+      controls.thrustY = amount('slideU') - amount('slideD');
+      stepThrottle(controls, thumb(-other.y) * cfg.throttleRate, dt);   // forward = more, below zero = reverse
+    }
+    controls.handsOn = hands;
+    controls.thrustZ = 0;
+    controls.boost = down('boost');
+    controls.fire = down('fire') || (hands && !!grab.cockpit && grab.cockpit.gunner() && raw.rt);
+    controls.targetNext = press('target');
+    controls.driftToggle = press('drift');
+    controls.pauseToggle = press('pause');
+    controls.menuEsc = clicked.rs;                                                          // menus: back, besides B
+    controls.pauseClose = clicked.rs || (controls.pauseToggle && !raw.a && !raw.rt);   // pause menu: resume (A and the right trigger choose there, whatever they do in flight)
+    // one button, two jobs: a short press swaps the turret's gun, holding it changes seat
+    controls.weaponSwap = false; controls.seatCycle = false;
+    if (down('weapon')) {
+      if (!tap) tap = { t: 0, done: false };
+      tap.t += dt;
+      if (chord && chord.ls && chord.rs) tap.done = true;   // (both sticks: that was a recentre)
+      if (!tap.done && tap.t >= cfg.holdSeconds) { controls.seatCycle = true; tap.done = true; }
+    } else if (tap) { if (!tap.done && !recentred) controls.weaponSwap = true; tap = null; }
 
     // --- menus (Xbox-style: either stick moves, A or the right trigger clicks) ---
     const pick = (p, q) => (Math.abs(p) >= Math.abs(q) ? p : q);
@@ -138,6 +172,8 @@ export function createXRInput(xr, rig) {
     controllers,
     pulse,
     byHand,
+    grab, spaceOf,
+    grips: gripSpaces,
     // Where the right controller points, in ship space. False if there is no right controller.
     pointer(out) {
       const c = byHand('right');

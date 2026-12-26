@@ -13,6 +13,7 @@
 // Numbers in CONFIG.calibrate; the sums are tapOffset() below (tested in scripts/test-calibrate.mjs).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { bindings, pressWords } from '../input/bindings.js';
 import { createMenuPanel } from './menuPanel.js';
 import { fontsReady } from './comic.js';
 import { tapOffset } from '../rhythm/judge.js';
@@ -81,7 +82,7 @@ export function createCalibrate({ ship, camera, element, ctx, audio }) {
     P.S.page('sound'); P.S.heading('SOUND TIMING', W / 2, 72, 88);
     P.S.panel(50, 130, W - 100, phase === 'tap' ? 420 : 208, '#ff6fc4');
     const say = (lines, px = 32) => lines.forEach((ln, i) => text(ln, W / 2, 178 + i * 48, px, '#d6ecfa', 'center', 'normal'));
-    const trigger = ctx.controls.vr ? 'Pull the right trigger' : 'Press F or the pad\'s right trigger';
+    const trigger = ctx.controls.vr ? pressWords(bindings.vr, 'fire') : `Press F or the pad's ${bindings.say('pad', 'fire')}`;
     if (phase === 'intro') {
       say(['Headphones can play sound a little late.', `${trigger} along with a steady click,`, `for about ${Math.round((C.leadIn + C.clicks) * C.interval)} seconds, and the game will allow for it.`]);
     } else if (phase === 'wait') say(['Starting the click...']);
@@ -110,7 +111,7 @@ export function createCalibrate({ ship, camera, element, ctx, audio }) {
       const inp = P.input(controls, inVR);
       if (listening()) {
         const fire = !!controls.fire, tap = fire && !lastFire; lastFire = fire;
-        if (inp.back) { closeAudio(); go('intro'); }
+        if (inp.back && !fire) { closeAudio(); go('intro'); }   // (you may fire with B)
         else if (phase === 'wait') {
           waited += dt;
           if (ac.state === 'running') { schedule(); phase = 'tap'; key = ''; }

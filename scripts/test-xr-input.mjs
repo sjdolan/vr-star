@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createXRInput } from '../src/input/xrInput.js';
 import { CONFIG } from '../src/config.js';
+import { bindings } from '../src/input/bindings.js';
 
 let failures = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!ok) failures++; };
@@ -10,7 +11,7 @@ const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  
 function fakeGamepad() {
   return { axes: [0, 0, 0, 0], buttons: [{ pressed: false, value: 0 }, { pressed: false, value: 0 }] };
 }
-const fakeXR = { pads: [new THREE.Group(), new THREE.Group()], getController(i) { return this.pads[i]; } };
+const fakeXR = { pads: [new THREE.Group(), new THREE.Group()], getController(i) { return this.pads[i]; }, hands: [new THREE.Group(), new THREE.Group()], getControllerGrip(i) { return this.hands[i]; } };
 const rig = new THREE.Group();
 const input = createXRInput(fakeXR, rig);
 const controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, targetNext: false, recenterSeat: false };
@@ -99,6 +100,48 @@ check('both stick clicks = recentre only', click([lp, rp]) === 'recenterSeat', c
 check('hold left stick click = next seat only', click([lp], 45) === 'seatCycle');
 input.pulse('right', 0.5, 20); // must not crash even with no haptics
 check('haptic pulse without actuator: no crash', true);
+
+// --- the CONTROLS screen's layouts (bindings.js) ---
+const step = (n = 1) => { for (let i = 0; i < n; i++) input.update(controls, 1 / 60); };
+let moved = bindings.set('quest', 'fire', 'a');
+check('fire on A: next target gets the right trigger', moved === 'target' && bindings.sources('quest', 'target')[0] === 'rt');
+btn(rp, 4, true); step(); check('A fires, and still clicks in the menus', controls.fire && !controls.targetNext && controls.menuA);
+btn(rp, 4, false); btn(rp, 0, true); step(); check('the right trigger picks a target', controls.targetNext && !controls.fire);
+btn(rp, 0, false); step();
+bindings.set('quest', 'boost', 'rs'); btn(rp, 3, true); step(); check('boost on a stick click holds', controls.boost && !controls.pauseToggle); btn(rp, 3, false); step();
+bindings.reset('quest'); check('back to normal', bindings.isStandard('quest') && bindings.sources('quest', 'fire')[0] === 'rt');
+bindings.toggle('quest', 'swap'); lp.axes[2] = 1; step(); check('sticks swapped: the left one steers', controls.yaw > 0.9 && controls.roll === 0); lp.axes[2] = 0; bindings.toggle('quest', 'swap');
+bindings.toggle('quest', 'invert'); rp.axes[3] = -1; step(); check('reversed: push = nose up', controls.pitch > 0.9); rp.axes[3] = 0; bindings.toggle('quest', 'invert');
+
+// --- hands-on flying (grab.js) ---
+const [LH, RH] = fakeXR.hands, H = CONFIG.xr.handsOn, spots = { stick: new THREE.Vector3(0.28, -0.34, -0.5), throttle: new THREE.Vector3(-0.28, -0.35, -0.5) };
+let seated = true;
+input.grab.cockpit = { active: () => seated, gunner: () => !seated, handle: (n, out) => out.copy(spots[n]), toShip: (v) => v };
+bindings.handsOn = true; controls.throttle = 0.5; controls.throttleHold = null;
+RH.position.copy(spots.stick); LH.position.copy(spots.throttle);
+rp.axes[3] = -1; step(); check('hands on: the thumbstick no longer steers', controls.pitch === 0 && controls.yaw === 0); rp.axes[3] = 0;
+RH.position.x += 0.5; btn(rp, 0, true); step(); check('a trigger far from the stick grabs nothing (and does not fire)', !input.grab.stick.held && !controls.fire);
+btn(rp, 0, false); RH.position.copy(spots.stick); step(); btn(rp, 0, true); step();
+check('trigger at the stick: held, still centred', input.grab.stick.held && controls.pitch === 0 && controls.yaw === 0 && !controls.fire);
+const tilt = (x, z) => { RH.quaternion.setFromEuler(new THREE.Euler(x * Math.PI / 180, 0, z * Math.PI / 180)); step(); };
+tilt(20, 0); check('tilt back = nose up', controls.pitch > 0.3 && Math.abs(controls.yaw) < 0.01, `(${controls.pitch.toFixed(2)})`);
+tilt(-40, 0); check('tilt right forward = full nose down', controls.pitch === -1);
+tilt(0, -20); check('tilt right = turn right', controls.yaw > 0.3 && Math.abs(controls.pitch) < 0.01, `(${controls.yaw.toFixed(2)})`);
+tilt(0, 0); RH.position.z -= 0.06; step(); check('moving the hand forward works too', controls.pitch < -0.2);
+btn(rp, 4, true); step(); check('A fires while you hold on', controls.fire && !controls.targetNext); btn(rp, 4, false);
+btn(rp, 0, false); step(); check('let go: the stick springs to the middle', controls.pitch === 0 && !input.grab.stick.held);
+btn(lp, 0, true); step(); check('taking hold of the throttle leaves it where it is', input.grab.throttle.held && Math.abs(controls.throttle - 0.5) < 1e-9 && !controls.boost);
+LH.position.z -= 0.05; step(); check('push = faster', Math.abs(controls.throttle - 0.75) < 1e-6, `(${controls.throttle.toFixed(2)})`);
+LH.position.z -= 0.3; step(); check('and stops at full', controls.throttle === 1);
+LH.position.z += 0.3 + 0.05 + 0.1 + H.throttleGap; step(); check('it catches at zero', controls.throttle === 0, `(${controls.throttle})`);
+LH.position.z += 0.3; step(); check('further back = reverse', controls.throttle === -CONFIG.flight.reverseMax);
+controls.throttle = 0.4; step(); check('something else moved the throttle: carries on from there', Math.abs(controls.throttle - 0.4) < 1e-9);
+btn(lp, 0, false); step(30); check('let go: the throttle stays', Math.abs(controls.throttle - 0.4) < 1e-9);
+lp.axes[2] = 1; step(); check('left thumbstick = thrusters', controls.thrustX > 0.9 && controls.roll === 0); lp.axes[2] = 0; lp.axes[3] = -1; step(); check('forward = up', controls.thrustY > 0.9 && Math.abs(controls.throttle - 0.4) < 1e-9); lp.axes[3] = 0;
+btn(rp, 1, true, 1); step(); check('right grip = roll right', controls.roll > 0.9 && controls.thrustX === 0); btn(rp, 1, false, 0.2); step(); check('a light grip does not roll', controls.roll === 0); btn(rp, 1, false, 0);
+btn(lp, 4, true); step(); check('X = boost', controls.boost); btn(lp, 4, false); step();
+seated = false; btn(rp, 0, true); step(); check('in a turret the right trigger fires', controls.fire && !input.grab.stick.held); btn(rp, 0, false); seated = true;
+bindings.handsOn = false; step(); btn(rp, 0, true); step(); check('switched off: the right trigger fires again', controls.fire && !input.grab.stick.held); btn(rp, 0, false); step();
 
 // Right controller disconnects: controls zero out.
 fakeXR.pads[1].dispatchEvent({ type: 'disconnected' });

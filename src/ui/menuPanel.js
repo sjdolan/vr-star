@@ -55,8 +55,8 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
       let x, y;
       [x, lastX] = edge(c.pauseNavX, lastX);
       [y, lastY] = edge(c.pauseNavY, lastY);
-      const okNow = !!(inVR ? c.menuA : (c.menuSelect || c.menuA || c.fire));
-      const backNow = !!(inVR ? c.xr && c.xr.b : c.pauseToggle || c.menuBack);
+      const okNow = !!(inVR ? c.menuA : (c.menuSelect || c.menuA || c.menuFire));
+      const backNow = !!(inVR ? c.xr && c.xr.b : c.menuEsc || c.menuBack);
       if (!okNow && !backNow) armed = true;
       const out = { x: armed ? x : 0, y: armed ? -y : 0, ok: armed && okNow && !lastOk, back: armed && backNow && !lastBack };   // (y: +1 = down the list)
       lastOk = okNow; lastBack = backNow;
