@@ -118,9 +118,9 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
 
   function tickHaptics(bar) {
     if (!R.haptics) return;
-    const k = R.hapticStrength;
-    if (bar) { xrInput.pulse('right', k * 1.6, 30); xrInput.pulse('left', k * 1.6, 30); } else xrInput.pulse('right', k, 18);
-    if (R.padRumble) desktopInput.rumble(0, bar ? 0.35 : 0.18, 40);
+    const b = bar ? R.barBuzz : R.beatBuzz;
+    xrInput.pulse('right', ...b.quest); xrInput.pulse('left', ...b.quest);
+    if (R.padRumble) desktopInput.rumble(...b.pad);
   }
 
   // --- Easier pacing: swap CONFIG.rhythm.overrides into CONFIG while rhythm mode runs, restore afterwards ---

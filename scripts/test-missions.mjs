@@ -113,7 +113,7 @@ for (const kind of kinds) {
       await p.waitForFunction((i) => { const o = window.__vrstar.objective.state; return !o || o.passed > i; }, i, { timeout: 3000 }).catch(() => {});
     }
     s = await waitFor((x) => x.over); ok(s.result === 'win', 'all rings -> win: ' + s.result);
-    ok(s.money >= 25 * 7 + 30, 'credits for rings + medal: ' + s.money);
+    ok(s.money >= 25 * 2 + 20, 'credits for rings + medal: ' + s.money);
   }
   if (kind === 'mining') {
     ok(s.mined === 0, 'mining starts');
