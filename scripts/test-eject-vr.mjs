@@ -45,5 +45,17 @@ await frames(5); s = await p.evaluate(() => ({ cls: window.__vrstar.shipClass, d
 await p.evaluate(() => { const c = window.__vrstar; c.classes.apply('corvette'); c.seats.go('dorsal'); }); await p.waitForFunction(() => window.__vrstar.seats.current === 'dorsal'); await p.waitForTimeout(700);
 await p.evaluate(() => { const a = -0.9 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(30); await shot('turret-handle'); await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); await frames();
 await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, 0.2, 0]); s = await st(); ok(s.adrift, 'and it works there');
+// the last step of the tutorial
+await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.tutorial.fetchedReadSeconds = 3; c.launchMission(c.CONFIG.tutorial.mission); }); await frames(20);
+const pullOut = async () => { await btn('left', 'squeeze', 0); await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, 0.2, 0]); await btn('left', 'squeeze', 0); };
+await pullOut(); s = await st(); ok(!s.adrift, 'tutorial: the handle does nothing in the other steps');
+await p.evaluate(() => { const c = window.__vrstar; for (const f of c.fighters.all) if (f.team !== c.player.team) f.held = null; c.objective.tutorial.goTo('eject'); }); await frames(20); await shot('lesson-1');
+await pullOut(); s = await st(); ok(s.adrift, 'tutorial: the handle gets you out'); await p.waitForFunction(() => window.__vrstar.eject.phase === 'out'); await p.waitForTimeout(1200); await shot('lesson-2');
+s = await p.evaluate(() => { const e = window.__vrstar.eject, ids = e.choices().map((c) => c.id).join(); e.choose('quit'); e.choose('quit'); e.choose('wait'); const r = { ids, phase: e.phase, want: e.want }; e.air = 0.001; return r; });
+ok(s.ids === 'quit,wait,help' && s.phase === 'out' && !s.want, 'tutorial: exit and wait only tell you to try HELP ME'); await frames(10);
+s = await p.evaluate(() => ({ air: window.__vrstar.eject.air, phase: window.__vrstar.eject.phase })); ok(s.air > 80 && s.phase === 'out', 'tutorial: the air never runs out');
+for (let i = 0; i < 2; i++) { await stick('left', 1, 0); await stick('left', 0, 0); } await btn('right', 'a-button', 1); await btn('right', 'a-button', 0); s = await st(); ok(s.want === 'help', 'tutorial: HELP ME'); await shot('lesson-3');
+await p.waitForFunction(() => !window.__vrstar.player.adrift, null, { timeout: 60000 }); await p.waitForTimeout(1500); await shot('lesson-4');
+await p.waitForFunction(() => window.__vrstar.match.over || window.__vrstar.game.state !== 'playing', null, { timeout: 20000 }); s = await p.evaluate(() => (window.__vrstar.match.result || {}).outcome); ok(s === 'win', 'tutorial: fetched, and the lesson is over');
 ok(!errs.length, `no page errors ${errs.slice(0, 3)}`);
 await b.close(); process.exit(fails ? 1 : 0);

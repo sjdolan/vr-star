@@ -16,7 +16,7 @@
 //                   won          you go on in one of your other ships. None left: the run is over.
 //                   lost         a ship of yours that is still in one piece (in the hangar, say) picks you up: the mission is lost, the run is not.
 //                 With nobody left to fight for you, the fight is lost.
-// Not in the tutorial, and not with two players.
+// Not with two players. In the tutorial only in its last step (run/tutorial.js), where HELP ME is the one choice that works and the air never runs out.
 //
 //   ctx.eject   control(dt, controls, inVR)   main.js, every frame, right after the input is read
 //               drift(dt)                     instead of flight.update while you are out
@@ -94,9 +94,9 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   // ---------------- the dying ship ----------------
   let killer = null, bangT = 0;
-  const lesson = () => !!(ctx.game && ctx.game.lesson);
+  const lesson = () => !!(ctx.game && ctx.game.lesson), taught = () => lesson() && ctx.objective.tutorial.step === 'eject';
   function canEject() {
-    return E.enabled && !P.dead && !!ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over && ctx.match.phase === 'alive' && !(ctx.duel && ctx.duel.on) && !lesson();
+    return E.enabled && !P.dead && !!ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over && ctx.match.phase === 'alive' && !(ctx.duel && ctx.duel.on) && (!lesson() || taught());
   }
   function dying(dt) {
     P.defenses.hull = P.defenses.shield = 0;   // (nothing mends it now)
@@ -172,6 +172,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
   function choose(id) {
     if (phase !== 'out' || ctx.match.over) return;
+    if (lesson() && id !== 'help') { say(id === 'quit' ? 'That ends the mission. Try HELP ME' : 'Good if your side is winning. Try HELP ME'); audio.select(); return; }
     if (id !== 'quit') sure = 0;
     if (id === 'quit') { if (sure <= 0) { sure = 4; return; } forfeit(); return; }
     if (id === 'wait') { want = 'wait'; call(null); say('Your side fights on'); }
@@ -301,6 +302,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     // air
     air = Math.max(0, air - dt);
     if (air <= beepAt && air > 0) { beepAt = Math.floor(air - 0.001); audio.select(); }
+    if (air <= 0 && lesson()) { air = E.oxygen; beepAt = E.lowAir; say('Out of air! Here you get some more'); }
     if (air <= 0) { forfeit(); return; }
     // nobody left to fight for you: the fight is lost (a skirmish goes on until the match says otherwise)
     const due = ctx.objective && ctx.objective.reserveDue && ctx.objective.reserveDue();   // (a boss fight: a reserve ship may still fly in)
@@ -326,7 +328,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     onClick: (p) => { const i = at(p); if (i >= 0) { sel = i; choose(choices()[i].id); } }, onHover: (p) => { const i = at(p); if (i >= 0) sel = i; },
   });
   function choices() {
-    const camp = inRun(), can = rescuers().length > 0;
+    const camp = inRun() || lesson(), can = rescuers().length > 0;
     const quit = { id: 'quit', label: sure > 0 ? 'SURE?' : camp ? 'EXIT MISSION' : 'GIVE UP', sub: sure > 0 ? 'Press again' : camp ? 'As if you had been shot down' : `Lose a life (${Math.max(0, P.lives - 1)} left)`, tint: '#ff7a6a' };
     const wait = { id: 'wait', label: 'WAIT', sub: 'Watch until the fight is over', tint: '#35e0ff', on: want === 'wait' };
     const help = { id: 'help', label: 'HELP ME', sub: want === 'help' ? 'On the way' : can ? 'A ship comes to fetch you' : 'Nobody can fetch you', tint: '#7dff6b', usable: can || want === 'help', on: want === 'help' };

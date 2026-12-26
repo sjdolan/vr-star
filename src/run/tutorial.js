@@ -3,7 +3,7 @@
 // flown alone, in Rhythm mode, on an open map. You cannot be hurt. The steps, each one waiting until you have done it:
 //   listen (just hear the beat) > fire on the beat > steer through rings > boost through a ring > slide through rings on the thrusters >
 //   shoot rocks > jam the guns on purpose (two misses) > drift: engine off, turn round and shoot the rock behind you > reverse >
-//   shoot down one easy fighter (which pulls the drift trick on you once).
+//   shoot down one easy fighter (which pulls the drift trick on you once) > eject, and be fetched by a friend (ship/eject.js).
 // The words are on a big card above the crosshair, with the controls of whatever you are playing on. Numbers in CONFIG.tutorial.
 //
 //   createTutorial(ctx, ship, kit): kit = the parts it borrows from objectives.js. Returns { start, update, end, aims }.
@@ -53,10 +53,11 @@ export function createTutorial(ctx, ship, kit) {
     if (!ctx.controls.vr) {
       const say = (a) => bindings.say('pad', a), other = bindings.option('pad', 'swap') ? 'right' : 'left', steer = other === 'left' ? 'right' : 'left';
       return { fire: `Press F (pad: ${say('fire')})`, steer: `Arrow keys steer, W is faster (pad: ${steer} and ${other} stick).`, boost: `Hold Space (pad: ${say('boost')})`, target: `T picks a target (pad: ${say('target')}).`,
-        side: `Hold L or J (pad: ${say('slideR')} or ${say('slideL')}).`, lift: `Hold I or K (pad: ${say('slideU')} or ${say('slideD')}).`, drift: `V (pad: ${say('drift')})`, back: `Hold S (pad: ${other} stick back)` };
+        side: `Hold L or J (pad: ${say('slideR')} or ${say('slideL')}).`, lift: `Hold I or K (pad: ${say('slideU')} or ${say('slideD')}).`, eject: ['Hold Backspace for a second', '(pad: hold LB and RB together).'], drift: `V (pad: ${say('drift')})`, back: `Hold S (pad: ${other} stick back)` };
     }
     const id = bindings.vr, say = (a) => bindings.say(id, a), swap = bindings.option(id, 'swap');
-    const w = { fire: pressWords(id, 'fire'), boost: `Hold the ${say('boost')}`.replace(/the ([ABXY])$/, '$1'), target: `${pressWords(id, 'target')} for a target.`, drift: say('drift') };
+    const w = { fire: pressWords(id, 'fire'), boost: `Hold the ${say('boost')}`.replace(/the ([ABXY])$/, '$1'), target: `${pressWords(id, 'target')} for a target.`, drift: say('drift'),
+      eject: ['Reach for the striped handle between your knees,', 'squeeze the grip and pull it up.'] };
     if (id === 'hands') {
       const S = swap ? 'Right' : 'Left';
       return { ...w, steer: 'Hold the triggers to grip the stick and the throttle.', side: `${S} thumbstick: right or left.`, lift: `${S} thumbstick: forward is up, back is down.`, back: 'Pull the throttle back past the click' };
@@ -68,6 +69,7 @@ export function createTutorial(ctx, ship, kit) {
   let cur = null, step = 0, t = 0, n = 0, doneT = 0, rings = [], marker = null, prev = new THREE.Vector3(), jammed = false;
   const live = () => cur && !cur.over;
   ctx.entities.on('fire', (e) => { if (live() && e.heavy && STEPS[step].id === 'fire') n++; });
+  ctx.entities.on('playerReturned', (e) => { if (live() && e.pickup) fetched = true; });
   ctx.entities.on('rhythmMiss', (e) => { if (live() && e.bar) jammed = true; });
 
   // a point `ahead` metres on, turned `yaw` / `pitch` degrees off the way you are facing now
@@ -125,6 +127,16 @@ export function createTutorial(ctx, ship, kit) {
     if (f && f.startTrick && f.position.distanceTo(ctx.ship.position) < T.trickRange) { shown = true; t = T.trickAfter; f.startTrick('circle', ctx.player); }
   }
 
+  // The ejector seat: out, HELP ME, and into the ship of the friend who comes.
+  let fetched = false;
+  function ejectLines() {
+    const J = ctx.eject;
+    if (fetched) return ['You fly their ship now. Your old one is lost.', 'In the campaign only a ship of your own can', 'fetch you, so keep a spare one.'];
+    if (!ctx.player.adrift) return ['Ship about to blow up? Get out!', ...words().eject];
+    if (J.want === 'help') return ['Your friend drops everything and comes.', 'Look for the green ring.'];
+    return ['You are out, with air for ' + CONFIG.eject.oxygen + ' seconds.', 'Nobody shoots at you here.', 'Choose HELP ME on the panel below.'];
+  }
+
   const STEPS = [
     { id: 'listen', title: 'LISTEN', lines: () => ['Feel the beat. The ring around your sight', 'closes on it every time.'], done: () => t > T.listenSeconds },
     { id: 'fire', title: 'FIRE ON THE BEAT', lines: () => [`${words().fire} as the ring closes.`, 'The closer to the beat, the harder you hit.'], count: () => `${Math.min(n, T.shots)}/${T.shots}`, done: () => n >= T.shots },
@@ -146,6 +158,7 @@ export function createTutorial(ctx, ship, kit) {
       start: () => { backT = 0; }, update: () => { if (ctx.controls.throttle < -0.1 && ctx.flight.state.speed < -10) backT += dtNow; }, done: () => backT > T.reverseSeconds && ctx.controls.throttle > 0.15 },
     { id: 'fight', title: 'YOUR FIRST FIGHT', lines: () => (shown && t < T.trickAfter + 7 ? ['It cut its engine and turned to shoot you!', 'Slide to dodge. You can drift like that too.'] : ['Shoot it down. It moves, so aim for the', 'small yellow marker in front of it.']),
       start: () => { shown = false; kit.release('drill'); }, update: trainerStep, done: () => t > 1 && kit.foesLeft() === 0 },
+    { id: 'eject', title: 'EJECT', lines: ejectLines, start: () => { fetched = false; kit.release('friend'); }, done: () => fetched && (doneT += dtNow) > T.fetchedReadSeconds },
   ];
   const rocksLeft = () => (cur.ore || []).filter((o) => !o.dead).length;
   let dtNow = 0;
@@ -171,7 +184,8 @@ export function createTutorial(ctx, ship, kit) {
       }
       const N = STEPS[step];
       write(`${step + 1}. ${N.title}`, N.lines(), N.count ? N.count() : '');
-      card.visible = true;
+      card.visible = !(ctx.eject && (ctx.eject.pull > 0.05 || ['pickup', 'boarding'].includes(ctx.eject.phase)));   // (not over the seat's own warning, nor over the ship that pulls up in front of you)
+      card.renderOrder = ctx.player.adrift ? 5001 : 1004;      // (out in space only what is drawn on top of everything stays visible: eject.js draw)
     },
     end() { cur = null; rings = []; rock = null; card.visible = false; },
     aims() { const r = rings[0]; if (cur && STEPS[step].id === 'drift' && rock && !rock.dead) return [{ pos: rock.position, label: 'ROCK', color: '#ffd34a' }]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; },

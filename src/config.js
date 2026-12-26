@@ -1050,10 +1050,12 @@ export const CONFIG = {
     reverseSeconds: 1.5, trickAfter: 7, trickRange: 450,   // the trainer drifts on you once, this many seconds into the fight
     rocks: [[330, 0, 5], [380, 22, 8], [400, -25, -4]], rockRadius: 16,
     jamReadSeconds: 5, jamSkipSeconds: 25,
+    fetchedReadSeconds: 7,   // the ejector seat: time to read the last words, in the ship that fetched you
     mission: {
       kind: 'tutorial', map: 'gas', track: 2,   // (track 2 = Chrome Horizon, 80 BPM, the slowest)
       lobby: { ffa: false, slots: [{ on: true, ship: 'talon', team: 1, pilot: 'ace', lives: 1 },
-        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' }] },
+        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' },
+        { on: true, ship: 'kestrel', team: 1, pilot: 'ace', lives: 9, hold: 'friend', name: 'BUDDY' }] },   // (fetches you when you eject)
       script: { type: 'tutorial', hpPerMetre: 0.4, valuePerMetre: 0, perfectMult: 1 },
     },
   },
