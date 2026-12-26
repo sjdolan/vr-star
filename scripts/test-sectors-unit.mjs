@@ -42,6 +42,23 @@ R.sectors.forEach((sec, si) => {
   }
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id]) storyLines(id, { standing: { authority: 3, syndicate: 3 } });
 });
+// The convoy's escorts keep up with your squad: one more or so for every ship you add, and never more than your own ships at the start (freighters not counted). Destroyer Strike: the numbers in its own list
+R.sectors.forEach((sec, si) => {
+  for (const kind of ['raid', 'strike']) {
+    const row = [];
+    for (let n = kind === 'strike' ? 0 : 1; n <= R.fleet.squad - 1; n++) {
+      const sp = missionSpec(kind, 'talon', sec, 2, si, null, () => 0.99, Array.from({ length: n }, (_, i) => ({ ship: i % 2 ? 'kestrel' : 'talon', name: 'S' + i, tag: 'ship:' + i })));
+      const on = sp.lobby.slots.filter((x) => x.on), us = on.filter((x) => x.team === 1).length, esc = on.filter((x) => x.team === 2 && x.ship !== 'freighter' && x.ship !== 'lance').length;
+      if (kind === 'strike') { if (esc !== [0, 1, 2, 2, 3, 3][n]) fail(`strike, ${sec.id}: ${esc} escorts for ${us} of yours`); row.push(esc); continue; }
+      if (row.length && (esc < row.at(-1) || esc > row.at(-1) + 1)) fail(`${kind}, ${sec.id}: ${us} of yours meet ${esc} escorts, one fewer met ${row.at(-1)}`);
+      const first = on.filter((x) => x.team === 2 && !x.hold && x.ship !== 'freighter' && x.ship !== 'lance').length;
+      if (first > us) fail(`${kind}, ${sec.id}: ${first} escorts at the start for ${us} of yours`);
+      row.push(esc);
+    }
+    if (kind === 'raid' && row.at(-1) < row[0] + 3) fail(`${kind}, ${sec.id}: escorts hardly grow with a full squad: ${row}`);
+    console.log(`${kind}, ${sec.id}: escorts for a squad of ${kind === 'strike' ? 1 : 2} to ${R.fleet.squad}: ${row.join(' ')}`);
+  }
+});
 // A full squad: everybody you chose flies, nothing the mission itself has is dropped, and it grows (or its boss does)
 const squad = ['lance', 'corvette', 'talon', 'talon', 'bassdrop'].map((ship, i) => ({ ship, name: 'S' + i, tag: 'ship:' + i }));
 R.sectors.forEach((sec, si) => {

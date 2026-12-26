@@ -29,13 +29,13 @@ for (const kind of kinds) {
   ok(s.game === 'playing' && s.active, kind + ' launched');
   if (kind === 'escort') {
     // a quiet start: nobody there for ten seconds, then the first group arrives and a wingman says so
-    ok(s.foes === 0 && s.held === 7, `quiet start: ${s.foes} enemies, ${s.held} to come`);
+    ok(s.foes === 0 && s.held === 9, `quiet start: ${s.foes} enemies, ${s.held} to come`);
     await p.evaluate(() => { const c = window.__vrstar; window.__said = []; if (!window.__hear) { window.__hear = true; c.entities.on('radio', (e) => window.__said.push(e.speaker + ': ' + e.text)); } });
     if (s.t < 9) { await p.evaluate(() => { window.__vrstar.objective.state.t = 9; }); }
     ok((await state()).foes === 0, 'still nobody after 9 s'); s = await waitFor((x) => x.foes > 0, 15000);
-    ok(s.foes > 0 && s.t >= 10 && s.held === 4, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
+    ok(s.foes > 0 && s.t >= 10 && s.held === 6, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
     await waitFor(() => false, 6000); const said = await p.evaluate(() => window.__said);
-    ok(said.some((x) => /(ahead|behind|left|right|above|below|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
+    ok(said.some((x) => /(ahead|behind|left|right|above( us)?|below( us)?|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, w = o.ward; return { cls: w && w.cls, name: w && w.name, route: w && w.route && w.route.length, len: Math.round(o.routeLen), speed: Math.round(w.speed), allyGuards: c.fighters.all.filter((f) => f.active && f.team === c.player.team && f.guard === w).length, d: Math.round(w.position.distanceTo(c.ship.position)) }; });
     console.log(JSON.stringify(r));
     ok(r.cls === 'freighter' && r.route === 2, 'freighter on its route');
@@ -46,7 +46,13 @@ for (const kind of kinds) {
     ok(moved > 60, 'freighter flies its route (moved ' + moved + ' m in 4 mission seconds)');
     await p.screenshot({ path: `${out}/cargo-escort.png` });
     await p.evaluate(() => { window.__vrstar.objective.state.t = 33; }); await p.waitForTimeout(800);
-    s = await state(); ok(s.held === 2, 'wave a released ahead of the freighter (held ' + s.held + ')');
+    s = await state(); ok(s.held === 4, 'wave a released ahead of the freighter (held ' + s.held + ')');
+    // room for one ship only: one of the next wave comes, the other follows once something is shot down
+    const most = await p.evaluate(() => { const c = window.__vrstar, R = c.CONFIG.run, was = R.maxShips; R.maxShips = c.ships.filter((x) => !x.out).length + 1; c.objective.state.t = 51; return was; });
+    await p.waitForTimeout(800); s = await state(); ok(s.held === 3, 'a full sky: one of wave b comes, the other waits (held ' + s.held + ')');
+    await p.evaluate(() => { const c = window.__vrstar, f = c.fighters.all.find((x) => x.active && !x.held && !x.dead && x.team !== c.player.team); f.hit(99999, f.position, { source: c.fighters.all.find((x) => x.active && x.team === c.player.team) }); });
+    s = await waitFor((x) => x.held === 2, 15000); ok(s.held === 2, 'the other follows when there is room (held ' + s.held + ')');
+    await p.evaluate((n) => { window.__vrstar.CONFIG.run.maxShips = n; }, most);
     // reach the gate WITHOUT having helped: the freighter jumps but the job is a fail
     const toGate = () => p.evaluate(() => { const w = window.__vrstar.objective.state.ward; w.position.copy(w.route[w.route.length - 1]); });
     const shootRaider = (src) => p.evaluate((src) => { const c = window.__vrstar; const f = c.fighters.all.find((x) => x.active && !x.dead && x.team !== c.player.team); f.hit(99999, f.position, { source: src ? c.player : c.fighters.all.find((x) => x.active && x.team === c.player.team && x.cls !== 'freighter') }); }, src);
