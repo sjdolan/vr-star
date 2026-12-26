@@ -62,7 +62,7 @@ const s2 = await st(); ok(s2.state === 'run' && s2.cur === s.cur && s2.money ===
 await p.waitForTimeout(800);
 await p.evaluate(() => { for (const n of window.__vrstar.run.available()) n.kind = 'skirmish'; });   // (the only way on may be a trader or a dock)
 await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__vrstar.runScreen.mode === 'cover' && window.__vrstar.runScreen.armed, null, { timeout: 20000 }); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);   // (the mission's cover first)
-await p.evaluate(() => { const c = window.__vrstar; c.player.hit(9999, c.ship.position); });
+await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.eject.lastChance = 0; c.player.hit(9999, c.ship.position); });
 await p.waitForTimeout(14000);
 s = await st(); ok(s.state === 'run' && s.last === 'lose', 'death ends the run (' + JSON.stringify(s) + ')');
 await p.screenshot({ path: out + '/over.png' });

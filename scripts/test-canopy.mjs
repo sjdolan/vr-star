@@ -16,7 +16,7 @@ if (await p.evaluate(() => __vrstar.game.state) !== 'playing') { console.log('FA
 const out = await p.evaluate(async () => {
   clearInterval(__auto); const c = __vrstar, P = c.player, res = [], ok = (n, v, x = '') => res.push(`${v ? 'ok  ' : 'FAIL'} ${n} ${x}`);
   const heard = [], real = c.audio.canopy; c.audio.canopy = (l, o) => { heard.push([l, o]); real(l, o); }; const last = () => heard[heard.length - 1];
-  for (const f of c.fighters.all) f.hit = () => {}; c.CONFIG.enemy.fireRange = 0; const mix = c.mix.damage; c.mix.damage = () => 1;
+  for (const f of c.fighters.all) f.hit = () => {}; c.CONFIG.enemy.fireRange = 0; c.CONFIG.eject.lastChance = 0; const mix = c.mix.damage; c.mix.damage = () => 1;
   const fresh = () => { P.respawn(); P.protect = 0; __step(2); }, hit = (dmg) => { P.protect = 0; P.defenses.shield = 0; P.hit(dmg, null, {}); __step(1); }, rnd = Math.random;
   const lucky = (fn, v = 0) => { let first = true; Math.random = () => (first ? (first = false, v) : rnd()); try { fn(); } finally { Math.random = rnd; } };
   const D = P.defenses, home = c.ship.position.clone(), set = (h) => { c.ship.position.copy(home);   /* (or it drifts into the station) */ D.hull = D.maxHull * h; __step(1); };

@@ -253,6 +253,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     sinceMenu = 0; armed = false; drawnKey = '';
     lastMapBtn = true;   // (Esc / Start may still be held from the pause menu)
     panel.visible = game.state === 'menu';
+    if (!result && ctx.eject) ctx.eject.forfeit();   // (you quit without a ship, or in one that is blowing up: that counts as being shot down)
     if (missionOver) {
       ctx.run.noteHull();                         // (the hull share, read while your ship's own numbers still apply)
       if (!result && ctx.match && ctx.match.over) result = ctx.match.result;   // you quit during the fade-out: the mission was already decided
@@ -280,7 +281,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     const lb = spec ? spec.lobby : lobby, map = spec ? spec.map : game.map, rhythmOn = spec ? true : game.rhythm;
     if (ctx.setMap) ctx.setMap(map); mapTimer = 0;   // (a map change still waiting to be built)
     game.state = 'playing';
-    lesson = !!(spec && spec.kind === 'tutorial');
+    lesson = game.lesson = !!(spec && spec.kind === 'tutorial');
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;
     panel.visible = false;
     onLaunch();                                   // main.js: put the ship back at the start
