@@ -1242,7 +1242,7 @@ export const CONFIG = {
     bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 56, most: 2, far: 3, everyFar: 31, mostFar: 3, first: 19, reserve: 4, total: 5, even: true, msg: 'MORE FIGHTERS INBOUND' },
     // Where ships that join a boss fight appear: yours on the side you came from, theirs on the far side, within `spreadDeg` of that line, and so
     // far from every ship in the fight that even at full boost they need `seconds` to get within firing range of anybody.
-    bossArrive: { seconds: 5, spreadDeg: 35 },
+    bossArrive: { seconds: 6, spreadDeg: 35 },   // (6 on paper: the fight often moves towards them, so in practice it is 5 or a little more)
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
