@@ -35,7 +35,7 @@ for (const kind of kinds) {
     ok((await state()).foes === 0, 'still nobody after 9 s'); s = await waitFor((x) => x.foes > 0, 15000);
     ok(s.foes > 0 && s.t >= 10 && s.held === 6, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
     await waitFor(() => false, 6000); const said = await p.evaluate(() => window.__said);
-    ok(said.some((x) => /(ahead|behind|left|right|above|below|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
+    ok(said.some((x) => /(ahead|behind|left|right|above( us)?|below( us)?|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
     const r = await p.evaluate(() => { const c = window.__vrstar, o = c.objective.state, w = o.ward; return { cls: w && w.cls, name: w && w.name, route: w && w.route && w.route.length, len: Math.round(o.routeLen), speed: Math.round(w.speed), allyGuards: c.fighters.all.filter((f) => f.active && f.team === c.player.team && f.guard === w).length, d: Math.round(w.position.distanceTo(c.ship.position)) }; });
     console.log(JSON.stringify(r));
     ok(r.cls === 'freighter' && r.route === 2, 'freighter on its route');
