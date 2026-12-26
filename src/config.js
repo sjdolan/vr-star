@@ -1281,10 +1281,10 @@ export const CONFIG = {
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.52, perfectMult: 1.5, clearBonus: 70 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { danger: 2, label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 3 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1, 1, 1.8, 2.1], bonus: 70, maxShips: 20,
+      escort:   { danger: 2, label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 3 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1.35, 1.4, 2.4, 2.8], bonus: 70, maxShips: 20,
                   allies: [['freighter', 'ace', 1, { paint: 'collective', strike: true }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
-                         ['talon', 'hunter', null, { hold: 'b' }], ['kestrel', 'ace', null, { hold: 'b' }], ['bassdrop', 'hunter', null, { hold: 'c' }], ['talon', 'ace', null, { hold: 'c' }]],
+                         ['kestrel', 'hunter', null, { hold: 'b' }], ['kestrel', 'ace', null, { hold: 'b' }], ['bassdrop', 'hunter', null, { hold: 'c' }], ['talon', 'ace', null, { hold: 'c' }]],
                   script: { type: 'escort', routeTime: 105, turnDeg: 35, startAhead: 260, cargoPay: 290, basePay: 0.2, gateRadius: 70,
                             quiet: { seconds: 10, from: 'ahead', msg: 'RAIDERS INBOUND' },
                             waves: [{ group: 'a', at: 30, from: 'ahead', msg: 'MORE RAIDERS INBOUND' }, { group: 'b', at: 50, from: 'ahead', msg: 'ANOTHER WAVE OF RAIDERS' }, { group: 'c', at: 70, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
