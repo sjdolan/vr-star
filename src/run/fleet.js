@@ -197,7 +197,7 @@ export function createFleet(ctx, run) {
     }
     return out.sort((a, b) => (kept(a.f) - kept(b.f)) || a.dist - b.dist);
   }
-  ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost) m.lost.add('ship:' + m.flag); });
+  ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost) { m.lost.add('ship:' + m.flag); m.adrift = false; } });
   ctx.entities.on('shipOut', (e) => {
     run.shipLost(e.ship && e.ship.runTag);
   });
@@ -210,23 +210,41 @@ export function createFleet(ctx, run) {
   ctx.teleport = {
     active: () => !!(run.inMission && run.mission && run.mission.lost && run.hasTeleporter()),
     canJump: () => candidates().length > 0,
-    jump() {
-      const c = candidates()[0];
-      if (!c) return null;
-      const m = run.mission;
-      // you take the escort's place (and its damage)
-      const hull = c.f.maxHull ? c.f.hull / c.f.maxHull : c.s.hull;
-      ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
-      c.f.vanish();
-      ctx.ships = ctx.ships.filter((x) => x !== c.f);
-      m.flag = c.s.id;
-      if (ctx.items) ctx.items.restore();             // (your old ship's upgrades come off, the new class goes on, then that ship's own upgrades)
-      ctx.classes.apply(c.s.ship);
-      if (ctx.items) ctx.items.apply(c.s.items);
-      return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull, from: c.f };
-    },
+    jump() { const c = candidates()[0]; if (!c) return null; run.mission.jumped = true; return takeOver(c); },
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
   };
+  function takeOver(c) {
+    const m = run.mission;
+    // you take the escort's place (and its damage)
+    const hull = c.f.maxHull ? c.f.hull / c.f.maxHull : c.s.hull;
+    ctx.ship.position.copy(c.f.position); ctx.ship.quaternion.copy(c.f.quaternion);
+    c.f.vanish();
+    ctx.ships = ctx.ships.filter((x) => x !== c.f);
+    m.flag = c.s.id;
+    if (ctx.items) ctx.items.restore();             // (your old ship's upgrades come off, the new class goes on, then that ship's own upgrades)
+    ctx.classes.apply(c.s.ship);
+    if (ctx.items) ctx.items.apply(c.s.items);
+    return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull, from: c.f };
+  }
+
+  // --- the ejector seat (ship/eject.js) ---
+  ctx.entities.on('playerEjected', () => { const m = run.mission; if (run.inMission && m && m.lost) { m.lost.add('ship:' + m.flag); m.adrift = true; } });
+  run.rescuers = () => candidates().filter((c) => !kept(c.f)).map((c) => c.f);   // your own ships that the AI flies: the only ones with a seat for you
+  run.board = (f) => {
+    const c = candidates().find((x) => x.f === f); if (!c) return null;
+    const m = run.mission, tp = takeOver(c);
+    m.adrift = m.jumped = false;
+    if (run.hasTeleporter()) ctx.player.lives = Math.max(1, ctx.player.lives - 1);   // (one ship fewer to jump into)
+    return tp;
+  };
+  // The ship that takes you home when the fight ends while you are out there: a fighter if there is one, the one in the best shape. { s, hull } or null.
+  run.survivor = () => {
+    const m = run.mission; if (!m || !m.lost) return null;
+    const hullOf = (s) => { const f = fighterOf('ship:' + s.id); return f && f.maxHull && !f.dead ? f.hull / f.maxHull : s.hull; };
+    return D().fleet.filter((s) => s.id !== m.flag && !m.lost.has('ship:' + s.id)).map((s) => ({ s, hull: hullOf(s) }))
+      .sort((a, b) => FL.slots.indexOf(run.slotOf(a.s.ship)) - FL.slots.indexOf(run.slotOf(b.s.ship)) || b.hull - a.hull)[0] || null;
+  };
+  run.goHome = (m) => { const c = m.adrift && run.survivor(); if (!c) return null; m.flag = c.s.id; return Math.max(0.05, c.hull); };   // after the mission: you are in that ship. Returns its hull share.
 
   // You quit while your ship was a wreck and the TELEPORTER was about to jump: you end up in that ship. Returns its hull share.
   run.leaveWreck = (m) => {
@@ -243,7 +261,7 @@ export function createFleet(ctx, run) {
     // escorts that made it home keep their damage
     for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.waiting.has('ship:' + s.id) && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
     const old = d.flag;
-    if (m.flag !== old) { news.push(`TELEPORTED into your ${label(run.flagship({ ...d, flag: m.flag }).ship)}: it is now your ship`); d.flag = m.flag; }
+    if (m.flag !== old) { const L = label(run.flagship({ ...d, flag: m.flag }).ship); news.push(m.adrift ? `your ${L} brought you home: it is now your ship (the HANGAR lets you pick another)` : m.jumped ? `TELEPORTED into your ${L}: it is now your ship` : `your ${L} picked you up: it is now your ship`); d.flag = m.flag; }
     for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${label(s.ship)} was destroyed: LOST`); }
     for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); run.people.shotDown(w); news.push(`${w.name} was shot down: gone for this run`); }
     for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }

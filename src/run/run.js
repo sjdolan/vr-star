@@ -236,6 +236,7 @@ export function createRun(ctx) {
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
     endCall();   // (a distress call is dealt with, however it went)
     if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
+    if (result && (result.outcome === 'win' || result.outcome === 'fail')) endHull = run.goHome(m) ?? endHull;   // the fight ended while you were out in your ejector seat (ship/eject.js)
     out.fleet = run.fleetEnd(m, !def.solo && def.foes.length > 0);   // lost ships / wingmen / loans; the ship you ended in is now yours to fly
     out.fleet.unshift(...run.people.missionEnd(m));
     if (!result) {                                            // you quit: no pay, but the damage and losses are real and the mission is gone (a boss waits for you)
@@ -275,14 +276,14 @@ export function createRun(ctx) {
       }
       if (out.victory) out.fleet.push(...finishRun(true)); else save();
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
-      out.outcome = 'fail'; out.why = result.names || '';
+      out.outcome = 'fail'; out.why = result.names || ''; out.rescued = !!result.rescued; out.stays = out.rescued && node.kind === 'boss';   // (rescued: a ship of yours collected you after a lost fight. A boss waits for you)
       data.money += m.money;
       data.hullFrac = Math.max(R.minHull, endHull); run.repairFleet(0); out.hullFrac = data.hullFrac;
-      node.done = true; data.current = node.id;
+      if (!out.stays) { node.done = true; data.current = node.id; }
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       save();
     } else {                                                  // beaten (or a draw): the run is over
-      out.outcome = 'lose';
+      out.outcome = 'lose'; out.stranded = !!result.stranded;
       data.over = true; data.money += m.money;
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       out.fleet.push(...finishRun(false));

@@ -143,7 +143,7 @@ ok(r.mode === 'story' && r.flag === kept.ship && r.fleet.join() === [kept.ship, 
 // losing the run: a stored ship that was shot down is gone, one that survived comes home with what it has now, ships gained are lost
 const lose = async (flagIt) => {
   await ev((flagIt) => { const c = window.__vrstar, run = c.run, d = run.data; d.story = []; d.pending = null; d.crossroads = false; run.addShip('bassdrop'); const v = d.fleet.find((x) => x.vault); v.items = { ...v.items, armour: 1 }; if (!flagIt) run.setFlag(d.fleet.find((x) => !x.vault).id); else run.setFlag(v.id); c.runScreen.show('map'); run.startMission({ id: 'l', kind: 'skirmish', row: 0, next: [] }); }, flagIt);
-  await wait(2500); await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.player.hit(99999, c.ship.position); }); await until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run'); await wait(1200);
+  await wait(2500); await ev(() => { const c = window.__vrstar; c.player.protect = 0; c.CONFIG.eject.lastChance = 0; c.player.hit(99999, c.ship.position); }); await until(() => !window.__vrstar.run.inMission && window.__vrstar.game.state === 'run'); await wait(1200);
   return ev(() => { const c = window.__vrstar; return { out: c.run.last.outcome, v: c.run.vault.ships }; });
 };
 r = await lose(false); await p.screenshot({ path: out + '/lost.png' });

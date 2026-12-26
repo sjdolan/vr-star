@@ -54,7 +54,7 @@ r = await ev(() => { const c = window.__vrstar, f = c.fighters.all.find((x) => x
 console.log('     flying against ' + J(r));
 await ev(() => { window.__heard = []; window.__vrstar.entities.on('radio', (e) => window.__heard.push(e.text)); });
 await until(() => window.__heard.length > 0, 30000); await wait(300); await p.screenshot({ path: out + '/radio.png' });
-r = await ev(() => { const c = window.__vrstar, f = c.fighters.all.find((x) => x.aceId), lv = f.level; c.player.protect = 0; c.player.hit(9999, c.ship.position.clone(), { source: f }); return { heard: window.__heard.length, lv }; });
+r = await ev(() => { const c = window.__vrstar, f = c.fighters.all.find((x) => x.aceId), lv = f.level; c.player.protect = 0; c.CONFIG.eject.lastChance = 0; c.player.hit(9999, c.ship.position.clone(), { source: f }); return { heard: window.__heard.length, lv }; });
 ok(r.heard >= 1, 'the ace calls you: ' + J(await ev(() => window.__heard)));
 await landed(); await wait(900); await p.screenshot({ path: out + '/lost.png' });
 r = await ev((lv) => { const c = window.__vrstar, { run } = c, s = run.people.known().find((a) => a.id === window.__ace); const news = run.last.fleet; let n = 0; for (let i = 0; i < 10; i++) { window.__fresh(1); if (run.people.acesFor({ id: 'd', kind: 'aceduel', row: 4 })[0].id === window.__ace) n++; } return { s, news, n, home: run.last }; }, r.lv);

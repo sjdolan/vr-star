@@ -121,7 +121,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${shipLabel(d.ship)}`, `SQUAD ${sq}/${R.fleet.squad}${rest ? `, ${rest} in reserve` : ''}`];
     if (d.patch.length) parts.push(`PATCH ${d.patch.map((w) => w.name).join(', ')}`);
     if (d.loans.length) parts.push(`LOAN ${d.loans.length} (${d.loans[0].left} mission${d.loans[0].left === 1 ? '' : 's'})`);
-    parts.push(run.hasTeleporter() ? 'TELEPORTER' : 'no teleporter: death ends the run');
+    parts.push(run.hasTeleporter() ? 'TELEPORTER' : 'no teleporter: eject or the run ends');
     return parts.join('   |   ');
   }
   function joinText(n) {
@@ -292,8 +292,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       S.title('CREDITS', 300, 545, 46, '#ffe27a'); text(`${d.money}`, 980, 545, 52, '#ffe27a', 'right');
       if (o.outcome === 'win' && o.detail) text(o.detail, W / 2, 606, 22, '#ffe27a', 'center', 'normal');
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
-      if (o.outcome === 'lose') text(run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run (a TELEPORTER and a 2nd ship flying with you would have saved you).', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 160);
-      if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}You got away: no bonus or upgrade, but the run goes on.`, W / 2, 640, 26, '#ffc08a', 'center', 'normal', W - 160);
+      if (o.outcome === 'lose') text(o.stranded ? 'You ejected, but none of your ships was left to bring you home. The run is over.' : run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run. Next time, EJECT: with a 2nd ship you can fly on.', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 160);
+      if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}${o.rescued ? 'One of your ships collected you' : 'You got away'}: no bonus or upgrade, but the run goes on.${o.stays ? ' The boss is still waiting for you.' : ''}`, W / 2, 640, 26, '#ffc08a', 'center', 'normal', W - 160);
       if (o.victory) text(o.louder ? `You set the beat free. VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : 'You reached the core and set the beat free.', W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {

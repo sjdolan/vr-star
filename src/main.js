@@ -23,6 +23,7 @@ import { createFighter } from './enemies/fighter.js';
 import { createPlayer } from './ship/player.js';
 import { createClasses } from './ship/classes.js';
 import { createSeats } from './ship/seats.js';
+import { createEject } from './ship/eject.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { createVRPointer } from './ui/vrPointer.js';
 import { createTurretGuns } from './weapons/turretGuns.js';
@@ -318,12 +319,14 @@ entities.on('asteroidBump', ({ impact }) => {
   xrInput.pulse('right', k, 60 + 200 * k); xrInput.pulse('left', k, 60 + 200 * k);
   desktopInput.rumble(k, k * 0.8, 100 + 300 * k);
 });
-entities.on('playerDestroyed', () => {
+entities.on('playerDestroyed', (e = {}) => {
+  if (e.adrift) return;   // (that ship blew up when you ejected)
   audio.explosion();
   xrInput.pulse('right', 1.0, 500); xrInput.pulse('left', 1.0, 500);
   desktopInput.rumble(1.0, 1.0, 600);
 });
 
+const eject = createEject(ctx, { scene, ship, rig, camera, element: renderer.domElement, xrInput, desktopInput, audio });   // the ejector seat: ctx.eject
 const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
@@ -358,7 +361,7 @@ ctx.profiles = createProfiles(ctx);   // several players on one device, each wit
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
-const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, eject.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -407,6 +410,7 @@ window.addEventListener('resize', () => {
 });
 
 // --- Game loop ---
+const draw = () => eject.draw(() => renderer.render(scene, camera));
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 let mvScan = 0;
@@ -427,9 +431,9 @@ renderer.setAnimationLoop(() => {
   if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held; }   // (a hand on the stick is not drawn beside it)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
-  if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // measuring the sound delay, or at the mixing deck: everything waits
-  if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; renderer.render(scene, camera); return; }   // paused: everything stands still
-  if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } renderer.render(scene, camera); return; }   // two players, and one of them paused: both games stand still
+  if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
+  if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; draw(); return; }   // paused: everything stands still
+  if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // two players, and one of them paused: both games stand still
   if (duel.on && pauseMenu.paused) { controls.throttle = thrWas; controls.fire = controls.boost = controls.driftToggle = false; controls.pitch = controls.yaw = controls.roll = controls.thrustX = controls.thrustY = controls.thrustZ = 0; }   // (the menu is open but the duel goes on: hands off)
   duel.update(dt);
   ctx.elapsed += dt;
@@ -445,7 +449,8 @@ renderer.setAnimationLoop(() => {
     if (seats.gunner) seats.poseCamera(camera);   // in a turret the view follows the barrels
   }
 
-  if (ctx.player && ctx.player.dead) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
+  eject.control(dt, controls, inVR);   // pulling the handle, and everything you do out there
+  if (ctx.player && (ctx.player.dead || ctx.player.critical > 0)) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
@@ -460,7 +465,7 @@ renderer.setAnimationLoop(() => {
   if (duel.holding) { controls.fire = false; controls.throttle = thrWas; audio.engine(0, false, false); }   // (waiting for the other player: everything stands still)
   else if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
   else {
-    if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
+    if (ctx.player.adrift) eject.drift(dt); else if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
     reverseCue();
     audio.engine(flight.state.speedFraction, flight.state.boosting, flight.state.drift);
   }
@@ -475,7 +480,7 @@ renderer.setAnimationLoop(() => {
       ? `${Math.round(s.velSpeed)} m/s  |  DRIFT (engine off)`
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
-  turretCams.render(dt);
+  if (!ctx.player.adrift) turretCams.render(dt);
   ink.update(dt, camera);
   if (MULTIVIEW && (mvScan -= dt) <= 0) { mvScan = 0.5; standIns(scene); }   // (trial) plain stand-ins for shaders it can't draw
   // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
@@ -485,7 +490,7 @@ renderer.setAnimationLoop(() => {
   stateWas = st;
   const tr = performance.now();
   perf.gpuBegin();
-  renderer.render(scene, camera);
+  draw();
   perf.gpuEnd();
   if (perf.on) perf.cpu(tr - now, performance.now() - tr);
 });

@@ -155,6 +155,7 @@ export function createXRInput(xr, rig) {
     controls.menuA = raw.a || raw.rt;
     controls.menuSelect = raw.a;
     controls.menuPreset = raw.rg > 0.6 ? 1 : raw.lg > 0.6 ? -1 : 0;   // grips = LB / RB: presets
+    controls.chooseX = ls.x; controls.turnStick = rs.x; controls.ejectHeld = false;   // out in the ejector seat: the left stick chooses, the right one turns the seat (ship/eject.js)
     controls.keyLaunch = false; controls.seatPick = 0; controls.helpToggle = false; controls.inkToggle = false;
     controls.lookYaw = 0; controls.lookPitch = 0;
   }

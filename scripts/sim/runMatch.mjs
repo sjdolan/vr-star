@@ -109,6 +109,18 @@ export function runMatch(opts) {
     for (const k of keys) { const [o, last] = getO(k); pairsB.push([o, last, k in cfgB ? cfgB[k] : (saved.find((x) => x[0] === o && x[1] === last) || [o, last, o[last]])[2]]); }
     B.pre = () => { for (const [o, k, v] of pairsB) o[k] = v; }; B.post = () => { for (const [o, k, v] of pairsA) o[k] = v; };
   }
+  // Stuck loops, measured from outside (the pilot's own detector plays no part): how far an AI has turned, close to its target, since it last
+  // had its nose on it. One and a half turns (540 deg) without a shot = one stuck loop; `longest` is in seconds, `over` = seconds beyond one full turn.
+  const loops = { count: 0, longest: 0, over: 0, near: 0, state: {} }, lp = new Map();
+  function measureLoop(sh, tg, d, off) {
+    let L = lp.get(sh); if (!L) lp.set(sh, L = { deg: 0, t: 0, f: new V3(), counted: false });
+    const step = L.f.lengthSq() ? Math.acos(Math.max(-1, Math.min(1, L.f.dot(sh.forward)))) * 57.2958 : 0; L.f.copy(sh.forward);
+    if (d < 500) loops.near += dt;
+    if (d > 500 || off < 12) { L.deg = 0; L.t = 0; L.counted = false; return; }
+    L.deg += step; L.t += dt;
+    if (L.deg > 360) { loops.over += dt; loops.state[sh.state] = (loops.state[sh.state] || 0) + dt; }
+    if (L.deg > 540) { loops.longest = Math.max(loops.longest, L.t); if (!L.counted) { L.counted = true; loops.count++; } }
+  }
   const ents = c.entities;
   for (let i = 0; i < secs / dt; i++) {
     H.simT += dt; c.elapsed += dt; H.lastAge += dt;
@@ -124,6 +136,7 @@ export function runMatch(opts) {
       if (!tg || tg.dead) continue;
       const d = tg.position.distanceTo(sh.position);
       if (d > 700 && sh !== c.player) res.farSec += dt / Math.max(1, ai.length);
+      if (sh !== c.player && ai.includes(sh)) measureLoop(sh, tg, d, offDeg(sh.position, sh.forward, tg.position));
       if (d > 850) continue;
       const fw = sh === c.player ? fl.state.forward : sh.forward;
       if (offDeg(sh.position, fw, tg.position) < 10) { res.byShip.get(sh).onSec += dt; if (sh === c.player) res.playerHasShotSec += dt; else if (tg === c.player) res.aiHasShotSec += dt; }
@@ -144,7 +157,7 @@ export function runMatch(opts) {
   const out = { map: res.map, scen, playerKills: res.playerKills, aiKills: res.aiKills, crashDeaths: res.crashDeaths, playerDeaths: res.playerDeaths, playerCrashDeaths: res.playerCrashDeaths,
     aiDmgToPlayer: Math.round(res.aiDmgToPlayer), playerDmgToAi: Math.round(res.playerDmgToAi), playerShots: res.playerShots, aiHasShotSec: Math.round(res.aiHasShotSec), playerHasShotSec: Math.round(res.playerHasShotSec), closeSec: Math.round(res.closeSec), closeAvgSpd: res.closeSec ? Math.round((res.closeSpdSum||0) / res.closeSec) : 0, closeDriftPct: res.closeSec ? Math.round(100*(res.closeDriftSec||0)/res.closeSec) : 0, closeSlowPct: res.closeSec ? Math.round(100*(res.closeSlowSec||0)/res.closeSec) : 0, tooCloseSec: Math.round(res.tooCloseSec), farSec: Math.round(res.farSec),
     aiStatePct: tt, aiShots: st.shots || 0, aiCrashes: st.crashes || 0, ships: [...res.byShip.values()].map((x) => ({ ...x, dealt: Math.round(x.dealt), taken: Math.round(x.taken), onSec: Math.round(x.onSec) })),
-    stats: st, mix: st.mixN ? Object.fromEntries(['lead', 'lag', 'brk', 'ext', 'up'].map((k) => [k, Math.round(100 * st['mix_' + k] / st.mixN) / 100])) : null, brainDrifts: st.brainDrifts || 0, samples, extra: { flips: st.flips, threads: st.threads, covers: st.covers, flees: st.flees, leaves: st.leaves, unstuck: st.unstuck, driftAborts: st.driftAborts }, trace: res.trace };
+    loops, stats: st, mix: st.mixN ? Object.fromEntries(['lead', 'lag', 'brk', 'ext', 'up'].map((k) => [k, Math.round(100 * st['mix_' + k] / st.mixN) / 100])) : null, brainDrifts: st.brainDrifts || 0, samples, extra: { flips: st.flips, threads: st.threads, covers: st.covers, flees: st.flees, leaves: st.leaves, unstuck: st.unstuck, driftAborts: st.driftAborts }, trace: res.trace };
   H.res = null;
   for (const f of F) { f.configure(null); f.pre = f.post = null; f.setBrain(null); f.recorder = null; }
   c.ships = [c.player];

@@ -25,7 +25,7 @@ export function createMatch(ctx, camera) {
     active: false, over: false, lives: M.livesDefault, phase: 'idle', result: null,
     endOnPlayerOut: false,   // set by a campaign run mission (see run/run.js)
     scripted: false,         // a campaign mission with its own win rule (run/objectives.js): the last team standing does not end it
-    get controlsLocked() { return match.active && match.phase === 'dying'; }, // no steering while your ship is a wreck
+    get controlsLocked() { return match.active && (match.phase === 'dying' || match.phase === 'ejected' || ctx.player.critical > 0 || !!ctx.player.adrift); }, // no steering while your ship is a wreck, or without one (ship/eject.js)
     fade,
   };
   ctx.match = match;
@@ -33,7 +33,8 @@ export function createMatch(ctx, camera) {
 
   const ships = () => ctx.ships || [];
   // Teams that still have a ship in the match (a ship waiting to respawn still counts).
-  function standingShips() { return ships().filter((s) => !s.out); }
+  // (On your last life and out in your ejector seat (ship/eject.js) you do not hold the field by yourself.)
+  function standingShips() { return ships().filter((s) => !s.out && !(s === ctx.player && s.adrift && s.lives <= 1)); }
   function standingTeams() { return new Set(standingShips().map((s) => s.team)); }
   match.standing = standingShips;
 
@@ -54,6 +55,7 @@ export function createMatch(ctx, camera) {
   match.conclude = (outcome, names = '') => {
     if (!match.active || match.over) return;
     match.over = true; match.result = { outcome, names };
+    if (ctx.eject) ctx.eject.verdict(match.result);
     ctx.entities.emit('matchOver', match.result);
     if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }
   };
@@ -72,13 +74,14 @@ export function createMatch(ctx, camera) {
     if (s.lives <= 0) { s.out = true; ctx.entities.emit('shipOut', { ship: s }); }
   };
 
-  ctx.entities.on('playerDestroyed', () => {
+  ctx.entities.on('playerDestroyed', (e = {}) => {
     if (!match.active) return;
     const p = ctx.player;
     p.shake = 0;                                        // never rattle the view at the moment of death
     p.lives = Math.max(0, p.lives - 1);
     if (p.lives <= 0) p.out = true;
     match.phase = 'dying'; t = 0; step = 0;
+    if (e.adrift) { t = M.deathGlowSeconds; step = 1; }   // (you gave up in your ejector seat: no fire round you, straight to black)
     if (match.endOnPlayerOut && p.out && !match.over) {   // a campaign run: when you are out the mission is lost, no spectating
       match.over = true; match.result = { outcome: 'lose', names: '' }; finishAfterDeath = true;
       ctx.entities.emit('matchOver', match.result);
@@ -99,6 +102,9 @@ export function createMatch(ctx, camera) {
     ctx.entities.emit('playerReturned', { lives: p.lives, teleport: tp });
   }
 
+  // You quit in the middle of it: nothing goes on behind the menus.
+  ctx.entities.on('menuOpen', () => { if (match.active) { match.active = false; match.phase = 'idle'; fade.set(0); } });
+
   function finish() {
     match.active = false; match.phase = 'idle';
     ctx.player.spectator = false;
@@ -112,6 +118,7 @@ export function createMatch(ctx, camera) {
     const p = ctx.player;
     const teams = new Set(left.map((s) => s.team));
     let outcome = 'draw', names = '';
+    if (!left.length && p.adrift) outcome = 'win';   // (you ejected, and there is no enemy left either)
     if (teams.size === 1) {
       const team = [...teams][0];
       outcome = team === p.team ? 'win' : 'lose';
@@ -131,6 +138,7 @@ export function createMatch(ctx, camera) {
     if (!match.over && !match.scripted && ships().length > 1 && standingTeams().size <= 1) {   // (alone in SOLO FLIGHT: it never ends)
       match.over = true;
       match.result = decideResult();
+      if (ctx.eject) ctx.eject.verdict(match.result);
       ctx.entities.emit('matchOver', match.result);
       if (match.phase === 'dying') finishAfterDeath = true; // let the death fade play out first
       else { match.phase = 'ending'; t = 0; }
