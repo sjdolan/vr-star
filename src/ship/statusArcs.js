@@ -74,7 +74,7 @@ export function createStatusArcs(view) {
       }
       const gun = ctx.seats && ctx.seats.gunner && ctx.turretGuns;
       line.visible = !!gun;
-      if (gun) drawLine(ctx.turretGuns.shortLabel(ctx.controls.vr), ctx.turretGuns.mode === 'plasma' ? '#40ffb0' : '#ffb040');
+      if (gun) drawLine(ctx.seats.hint || ctx.turretGuns.shortLabel(ctx.controls.vr), ctx.turretGuns.mode === 'plasma' ? '#40ffb0' : '#ffb040');
     },
   };
 }

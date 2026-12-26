@@ -10,9 +10,19 @@
 //   P.pointerTarget               for the Quest laser (vrPointer.js)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { CONFIG } from '../config.js';
 import { createComicMenu } from './comicMenu.js';
 
 const DEG = Math.PI / 180;
+
+// Put a panel `distance` metres in front of you: ahead of the ship's nose, or, in a turret, in front of your seat (VR) or your view (PC).
+export function placePanel(mesh, distance, camera, inVR) {
+  const s = CONFIG.seat;
+  mesh.position.set(0, 0, -distance); mesh.quaternion.identity();
+  if (!s.q) return;
+  mesh.quaternion.copy(inVR ? s.q : camera.quaternion);
+  mesh.position.applyQuaternion(mesh.quaternion).add(inVR ? s : camera.position);
+}
 
 export function createMenuPanel({ ship, camera, element, W, H, distance, widthDeg = 56, fill = 0.88, order = 5000, isOpen, onClick, onHover = () => {}, onDrag = null }) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -27,7 +37,7 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
   function size(inVR) {
     let w = 2 * distance * Math.tan(widthDeg * DEG / 2);
     if (!inVR) { const visH = 2 * distance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * fill, visH * fill * (W / H)); }
-    mesh.scale.set(w, w, 1);
+    mesh.scale.set(w, w, 1); placePanel(mesh, distance, camera, inVR);
   }
   const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: comicMenu.js)
   const button = (r, label, sub, on, color = null, px = 60) => S.button(r, label, { sub, on, tint: color, px });

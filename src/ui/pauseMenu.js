@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createComicMenu } from './comicMenu.js';
 import { fontsReady } from './comic.js';
+import { placePanel } from './menuPanel.js';
 import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
@@ -34,7 +35,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   function size(inVR) {
     let w = 2 * L.panelDistance * 0.9 * Math.tan((inVR ? 40 : 40) * DEG / 2);
     if (!inVR) { const visH = 2 * L.panelDistance * 0.9 * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * 0.6, visH * 0.7 * (W / H)); }
-    panel.scale.set(w, w, 1);
+    panel.scale.set(w, w, 1); placePanel(panel, L.panelDistance * 0.9, camera, inVR);
   }
   const S = createComicMenu(g, W, H);
   let drawn = '';
