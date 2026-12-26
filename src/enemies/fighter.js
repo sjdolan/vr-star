@@ -55,6 +55,11 @@ function tuned(E, u) {
 }
 // a big ship (corvette or destroyer): scripted pilot, turrets, fighters attack it through its blind spots
 const isBig = (cls) => cls === 'corvette' || !!(CONFIG.classes.list[cls] || {}).capital;
+// How far this class gets in so many seconds, starting on a full boost
+export function flightRange(cls, seconds) {
+  const E = makeE(cls), b = Math.min(seconds, CONFIG.flight.boostSeconds);
+  return E.maxSpeed * (b * E.boostMultiplier + seconds - b);
+}
 const DEG = Math.PI / 180;
 // The turns a big ship weighs up when it swivels (CONFIG.swivel): [axis in ship space, degrees]. Pitch / yaw in eight directions, and rolls.
 const SWIVELS = [];

@@ -41,7 +41,7 @@ export function createModes(ctx) {
       f.runTag = s.tag || null;   // a campaign ship, wingman or loaner of yours (run/fleet.js keeps track of it)
       f.aceId = s.ace || null;     // one of the Descant (run/people.js)
       f.order = s.order || null;   // your standing order for it (campaign hangar; run/objectives.js carries it out)
-      if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, guns: s.guns, faction: fac }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
+      if (s.hold) { f.held = { slot: { team, name: nm, cls: s.ship, friendly, accent, pilot: s.pilot, level: s.level, speed: s.speed, paint: s.paint, cargo: s.cargo, role: s.role, guns: s.guns, faction: fac, items: s.items }, group: s.hold, lives: s.lives || 0, scale: s.scale || 0 }; f.active = false; }   // arrives later (run/objectives.js)
       if (s.scale && !s.hold) f.scale = s.scale;
       yield;
     }
