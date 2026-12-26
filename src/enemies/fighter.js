@@ -139,7 +139,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.rescue = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -252,7 +252,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.boosting = false; f.boostCharge = 1; f.boostSpent = false;
     f.drift = false; f.realigning = false; f.nudge.set(0, 0, 0); f.daze = 0; f.ctl.thrustX = f.ctl.thrustY = 0;
     f.vel.set(0, 0, -f.speed).applyQuaternion(root.quaternion); f.velocity.copy(f.vel);
-    angVel.set(0, 0, 0); swOn = false; swBad = swGood = 0; f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5; circleT = 0; trickCool = 2;
+    angVel.set(0, 0, 0); swOn = false; swBad = swGood = 0; f.hitAge = 99; coverCool = threadCool = flipCool = 2; decideClock = 0.5; circleDeg = 0; circleGoal = goalDeg(); trickCool = 2;
   }
   // Start of a match: every team in its own group, the groups well apart (src/spawns.js).
   function placeTeamStart() {
@@ -741,11 +741,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     speedMode = along > -S.middle || lat > S.lined ? 'siege' : 'thread'; skipAvoid = Math.abs(along) < S.mouth + 40;
     return true;
   }
-  // CIRCLE BREAKER (CONFIG.ai.circle): two fighters turning round each other, neither able to bring its nose on. After a few seconds of it, either
-  //   'circle'  cut the engine, slide out of the circle on the thrusters and swing the nose round to shoot back on the drift, or
+  // CIRCLE BREAKER (CONFIG.ai.circle): it has turned right round close to its target and still has no shot (whether you are circling too or sitting
+  // behind it makes no difference). It adds up how far it has turned since its nose was last on the target; at about one full turn, either
+  //   'circle'  a short burst of afterburner to get clear, then cut the engine, slide out of the circle on the thrusters and swing the nose round to shoot back on the drift, or
   //   'back'    brake into reverse with the nose on the target, so that it overshoots (also when someone sits close on its tail).
   // Works for the Ace and the Hunter. Returns true while it is flying one of them.
-  let circleT = 0, circleGoal = 5, trickCool = 0, tailClock = 0, trickTgt = null;
+  let circleDeg = 0, circleOn = 0, circleGoal = AI.circle.turnDeg, trickCool = 0, tailClock = 0, burstT = 0, trickTgt = null;
+  const goalDeg = () => AI.circle.turnDeg * (AI.circle.byLevel[(f.level || 3) - 1] || 1) * rand(1 - AI.circle.vary, 1 + AI.circle.vary);   // how far it turns before it has had enough
+  const circleFwd = new THREE.Vector3(0, 0, -1);
   const canCircle = () => !possess && E.hitRadius < 10 && !f.brain && !f.route && !confined;
   // Nothing solid (or burning) in the space behind it, straight back and a little to each side?
   function clearBehind(metres) {
@@ -759,9 +762,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   function startTrick(kind, who) {
     const C = AI.circle;
-    circleT = 0; circleGoal = C.after * (C.byLevel[(f.level || 3) - 1] || 1) * rand(1 - C.vary, 1 + C.vary); trickTgt = who;
+    circleDeg = 0; circleGoal = goalDeg(); trickTgt = who;
     if (kind === 'back') { if (f.drift) relight(); enter('back', C.reverse.time); f.stats.backs = (f.stats.backs || 0) + 1; }
-    else { cutEngine(); enter('circle', C.time); f.stats.circleDrifts = (f.stats.circleDrifts || 0) + 1; }
+    else { burstT = C.burst; if (!(burstT > 0) || f.drift) { burstT = 0; cutEngine(); } enter('circle', C.time + burstT); f.stats.circleDrifts = (f.stats.circleDrifts || 0) + 1; }
   }
   f.startTrick = startTrick;   // (also used by tests)
   // Dodging the shot that is sure to come while it breaks away. You fire on the beat and lead it by how it moves at that moment, so it holds the
@@ -783,15 +786,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.state !== 'circle' && f.state !== 'back') {
       trickCool -= dt;
       confined = inStationVoid(ctx, root.position);
+      fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      const step = Math.acos(clamp(fwd.dot(circleFwd), -1, 1)) / DEG; circleFwd.copy(fwd);
+      if (!canCircle() || isBig(tgt.cls)) { circleDeg = 0; return false; }
+      v1.copy(p).sub(root.position).normalize();
+      if (dist > C.range) circleDeg = Math.max(0, circleDeg - 90 * dt);
+      else if (fwd.dot(v1) > Math.cos(C.shotDeg * DEG)) { circleOn += dt; if (circleOn > C.shotTime) circleDeg = 0; }   // it has its shot: not stuck
+      else { circleOn = 0; circleDeg += step; }
       const free = f.state === 'attack' || f.state === 'extend' || f.state === 'evade' || f.state === 'hunt';
-      if (!free || !canCircle() || isBig(tgt.cls)) { circleT = 0; return false; }
-      // round and round? (the target well off my nose, and me well off its nose)
-      v1.copy(p).sub(root.position).normalize(); tf.set(0, 0, -1).applyQuaternion(tgt.quaternion);
-      const turning = dist < C.range && fwd.dot(v1) < Math.cos(C.offDeg * DEG) && -tf.dot(v1) < Math.cos(C.foeOffDeg * DEG);
-      circleT = turning ? circleT + dt : Math.max(0, circleT - dt * 2);
-      if (turning) { f.stats.circleT = (f.stats.circleT || 0) + dt; if (circleT > 5) f.stats.circleLong = (f.stats.circleLong || 0) + dt; f.stats.circleMax = Math.max(f.stats.circleMax || 0, circleT); }
-      if (!C.on || trickCool > 0 || f.drift) return false;
-      if (circleT > circleGoal) startTrick(Math.random() < C.reverseChance && clearBehind(C.reverse.clear) ? 'back' : 'circle', tgt);
+      if (!free || !C.on || trickCool > 0 || f.drift) return false;
+      if (circleDeg > circleGoal) startTrick(Math.random() < C.reverseChance && clearBehind(C.reverse.clear) ? 'back' : 'circle', tgt);
       else if (chased && tailTimer > C.tailAfter && chaserShip && !isBig(chaserShip.cls) && (tailClock -= dt) <= 0) {
         tailClock = 0.5;
         if (chaserPos.distanceTo(root.position) < C.tailRange && Math.random() < C.tailChance && clearBehind(C.reverse.clear)) startTrick('back', chaserShip);
@@ -804,6 +808,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     aimAt(who, who.position.distanceTo(root.position), who.position, dt);
     desired.copy(aim).sub(root.position).normalize();
     if (f.state === 'back') { speedMode = 'back'; skipAvoid = true; if (C.dodge) dodge(dt, who); else jink(dt, 0.6); return true; }   // (it checked behind; move() stops it if something turns up)
+    if (burstT > 0) {   // straight out of the circle first, the way it is already flying, with the afterburner on
+      burstT -= dt; if (burstT <= 0) cutEngine();
+      else { fwd.set(0, 0, -1).applyQuaternion(root.quaternion); desired.copy(fwd); speedMode = 'burst'; }
+    }
     if (C.dodge) dodge(dt, who);
     else if (timer > C.time - C.slideSeconds) {   // out of the circle first, on the thrusters
       v1.copy(root.position).sub(who.position).normalize().applyQuaternion(qTmp.copy(root.quaternion).invert());
@@ -1335,9 +1343,11 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // The slowest it flies in a turning fight. Full turning comes back below this (cornering.js), but in tests a slower AI got far fewer shots in, and a faster one was hit more.
   const fightSpeed = () => E.minSpeed + AI.corner.fightFrac * (E.maxSpeed - E.minSpeed);
   function speedTarget0(dist) {
+    if (gotoNow && f.rescue) { const d = f.goto.distanceTo(root.position); return d > 700 ? E.maxSpeed * E.boostMultiplier : clamp(d * CONFIG.eject.slowDown, E.minSpeed, E.maxSpeed); }
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (swOn) return E.minSpeed * CONFIG.swivel.speed;
+    if (speedMode === 'burst') return E.maxSpeed * E.boostMultiplier;
     if (speedMode === 'back') return -E.maxSpeed * AI.circle.reverse.speed;
     if (speedMode === 'brain') return brainSpeed;
     if (speedMode === 'hunt') return huntSpeed;
@@ -1473,12 +1483,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   // GOTO mode (a scavenger: f.goto = a point, set by run/objectives.js): fly there flat out, but fight back when someone is on
   // my tail (hit in the last few seconds, or an enemy close behind and aiming at me).
+  // f.rescue = f.goto is somebody in an ejector seat (ship/eject.js): nothing else matters, and it slows down to stop beside them.
   let gotoNow = false;
   function gotoFly(dist) {
-    const onMe = tgt && dist < AI.goto.fightRange && (f.hitAge < AI.goto.hitMemory || aimOf(tgt) === f);
+    const onMe = !f.rescue && tgt && dist < AI.goto.fightRange && (f.hitAge < AI.goto.hitMemory || aimOf(tgt) === f);
     gotoNow = !onMe;
     if (!gotoNow) return false;
-    f.state = 'attack'; f.drift = false; f.realigning = false;
+    f.state = 'attack'; f.drift = false; f.realigning = false; if (f.rescue) { skipAvoid = false; speedMode = null; f.ctl.thrustX = f.ctl.thrustY = 0; }   // (it dropped whatever it was doing)
     desired.copy(f.goto).sub(root.position).normalize();
     return true;
   }
@@ -1588,6 +1599,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Campaign fleet (run/fleet.js): carried-over damage for a ship you own, and leaving the field when you teleport into it
   f.setHullFrac = (fr) => { defenses.hull = Math.max(1, Math.min(defenses.maxHull, defenses.maxHull * fr)); };
   f.vanish = () => { f.active = false; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); tgt = null; f.target = null; if (turretSys) turretSys.reset(); };
+  f.handOver = () => { f.vanish(); f.active = true; respawnIn = CONFIG.duel.enemyRespawnDelay; if (ctx.match) ctx.match.shipDown(f); };   // (its pilot gave you the ship in a skirmish: that costs them a life. ship/eject.js)
+  f.relight = () => relight();
+  Object.defineProperty(f, 'topSpeed', { get: () => E.maxSpeed });
   f.slipAway = () => { f.vanish(); f.active = true; };   // (another player who has just lost their ship to you, without a bang: src/net/campaign.js)
   const impulseStep = new THREE.Vector3();
   function drive(dt) {
@@ -1622,7 +1636,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (f.dead) {
         if (f.out) return;                         // out of lives
         respawnIn -= dt;
-        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator)) spawn(true); // (wait while your ship is a wreck)
+        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator || ctx.player.adrift)) spawn(true); // (wait while your ship is a wreck)
         return;
       }
       if (f.jumping > 0) {   // jumping out (a freighter at its jump point): stretch and streak forward, then gone

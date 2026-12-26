@@ -11,14 +11,17 @@
 //   DRIFT mode (engine off, keep momentum, turn freely): V  (pad: B)
 //   Help panel (starts closed): H  (pad: Back / View)
 //   Corvette seats: 1 pilot, 2 dorsal turret, 3 ventral turret, Tab = next  (pad: right stick click).  Esc / pad Start = pause menu
+//   EJECT: hold Backspace  (pad: hold LB + RB together)
 //   Fire: F, Ctrl, Enter or right mouse button     Select / cycle target: T (pad: Y)
 // It writes into the shared `controls` object: {pitch, yaw, roll, throttle, boost}
 // ---------------------------------------------------------------------------
+import { createBuzzGate } from './buzz.js';
 import { CONFIG } from '../config.js';
 import { stepThrottle } from './throttle.js';
 import { bindings, PAD_INDEX } from './bindings.js';
 
 export function createDesktopInput(element) {
+  const buzzGate = createBuzzGate();
   const keys = new Set();
   let drag = null;           // {x, y} where the mouse button went down
   let mouse = { x: 0, y: 0 }; // stick deflection from mouse drag, -1..1
@@ -108,6 +111,8 @@ export function createDesktopInput(element) {
       controls.menuSeat = keys.has('Tab') || (pad ? pad.on('rs') : false);                      // lobby: pilot on / off
       controls.menuEsc = keys.has('Escape') || controls.menuStart;                              // menus: back
       controls.padHeld = pad ? pad.on : null;                                                   // CONTROLS screen: is this button down?
+      controls.ejectHeld = keys.has('Backspace') || !!(pad && pad.on('lb') && pad.on('rb'));   // the ejector seat (ship/eject.js): held down, so no accidents
+      controls.chooseX = clamp(axis('KeyA', 'KeyD') + (pad ? (pad.dpadX || pad.lx) : 0));      // ...and once you are out, choosing what to do
       controls.handsOn = false;
       controls.pauseToggle = keys.has('Escape') || (pad ? pad.pause : false);               // pause menu
       controls.menuSelect = keys.has('Enter') || keys.has('Space');
@@ -126,7 +131,7 @@ export function createDesktopInput(element) {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const pad = Array.from(pads).find((p) => p && p.connected);
       const act = pad && pad.vibrationActuator;
-      if (act && act.playEffect) {
+      if (act && act.playEffect && buzzGate('pad', Math.max(strong, weak), ms)) {
         act.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
       }
     },

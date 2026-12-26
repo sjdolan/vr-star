@@ -92,7 +92,7 @@ export function createControlsScreen({ ship, camera, element, ctx, audio }) {
       S.note(vr && live() ? `Or wait: it stays as it is in ${Math.ceil(left)}` : 'Esc: leave it as it is', X, 212, 22, 'left', W - 2 * X);
     } else S.heading('CONTROLS', X, 78, 96, 'left', 560, 'gold');
     list.forEach((b, i) => { S.button(b.r, b.label, { sub: b.sub, on: i === sel, tint: b.tint, usable: b.usable !== false, px: 44 }); if (b.lit) { P.g.fillStyle = '#ee1477'; P.g.fillRect(b.r.x + 14, b.r.y + b.r.h - 16, b.r.w - 28, 7); } });
-    if (!picking) S.note(note || (tab === 'quest' ? 'Choose one, then press its new button.  Both stick clicks together always recentre your view' : 'Choose one, then press its new button.  The keyboard stays as it is'), W / 2, 908, 21);
+    if (!picking) S.note(note || (tab === 'quest' ? 'Choose one, then press its new button.  Both stick clicks: recentre.  EJECT: grip the striped handle and pull up' : 'Choose one, then press its new button.  EJECT: always hold LB + RB'), W / 2, 908, 21);
     P.flush();
   }
 

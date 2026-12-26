@@ -186,6 +186,7 @@ export function createHud(view, entities) {
   entities.on('menuOpen', () => { msg.visible = false; msgHold = false; });   // (the lobby / run screens cover the view: no ghost "VICTORY" behind them)
   entities.on('enemyDestroyed', (e) => { if (e.byPlayer && !CONFIG.fx.comic.on) showMessage('Enemy Destroyed', '#7dff6b', 2.2); });
   entities.on('playerReturned', (e) => {
+    if (e.pickup) { showMessage(`PICKED UP: ${e.pickup.label}`, '#7dff9a', 3.5); return; }   // (ship/eject.js)
     if (e.teleport) { showMessage(`TELEPORTED: ${e.teleport.label}${e.lives === 1 ? '  (LAST SHIP)' : ''}`, '#9d8bff', 3.5); return; }   // (campaign fleet: run/fleet.js)
     showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3);
   });
