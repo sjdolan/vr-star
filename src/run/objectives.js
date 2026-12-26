@@ -666,7 +666,9 @@ export function createObjectives(ctx, { scene, ship }) {
     const PL = ctx.planet && CONFIG.planet.kind === 'planet' ? CONFIG.planet : null;
     const dips = PL && s.dipAlts || [], dipFrom = Math.floor(count * 0.55);
     const upV = new THREE.Vector3();
-    const ringAltOk = (q) => !ctx.planet || ctx.planet.altitude(q) >= (PL ? PL.entryAlt + 120 : safeAlt());
+    // The way down is spread over the rings before the dip: none of them may be too high to reach it in legs of at most legMax.
+    const floorAlt = PL ? PL.entryAlt + 120 : 0, ceiling = (i) => (dips.length && i < dipFrom ? floorAlt + 60 + (dipFrom - 1 - i) * s.legMax * 0.4 : Infinity);
+    const ringAltOk = (q, i) => { if (!ctx.planet) return true; const alt = ctx.planet.altitude(q); return alt >= (PL ? floorAlt : safeAlt()) && alt <= ceiling(i); };
     for (let i = 0; i < count; i++) {
       const over = dips[i - dipFrom], dip = over !== undefined, dipAlt = dip ? PL.damageAlt + over : 0;
       const radius = s.radiusStart + (s.radiusEnd - s.radiusStart) * (count > 1 ? i / (count - 1) : 0);
@@ -675,9 +677,15 @@ export function createObjectives(ctx, { scene, ship }) {
         const leg = rand(s.legMin, s.legMax), spread = (k < 24 ? 55 : 120) * DEG;
         tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize();
         const d = dir.clone().multiplyScalar(2.2).add(tmp2.multiplyScalar(spread / 1.2)).normalize();
-        const cand = pos.clone().addScaledVector(d, leg);
-        if (dip) { ctx.planet.up(cand, upV); cand.addScaledVector(upV, dipAlt - ctx.planet.altitude(cand)); }   // drop to the dip height
-        if (dip ? (ctx.solids.blocked(cand, radius + 30) || ctx.planet.altitude(cand) < dipAlt - 5) : (!ringAltOk(cand) || ctx.solids.blocked(cand, radius + 30))) continue;
+        const cand = pos.clone();
+        if (dip) {   // drop to the dip height, and go along only as far as the leg still allows
+          const drop = ctx.planet.altitude(pos) - dipAlt; ctx.planet.up(pos, upV);
+          tmp3.copy(d).addScaledVector(upV, -d.dot(upV)).normalize();
+          cand.addScaledVector(tmp3, Math.sqrt(Math.max(0, leg * leg - drop * drop))); cand.addScaledVector(upV, -drop);
+          if (cand.distanceTo(pos) > s.legMax || cand.distanceTo(pos) < s.legMin) continue;
+          d.copy(cand).sub(pos).normalize();
+        } else cand.addScaledVector(d, leg);
+        if (dip ? (ctx.solids.blocked(cand, radius + 30) || ctx.planet.altitude(cand) < dipAlt - 5) : (!ringAltOk(cand, i) || ctx.solids.blocked(cand, radius + 30))) continue;
         if (ctx.planet && ctx.planet.altitude(pos.clone().lerp(cand, 0.5)) < (dips.length ? PL.damageAlt + Math.min(...dips) : -Infinity)) continue;   // the way there goes no deeper than the deepest ring
         if (ctx.solids.segmentHit(pos, cand, null) >= 0) continue;
         if (rings.some((r) => r.pos.distanceTo(cand) < s.minGap)) continue;
@@ -687,16 +695,16 @@ export function createObjectives(ctx, { scene, ship }) {
         if (score > bestScore) { bestScore = score; best = { cand, d }; }
       }
       // Boxed in (usually heading down at a planet): look in every direction, then straight up. Never a ring below the safe height.
-      for (let k = 0; !best && k < 80; k++) {
-        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), cand = pos.clone().addScaledVector(d, 450);
-        if (ringAltOk(cand) && !ctx.solids.blocked(cand, radius + 30) && ctx.solids.segmentHit(pos, cand, null) < 0) best = { cand, d };
+      for (let k = 0; !best && k < 160; k++) {
+        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), cand = pos.clone().addScaledVector(d, rand(s.legMin, s.legMax));
+        if (ringAltOk(cand, i) && !ctx.solids.blocked(cand, radius + 30) && ctx.solids.segmentHit(pos, cand, null) < 0) best = { cand, d };
       }
-      if (!best) { const d = ctx.planet ? ctx.planet.up(pos, new THREE.Vector3()).clone() : dir.clone(); best = { cand: pos.clone().addScaledVector(d, 450), d }; }
+      if (!best) { const d = ctx.planet ? ctx.planet.up(pos, new THREE.Vector3()).clone() : dir.clone(); best = { cand: pos.clone().addScaledVector(d, s.legMax), d }; }
       const ring = makeRing(radius, 0x35e0ff);
       ring.pos = best.cand; ring.index = i; ring.state = 'wait'; ring.fade = 0; ring.dip = dip; ring.burn = dip && over < 0;
       ring.normal = best.cand.clone().sub(pos).normalize();
       ring.group.position.copy(ring.pos); ring.group.lookAt(ring.pos.clone().add(ring.normal));
-      pathLen += pos.distanceTo(best.cand);
+      pathLen += pos.distanceTo(best.cand); ring.at = pathLen;   // (how far along the course it is: the pace shown on the panel)
       group.add(ring.group);
       rings.push(ring);
       dir = best.d.clone(); pos = best.cand;
@@ -705,7 +713,12 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.rings = rings; cur.next = 0; cur.passed = 0; cur.prev = P.clone();
     for (const r of rings) r.group.updateMatrixWorld(true);
     cur.ringSet = makeRingSet(rings); group.add(cur.ringSet.group);
-    cur.par = pathLen / s.parSpeed + s.startAllow; cur.limit = cur.par * s.limitMul;
+    // How fast your ship gets round compared with a plain Sawtooth: its top speed (class and upgrades), and the afterburner lit for as long as its charge allows.
+    // Without Rhythm the ship is over twice as fast, but it has no beat boosts and corners wider: about half as fast again.
+    const F = CONFIG.flight, plain = CONFIG.rhythm.overrides, lit = F.boostSeconds / (F.boostSeconds + F.boostRefillSeconds), round = (top, boost) => top * (1 + (boost - 1) * lit);
+    const shipPace = ctx.rhythm && ctx.rhythm.enabled ? round(F.maxSpeed, F.boostMultiplier) / round(plain['flight.maxSpeed'], plain['flight.boostMultiplier']) : 1.5;
+    cur.pathLen = pathLen; cur.par = pathLen / (s.goldSpeed[Math.min(s.sectorIdx || 0, s.goldSpeed.length - 1)] * shipPace); cur.silver = cur.par * s.silverMul; cur.limit = cur.par * s.limitMul; cur.pace = '';
+    for (const m of ['gold', 'silver', 'bronze']) cur[m + 'Pay'] = Math.round(s[m] * count / s.count);
     cur.boostWindow = 0; cur.boostUsed = true; cur.boosts = 0;
     cur.marker = makeMarker('#ff5cf0'); group.add(cur.marker);
     say('FLY THE RINGS', '#35e0ff', 4);
@@ -718,6 +731,9 @@ export function createObjectives(ctx, { scene, ship }) {
     fl.impulse.addScaledVector(tmp, e.perfect ? S.boostPerfect : S.boost);
     say(e.perfect ? 'PERFECT BOOST!' : 'BOOST!', '#ff5cf0', 1.6);
   });
+  const MEDAL_COL = { GOLD: '#ffd34a', SILVER: '#dfe9f2', BRONZE: '#e09a5a' };
+  const medalNow = () => (cur.t <= cur.par ? 'GOLD' : cur.t <= cur.silver ? 'SILVER' : 'BRONZE');
+  const tenths = (sec) => `${Math.floor(sec / 60)}:${(Math.floor(sec % 60 * 10) / 10).toFixed(1).padStart(4, '0')}`;
   function updateRings(dt, s) {
     const R = cur.rings, pos = ctx.ship.position;
     cur.boostWindow -= dt;
@@ -745,20 +761,22 @@ export function createObjectives(ctx, { scene, ship }) {
           cur.boostWindow = s.boostWindow; cur.boostUsed = false;
           award(s.perRing, 'ring');
           const to = R[cur.next];   // (what comes next)
-          say(to && to.burn ? 'IT BURNS DOWN THERE: BE QUICK' : to && to.dip && !nx.dip ? 'ATMOSPHERE DIP' : `RING ${cur.passed}/${R.length}`, to && to.burn ? '#ff5a4a' : nx.dip ? '#ff9a3a' : '#35e0ff', 1.2);
+          const behind = cur.t - cur.par * nx.at / cur.pathLen; cur.pace = `${behind > 0 ? '+' : '-'}${Math.abs(behind).toFixed(1)}s`;   // against an even flight to gold
+          say(to && to.burn ? 'IT BURNS DOWN THERE: BE QUICK' : to && to.dip && !nx.dip ? 'ATMOSPHERE DIP' : `RING ${cur.passed}/${R.length}   gold ${cur.pace}`, to && to.burn ? '#ff5a4a' : nx.dip ? '#ff9a3a' : behind <= 0 ? MEDAL_COL.GOLD : '#35e0ff', 1.2);
         } else if (tmp3.length() <= nx.radius * 3) say('MISSED: come round', '#ff9a3a', 1.5);
       }
     }
     cur.prev.copy(pos);
     const left = cur.limit - cur.t;
     if (cur.next >= R.length) {
-      const medal = cur.t <= cur.par ? ['GOLD', s.gold] : cur.t <= cur.par * s.silverMul ? ['SILVER', s.silver] : ['BRONZE', s.bronze];
-      award(medal[1], medal[0]);
-      say(`${medal[0]}  ${clock(cur.t)}`, '#ffd34a', 4);
-      return finish('win');
+      const medal = cur.medal = medalNow(), pay = cur[medal.toLowerCase() + 'Pay'];
+      award(pay, medal);
+      say(`${medal}  ${tenths(cur.t)}  +${pay}`, MEDAL_COL[medal], 4);
+      return finish('win', '', `${medal} MEDAL  +${pay}   your time ${tenths(cur.t)}   (gold ${tenths(cur.par)}, silver ${tenths(cur.silver)})`);
     }
     if (left <= 0) { say('TIME UP', '#ff9a3a', 3); return s.failLate ? finish('fail', `Out of time: ${cur.passed} of ${R.length} rings`) : finish('win'); }
-    drawPanel('RING TRIAL', [`${cur.passed}/${R.length}  ${clock(left)}`, ''], `${Math.round(nx.pos.distanceTo(pos))} m: ${aimHint(nx.pos)}` + (cur.boostWindow > 0 && !cur.boostUsed ? '  FIRE ON THE BEAT!' : `   par ${clock(cur.par)}`));
+    const now = medalNow(), medalLeft = now === 'BRONZE' ? 'BRONZE' : `${now} for ${clock((now === 'GOLD' ? cur.par : cur.silver) - cur.t)}`;   // the best medal still open, and for how long
+    drawPanel('RING TRIAL', [`${cur.passed}/${R.length}  ${clock(left)}`, medalLeft], `${Math.round(nx.pos.distanceTo(pos))} m: ${aimHint(nx.pos)}` + (cur.boostWindow > 0 && !cur.boostUsed ? '  FIRE ON THE BEAT!' : cur.pace ? `   gold ${cur.pace}` : ''));
   }
 
   // ---------------- TIMED MINING ----------------

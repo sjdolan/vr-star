@@ -1275,11 +1275,15 @@ export const CONFIG = {
                          ['talon', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['talon', 'hunter', null, { hold: 'b2', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b2', minLevel: 2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70,
                             waves: [{ group: 'b1', beacon: 1, msg: 'AMBUSH AHEAD' }, { group: 'b2', beacon: 2, msg: 'AMBUSH AHEAD' }] } },   // beacon = arrives across your way once you have passed this many
-      timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 70, allies: [], foes: [],
+      timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 40, allies: [], foes: [],
                   // countBySector = how many rings in sector 1, 2, 3, 4 (each course shrinks from radiusStart to radiusEnd); count = anywhere else
                   // dipAlts = the rings that dip into a planet's atmosphere, in metres over the height where it starts to burn (the middle one lies just under it)
-                  // par (gold) = the path at parSpeed + startAllow seconds; silver by par x silverMul; out of time at par x limitMul: a fail if failLate
-                  script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 7, gold: 100, silver: 65, bronze: 30, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+                  // Medals: gold = the path (start to last ring) at goldSpeed metres a second (sector 1, 2, 3, 4), silver = that time x silverMul, bronze = any later finish;
+                  //   out of time at x limitMul: a fail if failLate. The times are stretched to fit how fast your ship is,
+                  //   its class and its afterburner upgrades (otherwise a ship with a full afterburner got gold every time).
+                  //   Test pilots: no boosts 107 m/s; afterburner + most beat boosts 137 to 141; all but perfect 156 to 160
+                  // Pay: gold / silver / bronze are for 25 rings, and grow with the length of the course; perRing on top
+                  script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 200, legMax: 380, minGap: 150, goldSpeed: [142, 144, 146, 148], limitMul: 1.6, silverMul: 1.18, failLate: true, perRing: 2, gold: 290, silver: 130, bronze: 20, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 55, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.52, perfectMult: 1.5, clearBonus: 70 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
@@ -1548,9 +1552,13 @@ export const CONFIG = {
     },
     startDelay: 0.8,        // seconds from launch to the first beat
     musicVolume: 0.9,       // synthwave level (effects use audio.volume)
-    haptics: true,          // tick in the Quest controllers on every beat (stronger on the bar line)
-    padRumble: true,        // soft tick in the Xbox pad too
-    hapticStrength: 0.22,
+    haptics: true,          // tick in both Quest controllers on every beat (stronger on the bar line)
+    padRumble: true,        // tick in the Xbox pad too
+    // How hard and how long each tick is. quest = [strength 0..1, ms], in both hands; pad = [heavy motor, light motor, ms].
+    beatBuzz: { quest: [0.65, 45], pad: [0.45, 0.5, 90] },
+    barBuzz: { quest: [1, 70], pad: [0.8, 0.9, 130] },
+    // Your own shot, by timing grade: longer than a beat tick, so it still stands out (Quest: right hand).
+    shotBuzz: { perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
     // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and
     // put back afterwards, so the normal game is untouched. Slower ships and a wider gimbal give you time to
     // line up and fire on the pulse instead of chasing.
