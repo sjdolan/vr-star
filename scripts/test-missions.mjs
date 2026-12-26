@@ -53,7 +53,7 @@ for (const kind of kinds) {
     ok((await state()).foes === 0, 'still nobody after 9 s'); s = await waitFor((x) => x.foes > 0, 15000);
     ok(s.foes > 0 && s.t >= 10 && s.held === 6, `the first ones arrive at ${(+s.t).toFixed(1)} s (${s.foes})`);
     await waitFor(() => false, 6000); const said = await p.evaluate(() => window.__said);
-    ok(said.some((x) => /(ahead|behind|left|right|above( us)?|below( us)?|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
+    ok(said.some((x) => /(ahead|behind( us)?|left|right|above( us)?|below( us)?|around us)!$/.test(x)), 'a wingman calls them out: ' + JSON.stringify(said));
     ok((await p.evaluate(() => window.__vrstar.objective.state.timeLeft)) > 105, 'the clock waited for them');
     await p.evaluate(() => { window.__vrstar.objective.state.t = 36; }); await p.waitForTimeout(800);
     s = await state(); ok(s.held === 4, 'wave 2 released (held ' + s.held + ')');

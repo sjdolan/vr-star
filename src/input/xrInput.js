@@ -10,6 +10,7 @@
 //   A next target     B drift on / off
 //   LEFT stick click  turret weapon swap; HOLD it (CONFIG.xr.holdSeconds) = next seat (big ships)
 //   RIGHT stick click pause          BOTH stick clicks together = recentre your view
+//   In a turret: point the right controller to aim; the steering stick left / right turns your seat
 //   (stick clicks act when you let go, so a two-stick click never also pauses / swaps)
 //
 // HANDS-ON FLYING (off by default, CONTROLS screen): hold a TRIGGER to take hold of the cockpit's stick / throttle and fly with those (grab.js).
@@ -130,6 +131,7 @@ export function createXRInput(xr, rig) {
       stepThrottle(controls, thumb(-other.y) * cfg.throttleRate, dt);   // forward = more, below zero = reverse
     }
     controls.handsOn = hands;
+    controls.seatTurn = swap ? ls.x : rs.x;   // in a turret: turns your seat (seats.js)
     controls.thrustZ = 0;
     controls.boost = down('boost');
     controls.fire = down('fire') || (hands && !!grab.cockpit && grab.cockpit.gunner() && raw.rt);
