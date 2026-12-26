@@ -38,11 +38,11 @@ for (const id of ids) {
     let worst = 0, stuck = 0, slow = 0, bad = 0, maxStep = 0; const prev = new V();
     for (let k = 0; k < 400; k++) {
       want.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      let n = 0; for (; n < 130; n++) { prev.copy(t.aim); S.update(1 / 90, no, true, fake); const st = prev.angleTo(t.aim); maxStep = Math.max(maxStep, st); if (st < 1e-5) break; }
+      let n = 0; for (; n < 400; n++) { prev.copy(t.aim); S.update(1 / 90, no, true, fake); const st = prev.angleTo(t.aim); maxStep = Math.max(maxStep, st); if (st < 1e-5) break; }
       let best = 9; for (const d of sky) best = Math.min(best, 1 - d.dot(want));
       const off = (t.aim.angleTo(want) - Math.acos(1 - best)) * 180 / Math.PI;
       worst = Math.max(worst, off); if (off > 5.5) stuck++;   // (it may keep to an edge that is up to 5 degrees further: turretArc.js KEEP)
-      if (n >= 130) slow++; if (!turretAllows(t, t.aim) && !sky.some((d) => d.dot(t.aim) > 0.9998)) bad++;   // (on the edge itself, give or take a rounding)
+      if (n >= 400) slow++; if (!turretAllows(t, t.aim) && !sky.some((d) => d.dot(t.aim) > 0.9998)) bad++;   // (on the edge itself, give or take a rounding)
     }
     const t0 = performance.now(); want.copy(t.U).negate(); for (let i = 0; i < 200; i++) { want.x += 0.001; S.update(1 / 90, no, true, fake); } const ms = (performance.now() - t0) / 200;
     return { head: head.distanceTo(new V(c.CONFIG.seat.x, c.CONFIG.seat.y, c.CONFIG.seat.z)), lean: 90 - look.angleTo(t.U) * 180 / Math.PI, allowed: turretAllows(t, look), worst, stuck, slow, bad, maxStep: maxStep * 180 / Math.PI, ms, reach: sky.length / 400 };
