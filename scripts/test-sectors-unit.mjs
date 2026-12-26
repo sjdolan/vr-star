@@ -84,10 +84,10 @@ R.sectors.forEach((sec, si) => {
     if (before.some((n) => n.next.join() !== last[0].id || n.kind === 'trader')) fail(`${sec.id}: a way round the trader, or two in a row`);
   });
 }
-// Help in a boss fight: other factions only, from the second sector on, at +2 or more; the ships wait outside the mission's own slots
+// Help in a boss fight: other factions only, from the second sector on, at +2 or more (the Syndicate a little from +1); the ships wait outside the mission's own slots
 {
   const help = (si, authority, syndicate) => { const sp = missionSpec('boss', 'talon', R.sectors[si], R.sectors[si].rows, si, { authority, syndicate }, () => 0.99); return { ready: sp.help.reduce((n, x) => n + x.ships, 0), got: sp.help.map((h) => `${h.faction} ${h.chance}`).join(), held: sp.lobby.slots.filter((x) => /^help/.test(x.hold || '') && x.team === 1).length, bosses: sp.lobby.slots.filter((x) => x.hold && !/^help/.test(x.hold)).length }; };
-  for (const [si, a, y, want] of [[0, 5, 5, ''], [1, 0, 0, ''], [1, 1.5, -2, ''], [1, 0, 3, 'syndicate 0.45'], [1, 2.5, 5, 'authority 0.3,syndicate 0.6'], [2, 5, 1, ''], [2, 5, 2, 'syndicate 0.3'], [3, 4, 0, 'authority 0.6']]) {
+  for (const [si, a, y, want] of [[0, 5, 5, ''], [1, 0, 0, ''], [1, 1.5, -2, ''], [1, 0, 3, 'syndicate 0.45'], [1, 2.5, 5, 'authority 0.3,syndicate 0.6'], [2, 5, 0.5, ''], [2, 5, 1, 'syndicate 0.15'], [2, 5, 2, 'syndicate 0.3'], [3, 4, 0, 'authority 0.6']]) {
     const h = help(si, a, y); if (h.got !== want || h.held !== h.ready || (want && h.ready < 3)) fail(`help in sector ${si + 1} at authority ${a}, syndicate ${y}: "${h.got}", ${h.held} ships`);
     if (h.bosses !== help(si, si === 2 ? a : 0, si === 0 ? y : 0).bosses) fail(`sector ${si + 1}: help pushed out one of the boss's own waves`);
   }
@@ -112,6 +112,8 @@ R.sectors.forEach((sec, si) => {
     if (sp.helpers && side(sp, 1) > side(sp, 2)) fail('the allied wing took you past even');
     if (!n && sp.helpers !== 2) fail('alone at the Core: both wingmen should come');
   }
+  for (const [st, want] of [[{ syndicate: 1 }, 'SYNDICATE (15%)'], [{ syndicate: 1.5 }, 'SYNDICATE (15%)'], [{ syndicate: 2 }, 'SYNDICATE (30%)'], [{ syndicate: 0.5 }, ''], [{ authority: 1 }, '']])
+    for (const si of [1, 2]) if (!(si === 2 && st.authority)) { const t = bossHelpText(R.sectors[si], si, st); if (want ? !t.endsWith(want) : t) fail(`help at ${JSON.stringify(st)}: ${t}`); }
   console.log('help:', bossHelpText(R.sectors[1], 1, { authority: 2, syndicate: 3 }));
 }
 // Defectors: every escort of the Syndicate boss rolls on CONFIG.run.standing.defect, the launched ones too; at the Authority boss only the ones
