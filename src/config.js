@@ -401,8 +401,15 @@ export const CONFIG = {
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
     driftSpeed: 0.8,          // and how fast (m/s) you drift on
     lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
-    pickupRange: 90,          // the ship that fetches you has to come this close (m)...
+    pickupRange: 90, bigRange: 6,   // the ship that fetches you has to come this close (m; a big, slow-turning one: + bigRange x its radius)...
     slowDown: 0.35,           // ...and slows to this x the distance left (m/s) as it does
+    pickup: {                 // ...then it flies a curve to a spot in front of you, side-on, so that you see what fetches you
+      gap: 8, perRadius: 1.5,   // how far off (m) it stops: gap + this x its radius (further if there is no room to turn)
+      seconds: [2.8, 5.2], bigTime: 1.6,   // the flight takes this long, depending on the distance; big ships x bigTime
+      endSpeed: 2.5,            // it creeps on at this speed (m/s)
+      showSeconds: 1,           // and you look at it this long before the picture goes dark
+      keepOff: 8,               // no part of it comes nearer to your seat than this (m)
+    },
     boardSeconds: 0.6,        // the fade to black before you are in its cockpit
     aloneSeconds: 5,          // campaign: nobody left to fight for you for this long = the fight is lost
     muffled: 0.55,            // how dull everything sounds through your helmet (0..1)
@@ -716,6 +723,7 @@ export const CONFIG = {
     bowDeg: 55,             // the ventral turret cannot fire inside this cone round dead ahead
     towerAzDeg: 30, towerElDeg: 20, // the dorsal turret cannot fire within this azimuth of dead ahead below this elevation (the bridge tower is in the way)
     turnRate: 120,          // degrees per second an AI gunner swings the turret
+    pointRate: 180,         // Quest: ...and how fast your turret follows where you point
     playerRate: 90,         // ...and the most the stick swings it for you (degrees per second at full deflection)
     fireRate: 3,            // shots per second per turret (AI gunner; yours fires at the cannon rate)
     rhythmDamage: 0.6,      // in Rhythm mode an AI gunner's heavy bolt does this fraction of a fighter's (a turret supports the guns, it is not the main weapon)
@@ -726,6 +734,11 @@ export const CONFIG = {
     eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
     gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
     autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
+    // your seat on the Quest (top and belly turrets; a flank turret's seat always looks straight out): leaned back this far from lying along
+    // the hull (0) toward straight out of it (90), so the whole arc is in front of you; the stick turns the seat in steps
+    seatLeanDeg: 45, seatStepDeg: 45,
+    // the line along the edge of what your turret can reach (src/weapons/turretArc.js): how solid it is until you push against it
+    edge: { distance: 200, lineDeg: 0.35, hazeDeg: 7, color: 0xffa040, haze: 0xff3a2a, rest: 0.6, markDeg: 1.1 },
     // the two video windows on the bridge showing what each turret sees
     cam: { width: 256, height: 192, fov: 70, fps: 10, panelWidth: 0.4 },   // fps = total window refreshes per second (shared by both: each window 5 a second). Each one is a whole extra scene render.
     viewFadeSeconds: 0.28,  // the screen dips to black this long when you change seats
