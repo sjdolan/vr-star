@@ -5,6 +5,7 @@ import { CONFIG } from '../src/config.js';
 import { stepThrottle } from '../src/input/throttle.js';
 import { cornerSpeed, turnMul } from '../src/ship/cornering.js';
 import { throttleSteps } from '../src/ship/throttleArc.js';
+import { speedSteps, turnSpeed } from '../src/ship/speedArc.js';
 let fails = 0;
 const ok = (name, pass, extra = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!pass) fails++; };
 const ship = new THREE.Object3D(), f = createFlight(ship), s = f.state;
@@ -56,4 +57,10 @@ ok('an AI ship (higher lowest speed) turns by the same rule', [0, 15, 30, 36.3, 
 // The throttle arc on the head-up display: full ahead and full reverse fill it, zero is empty, a touch of throttle always shows
 const A = CONFIG.hud.throttleArc, n = (t) => throttleSteps(t, A.step);
 ok('throttle arc: right number of steps', n(1) === 20 && n(-F.reverseMax) === -10 && n(0) === 0 && n(0.01) === 1 && n(-0.01) === -1);
+// The speed arc: same scale as the throttle arc in steady flight, a piece of its own for the boost, and the speed that turning goes by
+const S = CONFIG.hud.speedArc, B = F.boostMultiplier, st = (v) => speedSteps(v, F.maxSpeed, B, S, F.reverseMax), top = Math.round(1 / S.step);
+ok('speed arc: standstill, top speed, full reverse', st(0) === 0 && st(1) === 1 && st(F.maxSpeed) === top && st(-F.maxSpeed * F.reverseMax) === -top * F.reverseMax);
+ok('speed arc: boost fills the top piece, boosted reverse stays full', st(F.maxSpeed * B) === top + S.boostSteps && st(F.maxSpeed * 1.05) > top && st(-F.maxSpeed) === -top * F.reverseMax);
+f.reset(); run(10, { throttle: 0.6, boost: false }); ok('speed arc matches the throttle arc in steady flight', Math.abs(st(turnSpeed(s)) * S.step - n(0.6) * A.step) < 0.03, st(turnSpeed(s)));
+run(1 / 60, { driftToggle: true }); run(1, { driftToggle: false, yaw: 1 }); ok('...and in a drift shows the slide', s.drift && Math.abs(turnSpeed(s) - s.vel.length()) < 1e-6 && st(turnSpeed(s)) > 0);
 process.exit(fails ? 1 : 0);
