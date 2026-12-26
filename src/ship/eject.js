@@ -198,7 +198,8 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     camera.getWorldDirection(ahead); const down = clamp(ahead.y, -0.15, 0.4), az = Math.atan2(-ahead.x, -ahead.z);
     dock.from.copy(f.position); dock.v0.copy(f.velocity); dock.seat.copy(ship.position);
     const big = r > 12, half = r * (big ? 2.4 : 1.4), wide = r * 0.6;   // (half its length, half its width)
-    for (const far of [1, 1.5, 2.1]) for (const turn of [0, 20, -20, 45, -45, 75, -75]) {
+    // (where you can see it first, even if that is further off; to the side only when nothing in front is free)
+    for (const turns of [[0, 15, -15], [35, -35], [60, -60, 80, -80]]) for (const far of [1, 1.5, 2.1]) for (const turn of turns) {
       const a = az + turn * DEG;
       ahead.set(-Math.sin(a), down, -Math.cos(a)).normalize(); side.crossVectors(ahead, UP).normalize();
       dock.to.copy(ship.position).addScaledVector(ahead, gap * far);
