@@ -113,7 +113,7 @@ export const CONFIG = {
     enabled: true,
     slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
     slowFrac: 0.18,         // ...and that worst turning ends at the ship's lowest speed, or at this share of its top speed if that is less
-    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the throttle arc
+    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the speed arc
   },
 
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
@@ -1476,7 +1476,14 @@ export const CONFIG = {
       notchDeg: 0.45,                                // how far the zero mark sticks out on each side
       labelDeg: 4.8, labelGapDeg: 6,                 // width of the word under it, and how far below the arc
       color: '#e8f4ff', reverseColor: '#ffd34a', opacity: 0.9, emptyOpacity: 0.18,
-      turnColor: '#3affb0', turnOff: 0.45,           // the two full-turning marks: green while the ship is fast enough for its full turn rate, else white and this faint
+    },
+    // Your real speed, outside the hull arc (src/ship/speedArc.js): the mirror image of the throttle arc, with its place, scale and colours
+    speedArc: {
+      step: 0.025,                                   // share of top speed per step of the arc
+      boostSteps: 10, boostGapDeg: 1, boostColor: '#c79bff',   // the piece on top for speed past top speed (it is full at the top boosted speed)
+      arrowDeg: 1.6, arrowHalfDeg: 3.2,              // the two full-turning arrows: length, and half their width (degrees round the arc)
+      turnColor: '#3affb0', turnOff: 0.7,            // green while the ship is fast enough for its full turn rate, else white and this faint
+      numberDeg: 2.3,                                // height of the digits' picture (m/s, under the arc)
     },
     hitDirection: {
       seconds: 1.0,          // how long it shows
