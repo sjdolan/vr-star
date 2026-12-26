@@ -113,7 +113,7 @@ export const CONFIG = {
     enabled: true,
     slowMul: 0.5,           // turn rate at minimum speed, as a share of full rate (ships and AI alike; drift is exempt)
     slowFrac: 0.18,         // ...and that worst turning ends at the ship's lowest speed, or at this share of its top speed if that is less
-    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the throttle arc
+    cornerFrac: 0.33,       // full turn rate from this share of top speed without boost (the "corner speed"; it was about 0.49). Marked on the speed arc
   },
 
   // --- Thrusters: small sideways / up / down nudges (Xbox d-pad, keys I K J L; the AI can use controls.thrustX/Y/Z) ---
@@ -1276,11 +1276,15 @@ export const CONFIG = {
                          ['talon', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['talon', 'hunter', null, { hold: 'b2', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b2', minLevel: 2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70,
                             waves: [{ group: 'b1', beacon: 1, msg: 'AMBUSH AHEAD' }, { group: 'b2', beacon: 2, msg: 'AMBUSH AHEAD' }] } },   // beacon = arrives across your way once you have passed this many
-      timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 70, allies: [], foes: [],
+      timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 40, allies: [], foes: [],
                   // countBySector = how many rings in sector 1, 2, 3, 4 (each course shrinks from radiusStart to radiusEnd); count = anywhere else
                   // dipAlts = the rings that dip into a planet's atmosphere, in metres over the height where it starts to burn (the middle one lies just under it)
-                  // par (gold) = the path at parSpeed + startAllow seconds; silver by par x silverMul; out of time at par x limitMul: a fail if failLate
-                  script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 260, legMax: 450, minGap: 170, parSpeed: 105, startAllow: 4, limitMul: 1.5, silverMul: 1.2, failLate: true, perRing: 7, gold: 100, silver: 65, bronze: 30, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
+                  // Medals: gold = the path (start to last ring) at goldSpeed metres a second (sector 1, 2, 3, 4), silver = that time x silverMul, bronze = any later finish;
+                  //   out of time at x limitMul: a fail if failLate. The times are stretched to fit how fast your ship is,
+                  //   its class and its afterburner upgrades (otherwise a ship with a full afterburner got gold every time).
+                  //   Test pilots: no boosts 107 m/s; afterburner + most beat boosts 137 to 141; all but perfect 156 to 160
+                  // Pay: gold / silver / bronze are for 25 rings, and grow with the length of the course; perRing on top
+                  script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 200, legMax: 380, minGap: 150, goldSpeed: [142, 144, 146, 148], limitMul: 1.6, silverMul: 1.18, failLate: true, perRing: 2, gold: 290, silver: 130, bronze: 20, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
       mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 55, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.52, perfectMult: 1.5, clearBonus: 70 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
@@ -1477,7 +1481,14 @@ export const CONFIG = {
       notchDeg: 0.45,                                // how far the zero mark sticks out on each side
       labelDeg: 4.8, labelGapDeg: 6,                 // width of the word under it, and how far below the arc
       color: '#e8f4ff', reverseColor: '#ffd34a', opacity: 0.9, emptyOpacity: 0.18,
-      turnColor: '#3affb0', turnOff: 0.45,           // the two full-turning marks: green while the ship is fast enough for its full turn rate, else white and this faint
+    },
+    // Your real speed, outside the hull arc (src/ship/speedArc.js): the mirror image of the throttle arc, with its place, scale and colours
+    speedArc: {
+      step: 0.025,                                   // share of top speed per step of the arc
+      boostSteps: 10, boostGapDeg: 1, boostColor: '#c79bff',   // the piece on top for speed past top speed (it is full at the top boosted speed)
+      arrowDeg: 1.6, arrowHalfDeg: 3.2,              // the two full-turning arrows: length, and half their width (degrees round the arc)
+      turnColor: '#3affb0', turnOff: 0.7,            // green while the ship is fast enough for its full turn rate, else white and this faint
+      numberDeg: 2.3,                                // height of the digits' picture (m/s, under the arc)
     },
     hitDirection: {
       seconds: 1.0,          // how long it shows
