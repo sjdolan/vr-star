@@ -36,6 +36,7 @@ import { createDive } from './dive.js';
 import { createAssault } from './assault.js';
 import { createTrench } from './trench.js';
 import { helpShips, shipCount } from './missions.js';
+import { flightRange } from '../enemies/fighter.js';
 
 const DEG = Math.PI / 180;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -298,7 +299,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   // ---------------- BOSS (phase 5b: a faction boss, or the finale) ----------------
-  // The ships with role 'boss' must all go down to win (the rest then break off). Waves launch out of the boss (from: 'boss').
+  // The ships with role 'boss' must all go down to win (the rest then break off). Waves come in from the far side (from: 'boss', see arrivalSpot).
   // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
   const HELP_CALL = { collective: 'You did not think we would leave you alone with that thing?', syndicate: 'The Fat Cat sent us. Which one do we shoot?', authority: 'Authority patrol, on your wing. Hold your formation.' };
   function startBoss(s) {
@@ -306,15 +307,18 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
     cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
     cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.first;
+    cur.bench = ((cur.spec && cur.spec.bench) || []).length; cur.called = 0; cur.toCome = CONFIG.run.bossLaunch.total + cur.bench;
+    const b = cur.bosses[0]; cur.side = (b ? ctx.ship.position.clone().sub(b.position) : new THREE.Vector3(0, 0, 1)).normalize();   // (from the boss to where you came from)
     say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
     const sp = cur.spec;
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
     if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
   }
-  // Friends in other factions (CONFIG.run.standing.bossHelp): every minute each one that has not come yet may send its fighters; the first who does, comes.
+  // You are behind in numbers: friends in other factions first (CONFIG.run.standing.bossHelp; each one that has not come yet may send its fighters, and the
+  // first who does, comes). Nobody? Then your own reserve comes in, one for each ship your side has lost. Neither goes past even numbers.
   function bossHelp() {
-    if (!cur.help.length || cur.t < cur.helpAt) return;
-    cur.helpAt += CONFIG.run.standing.bossHelp.every;
+    if (cur.t < cur.helpAt || lead() >= 0 || (!cur.help.length && !reserveDue())) return;
+    cur.helpAt = cur.t + CONFIG.run.standing.bossHelp.every;
     for (const h of cur.help.slice().sort(() => Math.random() - 0.5)) {
       const n = Math.random() < h.chance ? helpShips(-lead(), h) : 0;
       if (!n) continue;
@@ -325,6 +329,22 @@ export function createObjectives(ctx, { scene, ship }) {
       ctx.entities.emit('radio', { speaker: `${F.short} RELIEF`, text: HELP_CALL[h.faction], color: '#7dff9a', voice: 'wing' });
       return;
     }
+    callReserve(-lead());
+  }
+  const benched = () => ctx.fighters.all.filter((f) => f.held && f.held.group === 'bench');
+  const lostShips = () => ctx.fighters.all.filter((f) => f.active && f.out && f.team === playerTeam()).length + (ctx.run.mission.lost.has('ship:' + ctx.run.mission.flag) ? 1 : 0);
+  // How many of your reserve may still take the place of a ship that is gone
+  const reserveDue = () => (cur && cur.bench ? Math.min(benched().length, lostShips() - cur.called) : 0);
+  api.reserveDue = () => (cur && cur.script.type === 'boss' ? reserveDue() : 0);
+  function callReserve(room, most = Infinity) {
+    const pick = []; let due = Math.min(most, reserveDue());
+    for (const f of benched()) { const k = shipCount(f.held.slot.cls); if (due <= 0) break; if (k > room) continue; pick.push(f); room -= k; due--; }
+    if (!pick.length) return false;
+    cur.called += pick.length;
+    releaseGroup('bench', 'help', '', Infinity, pick);
+    for (const f of pick) ctx.run.reserveIn(f);
+    say(pick.length === 1 ? 'YOUR RESERVE JOINS YOU' : `${pick.length} RESERVES JOIN YOU`, '#7dff9a', 4);
+    return true;
   }
   const isCapital = (f) => !!(CONFIG.classes.list[f.cls] || {}).capital;
   const weigh = (list) => list.reduce((a, s) => a + shipCount(s === ctx.player ? ctx.shipClass : s.cls, s.role), 0);
@@ -333,6 +353,10 @@ export function createObjectives(ctx, { scene, ship }) {
   // even numbers: a wave with no room for all of it sends what fits, and the rest later. (A defector in the wave counts for your side.)
   function bossLaunches() {
     const L = CONFIG.run.bossLaunch;
+    if (cur.toCome <= 0) {   // out of fighters: whoever is still held back stays away (the ones who would have changed sides may come)
+      for (const w of cur.waves) if (!w.fired) { w.fired = true; for (const f of ctx.fighters.all) if (f.held && f.held.group === w.group) f.held.group = 'late'; }
+      for (const f of pendingFoes()) f.held = null;
+    }
     for (const f of ctx.fighters.all) if (f.active && f.out && !cur.downAt.has(f)) cur.downAt.set(f, cur.t);
     const far = lead() >= L.far;   // (badly outnumbered: it hurries)
     if (cur.t < cur.launchedAt + (far ? L.everyFar : L.every)) return;
@@ -340,11 +364,12 @@ export function createObjectives(ctx, { scene, ship }) {
     if (late.length) { cur.launchedAt = cur.t; releaseGroup('late', 'boss', 'MORE OF THEM JOIN YOU', Infinity, late); return; }
     const w = cur.waves.find((x) => !x.fired && cur.t >= x.at);
     if (w) {   // (when nothing of it fits yet, a gunboat for instance, single fighters may still come: below)
-      const all = ctx.fighters.all.filter((f) => f.held && f.held.group === w.group), pick = []; let room = lead();
+      const all = ctx.fighters.all.filter((f) => f.held && f.held.group === w.group), pick = []; let room = lead(), left = cur.toCome;
       for (const f of all) {
         const mine = f.held.slot.team === playerTeam();
         const k = shipCount(f.held.slot.cls);
-        if (L.even && (mine ? -room : room) < k) continue;
+        if ((L.even && (mine ? -room : room) < k) || (!mine && left <= 0)) continue;
+        if (!mine) left--;
         pick.push(f); room += mine ? k : -k;
       }
       const rest = all.filter((f) => !pick.includes(f));
@@ -352,10 +377,10 @@ export function createObjectives(ctx, { scene, ship }) {
       if (w.fired) for (const f of rest) f.held.group = 'late';   // (deserters you have no room for yet: the enemy must be ahead first)
       if (pick.length) { cur.launchedAt = cur.t; releaseGroup(w.group, w.from || 'behind', w.msg, Infinity, pick); return; }
     }
-    if (!L.most || (far ? cur.t < L.first : cur.waves.some((x) => !x.fired && x.at > cur.t)) || !cur.bosses.some((b) => isCapital(b) && !b.dead && !b.out)) return;
+    if (!L.most || cur.toCome <= 0 || (far ? cur.t < L.first : cur.waves.some((x) => !x.fired && x.at > cur.t)) || !cur.bosses.some((b) => isCapital(b) && !b.dead && !b.out)) return;
     const back = ctx.fighters.all.filter((f) => (f.held && f.held.group === 'reserve') || (f.active && f.out && f.slot && f.team !== playerTeam() && !f.role && !f.aceId && !isCapital(f) && shipCount(f.cls) === 1 && cur.t - cur.downAt.get(f) > 8));
     const flying = ctx.ships.filter((s) => !s.out).length, most = far ? Math.min(L.mostFar, Math.max(L.most, Math.ceil(lead() / 2))) : L.most;
-    const n = Math.min(most, lead(), back.length, CONFIG.run.maxShips - flying);   // (no more in the air than any mission has)
+    const n = Math.min(most, lead(), cur.toCome, back.length, CONFIG.run.maxShips - flying);   // (no more in the air than any mission has)
     if (n <= 0) return;
     const pick = back.sort(() => Math.random() - 0.5).slice(0, n);
     for (const f of pick) { f.held = { slot: f.held ? f.held.slot : f.slot, group: 'again', lives: 1, scale: 0 }; cur.downAt.delete(f); }
@@ -370,7 +395,7 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.aloneT = alone ? cur.aloneT + dt : 0;
     if (!call || cur.aloneT < A.after) return;
     cur.aloneT = 0;
-    if (Math.random() >= call.chance) return;
+    if (Math.random() >= call.chance) { callReserve(Infinity, 1); return; }   // (nobody: then one of your own reserve)
     const free = cur.standby.filter(([f]) => f.held || (f.out && cur.t - (cur.downAt.get(f) ?? cur.t) > 8)), n = 1 + (Math.random() < call.chance ? 1 : 0), pick = free.slice(0, n);
     if (!pick.length) return;
     for (const [f, slot] of pick) { f.held = { slot, group: 'alone', lives: 1, scale: 0 }; cur.downAt.delete(f); }
@@ -387,7 +412,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const pct = (b) => Math.round(100 * (b.defenses.hull + b.defenses.shield) / Math.max(1, b.defenses.maxHull + b.defenses.maxShield));
     const lines = cur.bosses.slice(0, 2).map((b) => (left.includes(b) ? `${b.name} ${pct(b)}%` : `${b.name} DOWN`));
     const n = enemies().length;
-    drawPanel(s.title || 'BOSS', lines, `${n} hostile${n === 1 ? '' : 's'}${cur.waves.some((w) => !w.fired) || left.some(isCapital) ? '  -  more launching' : ''}`);
+    drawPanel(s.title || 'BOSS', lines, `${n} hostile${n === 1 ? '' : 's'}${cur.toCome > 0 && (cur.waves.some((w) => !w.fired) || left.some(isCapital)) ? `  -  up to ${cur.toCome} more` : ''}`);
   }
 
   // ---------------- WAVES (ambush, hold the line) ----------------
@@ -399,11 +424,22 @@ export function createObjectives(ctx, { scene, ship }) {
     say(s.intro || '', '#ffd34a', 4);
   }
   ctx.entities.on('enemyDestroyed', () => { if (cur) cur.kills = (cur.kills || 0) + 1; });
+  // Where a ship that joins a boss fight appears (CONFIG.run.bossArrive): your side's come from where you did, theirs from beyond the boss, and
+  // nobody is so close that they are in the fight at once.
+  function arrivalSpot(cls, mine, pos, k, together) {   // (together = the ships it arrives with)
+    const A = CONFIG.run.bossArrive, near = CONFIG.enemy.fireRange + flightRange(cls, A.seconds), up = ctx.ships.filter((s) => !s.out && !s.dead && !together.includes(s));
+    const cen = tmp3.set(0, 0, 0); for (const s of up) cen.addScaledVector(s.position, 1 / up.length);
+    const wide = Math.tan((A.spreadDeg + k * 3) * DEG);   // (a wider net each time the spot was not clear)
+    const dir = tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(wide * Math.random()).addScaledVector(cur.side, mine ? 1 : -1).normalize();
+    // out along that line, to beyond the last point that is too close to somebody
+    let d = 0; for (const s of up) { const to = tmp.copy(s.position).sub(cen), along = to.dot(dir), off = to.lengthSq() - along * along; if (off < near * near) d = Math.max(d, along + Math.sqrt(near * near - off)); }
+    return pos.copy(cen).addScaledVector(dir, d + rand(0, 200));
+  }
   function releaseGroup(name, from, msg, max = Infinity, only = null) {   // (only = just these ships of the group)
     const fs = only || ctx.fighters.all.filter((f) => f.held && f.held.group === name).slice(0, max);
     const w = cur.ward && !cur.ward.dead ? cur.ward : null;
-    const bossShip = from === 'boss' && cur.bosses ? cur.bosses.find((b) => !b.dead && !b.out) : null;
-    const cen = bossShip ? bossShip.position : from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
+    const joins = !!cur.bosses && (from === 'boss' || from === 'help');   // (a boss fight: arrivalSpot)
+    const cen = from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
     const wf = w ? tmp3.set(0, 0, -1).applyQuaternion(w.quaternion).clone() : null;
     const back = tmp.set(0, 0, 1).applyQuaternion(ctx.ship.quaternion);
     fs.forEach((f, i) => {
@@ -414,7 +450,7 @@ export function createObjectives(ctx, { scene, ship }) {
       for (let k = 0; k < 20; k++) {
         if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
-        else if (bossShip) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize().multiplyScalar(rand(220, 380)));   // launched out of the boss's bays
+        else if (joins) arrivalSpot(h.slot.cls, h.slot.team === playerTeam(), pos, k, fs);
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
@@ -428,6 +464,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const turned = from === 'boss' ? fs.filter((f) => f.team === playerTeam()).length : 0;   // (defectors in the boss's wave)
     if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
     const foes = fs.filter((f) => f.team !== playerTeam());
+    if (joins) cur.toCome -= foes.length;
     if (foes.length) ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }

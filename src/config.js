@@ -1107,7 +1107,7 @@ export const CONFIG = {
         { at: 8, text: 'traders stock one upgrade fewer and charge 20% more', shopLess: 1, price: 1.2 },
         { at: 9, text: 'the songs play 8% faster', tempo: 1.08 },
         { at: 10, text: 'every boss launches one more wave, with a gunboat',
-          bossWave: { after: 30, msg: 'ONE MORE WAVE: GUNBOAT LAUNCHED', foes: ['gunboat', 'talon'], gunboats: { syndicate: 'hihat', authority: 'tamburo', choir: 'canticle' } } },   // seconds after the boss's own last wave
+          bossWave: { after: 38, msg: 'ONE MORE WAVE: GUNBOAT INBOUND', foes: ['gunboat', 'talon'], gunboats: { syndicate: 'hihat', authority: 'tamburo', choir: 'canticle' } } },   // seconds after the boss's own last wave
         { at: 11, text: 'no free hull repair after a win, and an ace in every elite hunt', noRepair: true, aceAlways: true },
       ],
     },
@@ -1222,11 +1222,12 @@ export const CONFIG = {
       defect: [0, 0.15, 0.3, 0.45, 0.6, 0.6],
       dropPerPoints: 2,                       // one escort fewer per this many points (always at least one left)
       finaleHelp: 3,                          // at the Core: standing this high with the Authority or the Syndicate sends you 2 of their fighters
-      // Help in a boss fight, from sector number `from` on: `first` seconds in, then every `every` seconds, each OTHER faction you stand well with (never the
+      // Help in a boss fight, from sector number `from` on: when you are behind in numbers, from `first` seconds in and at least `every` seconds apart, each OTHER faction you stand well with (never the
       // boss's own, never the Choir) has this chance, by your standing 0, 1, 2, 3, 4, 5, to send fighters. Whole points only (2.5 counts
       // as 2). One faction at a time, and each comes once a fight. How many is luck: at most the enemies flying at that moment (the
       // boss counts) less the ships on your side (you count), so help never takes you past even numbers; the first ship is sure and each
-      // further one has the same chance again. No room for them: they do not come yet.
+      // further one has the same chance again. No room for them: they do not come yet, and the roll waits until there is.
+      // Nobody sends help? Then your own reserve comes in, for ships of yours that were shot down (run/objectives.js bossHelp).
       // `max` = the most ships kept ready for each faction, whatever the fight (they are all built while the mission loads).
       bossHelp: { from: 2, first: 20, every: 25, chance: [0, 0, 0.3, 0.45, 0.6, 0.6], ship: 'talon', max: 5, level: 3 },
     },
@@ -1236,8 +1237,12 @@ export const CONFIG = {
     // `reserve` light fighters nobody has seen yet (so it never runs out, however many escorts changed sides), and pay no credits.
     // Behind by `far` ships or more it hurries: `everyFar` seconds between launches, and enough ships to close half the gap, up to `mostFar`,
     // from `first` seconds into the fight, without waiting for its waves to come first.
+    // `total` = the most enemies that may join after the start of the fight, waves and all, plus one for every ship you have in reserve. Then it is out of fighters.
     // `counts` = how many ships a big one counts for, on either side (a faction gunboat is a corvette; everything else is 1, and so is the boss itself).
-    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 45, most: 2, far: 3, everyFar: 25, mostFar: 3, first: 15, reserve: 4, even: true, msg: 'MORE FIGHTERS LAUNCHED' },
+    bossLaunch: { counts: { corvette: 2, lance: 2, bastion: 2 }, every: 56, most: 2, far: 3, everyFar: 31, mostFar: 3, first: 19, reserve: 4, total: 5, even: true, msg: 'MORE FIGHTERS INBOUND' },
+    // Where ships that join a boss fight appear: yours on the side you came from, theirs on the far side, within `spreadDeg` of that line, and so
+    // far from every ship in the fight that even at full boost they need `seconds` to get within firing range of anybody.
+    bossArrive: { seconds: 5, spreadDeg: 35 },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
@@ -1353,30 +1358,30 @@ export const CONFIG = {
                   script: { type: 'rescue', title: 'DISTRESS CALL', trap: 320, distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 0, waves: [{ group: 'a', from: 'behind', msg: "IT'S A TRAP!" }] } },   // trap = sprung when you are this close (m)
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
-      // role 'boss' = the ship you must destroy to win; name = its call sign; waves come out of the boss (from: 'boss').
+      // role 'boss' = the ship you must destroy to win; name = its call sign; waves come from the far side of the fight (from: 'boss'; bossArrive).
       // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
-      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship launches swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms launched in waves', boss: true, bonus: 490,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
-                  script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 30, from: 'boss', msg: 'SCAT SWARM LAUNCHED' }, { group: 'b', at: 75, from: 'boss', msg: 'MORE SCATS!' }] } },
+                  script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 38, from: 'boss', msg: 'SCAT SWARM INBOUND' }, { group: 'b', at: 94, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir', guns: 0.5 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
+                  script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
       bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.0, faction: 'authority', guns: 0.5 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir', guns: 0.5 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 80, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
+                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
