@@ -224,7 +224,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     place = around(); refit();
     ctx.audio.glassCrack();
   });
-  ctx.entities.on('playerReturned', whole);
+  ctx.entities.on('playerReturned', whole); ctx.entities.on('playerEjected', whole);
   ctx.entities.on('playerRespawn', whole);
 
   return {
@@ -245,7 +245,8 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
       }
       lines.visible = level > 0 && !open; rim.visible = open;
       const heard = Math.round(level * 25) / 25;   // (small steps: the sound filters are only touched when it changes)
-      ctx.audio.canopy(heard, open); ctx.rhythm.canopy(heard, open);
+      const out = ctx.player.adrift ? CONFIG.eject.muffled : heard;   // (outside in your ejector seat you hear the fight through your helmet)
+      ctx.audio.canopy(out, open); ctx.rhythm.canopy(out, open);
     },
   };
 }

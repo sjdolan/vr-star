@@ -387,6 +387,29 @@ export const CONFIG = {
     rechargeRate: 0.98,     // shield points per second while recharging (about 12 s from empty; +40%)
   },
 
+  // --- The ejector seat (src/ship/eject.js) ---
+  eject: {
+    enabled: true,
+    lastChance: 2,            // the hull is at zero: this many seconds of explosions in which you can still get out (0 = none)
+    bangEvery: 0.28,          // ...with an explosion about this often (s)
+    reach: 0.11, reachDying: 0.18,   // Quest: squeeze the grip within this far (m) of the striped handle...
+    pull: 0.16,               // ...and pull it up this far (m)
+    hold: 1, holdDying: 0.5,  // Xbox LB + RB, or Backspace: held this long (s)
+    warnHull: 0.3,            // the handle glows below this much hull
+    oxygen: 90, lowAir: 20,   // seconds of air; it turns red and ticks below lowAir
+    darkSeconds: 0.25, lightSeconds: 0.9,   // out of the cockpit through a short moment of black (no rush of speed: VR comfort)
+    clearOf: 60,              // how far (m) from your exploding ship you come to rest
+    driftSpeed: 0.8,          // and how fast (m/s) you drift on
+    lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
+    pickupRange: 90,          // the ship that fetches you has to come this close (m)...
+    slowDown: 0.35,           // ...and slows to this x the distance left (m/s) as it does
+    boardSeconds: 0.6,        // the fade to black before you are in its cockpit
+    aloneSeconds: 5,          // campaign: nobody left to fight for you for this long = the fight is lost
+    muffled: 0.55,            // how dull everything sounds through your helmet (0..1)
+    panelDeg: 44, panelDownDeg: 24,   // the choices, in VR: how wide, and how far below straight ahead
+    calls: ['I see you. Hold still, I am coming.', 'On my way. Save your breath, literally.', 'Hang on. I will bring the ship to you.'],
+  },
+
   // --- The canopy (src/ship/canopyDamage.js): with the hull nearly gone, hits crack the glass, and in the end it can blow out ---
   // Cracks muffle every sound but the beat. With the canopy open there is no sound left except the beat, which becomes your heartbeat.
   canopyDamage: {
@@ -1132,7 +1155,7 @@ export const CONFIG = {
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
     //   TELEPORTER (a trader relic): when your ship dies you jump into another of your ships that is flying with you (never one in
-    //   the hangar). Without it, or with none of them left on the field, your death ends the run.
+    //   the hangar). Without it, or with none of them left on the field, your death ends the run (ejecting in time does not: src/ship/eject.js).
     fleet: {
       // The places in your fleet (flagship included): a ship only takes a place in the slot that lists its class. A full slot
       // means a new ship has to replace one of the ships in it. Two places are reserved: one corvette, one destroyer.

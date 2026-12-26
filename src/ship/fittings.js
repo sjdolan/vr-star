@@ -6,6 +6,7 @@
 //   throttleParts() { base, baseLit, lever }   lever turns about (0,0,0) = the hinge
 //   mountParts(which) { shell, lit }   what the stick ('stick') or throttle ('throttle') stands on: a bracket that grows out of the dash
 //   seatParts(look) { shell, soft }       shell: bare geometry for the painted hull metal; look = SEAT_LOOKS key
+//   handleParts() the ejection handle, on its own because it moves (eject.js)
 //   dashTrimParts() the lower dash
 //   pedalParts()    one pedal, hinged at (0,0,0)
 // Everything but `shell` carries its colours in the corners, so each is one mesh. fittingMat() is the shared paint for them.
@@ -161,7 +162,7 @@ export function mountParts(which) {
 }
 
 // ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions and the striped handle ----
-export function seatParts(look = 'classic', free = false) {   // free: a chair on its own post (bridges, turrets): no rails, legs, ejection handle or hose
+export function seatParts(look = 'classic', free = false) {   // free: a chair on its own post (bridges, turrets): no rails, legs or hose
   const C = SEAT_LOOKS[look] || SEAT_LOOKS.classic, K = kit(), shell = [];
   const plate = (x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => {
     const g = uvBox(new THREE.BoxGeometry(w, h, d), w, h, d).toNonIndexed(); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); shell.push(g);
@@ -198,14 +199,23 @@ export function seatParts(look = 'classic', free = false) {   // free: a chair o
   K.pad(0.2, 0.17, 0.075, 0.032, C.pad, 0, 0.235, zb(0.235), LEAN * 0.55); K.tube([[-0.085, 0.165, zb(0.165) - 0.037], [0, 0.158, zb(0.158) - 0.042], [0.085, 0.165, zb(0.165) - 0.037]], 0.005, C.pipe, 8);
   for (const s of [-1, 1]) K.tube([[s * 0.113 - 0.075, -0.695, -0.035], [s * 0.113, -0.69, -0.044], [s * 0.113 + 0.075, -0.695, -0.035]], 0.005, C.pipe, 8);
   if (free) return { shell, soft: K.done() };
-  // the ejection handle: a striped loop at the front of the seat
-  { const c = new THREE.CatmullRomCurve3([[-0.034, -0.74, -0.075], [-0.045, -0.685, -0.09], [0, -0.655, -0.097], [0.045, -0.685, -0.09], [0.034, -0.74, -0.075]].map((p) => V(...p))), n = 9;
-    for (let k = 0; k < n; k++) { const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 6); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW); } }
   // the oxygen hose and radio lead, from the seat to the right wall
   { const P = [[0.3, -0.5, 0.5], [0.37, -0.64, 0.4], [0.5, -0.72, 0.32], [0.66, -0.66, 0.42], [0.86, -0.62, 0.5]]; K.tube(P, 0.017, 0x4a4e60, 18);
     const c = new THREE.CatmullRomCurve3(P.map((p) => V(...p))); for (let k = 1; k < 12; k++) { const p = c.getPoint(k / 12), t = c.getTangent(k / 12), g = new THREE.CylinderGeometry(0.0215, 0.0215, 0.007, 7, 1, true).rotateX(PI / 2); g.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), t), V(1, 1, 1))); K.add(g, DARK); }
     K.pad(0.05, 0.06, 0.05, 0.01, METAL, 0.3, -0.49, 0.5); }
   return { shell, soft: K.done() };
+}
+
+// ---- THE EJECTION HANDLE: a striped loop between your knees, in every seat (eject.js moves it). Its top is (0,0,0), at HANDLE_AT seen from your head ----
+export const HANDLE_AT = V(0, -0.655, -0.097);
+export function handleParts() {
+  const K = kit(), n = 9;
+  const c = new THREE.CatmullRomCurve3([[-0.034, -0.085, 0.022], [-0.045, -0.03, 0.007], [0, 0, 0], [0.045, -0.03, 0.007], [0.034, -0.085, 0.022]].map((p) => V(...p)));
+  for (let k = 0; k < n; k++) {
+    const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 6);
+    g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW);
+  }
+  return K.done();
 }
 
 // ---- THE GUN YOKE: a turret gunner's two hand grips on a column, round a hooded display ----
