@@ -102,7 +102,9 @@ export const CONFIG = {
     presets: [
       { label: 'SOUNDCHECK', at: [-2, -2, -2, -2, 2, 1, 2, -1] },
       { label: 'WARM-UP ACT', at: [-1, -1, -1, -1, 1, 1, 1, 0] },
+      { label: 'SUPPORT ACT', at: [0, -1, -1, -1, 0, 0, 1, 0] },   // (half way to the WARM-UP ACT: pilots, your armour and your wingmen stay as they are)
       { label: 'STANDARD', at: [0, 0, 0, 0, 0, 0, 0, 0] },
+      { label: 'CO-HEADLINER', at: [0, 1, 1, 1, 0, 0, -1, 0] },   // (half way to the HEADLINER)
       { label: 'HEADLINER', at: [1, 1, 1, 1, -1, 0, -1, 1] },
       { label: 'WALL OF SOUND', at: [2, 2, 2, 2, -2, -1, -2, 2] },
     ],

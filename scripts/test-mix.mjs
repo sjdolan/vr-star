@@ -37,8 +37,13 @@ await start(); s = await st(); ok(s.sk.startsWith('1,0'), 'the mix is still ther
 s = await pad(14, 14, 14, 0); ok(s.open, 'the pad reaches the button: three to the left, A');
 s = await pad(14, 14, 14, 14, 14); ok(s.sel === 'master', 'left wraps round to the master');
 s = await pad(12); ok(s.sk !== '1,0,0,0,0,0,0,0', 'the master moves the faders ' + s.sk);
-s = await pad(12, 12, 12, 12); ok(s.sk === '2,2,2,2,-2,-1,-2,2' && s.word === 'MUCH HARDER', 'up to WALL OF SOUND: ' + s.word); await shot('wall');
+s = await pad(12, 12, 12, 12, 12, 12); ok(s.sk === '2,2,2,2,-2,-1,-2,2' && s.word === 'MUCH HARDER', 'up to WALL OF SOUND: ' + s.word); await shot('wall');
 s = await pad(0); ok(s.sk === '0,0,0,0,0,0,0,0', 'A on the master: STANDARD');
+s = await pad(12); ok(s.sk === '0,1,1,1,0,0,-1,0' && s.word === 'A BIT HARDER', 'one up from normal, CO-HEADLINER: ' + s.word); await shot('cohead');
+s = await pad(13, 13); ok(s.sk === '0,-1,-1,-1,0,0,1,0' && s.word === 'A BIT EASIER', 'one down from normal, SUPPORT ACT: ' + s.word); await shot('support');
+{ const sc = await p.evaluate(() => { const m = window.__vrstar.mix; return m.presets.map((x) => m.scoreOf(x.at)); });
+  ok(sc.every((v, i) => !i || v > sc[i - 1]), 'every level is harder than the one below: ' + sc.map((v) => v.toFixed(2)));
+  ok(Math.abs(sc[2] / sc[1] - 0.5) < 0.06 && Math.abs(sc[4] / sc[5] - 0.5) < 0.06, 'and the levels beside normal are half way to the next ones'); }
 s = await pad(13, 13); ok(s.sk === '-2,-2,-2,-2,2,1,2,-1' && s.word === 'MUCH EASIER', 'down to SOUNDCHECK: ' + s.word); await shot('soundcheck');
 s = await pad(15, 0); ok(s.ts === 'auto', 'AUTO-TUNE on'); s = await pad(15, 0); ok(s.ts === 'loose', 'CACOPHONY takes over from it'); s = await pad(0); ok(s.ts === null, 'and off again');
 s = await pad(0, 15, 0); ok(s.sel === 'reset' && s.sk === '0,0,0,0,0,0,0,0' && s.ts === null, 'BACK TO NORMAL clears everything');
@@ -114,18 +119,19 @@ const xp = await p.evaluate(() => {
     const x0 = c.run.career.xp; c.match.conclude('win'); step(700); const r = c.run.last.xp; d.pending = null; d.story = []; d.current = null; node.done = false;
     return { total: r.total, share: +r.share.toFixed(2), gained: c.run.career.xp - x0, live };
   };
-  out.push(go(2), go(0), go(4), go(2, 'auto'), go(2, null, () => { m.setPreset('campaign', 0); m.setPreset('campaign', 2); }));
+  out.push(go(3), go(0), go(6), go(3, 'auto'), go(3, null, () => { m.setPreset('campaign', 0); m.setPreset('campaign', 3); }), go(2), go(1), go(4));
   m.reset('campaign'); return out;
 });
 console.log(JSON.stringify(xp));
 ok(xp[0].share === 1 && xp[2].share === 1 && xp[2].total === xp[0].total && xp[0].live === 'campaign', 'normal and harder mixes: full XP');
 ok(xp[1].share < 0.5 && xp[1].gained < xp[0].gained && xp[1].gained === xp[1].total, `an easy mix earns less: ${xp[1].total} of ${xp[0].total}`);
+ok(xp[5].share < 1 && xp[5].share > xp[6].share && xp[7].share === 1, `SUPPORT ACT earns ${xp[5].share}, WARM-UP ACT ${xp[6].share}, CO-HEADLINER ${xp[7].share}`);
 ok(xp[3].share < 1 && xp[3].share > xp[1].share, `AUTO-TUNE alone: ${xp[3].share}`);
 ok(xp[4].share === xp[1].share, 'making it easy for part of a mission counts as easy');
 // the pause menu, and the lesson
 await p.evaluate(() => { const c = window.__vrstar; c.openMenu(null); c.openLobby(); window.__step(60); });
 await press('Enter'); s = await press('Escape'); await shot('pause'); s = await press('ArrowDown', 'ArrowDown', 'Enter'); ok(s.paused && s.open && s.mode === 'skirmish', 'from the pause menu'); s = await press('Escape'); ok(s.paused && !s.open, 'and back to it'); s = await press('Escape'); ok(!s.paused && s.state === 'playing', 'Esc resumes');
-await p.evaluate(() => { const c = window.__vrstar; c.openMenu(null); c.mix.setPreset('campaign', 4); c.mix.setPreset('skirmish', 4); c.launchMission(c.CONFIG.tutorial.mission); window.__step(5); });
+await p.evaluate(() => { const c = window.__vrstar; c.openMenu(null); c.mix.setPreset('campaign', 6); c.mix.setPreset('skirmish', 6); c.launchMission(c.CONFIG.tutorial.mission); window.__step(5); });
 s = await st(); ok(s.live === null, 'the tutorial is always flown as tuned'); s = await press('Escape', 'ArrowDown', 'ArrowDown', 'Enter'); ok(s.paused && !s.open, 'and has no deck');
 ok(!errs.length, 'no errors ' + errs.slice(0, 4).join(' | '));
 await b.close(); process.exit(fails ? 1 : 0);
