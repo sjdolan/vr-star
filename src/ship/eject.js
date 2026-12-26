@@ -245,7 +245,8 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (air <= beepAt && air > 0) { beepAt = Math.floor(air - 0.001); audio.select(); }
     if (air <= 0) { forfeit(); return; }
     // nobody left to fight for you: the fight is lost (a skirmish goes on until the match says otherwise)
-    if (inRun() && !mates().length) { aloneT += dt; if (aloneT > E.aloneSeconds) { ctx.match.conclude('lose', 'Nobody was left to fight'); return; } } else aloneT = 0;
+    const due = ctx.objective && ctx.objective.reserveDue && ctx.objective.reserveDue();   // (a boss fight: a reserve ship may still fly in)
+    if (inRun() && !mates().length && !due) { aloneT += dt; if (aloneT > E.aloneSeconds) { ctx.match.conclude('lose', 'Nobody was left to fight'); return; } } else aloneT = 0;
     // the ship that is coming
     if (want === 'help') {
       if (!helper || helper.dead || !rescuers().includes(helper)) {
