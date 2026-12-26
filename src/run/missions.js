@@ -102,8 +102,9 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 function growFoes(slots, M, joined, given, level, owner, max, mate) {
   const S = CONFIG.run.scaling, out = { moreFoes: 0, tougher: 0, squadPay: 0 };
   const points = joined.reduce((a, e) => a + (S.weight[e.ship] || 1), 0) - given;
-  if ((M.solo && !mate) || !M.foes.length || points <= 0) return out;
-  const want = M.solo ? S.duoFoes : Math.round(points * (M.growBy || S.foes)), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
+  if ((M.solo && !mate) || !M.foes.length || (points <= 0 && !M.fewerBy)) return out;
+  const side = (t) => slots.filter((s) => s.on && s.team === t).length;
+  const want = M.solo ? S.duoFoes : M.fewerBy ? side(1) - M.fewerBy - side(2) : Math.round(points * (M.growBy || S.foes)), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
   const when = M.script && M.script.type === 'rescue' ? waves : [undefined, ...waves];   // (a rescue starts quietly: they come with the hunters)
   while (out.moreFoes < want && slots.length < max) {
     const [s, pilot] = S.ships[out.moreFoes % S.ships.length], fs = factionShip(s, owner);

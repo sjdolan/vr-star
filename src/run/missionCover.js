@@ -28,7 +28,7 @@ const STRAP = {
 // What to do, where the map's own line (config.js `blurb`) only counts the pilots: the caption's next line does that already
 export const COVER_BLURB = {
   patrol: 'A straight duel, one against one.', skirmish: 'A straight fight: shoot down every enemy ship.', elite: 'The best pilots in the sector are hunting you. Get them first.',
-  bomber: 'Shoot down the bomber and its escort.', strike: 'Knock out the destroyer and its escort.',
+  bomber: 'Shoot down the bomber and its escort.', strike: 'Knock out the destroyer and any escort.',
 };
 const WARD = { holdline: 'corvette', escort: 'freighter', sosShip: 'freighter' };   // the ship you protect is the one on the cover
 
