@@ -338,6 +338,11 @@ entities.on('bossJump', ({ boss, position }) => {
 });
 // The Fat Cat's jammer (run/bossTricks.js): your boost goes dead, comes back, or fizzles as you try it
 entities.on('jam', ({ on }) => { if (on) audio.misfire(); else audio.jam('boost'); xrInput.pulse('left', 0.7, on ? 300 : 120); desktopInput.rumble(0.4, 0.5, on ? 300 : 120); });
+// The Maestoso's volley (run/bossTricks.js): its guns lock, the count, all of them at once
+entities.on('volley', ({ step }) => {
+  audio.volley(step);
+  const k = [0.2, 0.35, 0.5, 0.7, 1][step]; xrInput.pulse('right', k, 90); xrInput.pulse('left', k, 90); desktopInput.rumble(k, k / 2, 90);
+});
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {

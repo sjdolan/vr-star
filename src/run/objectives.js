@@ -322,7 +322,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function bossFight() {
     const s = cur.script; say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
-    ctx.bossTricks.begin();
+    ctx.bossTricks.begin(s, cur.bosses);
     // friends who have come for the last fight say so (story.js: the lines after the boss's own two)
     const sec = ctx.run && ctx.run.data ? ctx.run.sectorDef : null, friends = sec ? storyLines('boss_' + sec.id, ctx.run.data).slice(2) : [];
     friends.forEach((line, i) => { const [who, text] = line.split(/: (.*)/s); setTimeout(() => { if (cur && !cur.over && cur.script === s) ctx.entities.emit('radio', { speaker: who, text, color: '#7dff9a', voice: 'wing' }); }, 1500 + i * 4500); });
@@ -428,7 +428,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const pct = (b) => Math.round(100 * (b.defenses.hull + b.defenses.shield) / Math.max(1, b.defenses.maxHull + b.defenses.maxShield));
     const lines = cur.bosses.slice(0, 2).map((b) => (left.includes(b) ? `${b.name} ${pct(b)}%` : `${b.name} DOWN`));
     const n = enemies().length;
-    drawPanel(s.title || 'BOSS', lines, `${n} hostile${n === 1 ? '' : 's'}${cur.toCome > 0 && (cur.waves.some((w) => !w.fired) || left.some(isCapital)) ? `  -  up to ${cur.toCome} more` : ''}`);
+    drawPanel(s.title || 'BOSS', lines, ctx.bossTricks.hint() || `${n} hostile${n === 1 ? '' : 's'}${cur.toCome > 0 && (cur.waves.some((w) => !w.fired) || left.some(isCapital)) ? `  -  up to ${cur.toCome} more` : ''}`);
   }
 
   // ---------------- WAVES (ambush, hold the line) ----------------

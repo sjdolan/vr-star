@@ -1400,6 +1400,12 @@ export const CONFIG = {
     bossTricks: {
       jammer: { color: '#ff5cf0', rings: 4, size: 26, sizeFar: 0.05, glow: 0.8, gentle: 0.6, tellEvery: 4, plainName: 'SCAT',
         taunt: 'No boost for you, kid!', again: 'Another jammer, on the house!' },
+      // The Maestoso's volley: after `free` bars of ordinary fire its guns go quiet for a bar and count (2, 3, 4), all fire together on the next
+      // beat 1, and reload for the rest of that bar, when it takes `exposed` times the damage. mult, heavy = how much harder each bolt / flak shell
+      // hits than usual (both barrels fire), size = how big the bolts look. `near` = you see and hear the count within this many metres.
+      // gentle = on an easier mix. upDeg, wideDeg = where the count hangs over your crosshair, and its size.
+      volley: { free: 2, mult: 4, heavy: 1.5, size: 1.6, exposed: 1.5, near: 900, fireSeconds: 0.3, gentle: { free: 3, mult: 2.4, heavy: 1 },
+        upDeg: 14, wideDeg: 15, color: '#ffb43a', openColor: '#7dff9a', call: 'All guns, on my count. Two, three, four!' },
     },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
@@ -1549,11 +1555,11 @@ export const CONFIG = {
                   foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.88, faction: 'choir', guns: 0.6 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
-      bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
+      bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade and fires all its guns on the count: 2, 3, 4, dodge!', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.1, faction: 'authority', guns: 0.6 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+                  script: { type: 'boss', trick: 'volley', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
