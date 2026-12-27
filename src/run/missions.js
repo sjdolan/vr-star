@@ -170,6 +170,11 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
       for (let i = 0; i < (friends.length > 1 ? 1 : 2); i++) { foes.push({ on: true, ship: light.ship, faction: fac2, team: 1, pilot: 'ace', lives: R.allyLives, level: 3, defector: true, wing: true, name: `${CONFIG.factions[fac2].short} WING ${i + 1}` }); helpers++; }
     }
   }
+  // The boss's trick (run/bossTricks.js): of each of these groups, the first ship that is still against you carries a jammer. All of them on your side? No jammer.
+  (M.jammers || []).forEach((g, i) => {
+    const j = foes.findIndex((f) => f.team === 2 && !f.role && (f.hold || '') === g);
+    if (j >= 0) Object.assign(foes[j], { role: 'jammer', name: i ? `JAMMER ${i + 1}` : 'JAMMER' });
+  });
   for (const f of foes) slots.push(f);
   // --- your fleet, wingmen and loaners (phase 6) ---
   const joined = [], benched = [], given = slots.filter((s, i) => i > 0 && s.team === 1 && !s.hold && !s.role && !s.paint && !s.defector && (s.ship === 'talon' || s.ship === 'kestrel')).length;

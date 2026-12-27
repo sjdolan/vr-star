@@ -297,7 +297,7 @@ export function createInstruments(ship) {
   // ---------- LEFT: speed, altitude, throttle, boost, allies ----------
   let lKey = '';
   function drawLeft(s, throttle, allies, alt, P) {
-    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 15)}|${s.boosting}${Math.round(s.boostCharge * 15)}|${s.drift}|${s.realigning}|${allies.key}`;
+    const key = `${alt === null ? '-' : Math.round(alt / 5)}|${Math.round(s.velSpeed / 2)}|${Math.round(throttle * 15)}|${s.boosting}${s.boostJammed}${Math.round(s.boostCharge * 15)}|${s.drift}|${s.realigning}|${allies.key}`;
     if (key === lKey) return;
     lKey = key;
     const g = left.g, speed = String(Math.round(s.velSpeed));
@@ -317,7 +317,8 @@ export function createInstruments(ship) {
     { const c = back ? '#ffd34a' : COL.main; text(g, back ? 'REV' : 'THR', 22, 90, 18, c); segBar(g, 98, 82, 264, 16, back ? -throttle / CONFIG.flight.reverseMax : throttle, c, 15); }   // (in reverse: how much of full reverse)
     // boost: drains while you hold it, fills again after (red when nearly empty)
     const bc = s.boostCharge < 0.25 ? COL.warn : COL.friend;
-    text(g, 'BOOST', 22, 111, 18, bc); segBar(g, 98, 103, 264, 16, s.boostCharge, bc, 15, 'rgba(58,255,176,0.13)');
+    if (s.boostJammed) { text(g, 'BOOST', 22, 111, 18, '#ff5cf0'); g.fillStyle = '#ff5cf0'; g.fillRect(98, 103, 264, 16); text(g, 'JAMMED', 230, 112, 16, '#140800', 'center'); }
+    else { text(g, 'BOOST', 22, 111, 18, bc); segBar(g, 98, 103, 264, 16, s.boostCharge, bc, 15, 'rgba(58,255,176,0.13)'); }
     drawList(g, 'ALLIES', allies, 122, COL.friend, 'YOU FLY ALONE');
     left.tex.needsUpdate = true;
   }

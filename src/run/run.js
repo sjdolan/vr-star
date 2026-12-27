@@ -364,6 +364,7 @@ export function createRun(ctx) {
   function nextOwed() {
     while (!data.pending && data.owed && data.owed.length) {
       const o = data.owed.shift();
+      if (o.relic && !run.hasRelic(o.relic)) { data.pending = { type: 'relic', offers: [o.relic], from: o.from, event: true }; return; }   // (found one like it since? Then it is the upgrade)
       data.pending = { type: 'reward', offers: [], from: o.from, top: !!o.top }; data.pending.offers = pickOffers(o.n);
       if (!data.pending.offers.length) { data.pending = null; data.money += R.skipCredits; }   // (nothing left to upgrade)
     }

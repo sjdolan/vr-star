@@ -3,6 +3,7 @@
 //
 // No enemies, and your ship is parked. A pirate DJ plays a pattern on the beat with three sounds, and you play it back in the bars after it:
 //   fire = a laser zap, boost = a deep whoosh, next target = a bright blip (audio.jam). They are your own buttons, whatever they are bound to.
+//   - No music: a metronome clicks on every beat. A big 4, 3, 2, 1 counts you in before the DJ plays, and again before your turn.
 //   - Never more than one button on a beat, and always on the beat. The rests count too: a press on one costs `stray` of a note.
 //   - Three lamps under your sight flash with the DJ's sounds, but not in the rounds marked `blind`: those are played by ear.
 //   - A round with a sound you have not used yet starts with a short introduction to it (`introBars`).
@@ -50,6 +51,14 @@ export function createSoundcheck(ctx, ship, H) {
   const board = new THREE.Group(); board.visible = false; ship.add(board);
   const card = screen(W, HH), names = screen(W, 150);
   const sprite = (s, wDeg, ratio, y) => { const m = new THREE.Sprite(new THREE.SpriteMaterial(flat({ map: s.tex }))); m.scale.set(at(wDeg), at(wDeg) * ratio, 1); m.position.set(0, at(y), -dist); m.renderOrder = 1004; board.add(m); return m; };
+  // the count: one big number, right in front of you
+  const digit = screen(256, 256), big = sprite(digit, 17, 1, 0); big.renderOrder = 1006; big.visible = false;
+  let shownDigit = '';
+  function count(n, color) {
+    big.visible = n > 0; if (!big.visible || shownDigit === n + color) return; shownDigit = n + color;
+    const g = digit.g; g.clearRect(0, 0, 256, 256); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = 'bold 220px system-ui, "Segoe UI", sans-serif';
+    g.strokeStyle = '#0a0618'; g.lineWidth = 26; g.strokeText(n, 128, 138); g.fillStyle = color; g.fillText(n, 128, 138); digit.tex.needsUpdate = true;
+  }
   sprite(card, 40, HH / W, 16); sprite(names, 44, 150 / W, -14.2);
   const disc = new THREE.CircleGeometry(at(2.5), 36), rim = new THREE.RingGeometry(at(2.6), at(3), 36);
   const lamps = SOUNDS.map((x, i) => {
@@ -91,21 +100,21 @@ export function createSoundcheck(ctx, ship, H) {
   const live = () => !!cur && !cur.over;
   const light = (id, k = 1) => { lamps[SOUNDS.findIndex((x) => x.id === id)].lit = k; };
 
-  // Every round's place in the song, in beats from the first one: [intro], the DJ's bars (call), your bars (answer)
+  // Every round's place in the song, in beats from the first one: [intro], a count (ready), the DJ's bars (call), a count (set), your bars (answer)
   function layOut(s, k0) {
     let k = k0, known = 0;
     cur.rounds = s.rounds.map((r) => {
       const pattern = makePattern(r), fresh = r.sounds > known || r.blind && !cur.blind, R = { ...r, pattern, fresh: r.sounds > known, intro: k, results: Array(pattern.length).fill(null) };
       if (r.blind) cur.blind = true;
       if (fresh) k += 4 * s.introBars;
-      known = Math.max(known, r.sounds); R.call = k; k += pattern.length; R.answer = k; k += pattern.length; R.end = k; return R;
+      known = Math.max(known, r.sounds); R.ready = k; k += s.countBeats; R.call = k; k += pattern.length; R.set = k; k += s.countBeats; R.answer = k; k += pattern.length; R.end = k; return R;
     });
     // all the DJ plays, in order: the introductions (the new sound, twice) and the patterns
     cur.score = cur.rounds.flatMap((R) => [
       ...(R.fresh ? [0, 2].map((i) => ({ k: R.intro + i, id: SOUNDS[R.sounds - 1].id, show: true })) : []),
       ...R.pattern.flatMap((id, i) => (id ? [{ k: R.call + i, id, show: !R.blind }] : [])),
     ]).sort((a, b) => a.k - b.k);
-    cur.heard = 0; cur.shown = 0; cur.strays = 0; cur.named = 0;
+    cur.heard = 0; cur.shown = 0; cur.click = Math.max(0, k0 - 4); cur.strays = 0; cur.named = 0;
   }
   const beatWindow = (spb) => Math.min(CONFIG.rhythm.window, spb * 0.45);
 
@@ -126,7 +135,7 @@ export function createSoundcheck(ctx, ship, H) {
 
   return {
     get live() { return live(); }, get state() { return cur; },   // (state: for the tests)
-    start(c, s) { cur = c; CON = s; cur.rounds = null; key = ''; pressed = []; was = { fire: true, boost: true, target: true }; for (const l of lamps) l.lit = 0; ctx.run.contest = null; drawNames(0); },
+    start(c, s) { cur = c; CON = s; cur.rounds = null; key = ''; shownDigit = ''; count(0); pressed = []; was = { fire: true, boost: true, target: true }; for (const l of lamps) l.lit = 0; ctx.run.contest = null; drawNames(0); },
     // The three buttons are the contest's while it runs, and the ship stands still.
     hands(c) {
       if (!live()) return;
@@ -141,10 +150,12 @@ export function createSoundcheck(ctx, ship, H) {
       board.visible = !away;
       for (const l of lamps) { l.lit = Math.max(0, l.lit - dt / s.flash); l.mat.opacity = 0.12 + 0.88 * l.lit; l.g.scale.setScalar(1 + 0.25 * l.lit); }
       if (!C.started || away) { pressed = []; return; }
+      ctx.rhythm.mute(true);
       const beat = (C.m - C.t0) / C.spb;
       if (!cur.rounds) layOut(s, Math.max(4, Math.ceil((beat + 2) / 4) * 4));
       // the DJ: sounds are booked a little ahead on the audio clock, so they land exactly on the beat; the lamps go with what you hear
       const rig = ctx.audio.rig(), L = cur.score;
+      while (rig && C.t0 + cur.click * C.spb < rig.ac.currentTime + s.ahead) { const k = cur.click++, t = C.t0 + k * C.spb; if (t > rig.ac.currentTime - 0.05) ctx.audio.jam(k % 4 ? 'tick' : 'tock', t); }
       while (rig && cur.heard < L.length && C.t0 + L[cur.heard].k * C.spb < rig.ac.currentTime + s.ahead) { const n = L[cur.heard++], t = C.t0 + n.k * C.spb; if (t > rig.ac.currentTime - 0.05) ctx.audio.jam(n.id, t); }
       while (cur.shown < L.length && beat >= L[cur.shown].k) { const n = L[cur.shown++]; if (n.show) light(n.id); }
       for (const id of pressed.splice(0)) judge(id, C);
@@ -153,17 +164,20 @@ export function createSoundcheck(ctx, ship, H) {
       for (const R of cur.rounds) for (let i = 0; i < R.pattern.length && beat > R.answer + i + late; i++) if (!R.results[i]) R.results[i] = R.pattern[i] ? 'missed' : 'rest';
       const done = tally(), now = scoreOf(done, cur.strays, s), last = cur.rounds[cur.rounds.length - 1];
       if (beat > last.end - 1 + late + s.tail) {
-        ctx.run.contest = now;
+        ctx.run.contest = now; count(0); ctx.rhythm.mute(false);
         return H.finish(now.score >= s.pass ? 'win' : 'fail', now.score >= s.pass ? '' : `the DJ wanted ${Math.round(100 * s.pass)}%, you got ${Math.round(100 * now.score)}%`, `${Math.round(100 * now.score)}% on the beat${now.flawless ? ', flawless' : ''}`);
       }
       const ri = Math.max(0, cur.rounds.findIndex((r) => beat < r.end - 0.5)), R = beat >= last.end - 0.5 ? last : cur.rounds[ri];
       if (cur.named < R.sounds) { cur.named = R.sounds; drawNames(R.sounds); }
       lamps.forEach((l, i) => { l.g.visible = i < R.sounds; });
       const right = `${cur.rounds.indexOf(R) + 1}/${cur.rounds.length}${done.length ? `   ${Math.round(100 * now.score)}%` : ''}`;
-      if (beat < R.call - 0.5) { const x = SOUNDS[R.sounds - 1]; if (R.fresh) write(`NEW SOUND: ${x.name}`, x.color, R.sounds === 1 ? 'Listen to the pattern, then play it back.' : 'Remember which sound is on which beat.', right); else write('LIGHTS OUT', '#ff8af0', 'Longer patterns now, and only your ears to help.', right); }
-      else if (beat < R.answer - 0.5) write('LISTEN', '#35e0ff', R.blind ? 'No lights: play it by ear.' : 'Remember this one.', right);
-      else write('YOUR TURN', '#5dff8a', 'Play it back.', right, R.results);
+      const edge = 0.12, turn = beat >= R.set - edge, from = turn ? R.set : R.ready, left = s.countBeats - Math.floor(beat - from + edge);   // (the words change just before the beat they are for)
+      const counting = beat >= from - edge && left > 0; count(counting ? left : 0, turn ? '#5dff8a' : '#35e0ff');
+      if (counting) write(turn ? 'YOUR TURN IN...' : 'LISTEN IN...', turn ? '#5dff8a' : '#35e0ff', turn ? 'Get ready to play it back.' : 'Get ready to remember the pattern.', right);
+      else if (beat < R.call - edge) { const x = SOUNDS[R.sounds - 1]; if (R.fresh) write(`NEW SOUND: ${x.name}`, x.color, R.sounds === 1 ? 'Listen to the pattern, then play it back.' : 'Remember which sound is on which beat.', right); else write('LIGHTS OUT', '#ff8af0', 'Longer patterns now, and only your ears to help.', right); }
+      else if (beat < R.answer - edge) write('LISTEN', '#35e0ff', R.blind ? 'No lights: play it by ear.' : 'Remember this one.', right);
+      else write('YOUR TURN: PLAY!', '#5dff8a', 'Play it back.', right, R.results);
     },
-    end() { cur = null; board.visible = false; },
+    end() { if (cur) ctx.rhythm.mute(false); cur = null; board.visible = false; count(0); },
   };
 }

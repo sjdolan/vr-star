@@ -1080,6 +1080,13 @@ export const CONFIG = {
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+    // The title screen hangs out in space, seen through the canopy: the cockpit covers it where they overlap.
+    titleSpace: {
+      distance: 40,         // metres away
+      upDeg: 15,            // its middle is this far above straight ahead: you look up a little to see all of it, and the dashboard stays below its buttons
+      desktopFov: 60,       // on a PC the view tilts up to it by itself, and closes in to this many degrees so that it can be read
+      behind: 6,            // it hides behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
+    },
   },
 
   // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---
@@ -1227,13 +1234,15 @@ export const CONFIG = {
     // What an UNKNOWN SIGNAL can be (run/events.js). A sector's `signals` = how many are on its map. None comes twice in a run.
     events: {
       list: ['derelict', 'crate', 'favour', 'sound', 'distress'],
+      // how often an event's best prize is a relic (run/relics.js) and not a Mk II upgrade: the derelict's vault, the crate if you open it, a flawless SOUNDCHECK
+      relic: { derelict: 1 / 3, crate: 0.25, sound: 1 },
       // the decks of the dead ship, in order: what lies there, and the risk of trouble instead. awake = how often the trouble is a crew (a fight) and not a blast
       derelict: { awake: 0.5, blast: 0.15, leastHull: 0.1, repairBelow: 0.75, choices: 2,   // blast = share of your hull (never below leastHull); repairBelow: hull this low = the engine room gives you a repair; choices = upgrade cards to pick from
         decks: [
           { id: 'hold', name: 'CARGO HOLD', finds: 'some credits', risk: 0, money: 60 },
           { id: 'engine', name: 'ENGINE ROOM', finds: 'a hull repair or credits', risk: 0.25, money: 120, repair: 0.3 },
           { id: 'bridge', name: 'BRIDGE', finds: 'a free upgrade', risk: 0.45, item: true },
-          { id: 'vault', name: 'SEALED VAULT', finds: 'a Mk II upgrade', risk: 0.65, top: true },
+          { id: 'vault', name: 'SEALED VAULT', finds: 'a Mk II upgrade or a relic', risk: 0.65, top: true },
         ] },
       // the crate: hunters join your next `fights` fights after `at` seconds or your first kill; then he pays (more in later sectors, like the traders' prices)
       crate: { fights: 2, pay: 250, standing: 1, opened: -2, hunters: [['talon', 'ace'], ['kestrel', 'hunter']], arrive: { at: 20, from: 'behind' }, never: ['sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'hardpoints'] },
@@ -1393,6 +1402,13 @@ export const CONFIG = {
       skipHold: 0.8,                 // hold FIRE this long to skip the rest
       slowTo: 0.05,                  // your engine is held to this much throttle from their jump until the fight, so that it begins at a distance
     },
+    // Each boss's own trick (run/bossTricks.js). The Fat Cat's jammer (a mission's `jammers` = the groups that
+    // have one, '' = there from the start; missions.js picks the ship): `gentle` = its armour on an easier mix; `size` = its rings in metres,
+    // but never smaller than `sizeFar` of the distance; `tellEvery` = the least time between two "boost jammed" messages, seconds.
+    bossTricks: {
+      jammer: { color: '#ff5cf0', rings: 4, size: 26, sizeFar: 0.05, glow: 0.8, gentle: 0.6, tellEvery: 4, plainName: 'SCAT',
+        taunt: 'No boost for you, kid!', again: 'Another jammer, on the house!' },
+    },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
@@ -1536,9 +1552,9 @@ export const CONFIG = {
                   easy: { foes: [['talon', 'hunter', null, { name: 'THE RIVAL', scale: 1.2 }], ['kestrel', 'ace'], ['kestrel', 'ace']] } },
       // the beat contest (run/soundcheck.js). rounds: how many of the three sounds are in it (fire, boost, target), notes in the pattern, its length in bars, blind = no lamps.
       // points per note; stray = what a press on a rest, off the beat or twice costs; pass = the score that wins, great = what a flawless one needs besides no mistakes
-      // introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
+      // The song is off: a metronome keeps the beat. countBeats = the 4, 3, 2, 1 before you listen and before your turn. introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
       evSound:  { danger: 1, solo: true, label: 'SOUNDCHECK', blurb: 'play the beat back with your fire, boost and target buttons', info: 'no enemies, just your timing', bonus: 0, allies: [], foes: [],
-                  script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 2, flash: 0.35, ahead: 0.25, tail: 2,
+                  script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 1, countBeats: 4, flash: 0.35, ahead: 0.25, tail: 2,
                     rounds: [{ sounds: 1, notes: 2 }, { sounds: 1, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 3, notes: 3 }, { sounds: 3, notes: 4 }, { sounds: 3, notes: 5, bars: 2, blind: true }, { sounds: 3, notes: 6, bars: 2, blind: true }] } },
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
@@ -1546,7 +1562,7 @@ export const CONFIG = {
       // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones. guns = share of a destroyer's firepower.
       // (27 Dec, Stephen found the bosses a bit weak: every scale here +10%, guns 0.5 -> 0.6)
-      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats, and a JAMMER kills your boost; sink it', wavesDefect: true, jammers: ['', 'b'], info: 'HONKY-TONK battleship + 2 SHUFFLE (one a JAMMER), SCAT swarms in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.605, faction: 'syndicate', guns: 0.6 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
@@ -1736,8 +1752,10 @@ export const CONFIG = {
     haptics: true,          // tick in both Quest controllers on every beat (stronger on the bar line)
     padRumble: true,        // tick in the Xbox pad too
     // How hard and how long each tick is. quest = [strength 0..1, ms], in both hands; pad = [heavy motor, light motor, ms].
-    beatBuzz: { quest: [0.65, 45], pad: [0.45, 0.5, 90] },
-    barBuzz: { quest: [1, 70], pad: [0.8, 0.9, 130] },
+    // These are the 100% strengths; the player's BEAT VIBRATION setting (settings screen, pause menu) scales them. Your own shots are not scaled.
+    beatBuzz: { quest: [0.65, 45], pad: [0.56, 0.62, 90] },
+    barBuzz: { quest: [1, 70], pad: [1, 1, 130] },
+    beatBuzzLevels: [0, 20, 40, 60, 80, 100], beatBuzzLevel: 80,   // the choices in percent (0 = off), and the one to start with
     // Your own shot, by timing grade: longer than a beat tick, so it still stands out (Quest: right hand).
     shotBuzz: { perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
     // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and

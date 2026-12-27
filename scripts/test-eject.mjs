@@ -30,6 +30,17 @@ async function open(lobby) {
 }
 const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
 
+// ---------------- the handle is in its place from the first picture on: title screen, loading, launch, and back ----------------
+if (!process.env.SHIPS) {
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.on('pageerror', (e) => errs.push(String(e.stack || e)));
+  await p.addInitScript(() => { window.__seen = []; const look = () => { const c = window.__vrstar; if (c && c.eject && c.game) { const h = c.eject.handle; h.updateWorldMatrix(true, false); const at = c.ship.worldToLocal(h.getWorldPosition(new h.position.constructor())); window.__seen.push([c.loading.busy ? 'loading' : c.game.state, +at.y.toFixed(2), +at.z.toFixed(2)]); } requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.game && window.__vrstar.eject); await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; }); await p.waitForTimeout(500);
+  await p.evaluate(() => { const c = window.__vrstar; c.loadMission(c.CONFIG.tutorial.mission); }); await p.waitForFunction(() => window.__vrstar.game.state === 'playing' && window.__seen.at(-1)[0] === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(400);
+  await p.evaluate(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const bad = window.__seen.filter((x) => x[1] > -0.5); return { frames: window.__seen.length, states: [...new Set(window.__seen.map((x) => x[0]))].join(), bad: bad.length, first: bad[0] }; });
+  ok(!r.bad && r.frames > 20 && r.states.includes('title') && r.states.includes('playing'), 'the handle is never anywhere but between your knees', JSON.stringify(r)); await p.close();
+}
+
 // ---------------- a skirmish: two of us, two of them ----------------
 if (!process.env.SHIPS) {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), slot('talon', 2), ...Array(6).fill(slot('talon', 2, false))] });
@@ -101,7 +112,7 @@ await Promise.all((process.env.SHIPS ? process.env.SHIPS.split(',').map((x) => x
     const root = c.classes.wreck().root, was = [root.visible, root.position.length()], up0 = new V(0, seat === 'ventral' ? -1 : 1, 0).applyQuaternion(c.ship.quaternion), at = [], me = []; let near = 1e9;
     // (its corners, in its own frame: how near does its skin come to your head once the flash has cleared?)
     const pts = [], inv = root.matrixWorld.clone(), x = new V(); root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert(); root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.name !== 'jets' && o.material.side !== 1) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) pts.push(x.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).clone()); } });
-    c.eject.go(); if (!c.eject.leaving) return { cut: true };
+    const own = c.solids.blocked; c.solids.blocked = () => false; c.eject.go(); c.solids.blocked = own; if (!c.eject.leaving) return { cut: true };   // (whatever rock may happen to lie that way: not the point here)
     for (let i = 0; i < 300 && c.eject.phase !== 'out'; i++) { __step(1); if (c.eject.phase === 'drop') { me.push(c.ship.position.clone()); if (root.visible && root.position.lengthSq() > 0) { at.push(c.ship.localToWorld(root.position.clone())); if (at.length > 14) { root.updateMatrix(); for (const p of pts) near = Math.min(near, x.copy(p).applyMatrix4(root.matrix).length()); } } } }
     const home = me[0], falls = at.map((x) => -x.clone().sub(home).dot(up0)), boom = booms.filter((x) => x[1] >= 2)[0], d = boom && boom[0].clone().sub(home);
     c.explosions.spawn = spawn;

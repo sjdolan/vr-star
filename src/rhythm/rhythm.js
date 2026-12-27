@@ -43,7 +43,10 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
 
   // --- State ---
-  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; } };
+  let buzzLevel = R.beatBuzzLevel;   // BEAT VIBRATION: percent, 0 = off
+  try { const v = localStorage.getItem('vrstar.beatBuzz'); if (v !== null && R.beatBuzzLevels.includes(+v)) buzzLevel = +v; } catch (e) { /* fine */ }
+  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; }, get buzzLabel() { return buzzLevel ? `${buzzLevel}%` : 'OFF'; } };
+  let muted = false;                         // the song is off, the beat goes on (mute)
   let held = false, startAt = null;          // a duel holds the song until both players are there (hold / startSongAt)
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
@@ -116,10 +119,10 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   });
 
   function tickHaptics(bar) {
-    if (!R.haptics) return;
-    const b = bar ? R.barBuzz : R.beatBuzz;
-    xrInput.pulse('right', ...b.quest); xrInput.pulse('left', ...b.quest);
-    if (R.padRumble) desktopInput.rumble(...b.pad);
+    if (!R.haptics || !buzzLevel) return;
+    const { quest: [q, qms], pad: [heavy, light, pms] } = bar ? R.barBuzz : R.beatBuzz, s = buzzLevel / 100;
+    xrInput.pulse('right', q * s, qms); xrInput.pulse('left', q * s, qms);
+    if (R.padRumble) desktopInput.rumble(heavy * s, light * s, pms);
   }
 
   // --- Easier pacing: swap CONFIG.rhythm.overrides into CONFIG while rhythm mode runs, restore afterwards ---
@@ -170,6 +173,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
 
   Object.assign(api, {
     // The sound delay to allow for, remembered (ui/calibrate.js measures it; [ and ] nudge it).
+    // BEAT VIBRATION (settings screen, pause menu): on to the next strength, with one beat of it to feel.
+    nextBuzz() {
+      const L = R.beatBuzzLevels; buzzLevel = L[(L.indexOf(buzzLevel) + 1) % L.length];
+      try { localStorage.setItem('vrstar.beatBuzz', String(buzzLevel)); } catch (e) { /* fine */ }
+      tickHaptics(false);
+    },
     setLatency(ms) {
       latencyMs = Math.max(-R.latencyMax, Math.min(R.latencyMax, Math.round(ms)));
       try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (e) { /* fine */ }
@@ -195,7 +204,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     stop() {
       jukebox = null; jukeboxOn = false;
-      api.enabled = false; api.started = false; pending = false; held = false; startAt = null; shot = null; extras.length = 0;
+      api.enabled = false; api.started = false; pending = false; held = false; muted = false; startAt = null; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
       hud.visible = false;
@@ -210,6 +219,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     canopy(level, open) {
       if (level === glass.level && open === glass.open) return;
       glass = { level, open }; if (music) music.canopy(level, open);
+    },
+    // SOUNDCHECK: the song stops but the beat clock runs on. Off again: it starts over on the next bar line, still on the same beat.
+    mute(on) {
+      if (on === muted || !api.started || !music || !ac) return;
+      muted = on;
+      if (on) music.stop(); else music.start(t0 + Math.ceil((rawNow() + 0.3 - t0) / (4 * spb)) * 4 * spb, track);
     },
     duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
@@ -256,7 +271,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
         return;
       }
       // keep the music scheduled from the frame loop too: in a VR session the browser may run page timers late
-      if (api.started && music && ac) music.pump();
+      if (api.started && music && ac && !muted) music.pump();
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
         pendingFor += dt;
         const rig = audio.rig();
