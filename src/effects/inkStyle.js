@@ -8,6 +8,9 @@
 //    light falls off in hard steps instead of a smooth gradient, and the shadowed side gets
 //    pen-style hatching (drawn in the object's own space, so it sticks to the surface and
 //    looks the same in both eyes in VR). With the look off the patch does nothing.
+//  * On anything big enough to the eye, printed dots take the place of the hatching: dark in the shade, pale in the
+//    sun, in the object's own paint (inkDots below, CONFIG.ink.dots). The sky, stars and planets are not lit
+//    materials, so they never get any.
 //  * Code-painted textures (textures.js) are swapped for their hand-drawn twins.
 //  * Outlines use the cheap "inverted hull" trick: each solid mesh gets a black copy that
 //    draws only its back faces, pushed out a couple of pixels along the normals. Where the
@@ -23,23 +26,81 @@ import { drain } from '../steps.js';
 
 const STORE = 'vrstar.look';
 
-export function createInkStyle(scene, renderer) {
+// ---- printed dots (CONFIG.ink.dots) ------------------------------------------------------
+// Dots sit on the surface (object space, so they stay put and agree in both eyes) but keep about the same size to the eye:
+// as you fly away every second dot shrinks to nothing while the rest grow, which turns one grid into the next coarser one
+// without a jump. Things that are small on screen get no dots, only their flat colours.
+const DOT_VERTEX = `#include <project_vertex>
+  {
+    vec3 ds = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) );
+    #ifdef USE_INSTANCING
+      ds *= vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
+    #endif
+    vDotPos = transformed * ds;   // metres
+    vDotFade = smoothstep( uDotFade.x, uDotFade.y, uDotR * max( ds.x, max( ds.y, ds.z ) ) / max( length( mvPosition.xyz ), 0.01 ) );
+    vec4 dw = vec4( transformed, 1.0 );
+    #ifdef USE_INSTANCING
+      dw = instanceMatrix * dw;
+    #endif
+    // true distance, so that turning your head changes nothing; inside your own ship from the seat, so that leaning does not either
+    vDotDist = uDotSeat > 0.5 ? distance( ( modelMatrix * dw ).xyz, uDotShip[3].xyz ) : length( mvPosition.xyz );
+  }`;
+const DOT_PARS = `uniform float uDotsOn;
+uniform float uDotSize;
+varying vec3 vDotPos;
+varying float vDotFade;
+varying float vDotDist;
+vec3 inkDots( vec3 col, float nl, float facing, float dist );
+`;
+const DOT_FUNC = `
+vec3 inkDots( vec3 col, float nl, float facing, float dist ) {
+  vec3 an = abs( vInkN );
+  bool px = an.x > an.y && an.x > an.z, py = an.y > an.z;
+  vec2 p = px ? vDotPos.zy : ( py ? vDotPos.xz : vDotPos.xy );
+  p = vec2( p.x + p.y, p.y - p.x ) * 0.7071;
+  // which grid (each one is the last, turned 45 degrees and 1.41 times as wide), and how far along to the next
+  float lvl = 2.0 * log2( max( dist, 0.05 ) * uDotSize ), k = floor( lvl ), f = lvl - k, odd = mod( k, 2.0 );
+  vec2 q = p / exp2( ( k - odd ) * 0.5 );
+  if ( odd > 0.5 ) q = vec2( q.x + q.y, q.y - q.x ) * 0.5;
+  vec2 id = floor( q + 0.5 );
+  float grow = mod( id.x + id.y, 2.0 ) < 0.5 ? 1.0 + f : 1.0 - f, d = length( q - id );
+  float aa = 0.1 / max( facing, 0.12 ), even = smoothstep( 0.3, 0.6, aa );   // seen edge-on the dots melt into an even tone
+  // how much of the surface each ink covers: dark dots in the shade, pale ones in the sun; both run from nose and top to tail and belly
+  float along = clamp( dot( vInkPos, vec3( 0.25, -0.75, 0.6 ) ) * uInkHatch / 11.0, -1.0, 1.0 );
+  vec2 cover = clamp( vec2( ( 0.8 - nl ) * 0.42 + along * 0.16, ( nl - 0.45 ) * 0.5 - along * 0.16 ), 0.0, 1.0 );
+  cover = min( cover, vec2( 0.36, 0.3 ) );
+  vec2 rad = sqrt( cover / 3.1416 * grow );
+  vec2 ink = mix( ( 1.0 - smoothstep( rad - aa, rad + aa, vec2( d ) ) ) * smoothstep( 0.0, 0.1, rad ), cover, even );
+  float l = dot( col, vec3( 0.3, 0.59, 0.11 ) );
+  vec3 deep = max( vec3( 0.0 ), mix( vec3( l ), col, 1.45 ) ) * vec3( 0.5, 0.42, 0.62 );   // its own paint, richer and darker
+  vec3 pale = mix( col * 1.55, vec3( 1.0, 0.9, 0.78 ) * l * 1.9, 0.4 );                    // ...and lighter
+  vec3 res = mix( mix( col, deep, ink.x * 0.75 ), pale, ink.y * 0.8 );
+  return mix( col, res, vDotFade * uDotsOn );
+}
+`;
+
+// cockpit: the object that holds the ship you sit in; its dots have their own strength, CONFIG.ink.dots.cockpit
+export function createInkStyle(scene, renderer, cockpit = null) {
   const C = CONFIG.ink;
   let saved = null;
   try { saved = localStorage.getItem(STORE); } catch (e) { /* private mode */ }
   let on = saved ? saved === 'ink' : C.enabled;
 
   const uInk = { value: on ? 1 : 0 };
+  const uDotShip = { value: cockpit ? cockpit.matrixWorld : new THREE.Matrix4() };   // (the live matrix: right at the moment of drawing)
+  const uDotSize = { value: C.dots.size }, uDotFade = { value: new THREE.Vector2(...C.dots.fade) }, uDotPower = { value: C.dots.strength }, uCockpit = { value: C.dots.cockpit };
   const patched = new WeakSet();   // materials already patched
   const lit = new Set();           // patched materials (for texture swaps)
   const outlines = [];             // { mesh, line, r }
 
   // ---- 1. cel shading + hatching on lit materials -------------------------------------
   function patchMaterial(mat, radius) {
-    if (patched.has(mat)) { if (radius > mat.userData.inkRadius) { mat.userData.inkRadius = radius; mat.userData.inkHatch.value = hatchScale(radius); } return; }
+    if (patched.has(mat)) { if (radius > mat.userData.inkRadius) { mat.userData.inkRadius = radius; mat.userData.inkHatch.value = hatchScale(radius); mat.userData.inkDotR.value = radius; } return; }
     patched.add(mat); lit.add(mat);
     mat.userData.inkRadius = radius;
     mat.userData.inkHatch = { value: hatchScale(radius) };
+    mat.userData.inkDotR = { value: radius };
+    mat.userData.inkDotsOn = uDotPower;   // strength; the cockpit you sit in shares one of its own (uCockpit), 0 = keep the pen hatching
     mat.userData.inkClassicMap = mat.map || null;
     mat.userData.inkMap = mat.map ? inkTwin(mat.map) : null;
     if (on && mat.userData.inkMap) mat.map = mat.userData.inkMap;
@@ -48,12 +109,15 @@ export function createInkStyle(scene, renderer) {
       if (prev) prev(sh, r);
       sh.uniforms.uInk = uInk;
       sh.uniforms.uInkHatch = mat.userData.inkHatch;
+      Object.assign(sh.uniforms, { uDotSize, uDotFade, uDotR: mat.userData.inkDotR, uDotsOn: mat.userData.inkDotsOn, uDotSeat: { value: mat.userData.inkDotsOn === uCockpit ? 1 : 0 }, uDotShip });
       sh.uniforms.uInkBands = { value: C.bands };
       sh.uniforms.uInkPaint = { value: mat.userData.paintGlow ? 1 : 0 };   // 1 = a ship painted by its corners: its shadow side glows in its own paint, not grey
-      sh.vertexShader = 'varying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;');
+      sh.vertexShader = 'uniform float uDotR;\nuniform vec2 uDotFade;\nvarying vec3 vDotPos;\nvarying float vDotFade;\nvarying float vDotDist;\nuniform float uDotSeat;\nuniform mat4 uDotShip;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;')
+        .replace('#include <project_vertex>', DOT_VERTEX);
       if (!THREE.ShaderChunk.lights_lambert_pars_fragment.includes('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );')) console.warn('inkStyle: three.js lambert chunk changed, cel shading off');
-      sh.fragmentShader = 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
+      sh.fragmentShader = DOT_PARS + 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
         + sh.fragmentShader
+          .replace('void main() {', DOT_FUNC + 'void main() {')
           .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment)
           .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
             `float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
@@ -76,6 +140,7 @@ export function createInkStyle(scene, renderer) {
                float shade = 1.0 - smoothstep( uInkBands.y - 0.05, uInkBands.y + 0.05, inkNL );   // half-lit and dark side
                float deep = 1.0 - smoothstep( uInkBands.x - 0.05, uInkBands.x + 0.05, inkNL );   // dark side only
                float h = max( l1 * shade, l2 * deep );
+               if ( uDotsOn > 0.01 ) h *= 1.0 - vDotFade * min( uDotsOn * 1.4, 1.0 );   // dots take the place of the pen lines
                // comic palette: punchier sunlight, lifted cool shadows instead of murky dark
                reflectedLight.directDiffuse *= 1.15;
                reflectedLight.indirectDiffuse *= vec3( 1.55, 1.6, 1.9 );
@@ -88,7 +153,8 @@ export function createInkStyle(scene, renderer) {
                reflectedLight.indirectDiffuse *= 1.0 - rim * 0.8;
                totalEmissiveRadiance *= 1.0 - rim * 0.8;
              }
-             vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;`);
+             vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;
+             if ( uInk > 0.5 && uDotsOn > 0.01 && vDotFade > 0.01 ) outgoingLight = inkDots( outgoingLight, inkNL, abs( dot( normal, normalize( vViewPosition ) ) ), vDotDist );`);
     };
     mat.customProgramCacheKey = () => 'ink-lambert';
     mat.needsUpdate = true;
@@ -195,7 +261,7 @@ export function createInkStyle(scene, renderer) {
       if (o.userData.inkDone) continue;   // (done meanwhile)
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
-      if (o.material.isMeshLambertMaterial) patchMaterial(o.material, geo.boundingSphere.radius);
+      if (o.material.isMeshLambertMaterial) { patchMaterial(o.material, geo.boundingSphere.radius); for (let u = o; u && cockpit; u = u.parent) if (u === cockpit) o.material.userData.inkDotsOn = uCockpit; }
       const m = o.material;
       if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) yield* addOutline(o);   // inkNoOutline: shells you sit inside
     }

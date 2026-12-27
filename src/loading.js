@@ -117,7 +117,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
     // your own cockpit first: you sit in it from now on
     const me = lobby.slots[0];
     yield* ctx.classes.build(me.ship, me.faction);
-    mine = [ctx.classes.bridgeOf(me.ship), ctx.classes.exteriorOf(me.ship, me.faction)].filter(Boolean).map((x) => x.root);
+    mine = [ctx.classes.bridgeOf(me.ship), ctx.classes.exteriorOf(me.ship, me.faction), ctx.classes.wreckOf(me.ship, me.faction)].filter(Boolean).map((x) => x.root);
     for (const r of mine) { yield* ctx.ink.scanSteps(r); yield* shaders([r], scene); yield* firstDraw([r]); }
     ctx.classes.show(me.ship, me.faction);
     fill = 0.1; yield 'frame';

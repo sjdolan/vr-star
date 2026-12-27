@@ -16,7 +16,7 @@ const frames = (n = 4) => p.evaluate((n) => new Promise((r) => { const to = wind
 const btn = async (h, id, v) => { await p.evaluate(([h, id, v]) => window.__iwer.controllers[h].updateButtonValue(id, v), [h, id, v]); await frames(); };
 const stick = async (h, x, y) => { await p.evaluate(([h, x, y]) => window.__iwer.controllers[h].updateAxes('thumbstick', x, y), [h, x, y]); await frames(); };
 const shot = async (n) => { if (!out) return; await p.evaluate(() => { window.__show = true; }); await frames(2); await p.screenshot({ path: `${out}/${n}.png` }); await p.evaluate(() => { window.__show = false; }); };
-const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, pull: c.eject.pull, phase: c.eject.phase, want: c.eject.want, sel: c.eject.sel, adrift: c.player.adrift, roll: c.controls.roll, x: c.controls.thrustX, y: c.ship.rotation.y }; });
+const st = () => p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, pull: c.eject.pull, phase: c.eject.phase, want: c.eject.want, sel: c.eject.sel, adrift: c.player.adrift, roll: c.controls.roll, x: c.controls.thrustX, y: c.ship.quaternion.toArray() }; });
 await p.evaluate(() => { const xr = window.__vrstar.renderer.xr; window.__space = (h) => xr.getControllerGrip([0, 1].find((k) => { const s = xr.getSession().inputSources[k]; return s && s.handedness === h; })); });
 // a hand this far from the handle (metres, seen from the seat)
 const hand = async (h, off) => { for (let i = 0; i < 3; i++) { await p.evaluate(([h, off]) => {
@@ -35,7 +35,7 @@ await hand('right', [0, 0, 0]); await btn('right', 'squeeze', 1); await hand('ri
 await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); await p.waitForFunction(() => window.__vrstar.eject.phase === 'out'); await p.waitForTimeout(1200); await shot('adrift');
 await p.evaluate(() => { const a = -0.85 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(); await shot('adrift-down');
 await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1));
-const y = (await st()).y; await stick('right', 1, 0); const y1 = (await st()).y; await frames(10); s = await st(); ok(Math.abs(Math.abs(y1 - y) - Math.PI / 6) < 0.01 && Math.abs(s.y - y1) < 1e-6, 'the right stick turns the seat one step'); await stick('right', 0, 0);
+const y = (await st()).y; await stick('right', 1, 0); const y1 = (await st()).y; await frames(10); s = await st(); const turn = (a, b2) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((k, x, i) => k + x * b2[i], 0)))); ok(Math.abs(turn(y, y1) - Math.PI / 6) < 0.01 && turn(s.y, y1) < 1e-3, 'the right stick turns the seat one step'); await stick('right', 0, 0);
 s = await st(); await stick('left', -1, 0); await stick('left', 0, 0); const s2 = await st(); ok(s.sel === 1 && s2.sel === 0, 'the left stick chooses'); await stick('left', 1, 0); await stick('left', 0, 0);
 await p.evaluate(() => { const c = window.__iwer.controllers.right; c.quaternion.set(Math.SQRT1_2, 0, 0, Math.SQRT1_2); }); await frames();   // (pointing away from the panel)
 await btn('right', 'a-button', 1); await btn('right', 'a-button', 0); s = await st(); ok(s.want === 'help', 'A: help me');

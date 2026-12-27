@@ -2,7 +2,7 @@
 // map.js - builds one sector's branching map (Slay the Spire style), from a seed.
 //
 //   makeSector(sectorDef, rand) -> { rows: [[node, ...], ...], boss: node }
-//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact' | 'distress', next: [ids], done: false }
+//   node = { id, row, col, kind: 'patrol' | 'skirmish' | 'elite' | 'boss' | 'trader' | 'repair' | 'contact' | 'signal', next: [ids], done: false }
 //   Rows run left to right on screen; each node leads to 1-3 nodes in the next row; the last row is the boss,
 //   and the one before it a single trader (CONFIG.run.bossTrader).
 //   Every node can be reached from the start and leads on to the boss (no dead ends).
@@ -39,6 +39,9 @@ export function makeSector(def, rand, sectorIndex = 0) {
     if (row.length < 2) continue;
     rand.pick(row).kind = kind;
   }
+  // unknown signals (run/events.js), after the first row, each in a row of its own. They may share it with a service, as long as a fight is left.
+  const quiet = []; for (let r = 1; r < rowsN; r++) if (rows[r].filter((n) => !n.kind).length > 1) quiet.push(r);
+  for (let k = 0; k < (def.signals || 0) && quiet.length; k++) rand.pick(rows[quiet.splice(rand.int(quiet.length), 1)[0]].filter((n) => !n.kind)).kind = 'signal';
   // the last stop: every way to the boss goes through this trader
   if (R.bossTrader) rows.push([{ id: `s${sectorIndex}last`, row: rowsN, col: (width - 1) / 2, kind: 'trader', next: [], done: false }]);
   const boss = { id: `s${sectorIndex}boss`, row: rows.length, col: (width - 1) / 2, kind: 'boss', next: [], done: false };

@@ -32,6 +32,7 @@ import { createCodex } from './codex.js';
 import { volumeRules, loudSector } from './volume.js';
 import { readSave } from './saves.js';
 import { makeCall } from './distress.js';
+import { createEvents } from './events.js';
 import { singleData } from './single.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
@@ -175,7 +176,8 @@ export function createRun(ctx) {
 
   // --- Mission life-cycle ---
   run.placeOf = (node) => data.place || placeFor(node, run.sectorDef, data.seed);
-  run.specFor = (kind, row = 0, aces = []) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, run.fleetExtras(), aces, run.together(kind) ? run.tagOf(run.mate()) : null, run.fleetExtras(true));
+  // (only = the tag of the one wingman who flies with you: a favour)
+  run.specFor = (kind, row = 0, aces = [], only = null) => missionSpec(kind, data.ship, run.sectorDef, row, data.sectorIdx, data.standing, Math.random, only ? [...run.fleetExtras(), ...run.fleetExtras(true)].filter((e) => e.tag === only) : run.fleetExtras(), aces, run.together(kind) ? run.tagOf(run.mate()) : null, run.fleetExtras(true));
   // A second player flies along in this mission (src/net/campaign.js)?
   run.together = (kind) => !!run.party && !data.trial && CONFIG.net.campaign.missions.includes(kind) && !!run.mate();
   // flyMission = the way in for a player: loads in small steps first (loading.js). startMission = at once (the test scripts).
@@ -185,7 +187,7 @@ export function createRun(ctx) {
   };
   run.startMission = (node) => begin(node, planMission(node));
   function planMission(node) {
-    const spec = run.specFor(node.kind, node.row, run.people.acesFor(node));
+    const spec = run.events.hunters(run.specFor(node.kind, node.row, run.people.acesFor(node), node.wing ? 'wing:' + node.wing : null), node.kind, node.row);
     if (node.caller) for (const s of spec.lobby.slots) if (s.role === 'caller') s.paint = node.caller;   // (whose freighter called)
     spec.map = run.placeOf(node);   // (where on the way to the core: run/places.js)
     // Music: a boss has its faction's own track; other missions take the usual songs in turn (the seed picks which comes first).
@@ -226,7 +228,7 @@ export function createRun(ctx) {
   let endHull = 1;
   run.noteHull = () => { endHull = Math.max(0, Math.min(1, ctx.player.defenses.hullFraction)); };
   run.endMission = (result) => {
-    const m = mission, node = m.node;
+    const m = mission, node = m.node, kind = node.kind;   // (a signal's stop gets its own kind back in events.missionEnd)
     run.inMission = false;
     if (data.trial) { endSingle(result); return; }
     if (m.scrapped && !result) { run.people.missionStart([]); run.people.missionEnd(m); run.codex.missionStart(); mission = null; ctx.entities.emit('runScrapped', {}); return; }
@@ -288,8 +290,9 @@ export function createRun(ctx) {
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       out.fleet.push(...finishRun(false));
     }
+    if (!data.over) run.events.missionEnd(out, node, kind);
     out.fleet.push(...run.codex.missionEnd());
-    out.xp = run.career.earn(out.outcome, node.kind, lastBoss, m, ctx.mix.missionXp);   // (an easier mix earns less)
+    out.xp = run.career.earn(out.outcome, kind, lastBoss, m, ctx.mix.missionXp);   // (an easier mix earns less)
     out.total = data.money; out.volume = run.volume;
     if (out.victory && run.career.openVolume(run.volume + 1)) out.louder = run.volume + 1;
     run.last = out; mission = null;
@@ -338,9 +341,18 @@ export function createRun(ctx) {
   // (so a page closed in mid-flight comes back to the same message, with the same truth behind it)
   function endCall() { if (data.distress) { data.distress = null; data.story = data.story.filter((id) => id !== 'distress'); } }
   run.answerCall = () => { const n = nodeById(data.sector, data.distress.node); n.kind = data.distress.kind; n.caller = data.distress.faction; return n; };   // the mission to fly
-  run.ignoreCall = () => { const n = nodeById(data.sector, data.distress.node); n.kind = 'distress'; delete n.caller; n.done = true; data.current = n.id; endCall(); save(); };
+  run.ignoreCall = () => { const n = nodeById(data.sector, data.distress.node); n.kind = data.distress.was || 'distress'; delete n.caller; n.done = true; data.current = n.id; endCall(); save(); };
 
   // --- Items: rewards, the trader and the repair dock ---
+  run.events = createEvents(run, { data: () => data, save, shiftStanding, nextOwed, distress: hearCall });   // what an UNKNOWN SIGNAL turns out to be
+  // Upgrade cards an event still owes you: they wait until the screen that is open now is done. top = straight to Mk II.
+  function nextOwed() {
+    while (!data.pending && data.owed && data.owed.length) {
+      const o = data.owed.shift();
+      data.pending = { type: 'reward', offers: [], from: o.from, top: !!o.top }; data.pending.offers = pickOffers(o.n);
+      if (!data.pending.offers.length) { data.pending = null; data.money += R.skipCredits; }   // (nothing left to upgrade)
+    }
+  }
   const rng = () => makeRng((data.seed ^ Math.imul(data.rs++, 2654435761)) >>> 0);
   function shuffled(arr) { const r = rng(), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function pickOffers(n) { return shuffled(ITEM_IDS.filter((id) => run.career.has('item:' + id) && run.fitChoices(id).length)).slice(0, n); }
@@ -356,13 +368,13 @@ export function createRun(ctx) {
   };
   run.repairPrice = () => Math.round(R.repairPrice * run.priceMult() / 5) * 5;
   // Upgrades belong to one ship. nextLevel: what this ship would get; fitChoices: the ships that can take it (overhaul: that already have it).
-  run.nextLevel = (id, s) => ((s.items || {})[id] || 0) + 1;
+  run.nextLevel = (id, s) => Math.max(data.pending && data.pending.top ? 2 : 1, ((s.items || {})[id] || 0) + 1);
   run.canFit = (id, s, overhaul = false) => fits(id, s.ship) && run.nextLevel(id, s) <= maxLevel(id) && (!overhaul || run.nextLevel(id, s) > 1);
   run.fitChoices = (id, overhaul = false) => [run.flagship(), ...run.reserves()].filter((s) => run.canFit(id, s, overhaul));
   // the ship an upgrade goes to: the one asked for, else the one you fly, else the first that can take it (null = it cannot go there)
   const target = (id, shipId, overhaul) => { const c = run.fitChoices(id, overhaul); return shipId ? c.find((s) => s.id === shipId) || null : c[0] || null; };
   const give = (id, s) => { s.items = { ...s.items, [id]: run.nextLevel(id, s) }; };
-  const clearPending = () => { data.pending = null; save(); };
+  const clearPending = () => { data.pending = null; nextOwed(); save(); };
 
   // the reward after a won mission: take one (id), or skip (null) for a few credits
   // (shipId: the ship that gets the upgrade; or, when a free ship has no place in the fleet, the ship of yours that goes:
@@ -374,11 +386,14 @@ export function createRun(ctx) {
     clearPending(); return true;
   };
   // choosing a non-combat node: its screen opens (saved, so a reload comes back to it)
+  // (the message first; you are not there until you answer it or fly on)
+  function hearCall(node) {
+    let h = data.seed; for (const c of node.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    data.distress = { node: node.id, was: node.kind, ...makeCall(makeRng(h >>> 0), run.sectorDef) }; data.story.push('distress'); save();
+  }
   run.visit = (node) => {
-    if (node.kind === 'distress') {   // (the message first; you are not there until you answer it or fly on)
-      let h = data.seed; for (const c of node.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-      data.distress = { node: node.id, ...makeCall(makeRng(h >>> 0), run.sectorDef) }; data.story.push('distress'); save(); return;
-    }
+    if (node.kind === 'signal') { run.events.visit(node); return; }
+    if (node.kind === 'distress') { hearCall(node); return; }   // (a map from before the signals)
     data.current = node.id; node.done = true;
     if (node.kind === 'trader') {
       const stock = pickOffers(R.shopItems - run.rules.shopLess).map((id) => ({ id, sold: false }));
