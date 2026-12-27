@@ -3,7 +3,7 @@
 // colours, their first line in a speech balloon, and one small panel for each line after that, filled in as they speak.
 //
 //   const page = createStoryPage(ctx, W, H);
-//   page.draw(g, { card, place, lines, shown, buttons: [{ r, label, on, usable }], note })
+//   page.draw(g, { card, place, lines, shown, buttons: [{ r, label, on, usable }], note })   note = a line, or a list of larger ones; card.dead = the ship is a wreck
 // The painted panels are kept until the speaker or the number of lines changes; only the balloons are drawn again.
 // ---------------------------------------------------------------------------
 import { createShipPictures } from './shipPicture.js';
@@ -40,7 +40,7 @@ export function createStoryPage(ctx, W, H) {
       rays(b, cx, cy, L.ray);
       dots(b, 0, 0, W, bottom, 16, L.dot, (x, y) => (Math.hypot(x - cx, y - cy) - 270) / 430);
       const pic = pictures.get(card.ship || L.ship, card.faction);
-      if (pic) { b.save(); b.translate(cx + 20, cy + 6); b.rotate(-0.07); b.shadowColor = 'rgba(13,7,22,0.6)'; b.shadowOffsetX = 12; b.shadowOffsetY = 15; const k = n > 1 ? 0.92 : 1.25; b.drawImage(pic, -380 * k, -240 * k, 760 * k, 480 * k); b.restore(); }
+      if (pic) { b.save(); b.translate(cx + 20, cy + 6); b.rotate(-0.07); b.shadowColor = 'rgba(13,7,22,0.6)'; b.shadowOffsetX = 12; b.shadowOffsetY = 15; if (card.dead) b.filter = 'grayscale(0.8) brightness(0.5)'; const k = n > 1 ? 0.92 : 1.25; b.drawImage(pic, -380 * k, -240 * k, 760 * k, 480 * k); b.restore(); }
     });
     for (let i = 1; i < n; i++) {
       const p = small(i, n);
@@ -53,7 +53,7 @@ export function createStoryPage(ctx, W, H) {
 
   return {
     draw(g, { card, place, lines, shown, buttons, note }) {
-      const n = lines.length, L = LOOK[card.faction] || LOOK.collective, look = ctx.ink && ctx.ink.on ? 'ink' : '', key = `${card.faction}|${card.ship || ''}|${n}|${look}`;
+      const n = lines.length, L = LOOK[card.faction] || LOOK.collective, look = ctx.ink && ctx.ink.on ? 'ink' : '', key = `${card.faction}|${card.ship || ''}|${!!card.dead}|${n}|${look}`;
       if (key !== painted) { painted = key; paint(card, n); }
       g.clearRect(0, 0, W, H); g.drawImage(back, 0, 0);
       const bottom = split(n);
@@ -65,9 +65,10 @@ export function createStoryPage(ctx, W, H) {
         if (i < shown) balloon(g, lines[i], p.x + 18, p.y + 38, p.w - 36, p.h - 60, { x: p.x + p.w / 2 - 40, y: p.y + 8 }, 32);
         else if (i === shown) { g.fillStyle = '#ffffff'; g.strokeStyle = INK; g.lineWidth = 6; for (const k of [-1, 0, 1]) { g.beginPath(); g.arc(p.x + p.w / 2 + k * 44, p.y + p.h / 2, 13, 0, 7); g.stroke(); g.fill(); } }   // still talking
       }
-      if (note) { g.font = `bold 20px ${SPEECH}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(note, W / 2, 786, W - 60); }
+      if (Array.isArray(note)) { g.font = `bold 25px ${SPEECH}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; note.forEach((ln, i) => g.fillText(ln, W / 2, (note.length > 1 ? 786 : 800) + i * 30, W - 60)); }   // (an event: what each choice means, in larger type)
+      else if (note) { g.font = `bold 20px ${SPEECH}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(note, W / 2, 786, W - 60); }
       for (const q of buttons) button(g, q.r, q.label, q.on, q.usable !== false);
-      g.font = `bold 18px ${SPEECH}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText('Enter / Space / A / click', W / 2, 922);
+      g.font = `bold 18px ${SPEECH}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText('Enter / Space / A / click', W / 2, 928);
       g.strokeStyle = INK; g.lineWidth = 14; g.lineJoin = 'miter'; g.strokeRect(7, 7, W - 14, H - 14);
     },
     refresh() { painted = ''; },

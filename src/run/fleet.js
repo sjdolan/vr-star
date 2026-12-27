@@ -113,7 +113,7 @@ export function createFleet(ctx, run) {
   // --- a second player in one of your ships (src/net/campaign.js sets run.party while they are connected) ---
   // They fly fighters: no gunboat, corvette or destroyer.
   run.matesCanFly = (ship) => { const C = CONFIG.classes.list[ship] || {}; return ship !== 'corvette' && !C.capital && !C.gunboat && !C.noGuns && !C.npcOnly && !C.aiOnly; };
-  const fit = (e) => !e.rest && run.matesCanFly(e.ship);
+  const fit = (e) => !e.rest && !e.away && run.matesCanFly(e.ship);
   // Whom they fly: the one you connected them to, else a wingman of The Patch, else whoever there is; null = nobody (or no second player)
   run.mate = () => { const d = D(); if (!run.party || !d) return null; const l = run.squad().filter(fit); return l.find((e) => e.id === d.mate) || l.find((e) => d.patch.includes(e)) || l[0] || null; };
   run.setMate = (id) => { const e = run.squad().find((x) => x.id === id); if (!e || !fit(e)) return false; D().mate = id; run.save(); return true; };
@@ -163,7 +163,7 @@ export function createFleet(ctx, run) {
     const d = D(), out = [], on = (e) => !!e.rest === rest;
     for (const s of run.reserves()) if (on(s)) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
     for (const l of d.loans) if (on(l)) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
-    for (const w of d.patch) if (on(w)) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: R.patch.level, lives: R.patch.lives });
+    for (const w of d.patch) if (on(w) && !w.away) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: w.level || R.patch.level, lives: w.lives || R.patch.lives });   // (better after a favour, away after a refused one: run/events.js)
     return out;
   };
 

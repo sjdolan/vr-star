@@ -1187,12 +1187,28 @@ export const CONFIG = {
     dockRepairShare: 0.6,    // repair dock: free hull repair
     secondWay: 0.8,          // how often a stop on a sector map with one way on gets a second one, if there is a neighbour to lead to without crossing a path (map.js)
     bossTrader: true,        // every sector map ends with a trader, on every way to the boss (map.js)
-    services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
+    services: ['trader', 'repair', 'contact'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
       trader: { label: 'TRADER', blurb: 'spend credits: upgrades, ships, pilots, repairs' },
       repair: { label: 'REPAIR DOCK', blurb: 'free repair, or overhaul one upgrade' },
       contact: { label: 'FACTION CONTACT', blurb: 'do a job for the Authority or the Syndicate: standing, and fighters on loan' },
+      signal: { label: 'UNKNOWN SIGNAL', blurb: 'something out there is on the radio. Listen, and then decide' },
       distress: { label: 'DISTRESS CALL', blurb: 'somebody is calling for help. Listen, then answer it or fly on' },
+    },
+    // What an UNKNOWN SIGNAL can be (run/events.js). A sector's `signals` = how many are on its map. None comes twice in a run.
+    events: {
+      list: ['derelict', 'crate', 'favour', 'distress'],
+      // the decks of the dead ship, in order: what lies there, and the risk of trouble instead. awake = how often the trouble is a crew (a fight) and not a blast
+      derelict: { awake: 0.5, blast: 0.15, leastHull: 0.1, repairBelow: 0.75, choices: 2,   // blast = share of your hull (never below leastHull); repairBelow: hull this low = the engine room gives you a repair; choices = upgrade cards to pick from
+        decks: [
+          { id: 'hold', name: 'CARGO HOLD', finds: 'some credits', risk: 0, money: 60 },
+          { id: 'engine', name: 'ENGINE ROOM', finds: 'a hull repair or credits', risk: 0.25, money: 120, repair: 0.3 },
+          { id: 'bridge', name: 'BRIDGE', finds: 'a free upgrade', risk: 0.45, item: true },
+          { id: 'vault', name: 'SEALED VAULT', finds: 'a Mk II upgrade', risk: 0.65, top: true },
+        ] },
+      // the crate: hunters join your next `fights` fights after `at` seconds or your first kill; then he pays (more in later sectors, like the traders' prices)
+      crate: { fights: 2, pay: 250, standing: 1, opened: -2, hunters: [['talon', 'ace'], ['kestrel', 'hunter']], arrive: { at: 20, from: 'behind' }, never: ['sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'hardpoints'] },
+      favour: { level: 1, lives: 2, gone: 0.25 },   // won: levels gained, lives in each mission from then on; refused: the chance they do not come back
     },
     // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
     distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2, rival: -1 },   // (rival = the other faction hears of it)
@@ -1253,6 +1269,7 @@ export const CONFIG = {
     songs: [0, 1, 2, 3],
     // The sectors of a run, in a FIXED order (phase 5b; design doc "Factions in the run"). Each is owned by a faction: its ships
     // fill the sector's missions (run/missions.js swaps the Collective foes for that faction's ships of the same class).
+    //   signals how many UNKNOWN SIGNALs are on its map (run/events.js)
     //   rows    columns of mission choices before the boss      kinds  which row of rowKinds each row draws from (harder further on)
     //   levels  the foes' AI level per row (elites, aces and the boss get +1: difficulty.runBonus)
     //   (22 Dec: two more rows in every sector, no harder than the ones before them, so you reach each boss with more upgrades and ships)
@@ -1260,9 +1277,9 @@ export const CONFIG = {
     //   easy    the first sector: missions with an `easy` block use it (fewer foes in the ones that were beating new pilots)
     //   boss    the mission key of the sector boss               bossTrack  the music of its boss fight: the faction's own track (index into rhythm/tracks.js)
     sectors: [
-      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', easy: true, bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], bossTrack: 4 },
-      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 5, width: 3, kinds: [1, 2, 2, 3, 3], levels: [2, 2, 2, 3, 3], bossTrack: 5 },
-      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
+      { id: 'syndicate', name: 'THE OFF-BEAT REACHES', faction: 'syndicate', map: 'ice', easy: true, bossMap: 'pulsar_syndicate', boss: 'bossSyndicate', rows: 5, signals: 2, width: 3, kinds: [0, 1, 1, 2, 2], levels: [1, 1, 1, 2, 2], bossTrack: 4 },
+      { id: 'choir', name: 'THE CHOIR PULSAR', faction: 'choir', map: 'neutron', bossMap: 'pulsar_choir', boss: 'bossChoir', rows: 5, signals: 2, width: 3, kinds: [1, 2, 2, 3, 3], levels: [2, 2, 2, 3, 3], bossTrack: 5 },
+      { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, signals: 2, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
       { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], bossTrack: 7 },
     ],
     // Where each sector's missions are flown (src/run/places.js; map names from src/maps.js): one list per row of the sector map, from
@@ -1433,6 +1450,14 @@ export const CONFIG = {
                   foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   easy: { foes: [['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]] },
                   script: { type: 'rescue', title: 'DISTRESS CALL', trap: 320, distMin: 900, distMax: 1500, pickRadius: 40, picketRange: 320, savedPay: 0, waves: [{ group: 'a', from: 'behind', msg: "IT'S A TRAP!" }] } },   // trap = sprung when you are this close (m)
+      // --- What an UNKNOWN SIGNAL can lead to (run/events.js) ---
+      evDerelict: { danger: 3, label: 'THE DERELICT', blurb: 'the crew of the dead ship is awake: fight them off', bonus: 120, allies: [],
+                  foes: [['talon', 'ace', null, { hold: 'a' }], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
+                  easy: { foes: [['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'a' }]] },
+                  script: { type: 'waves', win: 'clear', title: 'THE DERELICT', intro: 'THEY ARE LAUNCHING!', derelict: true, waves: [{ group: 'a', at: 5, from: 'wreck', msg: 'FIGHTERS LEAVE THE WRECK' }] } },
+      evFavour: { danger: 3, label: 'OLD SCORES', blurb: 'you and your wingman against their old rival and two escorts', bonus: 130, allies: [],
+                  foes: [['talon', 'hunter', null, { name: 'THE RIVAL', level: 1, scale: 1.3 }], ['talon', 'ace'], ['kestrel', 'ace']],
+                  easy: { foes: [['talon', 'hunter', null, { name: 'THE RIVAL', scale: 1.2 }], ['kestrel', 'ace'], ['kestrel', 'ace']] } },
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come from the far side of the fight (from: 'boss'; bossArrive).

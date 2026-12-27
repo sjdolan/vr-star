@@ -57,6 +57,14 @@ export function createRadio(ctx, audio) {
       now = null;
     },
   };
+  // one beat of a tired old reactor (the derelict: run/events.js)
+  radio.thump = (loud = 1) => {
+    const rig = live(); if (!rig) return;
+    const { ac } = rig, t = ac.currentTime + 0.02, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * loud, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
+    o.connect(g); g.connect(rig.master); o.start(t); o.stop(t + 0.4); o.onended = () => g.disconnect();
+  };
   ctx.entities.on('radio', (e) => {
     const secs = radio.say(e.voice || 'ace', e.text, { shift: pitchOf(e.speaker), volume: C.fightVolume });
     if (ctx.rhythm && ctx.rhythm.duck) ctx.rhythm.duck(secs, C.duck);

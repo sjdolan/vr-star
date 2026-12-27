@@ -1,7 +1,7 @@
 // Node check of the sector maps (run/map.js), 3000 made-up runs with a random route: node scripts/test-map.mjs
 import { CONFIG } from '../src/config.js';
 import { makeSector, makeRng } from '../src/run/map.js';
-const N = 3000, R = CONFIG.run, svc = new Set(R.services); let bad = 0; const fail = (m) => { if (bad++ < 10) console.log('FAIL', m); };
+const N = 3000, R = CONFIG.run, svc = new Set([...R.services, 'signal']); let bad = 0; const fail = (m) => { if (bad++ < 10) console.log('FAIL', m); };
 let paths = 0, stops = 0, steps = 0, forced = 0, free = 0, stuck = 0, flown = 0, again = 0, againSector = 0; const met = {}, sum = {};
 for (let i = 0; i < N; i++) {
   const rand = makeRng(i * 7919 + 1), walk = makeRng(i + 5), all = [];
