@@ -328,6 +328,17 @@ entities.on('playerDestroyed', (e = {}) => {
   desktopInput.rumble(1.0, 1.0, 600);
 });
 
+// A boss jumps in and hails you (run/bossHail.js)
+entities.on('bossJump', ({ boss, position }) => {
+  audio.from(placeOf(position), () => audio.jumpIn(boss ? 1 : 0.3));
+  if (boss) { xrInput.pulse('right', 0.6, 250); xrInput.pulse('left', 0.6, 250); desktopInput.rumble(0.6, 0.3, 350); }
+});
+entities.on('bossHail', ({ on }) => audio.hail(on));
+entities.on('bossSlam', ({ step }) => {
+  audio.slam(step);
+  xrInput.pulse('right', 1, 160); xrInput.pulse('left', 1, 160); desktopInput.rumble(1, 0.7, 200);
+});
+
 const eject = createEject(ctx, { scene, ship, rig, camera, element: renderer.domElement, xrInput, desktopInput, audio });   // the ejector seat: ctx.eject
 const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
@@ -455,6 +466,7 @@ renderer.setAnimationLoop(() => {
 
   eject.control(dt, controls, inVR);   // pulling the handle, and everything you do out there
   if (ctx.player && (ctx.player.dead || ctx.player.critical > 0)) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
+  ctx.bossHail.control(controls, dt);   // (your guns are quiet while a boss hails you)
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
   if (ctx.objective.sound.live) ctx.objective.sound.hands(controls);   // SOUNDCHECK: your buttons play sounds, and the ship stands still
   match.update(dt);

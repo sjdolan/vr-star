@@ -119,7 +119,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     setSelected(on) { f.selected = on; marker.material = on && !isAlly ? selectedMat : markerMat; },
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
-      if (f.dead || f.docked) return;
+      if (f.dead || f.docked || (ctx.truce && extra.source && extra.source.team !== f.team)) return;
       if (f.remote) { f.remote.hit(damage, point, extra); return; }   // another player's ship: their machine keeps the score
       if (f.rescue) damage *= CONFIG.eject.rescueDamage;   // (on its way to somebody in an ejector seat)
       damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
@@ -145,7 +145,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.goto = null; f.rescue = false; f.docked = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -387,6 +387,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
 
   function chooseTarget(dt) {
+    if (ctx.truce) { tgt = null; f.target = null; retarget = 0; return; }   // (a boss is hailing you: nobody fights)
     retarget -= dt;
     if (tgt && (tgt.dead || tgt.unseen || tgt.team === f.team)) { tgt = null; retarget = 0; }
     const G = guardOf(), ES = AI.escort, leash = G ? (G.anchor ? ES.anchorLeash : f.guardClose ? ES.closeLeash : ES.leash) : 0;
@@ -1632,6 +1633,20 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     defenses.reset(); resetMotion(); f.dead = false; root.visible = true; lasers.clear(); f.dmgBy = new Map();
   };
+  // A boss and its escort (run/bossHail.js): out of the world until they jump in. While they are away or on their way in they count as `dead`, so
+  // nobody can see, aim at or hit them.
+  let jumpTime = 1, jumpFrom = 0; const jumpTo = new THREE.Vector3();
+  f.stayAway = () => { f.offstage = true; f.dead = true; f.setSelected(false); root.visible = false; };
+  f.jumpIn = (seconds, from) => { f.offstage = false; f.arriving = jumpTime = seconds; jumpFrom = from; jumpTo.copy(root.position); root.visible = true; arrive(0); };
+  f.arriveNow = () => { if (f.offstage) { f.offstage = false; f.arriving = 1; jumpTo.copy(root.position); } if (f.arriving > 0) arrive(Infinity); };
+  function arrive(dt) {   // the freighter's jump (f.jumping, below) run backwards: a streak that slows down into a ship
+    f.arriving = Math.max(0, f.arriving - dt);
+    const k = f.arriving / jumpTime;
+    root.scale.set(1 - 0.6 * k, 1 - 0.6 * k, 1 + 6 * k * k);
+    root.position.copy(jumpTo).addScaledVector(fwd.set(0, 0, -1).applyQuaternion(root.quaternion), -jumpFrom * k * k);
+    if (f.arriving > 0) { hitEffects(dt); marker.visible = false; return; }
+    root.scale.set(1, 1, 1); root.visible = true; f.dead = false; f.speed = E.minSpeed; resetMotion(); hitEffects(0);
+  }
   // Another player's ship (src/net/duel.js), or an AI ship that another player's machine flies (src/net/coop.js): f.remote = { hit(damage, point, extra), fly(dt) } moves it instead of the AI; these show what happens to it.
   f.flash = (hull) => { if (hull) hullFlash = 0.12; else shieldFlash = 0.3; };
   f.blowUp = (killer) => { if (!f.dead) destroy(killer); };
@@ -1674,8 +1689,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (ctx.duel && ctx.duel.holding) return;         // (waiting for the other player: nobody moves yet)
       if (ctx.match && ctx.match.over) return;          // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
+      if (f.arriving > 0) { arrive(dt); return; }
       if (f.dead) {
-        if (f.out) return;                         // out of lives
+        if (f.out || f.offstage) return;           // out of lives, or not here yet
         respawnIn -= dt;
         if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator || ctx.player.adrift)) spawn(true); // (wait while your ship is a wreck)
         return;
@@ -1688,6 +1704,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         if (f.jumping <= 0) { f.dead = true; f.out = true; f.jumped = true; root.visible = false; f.setSelected(false); root.scale.set(1, 1, 1); if (turretSys) turretSys.reset(); ctx.entities.emit('shipJumped', { ship: f }); }
         return;
       }
+      if (ctx.truce && f.team !== ctx.player.team) { f.vel.set(0, 0, 0); f.velocity.set(0, 0, 0); hitEffects(dt); return; }   // (hailing you: they hold still)
       if (f.pre) { f.pre(); try { live(dt); } finally { f.post(); } }   // (training scripts: swap in this pilot's own numbers around its update)
       else live(dt);
     },

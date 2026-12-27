@@ -133,7 +133,7 @@ export function createPeople(ctx, run) {
   ctx.entities.add({
     name: 'people',
     update(dt) {   // the first words of an ace you meet
-      if (!fight || !run.inMission || fight.call <= 0 || !fight.aces.length) return;
+      if (!fight || !run.inMission || fight.call <= 0 || !fight.aces.length || (ctx.bossHail && ctx.bossHail.active)) return;   // (never over a boss's own words)
       fight.call -= dt;
       if (fight.call > 0) return;
       const id = fight.aces[0], a = aceDef(id), mood = data.aces[id].mood;
