@@ -11,6 +11,7 @@
 //   fire(origin, dir, inheritVelocity, damage, scale)   how this ship's bolts are launched
 //   fireHeavy(origin, dir, inheritVelocity, damage)     (destroyers) how its heavy triple's flak shells are launched
 //   waitReady  true = a turret that cannot reach anyone waits pointing as near to the closest enemy as its arc allows (else it goes to rest)
+// host.volley = { phase: 'free' | 'count' | 'fire' | 'reload', n, target, mult, heavy } or null: a boss that fires all its guns at once (run/bossTricks.js).
 // Destroyer turrets also FOCUS FIRE (the ship's own target first) and, in Rhythm mode, play a rolling broadside.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -183,12 +184,12 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
     reset() { for (const t of turrets) { t.az = 0; t.el = (t.flank ? 60 : 25) * DEG; t.target = null; pose(t); } },   // (flank turrets start looking out and forward)
     update(dt) {
       if (host.dead) return;
-      const rh = ctx.rhythm && ctx.rhythm.enabled, R = CONFIG.rhythm;
+      const rh = ctx.rhythm && ctx.rhythm.enabled, R = CONFIG.rhythm, vol = host.volley && host.volley.phase !== 'free' ? host.volley : null;
       for (const t of turrets) {
         t.cooldown -= dt; t.firing = false;
         if (t.crew !== 'ai') continue;
         t.retarget -= dt;
-        if (!t.target || t.target.dead || t.retarget <= 0) { t.retarget = 0.35; t.target = pickTarget(t); }
+        if (!t.target || t.target.dead || t.retarget <= 0) { t.retarget = 0.35; pivotWorld(t, o); t.target = vol && reach(t, vol.target) ? vol.target : pickTarget(t); }
         const s = t.target;
         if (!s && waitReady && waitDir(t, v)) { slew(t, v, dt, T.turnRate); continue; }
         if (!s) { slew(t, v.copy(t.U).addScaledVector(t.F, 0.3).normalize(), dt, T.turnRate * 0.4); continue; }   // nothing to shoot: rest looking forward-up
@@ -199,26 +200,30 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
         w.normalize().applyQuaternion(q.copy(host.quaternion).invert());   // wanted direction, ship space
         if (!turretAllows(t, w)) { t.target = null; continue; }
         const left = slew(t, w, dt, T.turnRate);
-        if (left > T.aimConeDeg * DEG || t.cooldown > 0) continue;
+        if (vol && (vol.phase !== 'fire' || t.volleyed === vol.n)) continue;   // (holding its fire for the volley, or reloading after it)
+        if (left > T.aimConeDeg * DEG * (vol ? 3 : 1) || (t.cooldown > 0 && !vol)) continue;
         if (th <= 0 || s.position.distanceToSquared(o) > T.range * T.range) continue;
         if (!turretAllows(t, t.aim)) continue;
         if (ctx.solids && ctx.solids.segmentHit(o, s.position, null) >= 0) continue;
-        if (rh && (t.slots ? !ctx.rhythm.slotReady(t, t.slots) : !ctx.rhythm.aiBeatReady(t))) continue;
+        if (vol) t.volleyed = vol.n;
+        else if (rh && (t.slots ? !ctx.rhythm.slotReady(t, t.slots) : !ctx.rhythm.aiBeatReady(t))) continue;
         if (t.heavy && fireHeavy) {   // the heavy triple: a flak shell (Rhythm mode: on the bar line only)
           const D = CONFIG.destroyer.heavy;
           t.cooldown = rh ? 0.2 : D.cooldown;
           muzzleWorld(t, 0, v).lerp(muzzleWorld(t, 1, w), 0.5);
           stray(aimWorld(t, w));
-          fireHeavy(v.clone(), w.clone(), hv, rh ? D.rhythmDamage : D.damage);
+          fireHeavy(v.clone(), w.clone(), hv, (rh ? D.rhythmDamage : D.damage) * (vol ? vol.heavy : 1));
           t.firing = true;
           ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });
           continue;
         }
         t.cooldown = rh ? 0.2 : 1 / T.fireRate;
-        t.side = -t.side;
-        muzzleWorld(t, t.side < 0 ? 0 : 1, v);
-        stray(aimWorld(t, w));
-        fire(v.clone(), w.clone(), hv, (rh ? R.aiDamageMult : 1) * (t.rules ? CONFIG.destroyer.turretDamage : 1) * t.dmg, rh && shotScale ? shotScale() : 1);
+        for (let k = vol ? 2 : 1; k > 0; k--) {   // (a volley: both barrels)
+          t.side = -t.side;
+          muzzleWorld(t, t.side < 0 ? 0 : 1, v);
+          stray(aimWorld(t, w));
+          fire(v.clone(), w.clone(), hv, (rh ? R.aiDamageMult : 1) * (t.rules ? CONFIG.destroyer.turretDamage : 1) * t.dmg * (vol ? vol.mult : 1), (rh && shotScale ? shotScale() : 1) * (vol ? vol.size : 1));
+        }
         t.firing = true;
         ctx.entities.emit('turretFire', { distance: v.distanceTo(ctx.ship.position), mine: host === ctx.player });
       }

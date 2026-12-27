@@ -4,18 +4,23 @@
 //   THE FAT CAT   one of his escorts carries a JAMMER: while it flies, your boost does not light. Shoot it down and the boost is back.
 //                 His second Scat swarm brings another one.
 //
-//   ctx.bossTricks = { jammed, jammers(), begin(), update(dt) }
-//     begin    objectives.js, as a boss fight begins (after the hail)
+//   IL MAESTRO    his battleship fires on the count: its guns go quiet for a bar, you hear and see 2, 3, 4, and on beat 1 they all fire at you
+//                 (or, if you are far off, at whoever it is after). Then they reload for the rest of the bar and the ship takes extra damage.
+//                 It hangs on ship.volley, which weapons/turrets.js and enemies/fighter.js (hit) read. No music = no volley.
+//
+//   ctx.bossTricks = { jammed, jammers(), begin(script, bosses), hint(), update(dt) }
+//     begin    objectives.js, as a boss fight begins (after the hail); script.trick = 'volley' for Il Maestro
+//     hint     a line for the mission panel, or ''
 //     update   main.js, every frame, BEFORE the ship moves: sets flight.state.boostJammed (ship/flight.js, and the autopilot in enemies/fighter.js)
 // A jammer is a ship with role 'jammer' (missions.js gives it to an escort that is still against you, for each group in the mission's `jammers`).
-// Numbers: CONFIG.run.bossTricks. Events: 'jam' { on }, 'jamPress' {} (you tried to boost all the same).
+// Numbers: CONFIG.run.bossTricks. Events: 'jam' { on }, 'jamPress' {} (you tried to boost all the same), 'volley' { step 0..4 }.
 // An easier mix on the mixing deck makes it gentler: a weaker jammer, and no second one.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 export function createBossTricks(ctx, { scene }) {
-  const J = CONFIG.run.bossTricks.jammer, col = new THREE.Color(J.color);
+  const J = CONFIG.run.bossTricks.jammer, V = CONFIG.run.bossTricks.volley, col = new THREE.Color(J.color);
   const up = (f) => f.active && f.role === 'jammer' && !f.held && !f.dead && !f.out;
   const list = [];
   const gentle = () => !!ctx.mix && ctx.mix.xp('campaign') < 1;
@@ -31,7 +36,14 @@ export function createBossTricks(ctx, { scene }) {
   const api = {
     jammed: false,
     jammers: () => list,
-    begin() {
+    hint: () => (vol && vol.near ? { count: 'VOLLEY COMING: DODGE ON 1', fire: 'DODGE!', reload: 'GUNS EMPTY: HIT IT NOW' }[vol.ship.volley.phase] || '' : ''),
+    begin(script = {}, bosses = []) {
+      stopVolley();
+      if (script.trick === 'volley' && bosses[0]) {
+        const g = gentle() ? V.gentle : V;
+        vol = { ship: bosses[0], free: g.free, from: null, beat: null, near: false, told: false };
+        vol.ship.volley = { phase: 'free', n: 0, target: null, mult: g.mult, heavy: g.heavy, size: V.size, exposed: V.exposed };
+      }
       if (!gentle()) return;
       for (const f of ctx.fighters.all) {
         if (f.held && f.held.slot.role === 'jammer') { f.held.slot = { ...f.held.slot, role: undefined, name: J.plainName }; continue; }
@@ -52,6 +64,7 @@ export function createBossTricks(ctx, { scene }) {
       if (api.jammed && press && !pressed && told <= 0) { told = J.tellEvery; ctx.rhythm.say('BOOST JAMMED', J.color, 'shoot down the JAMMER'); ctx.entities.emit('jamPress', {}); }
       pressed = press;
       draw();
+      volley(on);
     },
   };
   function warn(first) {
@@ -69,6 +82,64 @@ export function createBossTricks(ctx, { scene }) {
       m.scale.setScalar(Math.max(J.size, far * J.sizeFar) * (0.35 + 0.65 * k)); m.material.opacity = J.glow * (1 - k);
     });
   }
+  // ---------------- the volley ----------------
+  let vol = null;
+  const card = createCount(ctx, V, scene);
+  function stopVolley() { if (vol) vol.ship.volley = null; vol = null; card.show(null); }
+  function volley(on) {
+    if (!vol) return;
+    const s = vol.ship, c = ctx.rhythm.clock();
+    if (!ctx.match || !ctx.match.active || ctx.match.over || s.dead || s.out || !s.active || !s.volley) return stopVolley();
+    if (!on || !c.started) { s.volley.phase = 'free'; vol.from = null; card.show(null); return; }
+    const at = (c.m - c.t0) / c.spb, beat = Math.floor(at);
+    if (vol.from === null) vol.from = Math.ceil(at / 4) * 4;                  // (from the next bar line)
+    const n = beat - vol.from, round = vol.free * 4 + 8, k = ((n % round) + round) % round - vol.free * 4;   // k: 0..3 = the bar that counts, 4..7 = fire and reload
+    const you = ctx.player, here = !you.dead && !you.adrift, far = s.position.distanceTo(ctx.ship.position);
+    vol.near = here && far < V.near;
+    s.volley.phase = n < 0 || k < 0 ? 'free' : k < 4 ? 'count' : (at - (beat - (k - 4))) * c.spb < V.fireSeconds ? 'fire' : 'reload';
+    s.volley.target = here && far < CONFIG.turrets.range ? you : s.target;
+    if (beat !== vol.beat) {
+      vol.beat = beat;
+      if (n >= 0 && k >= 0 && k <= 4) {
+        s.volley.n = Math.floor(n / round) + 1;
+        if (vol.near) {
+          ctx.entities.emit('volley', { step: k });
+          if (!vol.told) { vol.told = true; ctx.entities.emit('radio', { speaker: 'IL MAESTRO', text: V.call, color: V.color, voice: 'maestro' }); }
+        }
+      }
+    }
+    card.show(!vol.near || s.volley.phase === 'free' ? null : k > 0 && k < 4 ? String(k + 1) : k === 0 ? 'GET READY' : k === 4 ? 'DODGE!' : 'HIT IT NOW', at - beat, s);
+  }
   ctx.bossTricks = api;
   return api;
+}
+
+// The count: big words over your crosshair (they hang on ctx.view like the rest of the HUD), and a glow on the ship that grows with it.
+// The pictures are painted once, so a word costs nothing to change.
+function createCount(ctx, V, scene) {
+  const DEG = Math.PI / 180, dist = CONFIG.weapons.convergence, wide = 2 * dist * Math.tan(V.wideDeg / 2 * DEG), tex = {};
+  const paint = (word, color, px) => {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const g = cv.getContext('2d');
+    g.font = `900 italic ${px}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 16; g.strokeStyle = '#1a0a08'; g.strokeText(word, 256, 84, 490); g.fillStyle = color; g.fillText(word, 256, 84, 490);
+    tex[word] = new THREE.CanvasTexture(cv);
+  };
+  for (const w of ['2', '3', '4']) paint(w, V.color, 150);
+  paint('GET READY', V.color, 76); paint('DODGE!', '#ff5a3a', 120); paint('HIT IT NOW', V.openColor, 76);
+  const base = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false };
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex['2'], ...base })); sign.name = 'volleyCount'; sign.renderOrder = 1002; sign.visible = false;
+  sign.position.set(0, dist * Math.tan(V.upDeg * DEG), -dist); ctx.view.add(sign);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.4, 'rgba(255,255,255,0.35)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), ...base, depthTest: true, blending: THREE.AdditiveBlending })); glow.name = 'volleyGlow'; glow.visible = false; scene.add(glow);
+  const size = { 'GET READY': 0.25, 2: 0.45, 3: 0.7, 4: 1, 'DODGE!': 1.4, 'HIT IT NOW': 0.5 };
+  return {
+    show(word, phase = 0, ship = null) {   // phase = 0..1 since the beat
+      sign.visible = glow.visible = !!word;
+      if (!word) return;
+      const pop = Math.exp(-phase * 6), k = 1 + 0.25 * pop;
+      sign.material.map = tex[word]; sign.scale.set(wide * k, wide * k * 160 / 512, 1);
+      glow.position.copy(ship.position); glow.scale.setScalar(ship.radius * 5 * size[word]); glow.material.color.set(word === 'HIT IT NOW' ? V.openColor : V.color); glow.material.opacity = 0.35 + 0.5 * pop;
+    },
+  };
 }
