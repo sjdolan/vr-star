@@ -343,6 +343,8 @@ entities.on('volley', ({ step }) => {
   audio.volley(step);
   const k = [0.2, 0.35, 0.5, 0.7, 1][step]; xrInput.pulse('right', k, 90); xrInput.pulse('left', k, 90); desktopInput.rumble(k, k / 2, 90);
 });
+// The Magnificat loses a singer (run/bossTricks.js): a sad falling pair of notes; the last one also cracks the shield
+entities.on('singerDown', ({ left }) => { audio.choirNote(1, 7); setTimeout(() => audio.choirNote(1, 0), 260); if (!left) audio.shieldDown(); });
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {
