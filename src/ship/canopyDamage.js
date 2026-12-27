@@ -3,7 +3,10 @@
 //
 //   hull under crackBelow   a hit may crack the glass on the side it came from. Cracks also creep on by themselves.
 //                           The more damage, the more muffled the music and the sound effects. The beat stays clear.
-//   hull under breakBelow   a hit may blow the canopy out: open space, silence, and the beat becomes your heartbeat.
+//                           The first one, and every third after it, is a big one right in front of you.
+//   hull under breakBelow   a hit may blow the canopy out: open space, silence, and the beat becomes your heartbeat. You look out through
+//                           a jagged hole in front of you; the glass that is left round it is tinted, so the hole stands out.
+//   the first time of each  a warning flashes up in your view: CANOPY DAMAGED, CANOPY BROKEN.
 //   hull repaired           the glass stays as it is: broken is broken. (Above crackBelow the cracks only stop creeping.) New glass comes with a new life or the next fight.
 //
 //   ctx.canopy = { level 0..1, open, cracks }     Numbers: CONFIG.canopyDamage. Sound: muffle.js, audio.canopy(), rhythm.canopy().
@@ -57,9 +60,9 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
   const index = [];
   for (let c = 0; c < C.max; c++) for (const half of [0, 4]) for (let s = 0; s < SEGS; s++) { const o = c * VERTS + s * 8 + half; index.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); }
   const lines = mesh(C.max * VERTS, index), reach = new Float32Array(C.max * VERTS);   // reach: how far from the crack's middle each corner is (0..1)
-  const RIM = 700, rim = mesh(RIM * 3), FLY = 70, fly = mesh(FLY * 3);                  // what is left in the frame, and the pieces flying off
+  const RIM = 700, SHEET = 1100, rim = mesh((RIM + SHEET) * 3), FLY = 70, fly = mesh(FLY * 3);                  // what is left in the frame, and the pieces flying off
 
-  const cracks = [];   // { seed, dir (ship space, where the hit came from), grown 0..1, spread 0..1 }
+  const cracks = [];   // { seed, dir (ship space, where the hit came from), front (null, or which way from dead ahead it sits, in radians), grown 0..1, spread 0..1 }
   let level = 0, open = false, hullWas = 1, place = null, flying = 0, pieces = [], hidden = [], redraw = 0;
   const v = new THREE.Vector3(), w = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Quaternion();
   const A = new THREE.Vector3(), B = new THREE.Vector3();
@@ -72,8 +75,41 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     return cockpit.shell;
   }
   const panesOf = (g) => (g && g.userData.panes) || [];
-  // the cosine of the angle off dead ahead (in a turret: off where the gun rests, 15 degrees up)
-  const ahead = (p) => (ctx.seats && ctx.seats.pod ? p.y * 0.259 - p.z * 0.966 : -p.z) / p.length();
+  // Dead ahead: over the nose, or in a turret where you aim as the glass breaks (it stays there; until then, where the gun rests, 15 degrees up).
+  const face = new THREE.Vector3(0, 0, -1), across = new THREE.Vector3(), upward = new THREE.Vector3();
+  function lookAhead(aim) {
+    const pod = ctx.seats && ctx.seats.pod;
+    face.set(0, pod ? 0.259 : 0, pod ? -0.966 : -1);
+    if (pod && aim) {
+      v.set(0, 0, -1).applyQuaternion(ctx.view.quaternion).applyQuaternion(q.copy(pod.quaternion).invert());   // (ctx.view and the pod both ride on the ship)
+      if (glassAt(v.clone(), A)) face.copy(v);
+    }
+  }
+  const ahead = (p) => p.dot(face) / p.length();   // the cosine of the angle off it
+  // The direction `off` radians away from dead ahead, towards `turn` (0 = right, a quarter turn = up).
+  function offAhead(off, turn, out) {
+    across.crossVectors(face, Math.abs(face.y) > 0.95 ? upward.set(0, 0, 1) : upward.set(0, 1, 0)).normalize(); upward.crossVectors(across, face);
+    return out.copy(face).multiplyScalar(Math.cos(off)).addScaledVector(across, Math.sin(off) * Math.cos(turn)).addScaledVector(upward, Math.sin(off) * Math.sin(turn));
+  }
+  // The glass you see in direction d (from your eye): the point goes into out; returns { rows, u, v }, or null if there is none.
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), pv = new THREE.Vector3(), qv = new THREE.Vector3();
+  function glassAt(d, out) {
+    let best = Infinity, found = null;
+    const tri = (rows, i, j, a, b, c, far) => {
+      e1.subVectors(b, a); e2.subVectors(c, a); pv.crossVectors(d, e2); const det = e1.dot(pv); if (Math.abs(det) < 1e-9) return;
+      const x = -a.dot(pv) / det; if (x < 0 || x > 1) return;
+      qv.crossVectors(a, e1).negate(); const y = d.dot(qv) / det; if (y < 0 || x + y > 1) return;
+      const t = e2.dot(qv) / det; if (t <= 0.05 || t >= best) return;
+      best = t; found = { rows, u: (far ? i + 1 - x : i + x) / (rows[0].length - 1), v: (far ? j + 1 - y : j + y) / (rows.length - 1) };
+    };
+    for (const rows of panesOf(place || around())) for (let j = 1; j < rows.length; j++) for (let i = 1; i < rows[j].length; i++) {
+      const a = rows[j - 1][i - 1], b = rows[j - 1][i], c = rows[j][i - 1], e = rows[j][i];
+      if (a.dot(d) <= 0 && b.dot(d) <= 0 && c.dot(d) <= 0 && e.dot(d) <= 0) continue;   // (behind you)
+      tri(rows, i - 1, j - 1, a, b, c, false); tri(rows, i - 1, j - 1, e, c, b, true);
+    }
+    if (found) out.copy(d).multiplyScalar(best);
+    return found;
+  }
 
   // Where on the glass a hit from `dir` lands: the nearest spot that is not dead ahead, not behind you, and not on another crack.
   function spot(dir, taken, pod) {
@@ -91,12 +127,14 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
 
   // Draw crack number n into its part of the mesh: jagged rays from the middle, forks, and bits of ring between them.
   function draw(n, taken) {
-    const c = cracks[n], pos = lines.geometry.attributes.position.array, o0 = n * VERTS;
+    const c = cracks[n], front = c.front !== null, pos = lines.geometry.attributes.position.array, o0 = n * VERTS;
     pos.fill(0, o0 * 3, (o0 + VERTS) * 3); reach.fill(2, o0, o0 + VERTS);
-    const S = spot(c.dir, taken, ctx.seats && ctx.seats.pod); if (!S) return;
+    let S = null;
+    if (front) for (const off of [C.frontDeg, C.frontDeg * 0.7, C.frontDeg * 1.4]) { const at = new THREE.Vector3(); S = S || glassAt(offAhead(off * DEG, c.front, v), at); if (S && !S.at) S.at = at; }
+    S = S || spot(c.dir, taken, ctx.seats && ctx.seats.pod); if (!S) return;
     taken.push(S.at);
-    const R = dice(c.seed), dist = S.at.length(), [pw, ph] = sizeOf(S.rows), big = dist * Math.tan((C.sizeDeg[0] + (C.sizeDeg[1] - C.sizeDeg[0]) * R()) * DEG);
-    const wide = dist * Math.tan(C.lineDeg * DEG) / 2, clear = Math.cos(C.aheadClearDeg * DEG);
+    const R = dice(c.seed), dist = S.at.length(), [pw, ph] = sizeOf(S.rows), big = dist * Math.tan((front ? C.frontSizeDeg : C.sizeDeg[0] + (C.sizeDeg[1] - C.sizeDeg[0]) * R()) * DEG);
+    const wide = dist * Math.tan(C.lineDeg * (front ? 1.9 : 1) * DEG) / 2, clear = Math.cos((front ? C.frontClearDeg : C.aheadClearDeg) * DEG);
     let used = 0;
     const at = (x, y, out) => onPane(S.rows, S.u + x / pw, S.v + y / ph, out);
     const inside = (x, y) => { const a = S.u + x / pw, b = S.v + y / ph; return a > 0.005 && a < 0.995 && b > 0.01 && b < 0.99 && ahead(at(x, y, A)) < clear; };
@@ -142,7 +180,48 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     lines.geometry.setDrawRange(0, cracks.length * SEGS * 12);
   }
 
-  // The canopy is gone: jagged splinters are left all round each pane.
+  // The canopy is gone. In front of you: a jagged hole, and round it the glass that still hangs in the frame, in tinted pieces with the
+  // breaks between them. Returns how many triangles it wrote.
+  function drawHole(n, pos, col) {
+    const R = dice(cracks.seed || 5), H = C.hole, N = 32, rings = 4, mid = new THREE.Vector3(), rays = [];
+    offAhead(H.upDeg * DEG, Math.PI / 2, mid); const right = new THREE.Vector3().copy(across), up = new THREE.Vector3().crossVectors(right, mid).normalize();
+    const look = (deg, turn, out) => out.copy(mid).multiplyScalar(Math.cos(deg * DEG)).addScaledVector(right, Math.sin(deg * DEG) * Math.cos(turn)).addScaledVector(up, Math.sin(deg * DEG) * Math.sin(turn));
+    const corner = (p, rgb, a) => { if (n >= (RIM + SHEET) * 3) return; p.toArray(pos, n * 3); col[n * 4] = rgb[0]; col[n * 4 + 1] = rgb[1]; col[n * 4 + 2] = rgb[2]; col[n * 4 + 3] = a; n++; };
+    let tone = 0.5, reachIn = 0;
+    for (let k = 0; k < N; k++) {   // out from the middle: from the edge of the hole to the frame (or as far as the glass is drawn)
+      // (big pieces and small ones: now and then a long point reaches in, and most breaks start in a notch)
+      const turn = (k + (R() - 0.5) * 0.85) / N * Math.PI * 2, point = reachIn <= 0 && R() < 0.6, tip = point ? R() * R() * 0.6 : 0.6 + R() * 0.4, from = H.fromDeg + (H.toDeg - H.fromDeg) * tip, split = !point && R() < 0.55;
+      reachIn = point ? 1 + Math.floor(R() * 2) : reachIn - 1;
+      if (split || !k) tone = (tone + 0.3 + R() * 0.4) % 1;
+      const ray = { turn, split, tone, p: [], a: [] };
+      let last = from;
+      for (let r = 0; r <= rings; r++) {
+        let deg = from + (H.edgeDeg - from) * r / rings; const p = new THREE.Vector3(); let hit = glassAt(look(deg, turn, v), p);
+        if (!hit) { if (!r) break; let lo = last, hi = deg; for (let s = 0; s < 4; s++) { const m = (lo + hi) / 2; if (glassAt(look(m, turn, v), p)) lo = m; else hi = m; } deg = lo; glassAt(look(deg, turn, v), p); hit = false; }
+        ray.p.push(p); ray.a.push(clamp((H.edgeDeg - deg) / 10, 0, 1)); last = deg;
+        if (!hit) break;
+      }
+      rays.push(ray);
+    }
+    const edge = [];
+    rays.forEach((a, k) => {
+      const b = rays[(k + 1) % N], m = Math.min(a.p.length, b.p.length), A1 = H.tint[0] + (H.tint[1] - H.tint[0]) * a.tone, C1 = H.color.map((x) => x * (0.75 + 0.35 * a.tone));
+      for (let r = 1; r < Math.max(a.p.length, b.p.length) && m; r++) {
+        const i0 = Math.min(r - 1, a.p.length - 1), i1 = Math.min(r, a.p.length - 1), j0 = Math.min(r - 1, b.p.length - 1), j1 = Math.min(r, b.p.length - 1);
+        if (i0 !== i1) { corner(a.p[i0], C1, A1 * a.a[i0]); corner(a.p[i1], C1, A1 * a.a[i1]); corner(b.p[j0], C1, A1 * b.a[j0]); }
+        if (j0 !== j1) { corner(b.p[j0], C1, A1 * b.a[j0]); corner(a.p[i1], C1, A1 * a.a[i1]); corner(b.p[j1], C1, A1 * b.a[j1]); }
+      }
+      if (m) edge.push([a.p[0], b.p[0], 1, 1, 1]);
+      if (a.split) for (let r = 1; r < a.p.length; r++) edge.push([a.p[r - 1], a.p[r], a.a[r - 1], a.a[r], 0.55]);
+    });
+    // the broken edge and the breaks: pale lines with ink beside them, like the cracks
+    for (const [K, wide] of [[DARK, 2.3], [LIGHT, 1]]) for (const [p, s, a0, a1, k] of edge) {
+      side.crossVectors(w.subVectors(s, p), p).normalize(); const h = Math.tan(H.lineDeg * DEG) / 2 * wide * k, c = [[p, 1, a0], [p, -1, a0], [s, 1, a1], [s, 1, a1], [p, -1, a0], [s, -1, a1]];
+      for (const [x, g, al] of c) corner(v.copy(x).addScaledVector(side, g * h * x.length()), K, K[3] * al);
+    }
+    return n;
+  }
+  // Everywhere else jagged splinters are left all round each pane.
   function drawRim() {
     const pos = rim.geometry.attributes.position.array, col = rim.geometry.attributes.color.array, R = dice(77);
     let n = 0;
@@ -155,12 +234,13 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
           // one broken-off edge after the other, now and then a long splinter; each its own shade, so they read as separate pieces
           const l = step * (0.35 + R() * 1.5) / len, e = Math.min(1, s + l), next = Math.min(0.32, step * (0.15 + R() * 0.7 + (R() < 0.22 ? 1.3 : 0)) / across);
           const [a, b, c, d] = [[s, 0], [e, 0], [e, next], [s, was]].map(([x, y]) => onPane(rows, ...f(x, y), new THREE.Vector3())), pale = 0.1 + R() * 0.25;
-          if (Math.max(ahead(c), ahead(d)) < Math.cos(C.aheadClearDeg * DEG)) { [a, b, c, a, c, d].forEach((p, k) => { const i = n * 3 + k; p.toArray(pos, i * 3); col.set([0.75, 0.93, 1, p === c || p === d ? pale + 0.35 : pale], i * 4); }); n += 2; }
+          if (Math.max(ahead(a), ahead(b), ahead(c), ahead(d)) < Math.cos((C.hole.edgeDeg - 8) * DEG)) { [a, b, c, a, c, d].forEach((p, k) => { const i = n * 3 + k; p.toArray(pos, i * 3); col.set([0.75, 0.93, 1, p === c || p === d ? pale + 0.35 : pale], i * 4); }); n += 2; }
           s = e; was = R() < 0.4 ? next * 0.3 : next;
         }
       }
     }
-    rim.geometry.setDrawRange(0, n * 3);
+    n = drawHole(n * 3, pos, col);
+    rim.geometry.setDrawRange(0, n);
     for (const a of Object.values(rim.geometry.attributes)) a.needsUpdate = true;
   }
   function burst() {
@@ -196,7 +276,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     lines.geometry.attributes.position.needsUpdate = true; shade();
   }
   function whole() {
-    const had = level > 0; level = 0; open = false; cracks.length = 0; flying = 0; fly.visible = false;
+    const had = level > 0; level = 0; sign.stop(); open = false; cracks.length = 0; flying = 0; fly.visible = false;
     if (had) refit();
   }
   // Where a hit came from, in the ship's frame.
@@ -205,6 +285,8 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     if (p) { v.copy(p).sub(ship.position); if (v.lengthSq() > 0.01) return v.normalize().applyQuaternion(q.copy(ship.quaternion).invert()).clone(); }
     return new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, -Math.random() * 0.6).normalize();
   }
+  // The warning in your view, over the crosshair.
+  const sign = createSign(ctx);
   const playing = () => ctx.game && ctx.game.state === 'playing' && ctx.player && !ctx.player.spectator;
 
   ctx.entities.on('seatTurned', () => { if (level > 0) refit(); });   // (Quest: your turret seat turns, and its glass with it)
@@ -213,14 +295,17 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     if (!C.enabled || !e.hullHit || lost <= 0 || h <= 0 || open || !playing()) return;
     const luck = (chance) => Math.random() < 1 - Math.pow(1 - chance, lost / C.perHit);
     if (h < C.breakBelow && luck(C.breakChance)) {
-      open = true; level = 1; cracks.length = 0; place = around(); refit(); burst();
+      open = true; level = 1; cracks.length = 0; cracks.seed = Math.floor(Math.random() * 1e9); place = around(); lookAhead(true); refit(); burst();
+      sign.show('CANOPY BROKEN', '#ff5a3a');
       ctx.audio.glassBreak(); return;
     }
     if (h >= C.crackBelow || !luck(C.crackChance)) return;
+    if (!level) { place = around(); lookAhead(true); sign.show('CANOPY DAMAGED', '#ffb13a'); }
     level = Math.min(1, level + (level ? C.moreCracks : C.firstCrack));
     if (cracks.length < C.max) {
       const dir = from(e); if (ctx.seats && ctx.seats.pod) dir.applyQuaternion(q.copy(ctx.seats.pod.quaternion).invert());
-      cracks.push({ seed: Math.floor(Math.random() * 1e9), dir, grown: 0, spread: 0 });
+      const third = cracks.length / 3, s = (dir.x < 0 ? -1 : 1), front = third % 1 ? null : third === 1 ? Math.PI - cracks[0].front : third ? Math.PI / 2 : Math.PI / 2 - s * 0.95;   // (up right or up left, then the other side, then above)
+      cracks.push({ seed: Math.floor(Math.random() * 1e9), dir, front, grown: 0, spread: 0 });
     } else for (const c of cracks) c.spread = Math.min(1, c.spread + 0.3);
     place = around(); refit();
     ctx.audio.glassCrack();
@@ -234,7 +319,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
       hullWas = d.hullFraction;
       if (level > 0 && !on) whole();
       if (level > 0) {
-        const p = around(); if (p !== place) { place = p; refit(); }
+        const p = around(); if (p !== place) { place = p; lookAhead(false); refit(); }
         if (!open) {   // new cracks shoot out, old ones creep on
           const creep = C.creepSeconds && hullWas < C.crackBelow ? dt / C.creepSeconds : 0;
           let fast = false;
@@ -244,10 +329,36 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
         }
         if (flying > 0) flyOn(dt);
       }
+      sign.update(dt, on && !(ctx.player.critical > 0));   // (EJECT! has the last word)
       lines.visible = level > 0 && !open; rim.visible = open;
       const heard = Math.round(level * 25) / 25;   // (small steps: the sound filters are only touched when it changes)
       const out = ctx.player.adrift ? CONFIG.eject.muffled : heard;   // (outside in your ejector seat you hear the fight through your helmet)
       ctx.audio.canopy(out, open); ctx.rhythm.canopy(out, open);
+    },
+  };
+}
+
+// "CANOPY DAMAGED" / "CANOPY BROKEN": a framed sign above the crosshair that flashes for a few seconds. Not drawn at all otherwise.
+function createSign(ctx) {
+  const S = CONFIG.canopyDamage.sign, dist = CONFIG.weapons.convergence, c = document.createElement('canvas'); c.width = 768; c.height = 144;
+  const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+  const wide = 2 * dist * Math.tan(S.widthDeg / 2 * DEG); m.scale.set(wide, wide * 144 / 768, 1); m.name = 'canopySign'; m.renderOrder = 1005; m.visible = false; ctx.view.add(m);
+  let t = 0;
+  return {
+    show(text, color) {
+      t = S.seconds;
+      g.clearRect(0, 0, 768, 144); g.fillStyle = 'rgba(20,4,10,0.72)'; g.fillRect(6, 6, 756, 132); g.strokeStyle = color; g.lineWidth = 8; g.strokeRect(6, 6, 756, 132);
+      g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 66px system-ui, sans-serif'; g.fillText(text, 384, 76, 560);
+      for (const x of [58, 710]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 36, 104); g.lineTo(x - 36, 104); g.closePath(); g.fill(); g.fillStyle = '#14040a'; g.fillRect(x - 4, 62, 8, 22); g.fillRect(x - 4, 89, 8, 8); g.fillStyle = color; }
+      tex.needsUpdate = true;
+    },
+    stop() { t = 0; m.visible = false; },
+    update(dt, on) {
+      t = Math.max(0, t - dt); m.visible = on && t > 0; if (!m.visible) return;
+      const low = ctx.planet && ctx.planet.altitude(ctx.ship.position) < ctx.planet.entryAlt;   // (the ATMOSPHERIC ENTRY sign is there: go above it)
+      m.position.set(0, dist * Math.tan((low ? S.upDeg + 9 : S.upDeg) * DEG), -dist);
+      m.material.opacity = Math.min(1, t / 0.3) * ((S.seconds - t) * S.flashHz % 1 < 0.6 ? 1 : 0.35);
     },
   };
 }
