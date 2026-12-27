@@ -23,23 +23,92 @@ import { drain } from '../steps.js';
 
 const STORE = 'vrstar.look';
 
-export function createInkStyle(scene, renderer) {
+// ---- printed dots (CONFIG.ink.dots) ------------------------------------------------------
+// Dots sit on the surface (object space, so they stay put and agree in both eyes) but keep about the same size to the eye:
+// as you fly away every second dot shrinks to nothing while the rest grow, which turns one grid into the next coarser one
+// without a jump. Things that are small on screen get no dots, only their flat colours.
+const DOT_VERTEX = `#include <project_vertex>
+  {
+    vec3 ds = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) );
+    #ifdef USE_INSTANCING
+      ds *= vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
+    #endif
+    vDotPos = transformed * ds;   // metres
+    vDotFade = smoothstep( uDotFade.x, uDotFade.y, uDotR * max( ds.x, max( ds.y, ds.z ) ) / max( - mvPosition.z, 0.01 ) );
+  }`;
+const DOT_PARS = `uniform float uDots;
+uniform float uDotsOn;
+uniform float uDotSize;
+uniform float uDotPower;
+varying vec3 vDotPos;
+varying float vDotFade;
+vec3 inkDots( vec3 col, float nl, float facing, float dist );
+`;
+const DOT_FUNC = `
+// how much of a dot of this ink covers here; id = which dot
+float dotGrid( vec2 p, float lvl, float cover, float aa, out vec2 id ) {
+  float k = floor( lvl ), f = lvl - k, odd = mod( k, 2.0 );
+  vec2 q = p / exp2( ( k - odd ) * 0.5 );
+  if ( odd > 0.5 ) q = vec2( q.x + q.y, q.y - q.x ) * 0.5;
+  id = floor( q + 0.5 );
+  float keep = 1.0 - mod( id.x + id.y, 2.0 );
+  float rad = sqrt( clamp( cover, 0.0, 0.39 ) / 3.1416 * ( keep > 0.5 ? 1.0 + f : 1.0 - f ) );
+  float d = 1.0 - smoothstep( rad - aa, rad + aa, length( q - id ) );
+  return mix( d * smoothstep( 0.0, 0.1, rad ), cover, smoothstep( 0.3, 0.6, aa ) );
+}
+vec3 inkDots( vec3 col, float nl, float facing, float dist ) {
+  vec3 an = abs( vInkN );
+  bool px = an.x > an.y && an.x > an.z, py = an.y > an.z;
+  vec2 p = px ? vDotPos.zy : ( py ? vDotPos.xz : vDotPos.xy );
+  p = vec2( p.x + p.y, p.y - p.x ) * 0.7071;
+  float lvl = 2.0 * log2( max( dist, 0.05 ) * uDotSize ), aa = 0.1 / max( facing, 0.12 );
+  float along = clamp( dot( vInkPos, vec3( 0.25, -0.75, 0.6 ) ) * uInkHatch / 11.0, -1.0, 1.0 );   // the tone runs from nose and top to tail and belly
+  float l = dot( col, vec3( 0.3, 0.59, 0.11 ) );
+  vec2 id;
+  vec3 res = col;
+  if ( uDots < 2.5 ) {
+    float tone = clamp( ( 0.8 - nl ) * 0.42 + along * 0.16, 0.0, 0.36 );
+    vec3 deep = max( vec3( 0.0 ), mix( vec3( l ), col, 1.45 ) ) * vec3( 0.5, 0.42, 0.62 );   // its own paint, richer and darker
+    res = mix( res, deep, dotGrid( p, lvl, tone, aa, id ) * 0.75 * uDotPower );
+    if ( uDots > 1.5 ) {
+      float lt = clamp( ( nl - 0.45 ) * 0.5 - along * 0.16, 0.0, 0.3 );
+      vec3 pale = mix( col * 1.55, vec3( 1.0, 0.9, 0.78 ) * l * 1.9, 0.4 );
+      res = mix( res, pale, dotGrid( p + vec2( 0.0 ), lvl, lt, aa, id ) * 0.8 * uDotPower );
+    }
+  } else {
+    // pointillism: small touches of warm and cool paint all over, of about the same lightness; the eye mixes them
+    float d = dotGrid( p, lvl - 0.6, 0.34 + 0.05 * along, aa * 1.3, id );
+    float h = fract( sin( dot( mod( id, 64.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+    vec3 warm = vec3( 1.75, 1.0, 0.45 ), cool = vec3( 0.45, 1.05, 1.75 ), rose = vec3( 1.7, 0.62, 1.2 );
+    float sun = smoothstep( 0.1, 0.7, nl );
+    vec3 t = h < mix( 0.2, 0.55, sun ) ? warm : ( h < mix( 0.7, 0.75, sun ) ? cool : rose );
+    res = mix( res, ( col * 0.7 + l * 0.4 + 0.012 ) * t, d * 0.85 * uDotPower );
+  }
+  return mix( col, res, vDotFade );
+}
+`;
+
+// cockpit: the object that holds the ship you sit in; it keeps the pen hatching, dots that close would only distract
+export function createInkStyle(scene, renderer, cockpit = null) {
   const C = CONFIG.ink;
   let saved = null;
   try { saved = localStorage.getItem(STORE); } catch (e) { /* private mode */ }
   let on = saved ? saved === 'ink' : C.enabled;
 
   const uInk = { value: on ? 1 : 0 };
+  const uDots = { value: C.dots.style }, uDotSize = { value: C.dots.size }, uDotFade = { value: new THREE.Vector2(...C.dots.fade) }, uDotPower = { value: C.dots.strength };
   const patched = new WeakSet();   // materials already patched
   const lit = new Set();           // patched materials (for texture swaps)
   const outlines = [];             // { mesh, line, r }
 
   // ---- 1. cel shading + hatching on lit materials -------------------------------------
   function patchMaterial(mat, radius) {
-    if (patched.has(mat)) { if (radius > mat.userData.inkRadius) { mat.userData.inkRadius = radius; mat.userData.inkHatch.value = hatchScale(radius); } return; }
+    if (patched.has(mat)) { if (radius > mat.userData.inkRadius) { mat.userData.inkRadius = radius; mat.userData.inkHatch.value = hatchScale(radius); mat.userData.inkDotR.value = radius; } return; }
     patched.add(mat); lit.add(mat);
     mat.userData.inkRadius = radius;
     mat.userData.inkHatch = { value: hatchScale(radius) };
+    mat.userData.inkDotR = { value: radius };
+    mat.userData.inkDotsOn = { value: 1 };   // 0 = keep the pen hatching (the cockpit you sit in)
     mat.userData.inkClassicMap = mat.map || null;
     mat.userData.inkMap = mat.map ? inkTwin(mat.map) : null;
     if (on && mat.userData.inkMap) mat.map = mat.userData.inkMap;
@@ -48,12 +117,15 @@ export function createInkStyle(scene, renderer) {
       if (prev) prev(sh, r);
       sh.uniforms.uInk = uInk;
       sh.uniforms.uInkHatch = mat.userData.inkHatch;
+      Object.assign(sh.uniforms, { uDots, uDotSize, uDotFade, uDotPower, uDotR: mat.userData.inkDotR, uDotsOn: mat.userData.inkDotsOn });
       sh.uniforms.uInkBands = { value: C.bands };
       sh.uniforms.uInkPaint = { value: mat.userData.paintGlow ? 1 : 0 };   // 1 = a ship painted by its corners: its shadow side glows in its own paint, not grey
-      sh.vertexShader = 'varying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;');
+      sh.vertexShader = 'uniform float uDotR;\nuniform vec2 uDotFade;\nvarying vec3 vDotPos;\nvarying float vDotFade;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;')
+        .replace('#include <project_vertex>', DOT_VERTEX);
       if (!THREE.ShaderChunk.lights_lambert_pars_fragment.includes('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );')) console.warn('inkStyle: three.js lambert chunk changed, cel shading off');
-      sh.fragmentShader = 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
+      sh.fragmentShader = DOT_PARS + 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
         + sh.fragmentShader
+          .replace('void main() {', DOT_FUNC + 'void main() {')
           .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment)
           .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
             `float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
@@ -76,6 +148,7 @@ export function createInkStyle(scene, renderer) {
                float shade = 1.0 - smoothstep( uInkBands.y - 0.05, uInkBands.y + 0.05, inkNL );   // half-lit and dark side
                float deep = 1.0 - smoothstep( uInkBands.x - 0.05, uInkBands.x + 0.05, inkNL );   // dark side only
                float h = max( l1 * shade, l2 * deep );
+               if ( uDots * uDotsOn > 0.5 ) h *= 1.0 - vDotFade;   // dots take the place of the pen lines
                // comic palette: punchier sunlight, lifted cool shadows instead of murky dark
                reflectedLight.directDiffuse *= 1.15;
                reflectedLight.indirectDiffuse *= vec3( 1.55, 1.6, 1.9 );
@@ -88,7 +161,8 @@ export function createInkStyle(scene, renderer) {
                reflectedLight.indirectDiffuse *= 1.0 - rim * 0.8;
                totalEmissiveRadiance *= 1.0 - rim * 0.8;
              }
-             vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;`);
+             vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;
+             if ( uInk > 0.5 && uDots * uDotsOn > 0.5 && vDotFade > 0.01 ) outgoingLight = inkDots( outgoingLight, inkNL, abs( dot( normal, normalize( vViewPosition ) ) ), vViewPosition.z );`);
     };
     mat.customProgramCacheKey = () => 'ink-lambert';
     mat.needsUpdate = true;
@@ -195,7 +269,7 @@ export function createInkStyle(scene, renderer) {
       if (o.userData.inkDone) continue;   // (done meanwhile)
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
-      if (o.material.isMeshLambertMaterial) patchMaterial(o.material, geo.boundingSphere.radius);
+      if (o.material.isMeshLambertMaterial) { patchMaterial(o.material, geo.boundingSphere.radius); for (let u = o; u && cockpit; u = u.parent) if (u === cockpit) o.material.userData.inkDotsOn.value = 0; }
       const m = o.material;
       if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) yield* addOutline(o);   // inkNoOutline: shells you sit inside
     }
@@ -214,6 +288,8 @@ export function createInkStyle(scene, renderer) {
   const api = {
     get on() { return on; },
     set(v) { on = !!v; apply(); },
+    get dots() { return uDots.value; },
+    setDots(n) { uDots.value = n; },   // 0 pen lines, 1 shade dots, 2 shade + light dots, 3 pointillist
     toggle() { on = !on; apply(); return on; },
     scan: () => scan(),
     scanSteps: (root = scene) => scanSteps(root),   // (the same, a little at a time: loading.js)
