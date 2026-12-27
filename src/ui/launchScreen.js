@@ -86,6 +86,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     map: ctx.map || CONFIG.maps.default };
   ctx.game = game;
   ctx.lobby = () => lobby;
+  ctx.pickPreset = (key) => setPreset(presetKeys.indexOf(key));   // (test scripts)
 
   // --- The panel: a canvas texture on a plane, always drawn on top ---
   const canvas = document.createElement('canvas');
@@ -158,7 +159,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
     // presets
     presetKeys.forEach((k, i) => {
       const r = presetRects[i];
-      S.button({ x: r.x, y: r.y + 12, w: r.w, h: r.h - 12 }, LB.presets[k].label, { sub: `[${(i + 1) % 10}]`, on: k === preset, px: 26 });
+      S.button({ x: r.x, y: r.y + 12, w: r.w, h: r.h - 12 }, LB.presets[k].label, { sub: i < 10 ? `[${(i + 1) % 10}]` : 'click', on: k === preset, px: 26 });
     });
 
     // the pilot cards
@@ -309,7 +310,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // --- Editing the lobby ---
   const tick = () => audio.select();
   const changed = () => { saveLobby(); tick(); };
-  function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length]; lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
+  let mapBefore = null;   // (a preset with a map of its own: the map to go back to with the next one)
+  const goMap = (id) => { if (MAPS[id] && id !== game.map) { game.map = id; store('vrstar.map', id); mapTimer = 0.45; } };
+  function setPreset(i) { const k = presetKeys[(i + presetKeys.length) % presetKeys.length], own = LB.presets[k].map;
+    if (own) { if (game.map !== own) mapBefore = game.map; goMap(own); } else if (preset && LB.presets[preset].map === game.map) goMap(mapBefore || CONFIG.maps.default);
+    lobby = fromPreset(k); preset = k; cursor = Math.min(cursor, N - 1); store('vrstar.lobby', JSON.stringify(lobby)); game.ship = lobby.slots[0].ship; tick(); }
   function cycleShip(i) {
     const sl = lobby.slots[i]; if (!sl || !sl.on) return;
     const all = []; for (const f of FKEYS) for (const k of CONFIG.factions[f].ships) if (shipKeys.includes(k) && flyable(k, i)) all.push([f, k]);
