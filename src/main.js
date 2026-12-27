@@ -64,6 +64,8 @@ import { createProfiles } from './run/profiles.js';
 import { createPlayersScreen } from './run/playersScreen.js';
 import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
+import { createDeparture } from './run/departure.js';
+import { createHyperspace } from './effects/hyperspace.js';
 import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
 import { createObjectives } from './run/objectives.js';
@@ -362,6 +364,8 @@ const launchScreen = createLaunchScreen({
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
 entities.add(createFormation(ctx));   // campaign: your fleet on your wing until the fight starts (run/formation.js)
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
+createDeparture(ctx, { scene, ship });          // ...and the jump gate you leave a won one through: ctx.departure
+const hyper = createHyperspace(ctx, { ship, fade: match.fade, audio });   // the tunnel between two missions: ctx.hyper
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
@@ -443,7 +447,8 @@ renderer.setAnimationLoop(() => {
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held; }   // (a hand on the stick is not drawn beside it)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
-  if (loading.update(dt)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
+  const busy = loading.update(dt); hyper.update(dt);
+  if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; draw(); return; }   // paused: everything stands still
   if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // two players, and one of them paused: both games stand still

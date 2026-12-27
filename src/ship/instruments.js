@@ -236,7 +236,7 @@ export function createInstruments(ship) {
       locked: f === locked, onMe: !hurt && alive(f) && f.target === ctxPlayer }));
     const q = (r) => (r.f.out ? 100 : r.f.dead ? 50 : hurt ? Math.ceil((r.s + r.h) / (BAR_N / 2)) : 0);
     rows.sort((a, b) => q(a) - q(b) || a.i - b.i);
-    rows.key = rows.map((r) => `${r.f.name}${r.f.lives}${r.f.out ? 'o' : r.f.dead ? 'x' : `${r.s}.${r.h}`}${r.locked ? 'L' : ''}${r.onMe ? '!' : ''}`).join('|');
+    rows.key = rows.map((r) => `${r.f.name}${r.f.lives}${r.f.jumped ? 'j' : r.f.out ? 'o' : r.f.dead ? 'x' : `${r.s}.${r.h}`}${r.locked ? 'L' : ''}${r.onMe ? '!' : ''}`).join('|');
     return rows;
   }
   let ctxPlayer = null;
@@ -257,7 +257,7 @@ export function createInstruments(ship) {
       const lives = f.lives > 1 && !f.out;
       text(g, f.name, 34, y, px, col, 'left', 'bold', lives ? 178 : 208);
       if (lives) text(g, `x${f.lives}`, 246, y, Math.min(18, px), COL.main, 'right');
-      if (!r.up) text(g, f.out ? 'OUT' : 'DOWN', 362, y, px, col, 'right');
+      if (!r.up) text(g, f.jumped ? 'JUMPED' : f.out ? 'OUT' : 'DOWN', 362, y, px, col, 'right');
       else {
         segBar(g, 254, y - bh - 1, 108, bh, r.s / BAR_N, COL.shield, BAR_N, 'rgba(88,216,255,0.13)');
         segBar(g, 254, y + 1, 108, bh, r.h / BAR_N, f.hull / f.maxHull < 0.35 ? COL.warn : COL.main, BAR_N);
