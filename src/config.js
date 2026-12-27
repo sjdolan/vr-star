@@ -892,6 +892,21 @@ export const CONFIG = {
       plan: { every: 1.5, ward: 1.0, wardShieldsDown: 0.5, wardHurt: 0.4, escort: 0.55, perKm: 0.35, hurtTarget: 0.5, onMe: 1.1, onMate: 0.35, threatRange: 700,
               screen: 0.25, screenRange: 700, hurtBelow: 0.35, hurtAvoidWard: 0.6, keep: 0.2, perEscort: 2 },
     },
+    // Campaign: your fleet flies on your wing until the two sides meet (run/formation.js). Metres unless it says otherwise.
+    wing: {
+      on: true,
+      gap: 17,              // clear space between neighbours, wing tip to wing tip (less than 14 and they start to swerve round each other)
+      back: 2, step: 12,    // the first pair flies this far behind being level with you, each next pair this much further back
+      up: 1,                // and a touch higher, clear of the edge of your cockpit
+      bigFrom: 20, bigBack: 0.6, bigDown: 0.3,   // ships bigger than this fly outermost, and further back and lower by this share of their size
+      turnRate: 3, rollRate: 0.8,                // how quickly the formation follows your nose / your roll (per second)
+      close: 0.9, sideMax: 45, nearRange: 140, catchUp: 1.35,   // holding the place: metres a second per metre off; the most sideways; further off than nearRange it turns and flies there; the most speed over yours
+      contact: 750,         // an enemy this close to you: the fight is on, everybody picks a target
+      contactWing: 550,     // ...or this close to one of yours
+      contactWard: 750,     // ...or this close to the ship you protect
+      easeSeconds: 4,       // no afterburner for your fleet in the first seconds of a fight, so nobody shoots out ahead of you
+      reformAfter: 2,       // seconds without an enemy in sight before they form up on you again (between waves)
+    },
     separation: 70,         // metres: it steers away from other ships (not its target) closer than this
     smart: true,            // false = the old simple pilot (kept for comparison tests)
     brain: null,            // name of a trained neural-net pilot in src/enemies/brains/ (null = the scripted pilot only)
@@ -1159,6 +1174,7 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
+    secondWay: 0.8,          // how often a stop on a sector map with one way on gets a second one, if there is a neighbour to lead to without crossing a path (map.js)
     bossTrader: true,        // every sector map ends with a trader, on every way to the boss (map.js)
     services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
