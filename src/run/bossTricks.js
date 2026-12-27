@@ -56,8 +56,7 @@ export function createBossTricks(ctx, { scene }) {
   };
   function warn(first) {
     ctx.rhythm.say('BOOST JAMMED', J.color, 'shoot down the JAMMER'); told = J.tellEvery;
-    ctx.entities.emit('radio', first ? { speaker: 'THE FAT CAT', text: J.taunt, color: CONFIG.factions.syndicate.color || J.color, voice: 'syndicate' }
-      : { speaker: 'THE FAT CAT', text: J.again, color: CONFIG.factions.syndicate.color || J.color, voice: 'syndicate' });
+    ctx.entities.emit('radio', { speaker: 'THE FAT CAT', text: first ? J.taunt : J.again, color: '#9dff3a', voice: 'cat' });
   }
   function draw() {
     const c = ctx.rhythm.clock(), beat = c.started ? Math.max(0, (c.m - c.t0) / c.spb) : ctx.elapsed * 2, each = Math.max(1, Math.floor(rings.length / Math.max(1, list.length)));
