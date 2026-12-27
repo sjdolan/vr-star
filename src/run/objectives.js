@@ -12,6 +12,7 @@
 //     'assault' HARDPOINTS: crack a station open, part by part (run/assault.js)
 //     'dive'   PLANET DIVE: shake off your hunters in the atmosphere and follow the markers out (run/dive.js)
 //     'trench' REACTOR RUN: alone down a trench full of turrets, inside a thin safe band, to a station's reactor (run/trench.js)
+//     'crossfire' CROSSFIRE: two factions fight; shoot one side and you join the other (run/crossfire.js)
 //     'sound'  SOUNDCHECK: play a DJ's patterns back on your buttons (run/soundcheck.js)
 //     'tutorial' the flying lesson from the title screen (run/tutorial.js)
 //   Phase 4, cargo (the freighter flies f.route to a jump gate, fighter.js routeFly; 'fail' = the job failed but you got away, the run goes on):
@@ -38,6 +39,7 @@ import { createTutorial } from './tutorial.js';
 import { createDive } from './dive.js';
 import { createAssault } from './assault.js';
 import { createTrench } from './trench.js';
+import { createCrossfire } from './crossfire.js';
 import { createSoundcheck } from './soundcheck.js';
 import { helpShips, shipCount } from './missions.js';
 import { createBossHail } from './bossHail.js';
@@ -68,10 +70,13 @@ export function createObjectives(ctx, { scene, ship }) {
   const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true }));
   const pw = dist * Math.tan(17 * DEG);
   panel.scale.set(pw, pw * 224 / 512, 1);
-  panel.position.set(-dist * Math.tan(14 * DEG), dist * Math.tan(11 * DEG) - pw * 16 / 512, -dist);   // (the top line stays put)
+  const PANEL_X = -dist * Math.tan(14 * DEG);
+  panel.position.set(PANEL_X, dist * Math.tan(11 * DEG) - pw * 16 / 512, -dist);   // (the top line stays put)
   panel.renderOrder = 1004; panel.visible = false;
   ctx.view.add(panel);
   const arrows = createObjectiveArrows(ctx, ship);
+  Object.defineProperty(api, 'judges', { get: () => !!cur && cur.script.type === 'crossfire' });   // (with two players: the mission itself says when it is over, not net/coop.js)
+  api.cross = (m) => crossfire.receive(m);
   api.arrows = arrows; api.aims = () => aims();   // (for the tests)
   let toast = null, toastT = 0, panelKey = '';
   const say = (text, color = '#ffd34a', seconds = 3) => { toast = { text, color }; toastT = seconds; panelKey = ''; };
@@ -80,6 +85,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const key = title + '|' + lines.join('|') + '|' + hint + '|' + (toastT > 0 ? toast.text : '');
     if (key === panelKey) return;
     panelKey = key;
+    panel.position.x = api.judges ? -dist * Math.tan(18.5 * DEG) : PANEL_X;   // (crossfire: room for what the two leaders say)
     g.clearRect(0, 0, 512, 224);
     g.textBaseline = 'middle'; g.textAlign = 'left';
     g.fillStyle = '#35e0ff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText(title, 10, 24);
@@ -268,14 +274,14 @@ export function createObjectives(ctx, { scene, ship }) {
     group = new THREE.Group(); scene.add(group);
     api.active = true;
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
-    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), trench: () => trench.start(cur, s), sound: () => sound.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), trench: () => trench.start(cur, s), crossfire: () => crossfire.start(cur, s), sound: () => sound.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { customs = null; cleanup(false); }
   function dropSolids() { const i = ownSolids ? ctx.solids.providers.indexOf(ownSolids) : -1; if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
   function cleanup(keepLobby) {
     if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
     if (!cur && !group) return;
-    dive.end(); assault.end(); trench.end(); sound.end(); hail.end();
+    dive.end(); assault.end(); trench.end(); crossfire.end(); sound.end(); hail.end();
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
     dropSolids();
     if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
@@ -454,11 +460,11 @@ export function createObjectives(ctx, { scene, ship }) {
   ctx.entities.on('enemyDestroyed', () => { if (customs) customs.kills++; if (cur) cur.kills = (cur.kills || 0) + 1; });
   // Where a ship that joins a boss fight appears (CONFIG.run.bossArrive): your side's come from where you did, theirs from beyond the boss, and
   // nobody is so close that they are in the fight at once.
-  function arrivalSpot(cls, mine, pos, k, together) {   // (together = the ships it arrives with)
+  function arrivalSpot(cls, mine, pos, k, together, side = cur.side) {   // (together = the ships it arrives with; side = the way from the middle of the fight to where your side comes from)
     const A = CONFIG.run.bossArrive, near = CONFIG.enemy.fireRange + flightRange(cls, A.seconds), up = ctx.ships.filter((s) => !s.out && !s.dead && !together.includes(s));
     const cen = tmp3.set(0, 0, 0); for (const s of up) cen.addScaledVector(s.position, 1 / up.length);
     const wide = Math.tan((A.spreadDeg + k * 3) * DEG);   // (a wider net each time the spot was not clear)
-    const dir = tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(wide * Math.random()).addScaledVector(cur.side, mine ? 1 : -1).normalize();
+    const dir = tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(wide * Math.random()).addScaledVector(side, mine ? 1 : -1).normalize();
     // out along that line, to beyond the last point that is too close to somebody
     let d = 0; for (const s of up) { const to = tmp.copy(s.position).sub(cen), along = to.dot(dir), off = to.lengthSq() - along * along; if (off < near * near) d = Math.max(d, along + Math.sqrt(near * near - off)); }
     return pos.copy(cen).addScaledVector(dir, d + rand(0, 200));
@@ -467,7 +473,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const fs = only || ctx.fighters.all.filter((f) => f.held && f.held.group === name).slice(0, max);
     const w = cur && cur.ward && !cur.ward.dead ? cur.ward : null;   // (no cur: the hunters in a plain dogfight)
     const joins = !!cur && !!cur.bosses && (from === 'boss' || from === 'help');   // (a boss fight: arrivalSpot)
-    const cen = from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
+    const cen = from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : from === 'home' ? cur.arrive.mid : ctx.ship.position;
     const wf = w ? tmp3.set(0, 0, -1).applyQuaternion(w.quaternion).clone() : null;
     const back = tmp.set(0, 0, 1).applyQuaternion(ctx.ship.quaternion);
     fs.forEach((f, i) => {
@@ -479,6 +485,7 @@ export function createObjectives(ctx, { scene, ship }) {
         if (from === 'ahead' && wf) pos.copy(cen).addScaledVector(wf, O.waveDistance * rand(0.75, 0.95)).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(350));
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
         else if (joins) arrivalSpot(h.slot.cls, h.slot.team === playerTeam(), pos, k, fs);
+        else if (from === 'home') arrivalSpot(h.slot.cls, true, pos, k, fs, cur.arrive.dir);   // (crossfire: from its own side of the battle)
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
         else if (from === 'wreck' && cur.hulk) pos.copy(cur.hulk).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(80, 130)));
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
@@ -494,7 +501,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
     const foes = fs.filter((f) => f.team !== playerTeam());
     if (joins) cur.toCome -= foes.length;
-    if (foes.length) ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
+    if (foes.length && from !== 'home') ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }
   function updateWaves(dt, s) {
@@ -1224,6 +1231,7 @@ export function createObjectives(ctx, { scene, ship }) {
       case 'dive': return dive.aims();
       case 'assault': return assault.aims();
       case 'trench': return trench.aims();
+      case 'crossfire': return crossfire.aims();
       case 'tutorial': return tutorial.aims();
       default: return [];
     }
@@ -1246,7 +1254,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
     panel.visible = !['tutorial', 'sound'].includes(cur.script.type);   // (these have a bigger card of their own)
     const s = cur.script;
-    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, dive: dive.update, assault: assault.update, trench: trench.update, sound: sound.update, tutorial: tutorial.update })[s.type](dt, s);
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, dive: dive.update, assault: assault.update, trench: trench.update, crossfire: crossfire.update, sound: sound.update, tutorial: tutorial.update })[s.type](dt, s);
   }
   function updateDuel() {
     const n = enemies().length;
@@ -1256,6 +1264,7 @@ export function createObjectives(ctx, { scene, ship }) {
   const dive = createDive(ctx, { makeRing, makeMarker, markerScale, finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup, pulse: pulseOf, group: () => group });
   const assault = createAssault(ctx, { finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup });
   const trench = createTrench(ctx, { makeRing, finish, award, say, drawPanel, aimHint, clock, pulse: pulseOf, group: () => group });
+  const crossfire = createCrossfire(ctx, { finish, award, say, drawPanel, releaseGroup });
   const sound = createSoundcheck(ctx, ship, { finish });
   api.sound = sound;   // (main.js: it takes the buttons while the contest runs)
   const tutorial = createTutorial(ctx, ship, {

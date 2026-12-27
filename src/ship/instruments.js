@@ -255,7 +255,7 @@ export function createInstruments(ship) {
       if (r.onMe) text(g, '!', 24, y, px, '#ffd34a', 'center');
       g.globalAlpha = r.up ? 1 : 0.5;
       const lives = f.lives > 1 && !f.out;
-      text(g, f.name, 34, y, px, col, 'left', 'bold', lives ? 178 : 208);
+      text(g, f.name, 34, y, px, f.sideColor || col, 'left', 'bold', lives ? 178 : 208);
       if (lives) text(g, `x${f.lives}`, 246, y, Math.min(18, px), COL.main, 'right');
       if (!r.up) text(g, f.jumped ? 'JUMPED' : f.out ? 'OUT' : 'DOWN', 362, y, px, col, 'right');
       else {
@@ -290,7 +290,7 @@ export function createInstruments(ship) {
     row(64, 'SHIELD', sp, sp < 0.25 ? COL.warn : COL.shield, 'rgba(88,216,255,0.13)', shDown ? (blink ? 'DOWN' : '') : `${Math.ceil(sp * 100)}%`);
     const low = hp < 0.35;
     row(98, 'HULL', hp, low ? COL.warn : COL.main, low ? 'rgba(255,74,58,0.14)' : 'rgba(255,150,40,0.16)', `${Math.ceil(hp * 100)}%`);
-    drawList(g, 'OPPONENTS', foes, 122, COL.warn, 'NONE IN SIGHT');
+    drawList(g, foes.some((r) => r.f.sideColor) ? 'NOT YOUR FIGHT YET' : 'OPPONENTS', foes, 122, COL.warn, 'NONE IN SIGHT');
     right.tex.needsUpdate = true;
   }
 
@@ -386,7 +386,7 @@ export function createInstruments(ship) {
     if (ctx.mines) for (const p of ctx.mines.around(ship.position, C.radarMines)) place(p, { mine: true });
     for (const t of ctx.targets) {
       if (t.dead || t.active === false) continue;
-      place(t.position, { t, ore: t.ore, col: t.ore ? '#ffd34a' : ctx.player && t.team && t.team === ctx.player.team ? COL.friend : COL.warn });
+      place(t.position, { t, ore: t.ore, col: t.ore ? '#ffd34a' : ctx.player && t.team && t.team === ctx.player.team ? COL.friend : t.sideColor || COL.warn });
     }
     items.sort((a, b) => a.py - b.py); // far ones first so near ones paint over them
     if (ctx.objective && ctx.objective.marks) for (const a of ctx.objective.marks()) place(a.pos, { goal: a.color });   // (on top)
