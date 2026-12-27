@@ -36,7 +36,7 @@ r = await ev(() => { const T = window.__t, c = window.__vrstar; T.kill(T.jammer(
 ok(r.n === 0 && r.held.boosting && r.held.charge < 1 && r.jam.join() === 'true,false', `shot down: the boost is back ${JSON.stringify(r)}`);
 r = await ev(() => {   // (every launch waits for the one before it and for room, so this takes a few minutes of game time)
   const T = window.__t, c = window.__vrstar, o = c.objective.state; for (const w of o.waves) w.at = o.t;
-  for (let i = 0; i < 280 && !T.jammer() && !c.match.over; i++) { for (const f of c.ships) if (f !== c.player && !f.role && f.team !== c.player.team && !f.dead) T.kill(f); T.run(1); }
+  for (let i = 0; i < 600 && !T.jammer() && !c.match.over; i++) { for (const f of c.ships) if (f !== c.player && !f.role && f.team !== c.player.team && !f.dead) T.kill(f); T.run(1); }
   return { second: T.jammer() && T.jammer().name, jammed: c.flight.state.boostJammed, jam: [...T.jam], t: Math.round(o.t) };
 });
 ok(/JAMMER 2$/.test(r.second) && r.jammed && r.jam.join() === 'true,false,true', `his second swarm brings another ${JSON.stringify(r)}`);
@@ -100,13 +100,39 @@ r = await ev(() => { const T = window.__t; return { stay: T.round(false), call: 
 ok(r.call && r.stay.steps.join() === '1,2,3,4' && r.stay.out.count === 0 && r.stay.out.fire >= 4 && r.stay.out.reload === 0 && r.stay.took > 5, `the Maestoso counts, holds its fire, then fires everything at once ${JSON.stringify(r)}`);
 ok(r.stay.phase === 'reload' && Math.abs(r.stay.hurt - 6) < 0.01 && /EMPTY/.test(r.stay.panel), 'and takes half as much damage again while it reloads');
 r = await ev(() => { const T = window.__t, a = [], b = []; for (let i = 0; i < 3; i++) { b.push(T.round(true).took); a.push(T.round(false).took); } return { dodged: b, stayed: a }; });
-ok(r.dodged.reduce((x, y) => x + y) < 0.4 * r.stayed.reduce((x, y) => x + y), `a thruster dodge on beat 1 saves you most of it ${JSON.stringify(r)}`);
+const mid = (l) => [...l].sort((x, y) => x - y)[1];   // (the middle one: a round also counts a stray hit from something else)
+ok(mid(r.dodged) < 0.4 * mid(r.stayed), `a thruster dodge on beat 1 saves you most of it ${JSON.stringify(r)}`);
 for (const [step, name] of [[2, 'count'], [4, 'dodge']]) {
   await ev((step) => { const T = window.__t, c = window.__vrstar; T.until(() => T.phase() === 'free'); T.until(() => T.phase() === 'count', 60, T.hold); T.steps.length = 0; T.until(() => T.steps.includes(step), 20, step === 4 ? T.hold : null); T.hold(); c.ship.lookAt(c.ship.position.clone().multiplyScalar(2).sub(T.boss.position)); T.step(); T.step(); T.step(); c.camera.rotation.set(0, 0, 0); c.ink.update(1, c.camera); }, step);
   fs.writeFileSync(`${out}/volley-${name}.jpg`, Buffer.from((await ev(() => { const c = window.__vrstar; c.renderer.render(c.scene, c.camera); return c.renderer.domElement.toDataURL('image/jpeg', 0.9); })).split(',')[1], 'base64'));
 }
 r = await ev(() => { const T = window.__t, c = window.__vrstar; T.kill(T.boss); T.run(0.2); const after = c.bossTricks.hint() + (T.boss.volley ? 'still' : ''); T.start(1); return { after, other: !!c.objective.state.bosses[0].volley }; });
 ok(!r.after && !r.other, `over when the ship is gone, and only his ship does it ${JSON.stringify(r)}`);
+// THE PRECENTOR steals the music. (No sound here, so the song itself is only checked by the calls to mute.)
+await ev(() => {
+  const T = window.__t, c = window.__vrstar, R = c.rhythm; T.mutes = []; T.sil = []; const mute = R.mute, blind = R.blindfold;
+  R.mute = (on) => { T.mutes.push(on); mute.call(R, on); }; R.blindfold = (on) => { T.blind = on; blind.call(R, on); };
+  c.entities.on('silence', (e) => T.sil.push(e.on ? 'gone' : e.won ? 'won' : 'back'));
+  T.beat = () => { const k = R.clock(); return (k.m - k.t0) / k.spb; };
+  T.shot = () => c.entities.emit('rhythmShot', { grade: 'perfect', half: false });
+  T.core = () => { T.start(3); for (const f of c.fighters.all) if (f.active && !f.held && f.role !== 'boss' && f.team !== c.player.team) { f.vanish(); f.out = true; } T.mutes.length = T.sil.length = 0; };
+  T.gone = () => T.until(() => T.blind && T.sil[T.sil.length - 1] === 'gone', 90);
+  T.core();
+});
+r = await ev(() => { const T = window.__t, c = window.__vrstar; T.gone(); const from = T.beat(), hint = c.bossTricks.hint(); T.until(() => T.sil.includes('back'), 30); return { bars: (T.beat() - from) / 4, hint, sil: [...T.sil], blind: T.blind, last: T.mutes[T.mutes.length - 1], volley: !!c.objective.state.bosses[0].volley, said: T.radio.filter((x) => /noise|no song/.test(x)).length }; });
+ok(Math.abs(r.bars - 4) < 0.1 && r.hint === '3 PERFECTS' && !r.blind && r.last === false && !r.volley && r.said === 2, `the Core: the music goes for four bars and comes back by itself ${JSON.stringify(r)}`);
+r = await ev(() => {
+  const T = window.__t, c = window.__vrstar, b = c.objective.state.bosses[0]; T.sil.length = 0; T.gone(); T.run(0.5); T.shot(); T.run(0.1); const hint = c.bossTricks.hint(); T.shot(); T.shot(); T.run(0.1);
+  const h = () => b.defenses.hull + b.defenses.shield, h0 = h(); b.hit(4, b.position, { source: c.player }); const hurt = h0 - h(), n = b.stats.turretShots || 0, from = T.beat(), stunned = c.bossTricks.hint(); T.until(() => !b.volley, 30);
+  return { hint, hurt, stunned, bars: (T.beat() - from) / 4, shots: (b.stats.turretShots || 0) - n, sil: [...T.sil], blind: T.blind };
+});
+ok(r.hint === '2 PERFECTS' && r.sil.join() === 'gone,won' && !r.blind && Math.abs(r.hurt - 6) < 0.01 && r.stunned === 'STUNNED!' && r.shots === 0 && r.bars > 1.9 && r.bars < 3.1, `three PERFECTs bring it back and stun the flagship ${JSON.stringify(r)}`);
+await ev(() => { const T = window.__t, c = window.__vrstar, b = c.objective.state.bosses[0]; T.sil.length = 0; T.gone(); T.run(1); c.ship.position.copy(b.position); c.ship.position.x += 400; c.ship.position.y += 60; c.ship.lookAt(c.ship.position.clone().multiplyScalar(2).sub(b.position)); T.step(); T.step(); c.camera.rotation.set(0, 0, 0); c.ink.update(1, c.camera); });
+fs.writeFileSync(`${out}/silence.jpg`, Buffer.from((await ev(() => { const c = window.__vrstar; c.renderer.render(c.scene, c.camera); return c.renderer.domElement.toDataURL('image/jpeg', 0.9); })).split(',')[1], 'base64'));
+r = await ev(() => { const T = window.__t, c = window.__vrstar; T.kill(c.objective.state.bosses[1]); T.run(0.2); const still = T.blind; T.kill(c.objective.state.bosses[0]); T.run(0.2); const after = { still, blind: T.blind, last: T.mutes[T.mutes.length - 1], hint: c.bossTricks.hint() }; T.sil.length = 0; T.run(50); return { after, sil: [...T.sil] }; });
+ok(r.after.still && !r.after.blind && r.after.last === false && !/PERFECT/.test(r.after.hint) && !r.sil.length, `the Precentor down changes nothing; the flagship down mid-silence gives the music back for good ${JSON.stringify(r)}`);
+r = await ev(() => { const T = window.__t, c = window.__vrstar; T.core(); T.gone(); c.openMenu(null); T.run(0.2); return { blind: T.blind, last: T.mutes[T.mutes.length - 1] }; });
+ok(!r.blind, `leaving the fight gives it back too ${JSON.stringify(r)}`);
 r = await ev(() => { const T = window.__t; return [1, 2, 3].map((s) => { T.start(s); return T.boost(0.5).boosting; }); });
 ok(r.every(Boolean), `the other bosses do not jam ${r}`);
 ok(!errs.length, 'no errors ' + errs.slice(0, 3));

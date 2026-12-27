@@ -46,6 +46,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   let buzzLevel = R.beatBuzzLevel;   // BEAT VIBRATION: percent, 0 = off
   try { const v = localStorage.getItem('vrstar.beatBuzz'); if (v !== null && R.beatBuzzLevels.includes(+v)) buzzLevel = +v; } catch (e) { /* fine */ }
   const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; }, get buzzLabel() { return buzzLevel ? `${buzzLevel}%` : 'OFF'; } };
+  let blind = false;                         // no ring, no pips and no ticks in your hands: only the cockpit lights keep the beat (blindfold)
   let muted = false;                         // the song is off, the beat goes on (mute)
   let held = false, startAt = null;          // a duel holds the song until both players are there (hold / startSongAt)
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
@@ -204,7 +205,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     stop() {
       jukebox = null; jukeboxOn = false;
-      api.enabled = false; api.started = false; pending = false; held = false; muted = false; startAt = null; shot = null; extras.length = 0;
+      api.enabled = false; api.started = false; pending = false; held = false; muted = blind = false; startAt = null; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
       hud.visible = false;
@@ -220,6 +221,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (level === glass.level && open === glass.open) return;
       glass = { level, open }; if (music) music.canopy(level, open);
     },
+    // The Precentor steals the music (run/bossTricks.js): mute() takes the song, this the ring, the bar pips and the vibration.
+    blindfold(on) { blind = !!on; },
     // SOUNDCHECK: the song stops but the beat clock runs on. Off again: it starts over on the next bar line, still on the same beat.
     mute(on) {
       if (on === muted || !api.started || !music || !ac) return;
@@ -296,12 +299,13 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * (between ? 0.45 : 0.9); shockMat.color.setHex(between ? 0x35e0ff : k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
       const bar = ((k % 4) + 4) % 4;
       for (let i = 0; i < 4; i++) pips[i].material = locked && jam.bar ? pipJam : (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
+      closing.visible = !blind; if (blind) shock.visible = false; for (const q of pips) q.visible = !blind;
       if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
       else fbMat.opacity = 0;
       // bomb pip: charge 0..1 through the bar; lit up for the bar-line shot (the last beat's window and beat 1's)
       {
         const bomber = !!(ctx.classes && ctx.classes.spec().bomb);
-        bombGroup.visible = bomber && k >= 0;
+        bombGroup.visible = bomber && k >= 0 && !blind;
         if (bomber) {
           const charge = Math.min(1, (bar + p) / 4), ready = bar === 3 && p > 0.5 || bar === 0 && p * spb <= R.window;
           bombFlash = Math.max(0, bombFlash - dt * 2.5);
@@ -317,7 +321,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       glowNow.copy(baseGlow).lerp(k % 4 === 0 ? hotBar : hot, pulse * 0.9);
       glowMat.color.copy(glowNow);
       // haptic tick as each beat lands
-      if (k >= 0 && k !== lastTickK) { lastTickK = k; tickHaptics(bar === 0); }
+      if (k >= 0 && k !== lastTickK) { lastTickK = k; if (!blind) tickHaptics(bar === 0); }
 
       // --- Extra shots from upgrades (Arpeggiator, Offbeat Repeater) ---
       if (ctx.player.dead) extras.length = 0;
