@@ -1,11 +1,13 @@
 // ---------------------------------------------------------------------------
 // departure.js - the way out of a won campaign mission: a jump gate opens ahead of you, and you fly through it into hyperspace.
 //
-//   match.js asks open(result) when a match is decided. true = the match waits in its phase 'gate' and calls update(dt) every frame until that says
-//   you are through; then the results come up inside the tunnel (effects/hyperspace.js). false = the old ending, a fade to black: any other result,
-//   no ship under you, a second player along, the last boss of the run, or no room for a gate.
-//   Meanwhile nothing can hurt you, enemies who are left jump away, and your side flies to the gate with you. From a turret the autopilot takes the ship through.
-//   Not through after CONFIG.hyperspace.gate.autoAfter seconds? Then you jump from where you are.
+//   match.js asks wanted() when the objective of a mission is done, and then open(). true = match.leaving: it calls update(dt) every frame until that says
+//   you are through, and only then is the mission won; the results come up inside the tunnel (effects/hyperspace.js). false = it is won there and then,
+//   with a fade to black: a second player along, the last boss of the run, or no room for a gate.
+//   Until you are through the fight goes on. Enemies who are left fight on, the nearest few go for you, and you can be shot down and lose. Everybody dead? Then a few of them
+//   come back and cut you off (CONFIG.hyperspace.gate.chase; they pay nothing). Not in a mission that had no enemies.
+//   Your side leaves ONE AT A TIME: first whoever you were protecting, then the ships nearest to the gate. It turns that way and jumps from where it is, while the others go on fighting. The last one
+//   waits until you are close to the gate. Nobody leaves while you hang in your ejector seat. From a turret the autopilot takes the ship through.
 //   The HUD arrow, the radar mark and the panel come from objectives.js, which asks aim() and lines().
 //   ?once (the test scripts) goes without it, unless ?gate is there too.
 // Emits: gateOpen { boss }.
@@ -38,7 +40,7 @@ export function createDeparture(ctx, { scene, ship }) {
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false })); pool.userData.noInk = true;
   gate.add(frame, glow, pool);
 
-  let on = false, t = 0, radius = 1, boss = false, through = false;
+  let on = false, t = 0, radius = 1, boss = false, through = false, next = null, nextT = 0, gapT = 0, turnT = 0, chaseT = 0;
   const was = new THREE.Vector3(), now = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   const base = new THREE.Color(), white = new THREE.Color(0xffffff);
 
@@ -59,35 +61,60 @@ export function createDeparture(ctx, { scene, ship }) {
     return false;
   }
 
-  const mine = (f) => f.active && !f.dead && !f.held && !f.mount && f.team === ctx.player.team;
+  const foes = () => ctx.ships.filter((s) => s !== ctx.player && s.team !== ctx.player.team && !s.dead && !s.out && !s.held && !s.route);   // (route: a freighter, it does not fight)
+  const mine = (f) => f.active && !f.dead && !f.held && !f.mount && !f.remote && !f.rescue && !(f.jumping > 0) && f.team === ctx.player.team;
   function close() {
     if (!on) return;
-    on = false; gate.visible = false;
+    on = false; gate.visible = false; next = null;
     for (const f of [...ctx.fighters.all, ctx.seats.proxy.enemy]) if (f.goto === gate.position) { f.goto = null; f.gotoMul = 0; f.leaving = f.noRecall = false; }
   }
   ctx.entities.on('menuOpen', close);
 
+  const sizeOf = () => { const cls = CONFIG.classes.list[ctx.shipClass] || {}; return cls.capital ? G.sizes.capital : ctx.shipClass === 'corvette' || cls.base === 'corvette' ? G.sizes.corvette : G.sizes.fighter; };
+  // You are in another ship of yours now (the TELEPORTER, or picked up out of your ejector seat): the gate has to be wide enough for it.
+  ctx.entities.on('playerReturned', () => { if (on) { radius = Math.max(radius, sizeOf().radius); was.copy(ship.position); } });
+
+  // ---- the nearest few who are left go for you, and not for your wingmen ----
+  let afterYou = [], lookT = 0;
+  function hunt(dt) {
+    if ((lookT -= dt) <= 0) { lookT = 1; const P = ship.position; afterYou = foes().filter((f) => !f.mount && !f.inner).sort((a, b) => a.position.distanceTo(P) - b.position.distanceTo(P)).slice(0, G.chase.ships); }
+    for (const f of afterYou) { f.guard = null; f.focus = ctx.player; f.focusMul = CONFIG.ai.escort.orderFocusMul; f.noRecall = true; }
+  }
+  // ---- your side leaves, one at a time ----
+  function sendNext(dt, d) {
+    nextT -= dt; gapT -= dt;
+    if (next && (next.dead || next.jumping > 0 || next.goto !== gate.position)) next = null;
+    if (next) {
+      next.noRecall = true;
+      turnT += dt; q.set(0, 0, -1).applyQuaternion(next.quaternion);
+      if (gapT <= 0 && (q.angleTo(p.copy(gate.position).sub(next.position)) < G.wingAim * DEG || turnT > G.wingTurn)) { next.jumping = CONFIG.freighter.jumpTime; gapT = nextT = G.wingGap; next = null; }
+    }
+    if (next || nextT > 0) return;
+    const list = ctx.fighters.all.filter(mine), ward = ctx.objective && ctx.objective.ward && ctx.objective.ward();
+    if (!list.length || (list.length === 1 && list[0] !== ward && d > G.wingGo)) return;
+    next = list.includes(ward) ? ward : list.sort((a, b) => a.position.distanceTo(gate.position) - b.position.distanceTo(gate.position))[0];
+    next.guard = next.focus = null; next.route = null; next.goto = gate.position; next.gotoMul = 1; next.leaving = next.noRecall = true; turnT = 0;
+  }
+
   const api = {
-    gate,
+    gate, foes,
     get on() { return on; },
     get radius() { return radius; },
-    get told() { return t > G.tellAfter; },   // time for the panel's words (VICTORY has had its moment)
-    // may this AI ship go on flying although the match is over (fighter.js)?
-    moves: (f) => on && (f.jumping > 0 || f.goto === gate.position),
-    open(result) {
-      const P = ctx.player, run = ctx.run, m = run && run.inMission && run.mission;
-      if (SKIP || !C.enabled || !m || m.two || result.outcome !== 'win' || P.dead || P.adrift || P.critical > 0) return false;
+    get told() { return t > G.tellAfter; },   // time for the panel's words (the big message has had its moment)
+    // does this mission end at a gate at all?
+    wanted() {
+      const run = ctx.run, m = run && run.inMission && run.mission;
+      if (SKIP || !C.enabled || !m || m.two) return false;
       boss = m.node.kind === 'boss';
-      if (boss && !run.data.trial && run.data.sectorIdx + 1 >= CONFIG.run.sectors.length) return false;   // (the end of the road)
-      const cls = CONFIG.classes.list[ctx.shipClass] || {}, size = cls.capital ? G.sizes.capital : ctx.shipClass === 'corvette' || cls.base === 'corvette' ? G.sizes.corvette : G.sizes.fighter;
+      return !(boss && !run.data.trial && run.data.sectorIdx + 1 >= CONFIG.run.sectors.length);   // (the end of the road)
+    },
+    open() {
+      const size = sizeOf();
       if (!place(size)) return false;
-      on = true; through = false; t = 0; radius = size.radius; base.set(boss ? G.bossColor : G.color);
+      on = true; through = false; t = 0; next = null; nextT = G.wingAfter; gapT = 0; radius = size.radius; base.set(boss ? G.bossColor : G.color);
       gate.scale.setScalar(0.01); gate.visible = true; gate.updateMatrixWorld(true);
-      for (const f of ctx.fighters.all) {
-        if (!f.active || f.dead || f.held || f.mount) continue;
-        if (mine(f)) { f.guard = f.focus = null; f.route = null; f.goto = gate.position; f.gotoMul = G.wingWait; f.leaving = f.noRecall = true; } else f.jumping = CONFIG.freighter.jumpTime * (1 + Math.random());
-      }
-      Object.assign(ctx.seats.proxy.enemy, { goto: gate.position, leaving: true });
+      for (const f of ctx.fighters.all) if (f.active && f.team !== ctx.player.team) { f.goto = null; f.gotoMul = 0; }   // (whatever they were fetching: now they are after you)
+      chaseT = foes().length ? 0 : G.chase.after; afterYou = []; lookT = 0;
       was.copy(ship.position);
       ctx.audio.gateOpen(); ctx.entities.emit('gateOpen', { boss });
       return true;
@@ -96,27 +123,23 @@ export function createDeparture(ctx, { scene, ship }) {
     update(dt) {
       if (!on) return true;
       if (through) return true;
-      t += dt; ctx.player.protect = 1;
+      t += dt; Object.assign(ctx.seats.proxy.enemy, { goto: gate.position, leaving: true });
+      if (chaseT > 0 && (chaseT -= dt) <= 0 && ctx.objective) ctx.objective.chase(G.chase, gate.position);
       const k = Math.min(1, t / G.openSeconds), beat = ctx.objective ? ctx.objective.pulse() : 0;
       gate.scale.setScalar(radius * Math.max(0.01, k * k * (3 - 2 * k))); pool.rotation.z -= dt * 0.5;
       glowMat.color.copy(base).lerp(white, beat * 0.6);
       const d = ship.position.distanceTo(gate.position);
-      for (const f of ctx.fighters.all) {
-        if (f.goto !== gate.position || f.jumping > 0) continue;
-        f.gotoMul = d < G.wingGo ? 1 : G.wingWait;
-        if (f.position.distanceTo(gate.position) < G.wingJump) f.jumping = CONFIG.freighter.jumpTime;
-      }
+      hunt(dt); sendNext(dt, d);
       // through the ring, from either side: where did this step cross its plane?
       gate.updateMatrixWorld(true);
       p.copy(was); gate.worldToLocal(p); now.copy(ship.position); gate.worldToLocal(now); was.copy(ship.position);
       if (k >= 1 && p.z * now.z <= 0 && p.z !== now.z) { p.lerp(now, p.z / (p.z - now.z)); if (Math.hypot(p.x, p.y) < 1.1) through = true; }
-      if (t >= G.autoAfter) through = true;
       return through;
     },
     aim: () => ({ pos: gate.position, label: 'GATE', color: boss ? '#ffd34a' : '#b98cff' }),
     lines() {
-      const left = G.autoAfter - t;
-      return [boss ? 'SECTOR CLEAR' : 'MISSION COMPLETE', ['FLY THROUGH THE GATE', `${Math.round(ship.position.distanceTo(gate.position) / 20) * 20} m`], left < G.countFrom ? `jumping anyway in ${Math.ceil(left)}` : ctx.seats.gunner ? 'the autopilot takes you there' : 'it takes you to the next mission'];
+      const n = foes().length;
+      return [boss ? 'BOSS DOWN' : 'OBJECTIVE DONE', ['FLY THROUGH THE GATE', `${Math.round(ship.position.distanceTo(gate.position) / 20) * 20} m`], ctx.seats.gunner ? `the autopilot takes you there${n ? `  |  ${n} hostile${n === 1 ? '' : 's'}` : ''}` : n ? `${n} hostile${n === 1 ? '' : 's'} left` : 'not over until you are through'];
     },
   };
   ctx.departure = api;
