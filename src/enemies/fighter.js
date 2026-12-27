@@ -262,7 +262,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Start of a match: every team in its own group, the groups well apart (src/spawns.js).
   function placeTeamStart() {
     if (!ctx.spawns || !ctx.spawns.startFor(f, root.position, root.quaternion)) return false;
-    f.speed = E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
+    f.speed = ctx.formation && ctx.formation.has(f) ? ctx.flight.state.speed : E.cruiseSpeed; f.state = 'attack'; timer = 0; calm = 2; tailTimer = 0;
     return true;
   }
   // Back on a new life (or brought back after straying far away): the clear spot furthest from every enemy.
@@ -355,6 +355,24 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const behind = formP.clone().sub(root.position).dot(formF);
     formSpeed = clamp((lead.speed || E.cruiseSpeed) + behind * 0.6, E.minSpeed, E.maxSpeed * FM.catchUp);
     speedMode = 'form'; f.inFormation = true; f.stats.formT = (f.stats.formT || 0) + dt;
+  }
+  // Campaign: on your wing until the two sides meet, and whenever there is nobody to fight (run/formation.js, CONFIG.ai.wing).
+  // Near its place it flies the way you fly and slides into place on its thrusters; far from it, it turns and flies there.
+  let onWing = false, wingSpeed = 0; const wingP = new THREE.Vector3(), wingV = new THREE.Vector3();
+  function wingFly(dt) {
+    const W = AI.wing, form = ctx.formation, lead = form.leadVelocity;
+    form.goal(f, wingP).sub(root.position);
+    const far = wingP.length();
+    wingV.copy(wingP).multiplyScalar(W.close);
+    const top = Math.max(E.maxSpeed * E.boostMultiplier, lead.length()) * W.catchUp;
+    wingV.clampLength(0, 25 + far * 0.6).add(lead).clampLength(0, top);
+    f.state = 'attack'; relight(); f.ctl.thrustX = f.ctl.thrustY = 0; tgt = null; f.target = null; retarget = 0; tailTimer = 0; calm = 1; speedMode = null; skipAvoid = false; avoidWidth = 1; cvBrake = false; f.hiding = null; confined = false;
+    if (far > W.nearRange && wingV.lengthSq() > 100) desired.copy(wingV).normalize(); else desired.set(0, 0, -1).applyQuaternion(form.frame);
+    fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    wingSpeed = clamp(wingV.dot(fwd), 0, top);
+    // sideways: what its nose does not point at, unless something solid is close
+    wingP.copy(wingV).addScaledVector(fwd, -wingV.dot(fwd)).clampLength(0, W.sideMax).multiplyScalar(clamp(1 - (f.avoidUrgency || 0) * 4, 0, 1));
+    f.nudge.lerp(wingP, 1 - Math.exp(-5 * dt));
   }
   // Choir canon: voices fire in a round. Each Choir pilot rests on its own beat of the bar, and sings a note as it fires.
   const CHOIR_SCALE = [0, 3, 5, 7, 10, 12, 15];   // a minor pentatonic, two octaves
@@ -1335,6 +1353,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   // Out of charge = held to normal top speed until it is CONFIG.ai.boostRelight full (so it boosts in proper bursts, not flickers).
   function limitBoost(want, dt) {
     const F = CONFIG.flight, top = E.maxSpeed * skill().speed;
+    if (ctx.formation && ctx.formation.easing(f)) want = Math.min(want, top);
     if (f.boostSpent && f.boostCharge >= AI.boostRelight) f.boostSpent = false;
     f.boosting = !f.drift && !f.boostSpent && want > top * 1.01;
     if (f.boosting) {
@@ -1520,26 +1539,29 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.docked) { defenses.update(dt); f.hitAge += dt; f.target = null; if (turretSys) turretSys.update(dt); hitEffects(dt); return; }   // (ship/eject.js flies it: it is picking you up)
     if (!possess) defenses.update(dt);
     gotoNow = false;
-    if (f.route) routeFly(dt); else chooseTarget(dt);
+    onWing = !f.route && !f.goto && !!ctx.formation && !possess && ctx.formation.holding(f);
+    if (f.route) routeFly(dt); else if (!onWing) chooseTarget(dt);
     let dist = 0;
     if (f.route) { /* a freighter on its route: no dogfighting */ }
+    else if (onWing) wingFly(dt);
     else if (f.goto && gotoFly(tgt ? tgt.position.distanceTo(root.position) : 1e9)) dist = tgt ? tgt.position.distanceTo(root.position) : 0;
     else if (tgt) {
       dist = tgt.position.distanceTo(root.position);
       think(dt, dist, tgt.position);
       formationFly(dist, dt);   // (Authority: hold formation until the fight is close)
       if (f.recorder && !f.brain && f.pilot === 'ace' && E.hitRadius < 10) record(dist);
-    } else idle(dt);
+    } else if (!possess && isAlly && ctx.formation && ctx.formation.has(f) && !ctx.player.dead && !ctx.player.adrift && (f.guardClose || !guardOf())) { onWing = true; wingFly(dt); }   // (nobody near to fight: back to its place)
+    else idle(dt);
     if (f.route) steerRoute(dt);
     else {
-      if (swiveller()) swivel(dt); else swOn = false;   // (before the steps that keep it off its post, rocks and other ships: those still win)
-      if (!swOn) holdPost();
+      if (!onWing && swiveller()) swivel(dt); else swOn = false;   // (before the steps that keep it off its post, rocks and other ships: those still win)
+      if (!swOn && !onWing) holdPost();
       const fetching = gotoNow && (f.rescue || f.leaving) && isBig(f.cls);   // (a big ship on its way to an ejector seat, or out through the jump gate (run/departure.js): no wide berths and no swerving for fighters, or it never gets there; rocks and big ships it still avoids)
       if (!skipAvoid && !fetching && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
       if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
       avoidShips(f, desired, fetching ? { ships: ctx.ships.filter((s) => isBig(s.cls)), player: ctx.player, shipClass: ctx.shipClass } : ctx);   // and do not ram other ships (they are solid now)
       if (!(confined || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
-      separate();
+      if (!onWing) separate();
       if (f.daze > 0) {   // thrown off course (knock): the nose is dragged aside, unless it has to dodge something
         f.daze -= dt; dazeWant.copy(desired);
         if (!(f.avoidUrgency > 0.3)) desired.addScaledVector(dazeDir, 1.2).normalize();
@@ -1550,7 +1572,8 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (nearClock <= 0 && ctx.solids && tgt && dist < 600) { nearClock = 0.25; f.stats.fightT = (f.stats.fightT || 0) + 0.25; if (ctx.solids.contact(root.position, 70, nearHit)) f.stats.fightNearT = (f.stats.fightNearT || 0) + 0.25; }
     f.stats.time += dt; f.hitAge += dt; { const k = 't_' + f.state; f.stats[k] = (f.stats[k] || 0) + dt; }
     const wantSpeed = limitBoost(Math.min(speedTarget(dist), confined && speedMode !== 'thread' && speedMode !== 'leave' ? 45 : 1e9) * (f.smart && speedMode !== 'cover' ? 1 - AI.avoidSlow * (f.avoidUrgency || 0) : 1), dt);
-    if (!f.drift) f.speed += (wantSpeed - f.speed) * Math.min(1, dt * 1.2);
+    if (onWing) f.speed += (wingSpeed * (1 - AI.avoidSlow * (f.avoidUrgency || 0)) - f.speed) * Math.min(1, dt * 4);   // (it keeps up with you, whatever you fly)
+    else if (!f.drift) f.speed += (wantSpeed - f.speed) * Math.min(1, dt * 1.2);
     if (f.smart) move(dt);
     else {
       fwd.set(0, 0, -1).applyQuaternion(root.quaternion);

@@ -44,6 +44,7 @@ export function createMatch(ctx, camera) {
     for (const s of ships()) { s.lives = s.startLives || lives; s.out = false; }   // (startLives: this ship's own lives, from the lobby card)
     ctx.player.spectator = false; ctx.player.protect = 0;
     fade.set(0);
+    if (ctx.formation) ctx.formation.begin();
     if (ctx.spawns) {   // every team in its own group, the groups well apart; you go to your team's place
       ctx.spawns.plan();
       if (ctx.spawns.startFor(ctx.player, ctx.ship.position, ctx.ship.quaternion)) { ctx.flight.reset(); ctx.controls.throttle = CONFIG.flight.launchThrottle; }
