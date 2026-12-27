@@ -1378,11 +1378,11 @@ export const CONFIG = {
     bossHail: {
       on: true,
       wait: 3,                       // after your own arrival, before they come
-      arriveAt: 800, offDeg: 14,     // how far in front of you the boss appears, and how far off the straight line at most to find a place you can see
+      arriveAt: 1500, offDeg: 14,    // how far in front of you the boss appears (Stephen: 1.5 to 2 km, a little travel before the lasers start; at 2 km the ship itself was too small to see), and how far off the straight line at most to find a place you can see
       crossDeg: 50,                  // they come in across your view, this far off flying straight at you (so you see the streak, and the ship from the side)
       jumpTime: 0.8, jumpFrom: 2600, // the streak: how long it takes, and from how far behind their place
       escortDelay: 0.9, escortGap: 0.18, jumpHold: 2.2,   // the escort follows the boss one by one; the hail starts this long after the boss's jump
-      flareTime: 1.1, flareSize: 16, // the glow on each one's nose as it comes, and the flash as it arrives (size = times the ship's radius)
+      flareTime: 1.1, flareSize: 16, flareNear: 800, // the glow on each one's nose as it comes, and the flash as it arrives (size = times the ship's radius, seen from flareNear metres; from further off it is drawn larger, to look the same)
       distance: 14, widthDeg: 48, upDeg: 18,   // the screen: how far away, how wide, and how high above your crosshair its middle is
       openTime: 0.45,
       readBase: 1.1, readWord: 0.3, readAfter: 0.5,       // a message stays for its voice, or long enough to read, whichever is longer
@@ -1528,25 +1528,26 @@ export const CONFIG = {
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come from the far side of the fight (from: 'boss'; bossArrive).
       // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
-      // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
+      // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones. guns = share of a destroyer's firepower.
+      // (27 Dec, Stephen found the bosses a bit weak: every scale here +10%, guns 0.5 -> 0.6)
       bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.605, faction: 'syndicate', guns: 0.6 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 38, from: 'boss', msg: 'SCAT SWARM INBOUND' }, { group: 'b', at: 94, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.8, faction: 'choir', guns: 0.5 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
+                  foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.88, faction: 'choir', guns: 0.6 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
       bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.0, faction: 'authority', guns: 0.5 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.1, faction: 'authority', guns: 0.6 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.3, faction: 'choir', guns: 0.5 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.8 }],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
