@@ -1174,6 +1174,7 @@ export const CONFIG = {
     shopItems: 4,            // items on a trader's shelf
     repairPrice: 60, repairShare: 0.5,   // trader: hull repaired (share of max hull) for this many credits
     dockRepairShare: 0.6,    // repair dock: free hull repair
+    threeWays: 0.4,          // how often the middle of a sector map has three ways on instead of two (map.js)
     bossTrader: true,        // every sector map ends with a trader, on every way to the boss (map.js)
     services: ['trader', 'repair', 'contact', 'distress'],   // non-combat nodes every sector map gets (see run/map.js; a contact can sit in the first row)
     nodes: {
