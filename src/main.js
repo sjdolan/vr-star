@@ -497,13 +497,14 @@ renderer.setAnimationLoop(() => {
 
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
 const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer, ship);
-if (ink.setDots) {   // TRIAL: G in flight steps through the dot styles
+if (ink.setDots) {   // TRIAL: G in flight steps through the dot styles, Z the strength in the cockpit
   const NAMES = ['PEN LINES (AS NOW)', '1: SHADE DOTS', '2: SHADE AND LIGHT DOTS', '3: POINTILLIST'], tag = document.createElement('div'); let hide = 0;
   tag.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);padding:8px 16px;background:#ffe93b;color:#120c1c;font:700 18px sans-serif;border:3px solid #120c1c;display:none;z-index:50;pointer-events:none';
   document.body.appendChild(tag);
   addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyG' || e.repeat || !ctx.game || ctx.game.state !== 'playing') return;
-    ink.setDots((ink.dots + 1) % 4); tag.textContent = NAMES[ink.dots]; tag.style.display = 'block'; clearTimeout(hide); hide = setTimeout(() => { tag.style.display = 'none'; }, 2500);
+    if (!/^Key[GZ]$/.test(e.code) || e.repeat || !ctx.game || ctx.game.state !== 'playing') return;
+    if (e.code === 'KeyG') { ink.setDots((ink.dots + 1) % 4); tag.textContent = NAMES[ink.dots]; }
+    else { ink.setCockpitDots(ink.cockpitDots === 0.5 ? 1 : ink.cockpitDots ? 0 : 0.5); tag.textContent = 'COCKPIT DOTS: ' + { 0: 'OFF', 0.5: 'SOFT', 1: 'FULL' }[ink.cockpitDots]; } tag.style.display = 'block'; clearTimeout(hide); hide = setTimeout(() => { tag.style.display = 'none'; }, 2500);
   });
 }
 ctx.ink = ink;

@@ -34,7 +34,13 @@ const DOT_VERTEX = `#include <project_vertex>
       ds *= vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
     #endif
     vDotPos = transformed * ds;   // metres
-    vDotFade = smoothstep( uDotFade.x, uDotFade.y, uDotR * max( ds.x, max( ds.y, ds.z ) ) / max( - mvPosition.z, 0.01 ) );
+    vDotFade = smoothstep( uDotFade.x, uDotFade.y, uDotR * max( ds.x, max( ds.y, ds.z ) ) / max( length( mvPosition.xyz ), 0.01 ) );
+    vec4 dw = vec4( transformed, 1.0 );
+    #ifdef USE_INSTANCING
+      dw = instanceMatrix * dw;
+    #endif
+    // true distance, so that turning your head changes nothing; inside your own ship from the seat, so that leaning does not either
+    vDotDist = uDotSeat > 0.5 ? distance( ( modelMatrix * dw ).xyz, uDotShip[3].xyz ) : length( mvPosition.xyz );
   }`;
 const DOT_PARS = `uniform float uDots;
 uniform float uDotsOn;
@@ -42,6 +48,7 @@ uniform float uDotSize;
 uniform float uDotPower;
 varying vec3 vDotPos;
 varying float vDotFade;
+varying float vDotDist;
 vec3 inkDots( vec3 col, float nl, float facing, float dist );
 `;
 const DOT_FUNC = `
@@ -84,11 +91,11 @@ vec3 inkDots( vec3 col, float nl, float facing, float dist ) {
     vec3 t = h < mix( 0.2, 0.55, sun ) ? warm : ( h < mix( 0.7, 0.75, sun ) ? cool : rose );
     res = mix( res, ( col * 0.7 + l * 0.4 + 0.012 ) * t, d * 0.85 * uDotPower );
   }
-  return mix( col, res, vDotFade );
+  return mix( col, res, vDotFade * uDotsOn );
 }
 `;
 
-// cockpit: the object that holds the ship you sit in; it keeps the pen hatching, dots that close would only distract
+// cockpit: the object that holds the ship you sit in; its dots have their own strength, CONFIG.ink.dots.cockpit
 export function createInkStyle(scene, renderer, cockpit = null) {
   const C = CONFIG.ink;
   let saved = null;
@@ -96,7 +103,8 @@ export function createInkStyle(scene, renderer, cockpit = null) {
   let on = saved ? saved === 'ink' : C.enabled;
 
   const uInk = { value: on ? 1 : 0 };
-  const uDots = { value: C.dots.style }, uDotSize = { value: C.dots.size }, uDotFade = { value: new THREE.Vector2(...C.dots.fade) }, uDotPower = { value: C.dots.strength };
+  const uDotShip = { value: cockpit ? cockpit.matrixWorld : new THREE.Matrix4() };   // (the live matrix: right at the moment of drawing)
+  const uDots = { value: C.dots.style }, uDotSize = { value: C.dots.size }, uDotFade = { value: new THREE.Vector2(...C.dots.fade) }, uDotPower = { value: C.dots.strength }, uCockpit = { value: C.dots.cockpit };
   const patched = new WeakSet();   // materials already patched
   const lit = new Set();           // patched materials (for texture swaps)
   const outlines = [];             // { mesh, line, r }
@@ -108,7 +116,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     mat.userData.inkRadius = radius;
     mat.userData.inkHatch = { value: hatchScale(radius) };
     mat.userData.inkDotR = { value: radius };
-    mat.userData.inkDotsOn = { value: 1 };   // 0 = keep the pen hatching (the cockpit you sit in)
+    mat.userData.inkDotsOn = { value: 1 };   // strength; the cockpit you sit in shares one of its own (uCockpit), 0 = keep the pen hatching
     mat.userData.inkClassicMap = mat.map || null;
     mat.userData.inkMap = mat.map ? inkTwin(mat.map) : null;
     if (on && mat.userData.inkMap) mat.map = mat.userData.inkMap;
@@ -117,10 +125,10 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       if (prev) prev(sh, r);
       sh.uniforms.uInk = uInk;
       sh.uniforms.uInkHatch = mat.userData.inkHatch;
-      Object.assign(sh.uniforms, { uDots, uDotSize, uDotFade, uDotPower, uDotR: mat.userData.inkDotR, uDotsOn: mat.userData.inkDotsOn });
+      Object.assign(sh.uniforms, { uDots, uDotSize, uDotFade, uDotPower, uDotR: mat.userData.inkDotR, uDotsOn: mat.userData.inkDotsOn, uDotSeat: { value: mat.userData.inkDotsOn === uCockpit ? 1 : 0 }, uDotShip });
       sh.uniforms.uInkBands = { value: C.bands };
       sh.uniforms.uInkPaint = { value: mat.userData.paintGlow ? 1 : 0 };   // 1 = a ship painted by its corners: its shadow side glows in its own paint, not grey
-      sh.vertexShader = 'uniform float uDotR;\nuniform vec2 uDotFade;\nvarying vec3 vDotPos;\nvarying float vDotFade;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;')
+      sh.vertexShader = 'uniform float uDotR;\nuniform vec2 uDotFade;\nvarying vec3 vDotPos;\nvarying float vDotFade;\nvarying float vDotDist;\nuniform float uDotSeat;\nuniform mat4 uDotShip;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;')
         .replace('#include <project_vertex>', DOT_VERTEX);
       if (!THREE.ShaderChunk.lights_lambert_pars_fragment.includes('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );')) console.warn('inkStyle: three.js lambert chunk changed, cel shading off');
       sh.fragmentShader = DOT_PARS + 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
@@ -148,7 +156,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
                float shade = 1.0 - smoothstep( uInkBands.y - 0.05, uInkBands.y + 0.05, inkNL );   // half-lit and dark side
                float deep = 1.0 - smoothstep( uInkBands.x - 0.05, uInkBands.x + 0.05, inkNL );   // dark side only
                float h = max( l1 * shade, l2 * deep );
-               if ( uDots * uDotsOn > 0.5 ) h *= 1.0 - vDotFade;   // dots take the place of the pen lines
+               if ( uDots > 0.5 && uDotsOn > 0.01 ) h *= 1.0 - vDotFade * min( uDotsOn * 1.4, 1.0 );   // dots take the place of the pen lines
                // comic palette: punchier sunlight, lifted cool shadows instead of murky dark
                reflectedLight.directDiffuse *= 1.15;
                reflectedLight.indirectDiffuse *= vec3( 1.55, 1.6, 1.9 );
@@ -162,7 +170,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
                totalEmissiveRadiance *= 1.0 - rim * 0.8;
              }
              vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;
-             if ( uInk > 0.5 && uDots * uDotsOn > 0.5 && vDotFade > 0.01 ) outgoingLight = inkDots( outgoingLight, inkNL, abs( dot( normal, normalize( vViewPosition ) ) ), vViewPosition.z );`);
+             if ( uInk > 0.5 && uDots > 0.5 && uDotsOn > 0.01 && vDotFade > 0.01 ) outgoingLight = inkDots( outgoingLight, inkNL, abs( dot( normal, normalize( vViewPosition ) ) ), vDotDist );`);
     };
     mat.customProgramCacheKey = () => 'ink-lambert';
     mat.needsUpdate = true;
@@ -269,7 +277,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       if (o.userData.inkDone) continue;   // (done meanwhile)
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
-      if (o.material.isMeshLambertMaterial) { patchMaterial(o.material, geo.boundingSphere.radius); for (let u = o; u && cockpit; u = u.parent) if (u === cockpit) o.material.userData.inkDotsOn.value = 0; }
+      if (o.material.isMeshLambertMaterial) { patchMaterial(o.material, geo.boundingSphere.radius); for (let u = o; u && cockpit; u = u.parent) if (u === cockpit) o.material.userData.inkDotsOn = uCockpit; }
       const m = o.material;
       if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) yield* addOutline(o);   // inkNoOutline: shells you sit inside
     }
@@ -289,6 +297,8 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     get on() { return on; },
     set(v) { on = !!v; apply(); },
     get dots() { return uDots.value; },
+    get cockpitDots() { return uCockpit.value; },
+    setCockpitDots(v) { uCockpit.value = v; },   // 0 to 1
     setDots(n) { uDots.value = n; },   // 0 pen lines, 1 shade dots, 2 shade + light dots, 3 pointillist
     toggle() { on = !on; apply(); return on; },
     scan: () => scan(),
