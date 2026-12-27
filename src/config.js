@@ -1428,6 +1428,11 @@ export const CONFIG = {
       // The Magnificat's choir: while its singers live, its shield cannot fall below their share of it (3 of 3 = no shot hurts it at all) and the
       // hull is safe. Hits on it pay nothing until then. gentle = how many of them sing on an easier mix. beam = metres wide, glow = how bright.
       choir: { gentle: 2, color: '#8ad8ff', beam: 1.6, glow: 0.5, tellEvery: 4, call: 'Sing, Descant. While you sing, nothing can touch her.', last: 'The hymn has stopped. Hold the Magnificat!' },
+      // The Precentor steals the music, for as long as the flagship flies (he himself often falls early): `first` bars into the fight and then `every` bars after it came back, the song stops for up to
+      // `bars` bars and so do the ring, the pips and the vibration; the cockpit lights still pulse. `need` PERFECTs bring it back at once and stun the
+      // flagship for `stun` bars: its guns are silent and it takes `exposed` times the damage. gentle = on an easier mix: `ring` true keeps the ring.
+      silence: { first: 6, every: 14, bars: 4, need: 3, stun: 2, exposed: 1.5, gentle: { need: 2, ring: true }, color: '#c9a2ff',
+        call: 'No more noise. Hear how silent the end will be.', back: 'Impossible. You carry the beat yourself?', over: 'You see? Without me there is no song.' },
     },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
@@ -1597,12 +1602,12 @@ export const CONFIG = {
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.1, faction: 'authority', guns: 0.6 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', trick: 'volley', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
-      finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
+      finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first. The Precentor can steal your music: keep the beat, and destroy them both', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
                          ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }],
                          ['canticle', 'ace', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
+                  script: { type: 'boss', trick: 'silence', title: 'THE CORE', intro: 'STOP THE PRECENTOR', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'THE CHOIR SINGS FOR HELP' }] } },
     },
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).

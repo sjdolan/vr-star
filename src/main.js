@@ -345,6 +345,8 @@ entities.on('volley', ({ step }) => {
 });
 // The Magnificat loses a singer (run/bossTricks.js): a sad falling pair of notes; the last one also cracks the shield
 entities.on('singerDown', ({ left }) => { audio.choirNote(1, 7); setTimeout(() => audio.choirNote(1, 0), 260); if (!left) audio.shieldDown(); });
+// The Precentor takes the music, or it comes back: with a brass hit if you kept the beat (run/bossTricks.js)
+entities.on('silence', ({ on, won }) => { if (on) audio.steal(); else if (won) { audio.slam(2); xrInput.pulse('right', 1, 200); xrInput.pulse('left', 1, 200); desktopInput.rumble(1, 0.7, 200); } });
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {

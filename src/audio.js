@@ -387,6 +387,18 @@ export function createAudio() {
         o.connect(g).connect(master); o.start(t); o.stop(s + 0.1);
       });
     },
+    // The Precentor steals the music (run/bossTricks.js): the whole song seems to slide down a drain, like a record being stopped.
+    steal() {
+      if (!ready()) return;
+      const t = ac.currentTime, f = ac.createBiquadFilter(), g = ac.createGain();
+      f.type = 'lowpass'; f.frequency.setValueAtTime(3500, t); f.frequency.exponentialRampToValueAtTime(140, t + 1.1);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+      for (const hz of [220, 277, 330, 440]) {
+        const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz / 7, t + 1.1);
+        o.connect(f); o.start(t); o.stop(t + 1.22);
+      }
+      f.connect(g).connect(master);
+    },
     // The Maestoso's volley (run/bossTricks.js): 0 = its guns lock (a clank), 1..3 = the count, each drum higher and louder, 4 = every gun at once.
     volley(step = 0) {
       if (!ready()) return;
@@ -590,6 +602,7 @@ export function createAudio() {
     explosion: [1.05, () => 'explosion', () => 1, () => []],
     jumpIn: [1.9, () => 'jumpIn', (k = 1) => k, () => [1], undefined, 0.02],
     hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
+    steal: [1.3, () => 'steal', () => 1, () => []],
     volley: [1.0, (i = 0) => 'volley:' + i, () => 1, (i = 0) => [i]],
     slam: [1.9, (i = 0) => 'slam:' + i, () => 1, (i = 0) => [i]],
     enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
