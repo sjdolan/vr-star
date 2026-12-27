@@ -122,7 +122,7 @@ export function createBossHail(ctx, { scene, clearSpot }) {
 
   // ---------------- where they arrive ----------------
   // Chosen as they jump: in front of you, whichever way you have turned since (never steeply up or down), somewhere clear that you can see from
-  // your seat. The escort keeps its places round the boss. No such place: where the mission had put them.
+  // your seat (failing that, somewhere clear). The escort keeps its places round the boss. No such place: where the mission had put them.
   function place() {
     const P = ctx.ship.position, b = cur.bosses[0].position.clone(), v = new THREE.Vector3(), at = new THREE.Vector3(), q = new THREE.Quaternion();
     const was = b.clone().sub(P).setY(0).normalize(), dir = v.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone(), flat = dir.clone().setY(0);
@@ -130,10 +130,11 @@ export function createBossHail(ctx, { scene, clearSpot }) {
     const side = new THREE.Vector3(-flat.z, 0, flat.x), up = new THREE.Vector3(0, 1, 0);
     const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(flat.x, flat.z) - Math.atan2(was.x, was.z));   // (the whole group, to face you from there)
     const spots = cur.foes.map((f) => f.position.clone().sub(b).applyQuaternion(turn));
-    for (let k = 0; k < 60; k++) {
+    for (let n = 0; n < 120; n++) {
+      const k = n % 60;
       const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4;
-      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 + 0.1 * (k % 4))).add(P);
-      if (ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
+      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 - 0.04 * (k % 4))).add(P);
+      if (n < 60 && ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
       if (!spots.every((s, i) => clearSpot(v.copy(at).add(s), cur.bosses.includes(cur.foes[i]) ? 150 : 40))) continue;
       cur.foes.forEach((f, i) => { f.position.copy(at).add(spots[i]); f.quaternion.premultiply(turn); });
       break;
@@ -237,7 +238,7 @@ export function createBossHail(ctx, { scene, clearSpot }) {
       // slams: from big to their own size in a moment, with a small bounce
       for (let i = 0; i < 3; i++) { const s = c.slamT[i] += dt, u = clamp01(s / C.slamTime); c.slams[i].scale.setScalar(u < 1 ? 1 + (C.slamFrom - 1) * (1 - u * u) : 1 + 0.05 * Math.exp(-(s - C.slamTime) * 14) * Math.cos((s - C.slamTime) * 40)); c.slams[i].material.opacity = 0.3 + 0.7 * u; }
       c.flashT += dt; c.flash.material.opacity = C.flash * clamp01(1 - c.flashT / 0.16); c.flash.visible = c.flash.material.opacity > 0.01;
-      c.flares.forEach((x, i) => { x.t += dt; const u = x.t / C.flareTime, k = 1 + x.t / C.jumpTime; x.m.visible = k > 0 && u < 1; if (x.m.visible) { x.m.position.copy(c.foes[i].position); x.m.scale.setScalar(c.foes[i].radius * C.flareSize * (u < 0 ? 0.35 : 0.6 + 0.6 * u)); x.m.material.opacity = u < 0 ? 0.8 * k : (1 - u) * (1 - u); } });
+      c.flares.forEach((x, i) => { x.t += dt; const u = x.t / C.flareTime, k = 1 + x.t / C.jumpTime; x.m.visible = k > 0 && u < 1; if (x.m.visible) { x.m.position.copy(c.foes[i].position); x.m.scale.setScalar(c.foes[i].radius * C.flareSize * Math.max(1, c.foes[i].position.distanceTo(ctx.ship.position) / C.flareNear) * (u < 0 ? 0.35 : 0.6 + 0.6 * u)); x.m.material.opacity = u < 0 ? 0.8 * k : (1 - u) * (1 - u); } });
     },
     end: tidy,
   };
