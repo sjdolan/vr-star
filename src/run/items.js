@@ -47,6 +47,8 @@ export const ITEMS = {
 };
 export const ITEM_IDS = Object.keys(ITEMS);
 export const CAT_COL = { SHIELDS: '#4fc8ff', HULL: '#ff9a7a', HANDLING: '#7dff9a', WEAPONS: '#ff6a5a', RHYTHM: '#ff7af0', ECONOMY: '#ffe27a' };
+// what KIND of thing a card offers (trader, rewards, repair dock): one colour each. `other` = hull repair, relic
+export const CARD_COL = { upgrade: '#4fb8ff', rhythm: '#ff6fd0', ship: '#ff9a2e', wingman: '#7dff9a', other: '#d9d4e8' };
 
 export const maxLevel = (id) => (ITEMS[id] && ITEMS[id].max) || CONFIG.run.maxLevel;
 // price of taking item `id` to the next level, in sector `sectorIdx`

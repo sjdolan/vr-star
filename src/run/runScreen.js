@@ -30,7 +30,7 @@ import { nodeById } from './map.js';
 import { volumeText } from './volume.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText, bossHelpText } from './missions.js';
 import { STORY, storyLines, storyCard, factionColour, lineVoice } from './story.js';
-import { ITEMS, ITEM_IDS, CAT_COL, levelName, creditMult, maxLevel } from './items.js';
+import { ITEMS, ITEM_IDS, CAT_COL, CARD_COL, levelName, creditMult, maxLevel } from './items.js';
 import { shipLabel } from './fleet.js';
 import { unlockName } from './patchbay.js';
 import { createHangar } from './hangar.js';
@@ -377,8 +377,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (cur) lines.push(cur);
     return lines;
   }
-  // what a card shows: { cat, col, name, sub, subCol, lines, price, priceCol, dim }
-  const FLEET_COL = '#b59bff';
+  // what a card shows: { cat, col, tint (the whole card takes the colour, not just its strip), name, sub, subCol, lines, price, priceCol, dim }
+  const FLEET_COL = '#b59bff';   // (ships you already own)
+  // an upgrade's colour and the words on its strip: the ones that play with the beat stand apart from the rest
+  const itemKind = (it) => (it.cat === 'RHYTHM' ? { cat: 'RHYTHM UPGRADE', col: CARD_COL.rhythm, tint: true } : { cat: `UPGRADE: ${it.cat}`, col: CARD_COL.upgrade, tint: true });
   const fitted = (s) => { const u = Object.entries(s.items || {}).filter(([id]) => ITEMS[id]); return u.length ? u.map(([id, l]) => `${ITEMS[id].name} ${levelName(l)}`).join(', ') : 'no upgrades'; };
   const condition = (v) => ({ sub: `condition ${Math.round(v * 100)}%`, subCol: v > 0.6 ? '#7dff6b' : v > 0.3 ? '#ffd34a' : '#ff5a4a' });
   const shipCat = (s) => (s.id === run.data.flag ? { cat: 'YOU FLY THIS', col: '#35e0ff' } : { cat: 'YOUR SHIP', col: FLEET_COL });
@@ -404,18 +406,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if (e.type === 'store') { const s = e.own, sure = ask && ask.sure === s.id; return { ...shipCat(s), name: shipLabel(s.ship), sub: s.vault ? 'from storage: goes home anyway' : run.vault.full(s.ship) ? 'storage full: replaces one' : 'goes into storage', subCol: !s.vault && run.vault.full(s.ship) ? '#ffd34a' : '#d8ccff', lines: [fitted(s)], price: sure ? 'SURE? PRESS AGAIN' : s.vault ? (d.over ? 'GOES HOME' : 'JUST RETIRE') : d.over ? 'STORE' : 'STORE + RETIRE', priceCol: sure ? '#ff7a6a' : '#ffe27a', dim: false }; }
     if (e.type === 'unstore') return { cat: 'IN STORAGE', col: FLEET_COL, name: shipLabel(e.own.ship), lines: [fitted(e.own), 'is given up for good'], price: 'REPLACE', priceCol: '#ff7a6a', dim: false };
-    if (e.type === 'mate') { const w = e.mate, full = !e.taken && takers().mates.length >= run.people.startMates; return { cat: 'WINGMAN', col: '#7dff9a', name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: [`${w.runs} run${w.runs === 1 ? '' : 's'} survived`, e.taken ? 'starts the run with you' : full ? `your rank lets you bring ${run.people.startMates}` : 'waits at the Patchbay'], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: full }; }
+    if (e.type === 'mate') { const w = e.mate, full = !e.taken && takers().mates.length >= run.people.startMates; return { cat: 'WINGMAN', col: CARD_COL.wingman, name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: [`${w.runs} run${w.runs === 1 ? '' : 's'} survived`, e.taken ? 'starts the run with you' : full ? `your rank lets you bring ${run.people.startMates}` : 'waits at the Patchbay'], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: full }; }
     if (e.type === 'take') return { cat: 'IN STORAGE', col: e.taken ? '#7dff9a' : FLEET_COL, name: shipLabel(e.own.ship), sub: e.taken ? (e.taken === 1 ? 'comes along: you fly it' : 'comes along') : 'stays safe in storage', subCol: e.taken ? '#7dff9a' : '#9fd8ee', lines: [fitted(e.own)], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: false };
-    if (e.type === 'item' && d.fleet.length > 1) { const it = ITEMS[e.id]; return { cat: it.cat, col: CAT_COL[it.cat], name: it.name, sub: e.overhaul ? `to ${levelName(e.level)}` : `${levelName(e.level)}: for one ship`, subCol: '#d8ccff', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
-    if (e.type === 'item') { const it = ITEMS[e.id], owned = d.items[e.id] || 0; return { cat: it.cat, col: CAT_COL[it.cat], name: it.name, sub: owned ? `${levelName(owned)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: owned ? '#ffd34a' : '#7dff9a', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
-    if (e.type === 'repair') return { cat: 'HULL', col: CAT_COL.HULL, name: e.label, lines: e.lines, plain: true, price: priceOf(), priceCol, dim };
+    if (e.type === 'item' && d.fleet.length > 1) { const it = ITEMS[e.id]; return { ...itemKind(it), name: it.name, sub: e.overhaul ? `to ${levelName(e.level)}` : `${levelName(e.level)}: for one ship`, subCol: '#d8ccff', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
+    if (e.type === 'item') { const it = ITEMS[e.id], owned = d.items[e.id] || 0; return { ...itemKind(it), name: it.name, sub: owned ? `${levelName(owned)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: owned ? '#ffd34a' : '#ffffff', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
+    if (e.type === 'repair') return { cat: 'REPAIR', col: CARD_COL.other, tint: true, name: e.label, lines: e.lines, plain: true, price: priceOf(), priceCol, dim };
     if (e.type === 'ship') {   // (its slot is full: the price can come down by a trade-in, so only grey it out when even that is not enough)
       const slot = run.slotOf(e.ship), inSlot = run.shipsInSlot(slot), poor = mode === 'shop' && e.swap && !e.sold && inSlot.every((s) => e.price - run.tradeIn(s) > d.money);
-      return { cat: 'SHIPYARD', col: FLEET_COL, name: C.label, sub: e.swap && !e.sold ? (slot.max > 1 ? `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}: swap one` : `swap for your ${inSlot.length === 1 ? shipLabel(inSlot[0].ship) : slot.label.toLowerCase()}`) : `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}`, subCol: e.swap && !e.sold ? '#ffd34a' : '#d8ccff',
+      return { cat: 'NEW SHIP', col: CARD_COL.ship, tint: true, name: C.label, sub: e.swap && !e.sold ? (slot.max > 1 ? `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}: swap one` : `swap for your ${inSlot.length === 1 ? shipLabel(inSlot[0].ship) : slot.label.toLowerCase()}`) : `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}`, subCol: e.swap && !e.sold ? '#ffd34a' : '#d8ccff',
         lines: [C.blurb.replace(/^Corvette\. /, 'Corvette: ')], price: priceOf(), priceCol: e.swap && !e.sold ? (poor ? '#ff7a6a' : '#ffe27a') : priceCol, dim: e.swap && !e.sold ? poor : dim };
     }
-    if (e.type === 'relic') { const T = R.fleet.teleporter; return { cat: 'RELIC', col: '#ff7af0', name: T.name, sub: run.reserves().length ? `${run.reserves().length} ship(s) to jump into` : 'you need a 2nd ship too', subCol: '#ffc8f8', lines: [T.blurb], price: priceOf(), priceCol, dim }; }
-    if (e.type === 'pilot') { const w = e.pilot; return { cat: 'PILOT FOR HIRE', col: '#7dff9a', name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: ['joins THE PATCH: flies with you every mission. Shot down = gone for the run'], price: priceOf(), priceCol, dim }; }
+    if (e.type === 'relic') { const T = R.fleet.teleporter; return { cat: 'RELIC', col: CARD_COL.other, tint: true, name: T.name, sub: run.reserves().length ? `${run.reserves().length} ship(s) to jump into` : 'you need a 2nd ship too', subCol: '#ffffff', lines: [T.blurb], price: priceOf(), priceCol, dim }; }
+    if (e.type === 'pilot') { const w = e.pilot; return { cat: 'NEW WINGMAN', col: CARD_COL.wingman, tint: true, name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: ['joins THE PATCH: flies with you every mission. Shot down = gone for the run'], price: priceOf(), priceCol, dim }; }
     if (e.type === 'job') {
       const F = CONFIG.factions[e.fac], st = d.standing[e.fac] || 0, sgn = (v) => (v > 0 ? '+' : '') + Math.round(v * 2) / 2;
       return { cat: F.short, col: factionColour(e.fac), name: `HELP THE ${F.short}`, sub: `standing ${sgn(st)} \u2192 ${sgn(e.after)}`, subCol: '#ffffff',
@@ -447,11 +449,12 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const r = e.rect, on = i === sel;
       if (e.type === 'button') { button(r, e.label, '#7fb6d6', on, 28); return; }
       const c = cardInfo(e), a0 = c.dim ? 0.45 : 1;
-      S.panel(r.x, r.y, r.w, r.h, on ? null : c.col, on ? '#3d2a78' : undefined);
+      S.panel(r.x, r.y, r.w, r.h, on ? null : c.col, c.tint ? S.shade(c.col, on ? 0.34 : 0.2) : on ? '#3d2a78' : undefined);
       if (on) { g.strokeStyle = '#ffe93b'; g.lineWidth = 8; g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8); }
-      g.globalAlpha = a0;
+      g.globalAlpha = c.dim && c.tint ? 0.85 : a0;   // (the strip keeps its colour on a card you cannot afford)
       g.fillStyle = c.col; g.fillRect(r.x + 5, r.y + 5, r.w - 10, 34);
       text(c.cat, r.x + r.w / 2, r.y + 23, S.fit(c.cat, r.w - 24, 19), INK);
+      g.globalAlpha = a0;
       S.title(c.name, r.x + r.w / 2, r.y + 64, 34, '#ffffff', 'center', r.w - 28);
       let y = r.y + 94;
       if (c.sub) { text(c.sub, r.x + r.w / 2, y, S.fit(c.sub, r.w - 20, 18), c.subCol); y += 25; }

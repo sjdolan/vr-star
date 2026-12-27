@@ -5,6 +5,7 @@
 //   const S = createComicMenu(g, W, H);      g = the menu's canvas context
 //   S.page('lobby')                          the background (PAGES below, or a sector owner's name); painted once and kept
 //   S.panel(x, y, w, h, edge, fill)          a dark panel; edge = the colour of the line inside its ink frame
+//   S.shade(color, share)                    a fill for a panel: its dark with a share of a colour in it
 //   S.heading(str, x, y, px, align, maxW, tone)   tone 'gold' | 'pink' | 'green' | 'red' | 'white'
 //   S.title(str, x, y, px, color, align, maxW)     the same lettering, flat, inside a panel; returns its width
 //   S.note(str, x, y, px, align, maxW)       one line on a cream strip, for words that sit on the page itself
@@ -30,6 +31,12 @@ function wash(color) {   // the cream of a button with a little of a colour in i
   return `rgb(${mix(v >> 16, 255)},${mix((v >> 8) & 255, 251)},${mix(v & 255, 232)})`;
 }
 
+// the dark of a panel with a little of a colour in it (share: 0 to 1)
+function shade(color, share) {
+  const at = (c, i) => parseInt(c.slice(i, i + 2), 16);
+  return `rgb(${[1, 3, 5].map((i) => Math.round(at(DARK, i) * (1 - share) + at(color, i) * share)).join(',')})`;
+}
+
 export function createComicMenu(g, W, H) {
   const back = document.createElement('canvas'); back.width = W; back.height = H;
   const b = back.getContext('2d');
@@ -42,7 +49,7 @@ export function createComicMenu(g, W, H) {
   const letters = (s, w, px) => { g.font = `${px}px ${LETTERS}`; const m = g.measureText(s).width; if (m > w) px *= w / m; g.font = `${px}px ${LETTERS}`; return px; };
 
   return {
-    font, rrect, text, fit,
+    font, rrect, text, fit, shade,
     page(name) {
       const P = PAGES[name] || PAGES.lobby;
       if (painted !== P[0] + P[1]) {
