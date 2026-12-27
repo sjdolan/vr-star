@@ -32,6 +32,12 @@ export const CONFIG = {
     outlineMinScale: 0.45,    // ...down to this fraction far away
     outlineDepthPush: 0.004,  // tucks the outline just behind the surface (fraction of distance)
     outlineMinPixels: 6,      // skip outlines on things smaller than this on screen (saves triangles)
+    dots: {                   // printed dots instead of pen lines on ships, wrecks, rocks and debris (never the sky, stars or planets)
+      size: 0.0125,           // spacing of the dots as an angle to the eye (radians)
+      fade: [0.035, 0.08],    // no dots on things smaller than this to the eye (radius / distance), all of them above the second number
+      strength: 1,            // 0 = pen lines, as before
+      cockpit: 0.5,           // ...and inside the cockpit you sit in (0 = pen lines there)
+    },
     bands: [0.12, 0.5],       // cel shading: light levels step at these angles (0 = edge-on to the sun, 1 = facing it)
   },
 
