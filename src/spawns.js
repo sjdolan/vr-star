@@ -23,7 +23,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 export function createSpawns(ctx) {
   const S = CONFIG.spawns;
   const centre = new THREE.Vector3(), up = new THREE.Vector3(), ax1 = new THREE.Vector3(), ax2 = new THREE.Vector3();
-  const v = new THREE.Vector3(), d = new THREE.Vector3(), m4 = new THREE.Matrix4(), ZERO = new THREE.Vector3();
+  const v = new THREE.Vector3(), d = new THREE.Vector3(), m4 = new THREE.Matrix4(), ZERO = new THREE.Vector3(), q = new THREE.Quaternion();
   let slots = new Map();   // ship -> { pos, look } chosen by plan()
 
   const living = (ship) => (ctx.ships || []).filter((s) => s !== ship && !s.dead && !(s.spectator));
@@ -88,9 +88,12 @@ export function createSpawns(ctx) {
         const lane = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1);
         const pos = new THREE.Vector3().copy(anchor).addScaledVector(side, lane * S.formationGap * (big ? 1.6 : 1) * (members.length > 4 ? 1.15 : 1))
           .addScaledVector(inward, -Math.abs(lane) * S.formationStagger);
+        const wing = !!ctx.formation && s !== ctx.player && slots.has(ctx.player);   // (campaign: your fleet starts in its place on your wing)
+        if (wing) { m4.lookAt(ZERO, inward, upA); ctx.formation.placeAt(s, slots.get(ctx.player).pos, q.setFromRotationMatrix(m4), pos); }
+        const apart = wing && ctx.formation.has(s) ? 15 : 70;
         // nudge it until it is clear of rocks and wrecks (small moves only, so the group stays together)
         const base = pos.clone();
-        for (let t = 0; t < 30 && !(clear(pos, big ? 120 : 50) && ![...slots.values()].some((o) => o.pos.distanceToSquared(pos) < 70 * 70)); t++) {
+        for (let t = 0; t < 30 && !(clear(pos, big ? 120 : 50) && ![...slots.values()].some((o) => o.pos.distanceToSquared(pos) < apart * apart)); t++) {
           const r = 30 + t * 12;
           pos.copy(base).addScaledVector(side, rand(-r, r)).addScaledVector(upA, rand(-r, r)).addScaledVector(inward, rand(-r, r) * 0.5);
         }
