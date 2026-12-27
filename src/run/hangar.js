@@ -85,7 +85,7 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
     for (const k of [...Object.keys(R.fleet.ships), c.ship]) numbers(k, scale).forEach((n, i) => { top[i] = Math.max(top[i], n[1]); });   // (a full bar = the best ship you can own)
     let now = base;
     const own = run.data.fleet.find((s) => s.id === c.id);
-    if (own) { ctx.items.apply(own.items); now = numbers(c.ship, scale); ctx.items.restore(); }
+    if (own) { ctx.items.apply(own.items, run.data.relics); now = numbers(c.ship, scale); ctx.items.restore(); }
     return base.map(([label, b, unit], i) => ({ label, unit, base: b, now: now[i][1], full: Math.max(top[i], now[i][1]) }));
   }
   function weapons(ship) {

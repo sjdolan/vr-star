@@ -67,7 +67,7 @@ export function createChatter(ctx) {
   ctx.entities.on('enemyDestroyed', (e) => {
     if (e.byPlayer) { if (Math.random() < C.praiseChance) say('praise', near()); } else if (canTalk(e.killer) && !e.killer.dead && Math.random() < C.killChance) say('kill', e.killer);
   });
-  ctx.entities.on('shipOut', (e) => { if (canTalk(e.ship)) say('down', e.ship); });
+  ctx.entities.on('shipOut', (e) => { if (canTalk(e.ship) && !(ctx.run && ctx.run.mission && ctx.run.mission.limped === e.ship.runTag)) say('down', e.ship); });
 
   // the enemy who is after you, close, and out of your sight
   function onTail() {

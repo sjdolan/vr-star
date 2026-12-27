@@ -1121,7 +1121,7 @@ export const CONFIG = {
       rankOffers: 5,
       ranks: [
         { xp: 0, name: 'MOONLIGHT MIXER', unlocks: [] },
-        { xp: 100, name: 'ONE PLANET WONDER', unlocks: ['ship:kestrel', 'item:syncopation'] },
+        { xp: 100, name: 'ONE PLANET WONDER', unlocks: ['ship:kestrel'] },
         { xp: 300, name: 'ASTEROID BELTER', unlocks: ['wingman:1', 'item:reverb'] },
         { xp: 600, name: 'STARSYSTEM SENSATION', unlocks: ['ship:bassdrop', 'item:encore'] },
         { xp: 1000, name: 'SUPERNOVA SOLOIST', unlocks: ['item:crowdsurfing', 'item:backing'] },
@@ -1185,6 +1185,17 @@ export const CONFIG = {
     },
     // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
     distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2, rival: -1 },   // (rival = the other faction hears of it)
+    // --- Relics (run/relics.js): rare finds that change a rule, one of each per run ---
+    relics: {
+      from: ['elite', 'aceduel', 'strike'], choices: 2,   // a win in one of these missions lets you pick 1 of `choices`
+      skip: 60,                                          // credits for taking neither
+      slingshot: { mult: 3, drift: 1 },                  // the drift must last this many seconds
+      sidestep: { seconds: 0.5, window: 0.1, rest: 4, gap: 0.5 },   // window: seconds either side of the beat; rest: beats before it works again; gap: beats since the last push of the thrusters
+      slipstream: { reach: 45, speed: 0.6, fill: 2.5 },  // reach: metres from the rock's surface; speed: share of top speed you must fly; fill: seconds for a full boost
+      laststand: { hull: 0.1 },                          // what is left of the ship's hull
+      overdrive: { pay: 1.5 },
+      syncopation: { window: 0.8 },                      // every timing window is this much of what it was
+    },
     // --- Phase 6: fleet and allies (run/fleet.js) ---
     //   Ships you own: buy them at traders (shipyard card) or win one after a boss. You fly one (the flagship); the others fly
     //   with you as AI escorts (or stay in the hangar: the HANGAR screen's ESCORTS switch). Any owned ship shot down is LOST.
@@ -1606,7 +1617,7 @@ export const CONFIG = {
       repeat: 0, repeatAt: 0.5, repeatShare: [1, 2],                            // OFFBEAT REPEATER: a shot on beat 4 fires again half a beat later, doing this share of the damage
       sidechain: 0, sidechainRest: [4, 2], sidechainTime: 0.7, sidechainPush: 32,   // SIDECHAIN: a PERFECT hit throws a fighter off course for this many seconds (push in m/s); beats before the same ship can be thrown again
       stabiliser: 0,                                                            // LASER STABILISER: the first miss in each bar does not jam the guns
-      sync: 0, syncShare: [0.6, 1],                                             // SYNCOPATION: after a PERFECT you may also fire on the half beat that follows, doing this share of the damage
+      sync: 0,                                                                  // SYNCOPATION (a relic, run/relics.js): you may fire on the half beats too
       reverb: 0, reverbShare: [1 / 3, 1 / 2],                                   // REVERB: every shot fires again one beat later, doing this share of the damage
       encore: 0, encoreShots: [4, 6],                                           // ENCORE: after a kill this many of your shots count as PERFECT
       backing: 0,                                                               // BACKING VOCALS: how many drones fly round you (CONFIG.backing)

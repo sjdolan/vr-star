@@ -1,6 +1,6 @@
 // Checks the rhythm timing maths. Run with: npm test
 import { missionXp } from '../src/run/career.js';
-import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots, judgeHalf } from '../src/rhythm/judge.js';
+import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots, judgeHalves } from '../src/rhythm/judge.js';
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 import { FACTION_VOICES } from '../src/rhythm/factionVoices.js';
@@ -63,8 +63,7 @@ check('window fits inside half a beat', R.window < spb / 2);
   const x = extraShots(5, 1, t0, spb, { ...T, reverb: 1 });
   check('Reverb: every shot fires again one beat later at a third', x.length === 1 && near(x[0].at, at(6)) && near(x[0].share, 1 / 3));
   check('Reverb repeats a half-beat shot too, and nothing else does', near(extraShots(7.5, 0, t0, spb, { ...T, reverb: 1, burst: 2, repeat: 2 })[0].at, at(8.5)) && extraShots(7.5, 0, t0, spb, { ...T, burst: 2, repeat: 2 }).length === 0);
-  check('Syncopation: the half beat after a PERFECT', judgeHalf(at(4.5), t0, spb, 4, R).grade === 'perfect' && judgeHalf(at(4.7), t0, spb, 4, R).grade !== 'perfect');
-  check('...not without one, not on the beats around it, not later', judgeHalf(at(4.5), t0, spb, null, R) === null && [4, 4.2, 4.8, 5, 5.5].every((b) => judgeHalf(at(b), t0, spb, 4, R) === null));
+  check('Syncopation: the half beats count too, once each', judgeHalves(judgePress, at(4.5), t0, spb, 4, R).grade === 'perfect' && judgeHalves(judgePress, at(4.5), t0, spb, 4, R).k === 4.5 && judgeHalves(judgePress, at(4.5), t0, spb, 4.5, R).grade === 'miss' && judgeHalves(judgePress, at(5), t0, spb, 4.5, R).k === 5 && judgeHalves(judgePress, at(4.25), t0, spb, 4, R).grade === 'miss');
   const m = (perfect, good, fair, misses) => ({ shots: { perfect, good, fair }, misses }), xp = (...a) => missionXp(...a, CONFIG.run.career.xp).total;
   check('XP: a win, a boss, the Core', xp('win', 'patrol', false, m(0, 0, 0, 0)) === 10 && xp('win', 'boss', false, m(0, 0, 0, 0)) === 50 && xp('win', 'boss', true, m(0, 0, 0, 0)) === 150);
   check('XP: up to 10 for timing, also on a lost mission, none for quitting', xp('lose', 'patrol', false, m(40, 0, 0, 0)) === 10 && xp('lose', 'patrol', false, m(20, 0, 0, 20)) === 5 && xp('lose', 'patrol', false, m(1, 0, 0, 0)) === 1 && xp('retreat', 'patrol', false, m(40, 0, 0, 0)) === 0);

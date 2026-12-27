@@ -66,6 +66,7 @@ import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
 import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
+import { createRelics } from './run/relics.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
@@ -349,6 +350,7 @@ const launchScreen = createLaunchScreen({
 });
 // Quest: a laser from the right controller to point and click on the lobby / pause panels.
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
+entities.add(createRelics(ctx));      // campaign: the relics that work while you fly (run/relics.js)
 entities.add(createFormation(ctx));   // campaign: your fleet on your wing until the fight starts (run/formation.js)
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
