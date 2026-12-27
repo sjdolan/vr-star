@@ -466,6 +466,7 @@ renderer.setAnimationLoop(() => {
   if (ctx.player && (ctx.player.dead || ctx.player.critical > 0)) controls.fire = false; // a wrecked ship (or a spectator) cannot shoot
   ctx.bossHail.control(controls, dt);   // (your guns are quiet while a boss hails you)
   if (match.controlsLocked) { controls.pitch = controls.yaw = controls.roll = 0; controls.boost = false; controls.driftToggle = false; controls.thrustX = controls.thrustY = controls.thrustZ = 0; } // a wreck just coasts: no spinning
+  if (ctx.objective.sound.live) ctx.objective.sound.hands(controls);   // SOUNDCHECK: your buttons play sounds, and the ship stands still
   match.update(dt);
   let inMenu = launchScreen.update(dt, inVR);                // true while the launch screen is up
   if (titleScreen.update(dt, inVR)) inMenu = true;           // ...or the title screen

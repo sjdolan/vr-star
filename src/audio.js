@@ -187,6 +187,27 @@ export function createAudio() {
         o.connect(og).connect(master); o.start(s); o.stop(s + len + 0.02);
       }
     },
+    // SOUNDCHECK's three sounds (run/soundcheck.js), now or at an exact moment of the audio clock: 'fire' a sharp zap, 'boost' a deep whoosh, 'target' a bright two-note blip.
+    // All of them start hard, so they sit on the beat.
+    jam(id, at = 0) {
+      if (!ready()) return;
+      const t = Math.max(at, ac.currentTime);
+      const tone = (type, f0, f1, vol, len, from = 0) => {
+        const o = ac.createOscillator(), g = ac.createGain(), s = t + from;
+        o.type = type; o.frequency.setValueAtTime(f0, s); o.frequency.exponentialRampToValueAtTime(f1, s + len);
+        g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.004); g.gain.exponentialRampToValueAtTime(0.001, s + len);
+        o.connect(g).connect(master); o.start(s); o.stop(s + len + 0.02);
+      };
+      if (id === 'fire') { tone('sawtooth', 2400, 160, 0.4, 0.17); tone('square', 1200, 90, 0.18, 0.12); }
+      else if (id === 'target') { tone('triangle', 1319, 1319, 0.6, 0.09); tone('triangle', 1976, 1976, 0.6, 0.2, 0.07); }
+      else {
+        tone('sine', 170, 42, 0.95, 0.36);
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(160, t + 0.4);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + 0.44);
+      }
+    },
     // Rhythm mode: you pressed off the beat. A dull, dry "clunk" (no pew).
     misfire() {
       if (!ready()) return;

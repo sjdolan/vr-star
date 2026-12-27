@@ -1,4 +1,4 @@
-// The events behind an UNKNOWN SIGNAL (src/run/events.js): node scripts/test-events.mjs [rules derelict wreck crate favour]   (needs vite on :5199 and PW_PATH)
+// The events behind an UNKNOWN SIGNAL (src/run/events.js): node scripts/test-events.mjs [rules derelict wreck crate favour sound]   (needs vite on :5199 and PW_PATH)
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.env.SHOTS || '/tmp/shots';
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
@@ -35,7 +35,7 @@ if (on('rules')) {
     }
     return { seen, twice, lonely };
   });
-  ok(!r.twice && !r.lonely && Object.keys(r.seen).length === 3, 'never the same event twice, no favour without a wingman ' + JSON.stringify(r));
+  ok(!r.twice && !r.lonely && Object.keys(r.seen).length === 4, 'never the same event twice, no favour without a wingman ' + JSON.stringify(r));
 }
 if (on('derelict')) {
   await fresh(); await shot('map');
@@ -90,6 +90,44 @@ if (on('favour')) {
     const ex = await ev(() => window.__vrstar.run.fleetExtras().map((e) => e.name)); ok(!ex.includes(n) && ex.length === 1, 'refused: ' + n + ' stays away ' + ex);
     if (gone) { await ev(() => { window.__vrstar.runScreen.show('hangar'); }); await wait(600); await shot('favour-hangar'); await ev(() => window.__vrstar.runScreen.show('map')); await ready('map'); }
     await ev(() => { const c = window.__vrstar, m = c.run.available()[0]; m.kind = 'patrol'; c.run.startMission(m); }); await flying(); const r = await winIt(); d = await D(); ok(d.patch.some((q) => q.name === n && !q.away) === !gone && d.patch.length === (gone ? 1 : 2), (gone ? 'gone for good ' : 'back after one mission ') + JSON.stringify(r.fleet));
+  }
+}
+if (on('sound')) {
+  // the patterns and the score
+  const u = await ev(async () => {
+    const { makePattern, scoreOf } = await import('/src/run/soundcheck.js'), S = window.__vrstar.CONFIG.run.missions.evSound.script; let bad = 0;
+    for (const r of S.rounds) for (let i = 0; i < 300; i++) { const q = makePattern(r), on = q.filter(Boolean); if (q.length !== 4 * (r.bars || 1) || on.length !== r.notes || !q[0] || new Set(on).size !== Math.min(r.sounds, r.notes)) bad++; }
+    return { bad, best: scoreOf(['perfect', 'perfect'], 0, S), stray: scoreOf(['perfect', 'perfect'], 1, S), wrong: scoreOf(['perfect', 'wrong'], 0, S), fair: scoreOf(['fair', 'fair'], 0, S) };
+  });
+  ok(!u.bad && u.best.flawless && u.best.score === 1 && !u.stray.flawless && u.stray.score === 0.75 && u.wrong.score === 0.5 && !u.fair.flawless, 'patterns and score ' + JSON.stringify(u));
+  // a player on real keys' path (the controls object), right on time / 1 in 4 wrong / silent
+  const robot = (how) => ev((how) => {
+    const c = window.__vrstar, S = c.objective.sound, own = S.hands; let hit = new Set(), n = 0; const jam = c.audio.jam; window.__jams = [];
+    c.audio.jam = (id, at) => { if (at) { const q = c.rhythm.clock(); window.__jams.push([(at - q.t0) / q.spb, id]); } jam(id, at); };
+    S.hands = (ctl) => {
+      const st = S.state, q = c.rhythm.clock(); ctl.fire = ctl.boost = ctl.targetNext = false; ctl.throttle = 0.7;
+      if (st && st.rounds && how !== 'silent') { const b = (q.m - q.t0) / q.spb, k = Math.floor(b), R = st.rounds.find((r) => k >= r.answer && k < r.end);
+        if (R && R.pattern[k - R.answer] && !hit.has(k)) { hit.add(k); let id = R.pattern[k - R.answer]; if (how === 'sloppy' && ++n % 4 === 0) id = id === 'fire' ? 'boost' : 'fire'; ctl[id === 'target' ? 'targetNext' : id] = true; } }
+      own(ctl); window.__ctl = [ctl.fire, ctl.boost, ctl.targetNext, ctl.throttle];
+    };
+    window.__undo = () => { S.hands = own; c.audio.jam = jam; };
+  }, how);
+  for (const [how, pics] of [['good', true], ['sloppy', false], ['silent', false]].filter(([h]) => !process.env.HOW || process.env.HOW === h)) {
+    await fresh(); await begin('sound'); const m0 = (await D()).money; await key('Enter'); await said(); if (pics) await shot('sound-page');
+    await robot(how); await key('Enter'); ok(await flying(), how + ': the contest starts');
+    if (pics) {
+      const phase = async (n, f) => { ok(await until(([i, w]) => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(), b = (q.m - q.t0) / q.spb; return s && s.rounds && b > s.rounds[i][w] + 1.1; }, f, 90000), 'reached ' + n); await shot('sound-' + n); };
+      await phase('intro', [0, 'intro']); await phase('listen', [0, 'call']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
+      const x = await ev(() => { const c = window.__vrstar; return { ctl: window.__ctl, speed: c.flight.state.velSpeed, off: Math.max(...window.__jams.map(([b]) => Math.abs(b - Math.round(b)))), n: window.__jams.length }; });
+      ok(!x.ctl.some(Boolean) && Math.abs(x.speed) < 2 && x.off < 0.001 && x.n > 10, 'the ship is parked, nothing fires, the DJ is exactly on the beat ' + JSON.stringify(x));
+    }
+    ok(await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.runScreen.mode === 'result', null, 120000), 'it ends by itself'); await ready('result'); if (pics) await shot('sound-result');
+    await ev(() => window.__undo());
+    const l = await ev(() => ({ last: window.__vrstar.run.last, contest: window.__vrstar.run.contest })), d = await D(), info = JSON.stringify([l.contest, l.last.outcome, l.last.detail, l.last.why, l.last.fleet, d.money - m0, d.pending]);
+    if (how === 'good') ok(l.contest.flawless && d.pending && d.pending.top && d.pending.offers.length === 3 && d.money - m0 === 120, 'flawless: credits and a Mk II ' + info);
+    if (how === 'sloppy') ok(l.last.outcome === 'win' && !d.pending && d.money - m0 === 120, 'a quarter wrong: only the credits ' + info);
+    if (how === 'silent') ok(l.last.outcome === 'fail' && !d.pending && d.money === m0 && d.hull === 1, 'silent: nothing lost ' + info);
+    ok(d.node.done && d.node.kind === 'signal' && !d.event, 'the signal is dealt with');
   }
 }
 ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
