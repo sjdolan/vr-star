@@ -90,6 +90,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
 
   const mkMarker = (col) => new THREE.SpriteMaterial({ map: markerTexture(col), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const allyMarkerMat = mkMarker(CONFIG.ally.hudColor), foeMarkerMat = mkMarker('#ff3a2a');
+  const sideMats = {};
   let markerMat = isAlly ? allyMarkerMat : foeMarkerMat;
   const selectedMat = new THREE.SpriteMaterial({ map: markerTexture('#ffd21a', true), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const marker = new THREE.Sprite(markerMat);
@@ -117,6 +118,13 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     state: 'attack', speed: E.cruiseSpeed,
     get forward() { return fwdOut.set(0, 0, -1).applyQuaternion(root.quaternion); },
     setSelected(on) { f.selected = on; marker.material = on && !isAlly ? selectedMat : markerMat; },
+    // Crossfire (run/crossfire.js): this ship is a friend (true), a foe (false) or neither yet (null: bracket and bolts in `color`).
+    setSide(friendly, color) {
+      isAlly = !!friendly; f.kind = isAlly ? 'ally' : 'foe';
+      markerMat = isAlly ? allyMarkerMat : friendly === null ? (sideMats[color] = sideMats[color] || mkMarker('#' + color.toString(16).padStart(6, '0'))) : foeMarkerMat;
+      f.setSelected(f.selected); lasers.setColor(isAlly ? CONFIG.ally.boltColor : friendly === null ? color : CONFIG.lobby.teamColors[1]);
+      f.sideColor = friendly === null ? '#' + color.toString(16).padStart(6, '0') : null;
+    },
     // extra.source = the ship that fired (so kills can be credited); nothing = a crash.
     hit(damage, point, extra = {}) {
       if (f.dead || f.docked || (ctx.truce && extra.source && extra.source.team !== f.team)) return;
@@ -144,7 +152,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     },
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
-      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
+      f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.sideColor = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
       f.guns = (slot && slot.guns) || 1; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
@@ -386,6 +394,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     return beat === (v % 4);
   }
 
+  const isPlayer = (s) => s === ctx.player || (!!s.remote && !s.remote.ai);
   function chooseTarget(dt) {
     if (ctx.truce) { tgt = null; f.target = null; retarget = 0; return; }   // (a boss is hailing you: nobody fights)
     retarget -= dt;
@@ -411,6 +420,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (FA && FA.swarm && !G) { let n = 0; for (const o of ctx.ships) if (o !== f && o.team === f.team && !o.dead && o.target === s) n++; if (n) score *= Math.pow(FA.swarm, Math.min(n, 3)); }   // Syndicate: gang up
       if (FA && FA.focus && !G && lead && lead.target === s) score *= 0.45;   // Authority: the flight takes its leader's target
       if (s === tgt) score *= AI.stickiness;
+      if (ctx.crowd && s !== tgt && isPlayer(s)) { let n = 0; for (const o of ctx.ships) if (o !== f && !o.dead && o.target === s) n++; if (n >= ctx.crowd) score *= 4; }   // (crossfire: a battle, not a hunt for you)
       if (s.target === f) score *= AI.retaliate;
       if (score < bestScore) { bestScore = score; best = s; }
     }

@@ -261,10 +261,11 @@ export function createRun(ctx) {
       if (node.kind !== 'boss') {   // standing: a win against a faction's ships in its sector shifts how the two "friend or foe" factions see you
         if (node.caller) { const other = node.caller === 'authority' ? 'syndicate' : 'authority'; shiftStanding({ [node.caller]: R.distress.standing, [other]: R.distress.rival }); out.fleet.unshift(`${CONFIG.factions[node.caller].short} standing +${R.distress.standing}, ${CONFIG.factions[other].short} ${R.distress.rival}`); }
         const had = data.standing.syndicate || 0;
-        if (def.foes.length) shiftStanding((R.standing.onWin || {})[sec.faction]);
+        if (result.sided) out.fleet.unshift(choseSide(result.sided, true));   // (crossfire)
+        else if (def.foes.length) shiftStanding((R.standing.onWin || {})[sec.faction]);
         data.sectorWins++;
         if (sec.id === 'syndicate' && data.sectorWins === 1 && !data.flags.offer) { data.flags.offer = true; data.story.push('offer_syndicate'); }   // the Fat Cat calls
-        else if (sec.id === 'syndicate' && had > data.standing.syndicate && rng()() < R.standing.overlook.chance) {   // ...and may call again: a cut of this mission's pay, and he forgets it
+        else if (!result.sided && sec.id === 'syndicate' && had > data.standing.syndicate && rng()() < R.standing.overlook.chance) {   // ...and may call again: a cut of this mission's pay, and he forgets it
           data.overlook = { price: Math.max(1, Math.round((m.money + bonus) * R.standing.overlook.cut)), standing: had - data.standing.syndicate };
           data.story.push('offer_overlook');
         }
@@ -289,6 +290,7 @@ export function createRun(ctx) {
       data.money += m.money;
       data.hullFrac = Math.max(R.minHull, endHull); run.repairFleet(0); out.hullFrac = data.hullFrac;
       if (!out.stays) { node.done = true; data.current = node.id; }
+      if (result.sided) out.fleet.unshift(choseSide(result.sided, false));   // (crossfire)
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       save();
     } else {                                                  // beaten (or a draw): the run is over
@@ -320,6 +322,12 @@ export function createRun(ctx) {
     if (!d || !data.standing) return;
     const S = R.standing;
     for (const [k, v] of Object.entries(d)) data.standing[k] = Math.max(S.min, Math.min(S.max, (data.standing[k] || 0) + v));
+  }
+  // CROSSFIRE: the side you fought for likes you better, won or lost, and the other one does not -> a line for the results
+  function choseSide({ faction, other }, won) {
+    const [up, down] = won ? R.standing.sided.won : R.standing.sided.lost;
+    shiftStanding({ [faction]: up, [other]: down });
+    return `${CONFIG.factions[faction].short} standing +${up}, ${CONFIG.factions[other].short} ${down}`;
   }
   run.shiftStanding = (d) => { shiftStanding(d); save(); };
   // --- Story cards (run/story.js): queued in data.story, shown by the run screen before anything else ---

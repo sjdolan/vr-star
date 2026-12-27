@@ -119,6 +119,12 @@ export function createCoop(ctx, io) {
   const down = (e) => { if (on && !guest && e.enemy !== io.foe()) io.send({ k: 'dead', i: all().indexOf(e.enemy), by: code(e.killer), l: e.enemy.lives, n: seq }); };
   ctx.entities.on('enemyDestroyed', down); ctx.entities.on('allyDestroyed', down);
 
+  // the host: this AI ship is on the field, tell the guest about every bolt it fires
+  function adopt(f) {
+    const i = all().indexOf(f);
+    f.onShot = (o, d, u, dmg, z) => io.send({ k: 'as', i, t: Math.round(io.now()), o: [n1(o.x), n1(o.y), n1(o.z)], d: [n4(d.x), n4(d.y), n4(d.z)], v: [n1(u.x), n1(u.y), n1(u.z)], g: Math.round(dmg * 1000) / 1000, z });
+  }
+
   const api = {
     get on() { return on; },
     code, ship, puppet,
@@ -139,11 +145,9 @@ export function createCoop(ctx, io) {
         io.send({ k: 'sh', i: who ? all().indexOf(who) : code(ctx.player), kind, t: Math.round(io.now()), o: [n1(o.x), n1(o.y), n1(o.z)], d: [n4(d.x), n4(d.y), n4(d.z)], v: [n1(u.x), n1(u.y), n1(u.z)], g: who ? Math.round(dmg * 1000) / 1000 : 0 });
       };
       if (guest) return;
-      for (const f of ai()) {
-        const i = all().indexOf(f);
-        f.onShot = (o, d, u, dmg, z) => io.send({ k: 'as', i, t: Math.round(io.now()), o: [n1(o.x), n1(o.y), n1(o.z)], d: [n4(d.x), n4(d.y), n4(d.z)], v: [n1(u.x), n1(u.y), n1(u.z)], g: Math.round(dmg * 1000) / 1000, z });
-      }
+      for (const f of ai()) adopt(f);
     },
+    adopt,
     end() { on = camp = false; ctx.turretGuns.onShell = null; for (const f of all()) f.onShot = null; },
     // news the moment it lands
     fast(m) { if (on && guest) read(m); },
@@ -183,7 +187,8 @@ export function createCoop(ctx, io) {
       sendT -= dt;
       if (sendT <= 0) { sendT = Math.max(sendT + 1 / N.aiHz, 0); io.sendFast({ k: 'w', m: io.matchId(), n: ++seq, t: Math.round(io.posAt() * 10) / 10, keep: [pick.host, pick.guest], s: ai().filter((f) => !f.dead).map(encode) }); }
       const foes = ai().some((f) => f.team !== p.team && !f.out), ours = camp || !p.out || !io.foe().out || wingmen().length > 0;   // (a campaign is lost when its owner is out: their machine says so)
-      if (over || (foes && ours)) { judge = 0; return; }
+      if (over || (foes && ours) || (ctx.objective && ctx.objective.judges)) {   // (judges: the mission calls its own end, run/crossfire.js)
+        judge = 0; return; }
       judge += dt; if (judge > N.judgeSeconds) io.finish(foes ? 'lose' : 'win');
     },
   };

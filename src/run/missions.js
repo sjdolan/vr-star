@@ -2,7 +2,7 @@
 // missions.js - turns a map node into a lobby the launch screen can fly (the existing skirmish, with a purpose).
 //
 //   missionSpec(kind, ship, sector, row, sectorIdx, standing) -> { kind, key, label, blurb, bonus, map, track, owner, defectors, lobby: { ffa, slots[CONFIG.run.maxShips] } }
-// Slot 0 is you (team 1); allies are team 1, foes team 2. Lives come from CONFIG.run (you get one: death ends the run).
+// Slot 0 is you (team 1); allies are team 1, foes team 2 (crossfire: two fleets, and you between them). Lives come from CONFIG.run (you get one: death ends the run).
 // ---------------------------------------------------------------------------
 import { CONFIG, plainNames, baseClass } from '../config.js';
 
@@ -102,7 +102,7 @@ const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v))
 function growFoes(slots, M, joined, given, level, owner, max, mate) {
   const S = CONFIG.run.scaling, out = { moreFoes: 0, tougher: 0, squadPay: 0 };
   const points = joined.reduce((a, e) => a + (S.weight[e.ship] || 1), 0) - given;
-  if ((M.solo && !mate) || !M.foes.length || (points <= 0 && !M.escorts)) return out;
+  if (M.neutral || (M.solo && !mate) || !M.foes.length || (points <= 0 && !M.escorts)) return out;
   const want = M.solo ? S.duoFoes : M.escorts ? M.escorts[Math.min(joined.length, M.escorts.length - 1)] : Math.round(points * (M.growBy || S.foes)), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
   const when = M.script && (M.script.type === 'rescue' || M.script.derelict) ? waves : [undefined, ...waves];   // (a rescue starts quietly: they come with the hunters)
   while (out.moreFoes < want && slots.length < max) {
@@ -122,6 +122,8 @@ function growFoes(slots, M, joined, given, level, owner, max, mate) {
 //   level  added to the foe level;  minLevel / maxLevel = never a weaker / better pilot than this, however early / late in the run
 //   paint  a faction paint (CONFIG.paints) for a reskinnable ship (the freighter); cargo = what a freighter carries (CONFIG.run.cargo)
 //   role   a job in the mission script ('scavenger', 'rescued', 'boss', ...: run/objectives.js)
+//   side   1 or 2: in a mission with `neutral` (crossfire) the foes are two fleets fighting each other, and you start on neither (team 3)
+//   duo    only there when two players fly the mission
 //   keep   this wingman always flies: your own ships come as well instead of taking its place
 //   mark   a class code for its marker instead of its own (a battleship: 'B1');  name  a call sign (bosses, aces);  faction  whose ship it is (boss lists name their ships directly)
 // Threat budget: the mission's own `scaleBySector` list (if any) gives that share of shields + hull by sector to its ships marked { strike: true }.
@@ -137,17 +139,18 @@ function growFoes(slots, M, joined, given, level, owner, max, mate) {
 export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, standing = null, rnd = Math.random, extras = null, aces = [], mate = null, rest = []) {
   const R = CONFIG.run, key = missionKey(kind, sectorDef), M = missionDef(kind, sectorDef), N = M.maxShips || R.maxShips;
   const owner = (sectorDef && sectorDef.faction) || null;
-  const slots = [{ on: true, ship, team: 1, pilot: 'ace', lives: R.playerLives }];
+  const slots = [{ on: true, ship, team: M.neutral ? 3 : 1, pilot: 'ace', lives: R.playerLives }];
   const bySector = M.scaleBySector ? M.scaleBySector[Math.min(sectorIdx, M.scaleBySector.length - 1)] : 0;
   for (const [s, pilot, lives, o = {}] of M.allies) slots.push({ on: true, ship: s, team: 1, pilot, lives: lives || R.allyLives, hold: o.hold, scale: o.scale || (o.strike ? bySector : 0), paint: o.paint, cargo: o.cargo, role: o.role, name: o.name, mark: o.mark, keep: o.keep });
   const foeLevel = difficultyFor(kind, row, sectorDef);
   const foes = [], comers = [...aces];
   for (const [s0, pilot0, lives, o0 = {}] of M.foes) {
+    if (o0.duo && !mate) continue;
     const ace = o0.ace ? comers.shift() : null, s = ace ? ace.ship : s0, pilot = ace ? ace.pilot : pilot0;
     const o = ace ? { ...o0, faction: null, name: ace.name, level: (o0.level || 0) + ace.level, speed: (o0.speed || 1) * ace.speed, scale: (o0.scale || 1) * ace.scale } : o0;
     const fs = o.faction || (CONFIG.classes.list[s] || {}).faction ? { ship: s, faction: o.faction || null } : factionShip(s, owner);
     const paint = s === 'freighter' && owner ? owner : o.paint;
-    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, guns: o.guns, name: o.name, mark: o.mark, ace: ace ? ace.id : undefined });
+    foes.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: o.side || 2, pilot, lives: lives || R.enemyLives, level: clampLv(Math.min(o.maxLevel || 9, Math.max(foeLevel + (o.level || 0), o.minLevel || 0))), hold: o.hold, speed: o.speed, scale: o.scale || (o.strike ? bySector : 0), paint, cargo: o.cargo, role: o.role, guns: o.guns, name: o.name, mark: o.mark, ace: ace ? ace.id : undefined });
   }
   // --- standing at a boss: fewer escorts, and some of the rest defect to your side (never the Choir) ---
   let defectors = 0, lateDefectors = 0, dropped = 0, helpers = 0;
@@ -175,7 +178,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     for (const e of extras) if (!list.includes(e)) benched.push(e);
     const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && !sl.keep && (sl.ship === 'talon' || sl.ship === 'kestrel');
     for (const e of list) {
-      const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true };
+      const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: slots[0].team, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true };
       const gi = slots.findIndex(generic);
       if (gi > 0) { slots[gi] = slot; joined.push(e); }
       else if (slots.length < N) { slots.splice(1 + joined.length, 0, slot); joined.push(e); }
@@ -219,7 +222,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     alone = { faction: fac, chance: Math.max(R.bossAlone.chance, best ? best.chance : 0) };
   }
   const map = kind === 'boss' && sectorDef && sectorDef.bossMap ? sectorDef.bossMap : sectorDef.map;
-  return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, boss: !!M.boss, map, owner, track: kind === 'boss' && sectorDef ? sectorDef.bossTrack : null, level: foeLevel,
+  return { kind, key, label: M.label, blurb: factionText(M.blurb, owner), bonus: M.bonus, elite: !!M.elite, neutral: !!M.neutral, boss: !!M.boss, map, owner, track: kind === 'boss' && sectorDef ? sectorDef.bossTrack : null, level: foeLevel,
     defectors, lateDefectors, dropped, helpers, help, alone, joined, benched, bench, aces: aces.filter((a) => slots.some((x) => x.ace === a.id)), ...grown,
     script: M.script ? { ...M.script, ...(quiet ? { waves: [{ group: 'first', at: quiet.seconds, from: quiet.from, msg: quiet.msg }, ...M.script.waves] } : {}), sectorIdx, row } : null, roles: M.roles || null, lobby: { ffa: false, slots } };
 }
