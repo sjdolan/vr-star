@@ -1,0 +1,21 @@
+// The jump gate and hyperspace in an emulated Quest 3: node scripts/test-gate-vr.mjs   (needs what test-loading-vr.mjs needs; SHOTS = a folder for pictures)
+import fs from 'fs';
+const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
+const out = process.env.SHOTS || '/tmp/shots';
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), shot = (n) => p.screenshot({ path: `${out}/gate-vr-${n}.png` });
+const until = async (f, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(80); } return false; };
+await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
+await p.goto('http://127.0.0.1:5199/?lobby'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(2500);
+await p.click('#VRButton'); ok(await until(() => window.__vrstar.renderer.xr.isPresenting, 10000), 'in VR'); await wait(1000);
+await ev(() => { const c = window.__vrstar; c.run.abandon(); c.run.newRun(); const d = c.run.data; d.story = []; d.pending = null; d.muster = false; d.place = 'orbit'; c.runScreen.show('map'); c.run.flyMission({ id: 'x1', kind: 'skirmish', row: 1, next: [] }); });
+ok(await until(() => window.__vrstar.hyper.on && window.__vrstar.loading.busy, 8000), 'loading in hyperspace'); await wait(900); await shot('loading');
+ok(await until(() => window.__vrstar.game.state === 'playing' && !window.__vrstar.arrival.active), 'you arrive'); await wait(500);
+await ev(() => window.__vrstar.match.conclude('win')); await wait(3500); ok(await ev(() => window.__vrstar.departure.on), 'the gate is open'); await shot('gate');
+await ev(() => { const c = window.__vrstar; window.__fly = setInterval(() => { if (!c.departure.on) { clearInterval(window.__fly); return; } c.ship.quaternion.setFromRotationMatrix(c.ship.matrix.clone().lookAt(c.ship.position, c.departure.gate.position, c.ship.up)); c.flight.state.speed = 160; }, 10); });
+ok(await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.hyper.on), 'through it: the results, in the tunnel'); await wait(1800); await shot('results');
+ok(!errs.length, 'no errors ' + errs.slice(0, 3).join(' | ').slice(0, 500));
+await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL OK'); process.exit(fails ? 1 : 0);
