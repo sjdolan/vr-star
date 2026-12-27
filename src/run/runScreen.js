@@ -30,6 +30,7 @@ import { volumeText } from './volume.js';
 import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText, bossHelpText } from './missions.js';
 import { STORY, storyLines, storyCard, factionColour, lineVoice } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, CARD_COL, levelName, creditMult, maxLevel } from './items.js';
+import { RELICS } from './relics.js';
 import { shipLabel } from './fleet.js';
 import { unlockName } from './patchbay.js';
 import { createHangar } from './hangar.js';
@@ -156,14 +157,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     // the upgrades you carry
     let tx = 40, ty = 172;
     const owned = Object.entries(d.items || {}).filter(([id]) => ITEMS[id]);   // (those of the ship you fly)
-    if (!owned.length) text(run.reserves().length ? 'no upgrades on the ship you fly (see the HANGAR for the others)' : 'no upgrades yet: win a mission and pick one', 42, 172, 18, '#5f8aa0', 'left', 'normal');
-    for (const [id, l] of owned) {
-      const label = `${ITEMS[id].name} ${levelName(l)}`;
+    const found = run.relics();
+    if (!owned.length && !found.length) text(run.reserves().length ? 'no upgrades on the ship you fly (see the HANGAR for the others)' : 'no upgrades yet: win a mission and pick one', 42, 172, 18, '#5f8aa0', 'left', 'normal');
+    for (const [label, col] of [...found.map((id) => [`RELIC: ${RELICS[id].name}`, '#ffffff']), ...owned.map(([id, l]) => [`${ITEMS[id].name} ${levelName(l)}`, CAT_COL[ITEMS[id].cat]])]) {
       g.font = `bold 16px ${SPEECH}`;
       const w = g.measureText(label).width + 22;
       if (tx + w > W - 40) { tx = 40; ty += 32; }
       g.fillStyle = 'rgba(255,255,255,0.07)'; rrect(tx, ty - 13, w, 26, 13); g.fill();
-      g.strokeStyle = CAT_COL[ITEMS[id].cat]; g.lineWidth = 2; rrect(tx, ty - 13, w, 26, 13); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 2; rrect(tx, ty - 13, w, 26, 13); g.stroke();
       text(label, tx + 11, ty + 1, 16, '#e8f8ff', 'left');
       tx += w + 8;
     }
@@ -215,7 +216,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (hasLevel(n.kind)) { const lv = ctx.difficulty.clamp(difficultyFor(n.kind, n.row, sector()) + ctx.mix.value('campaign', 'skill')); text(`enemy pilots: ${['', 'ROOKIE', 'REGULAR', 'VETERAN', 'EXPERT', 'ACE'][lv] || ''}`, 340, 779, 20, '#9fd8ee', 'left', 'normal'); }
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && M.script.type === 'rings' ? '+ ' + medalPay(M.script) : M.script && M.script.type === 'mine' ? '+ credits for ore' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
-      text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
+      const prize = R.relics.from.includes(n.kind) && run.relicsLeft() > 0;
+      text(prize ? 'WIN = PICK A RELIC, and an upgrade' : 'hull damage carries over  |  win = pick an upgrade', W - 70, 772, prize ? 22 : 20, prize ? '#ffe93b' : '#ffb0a0', 'right', prize ? 'bold' : 'normal');
     } else if (n === CRATE) {
       const c = d.crate, k = c.left;
       S.title('THE SEALED CRATE', 70, 702, 42, KIND_COL.crate);
@@ -335,7 +337,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const itemE = (id, price, extra = {}) => { const c = run.fitChoices(id, !!extra.overhaul); return { type: 'item', id, level: c.length ? Math.min(...c.map((s) => run.nextLevel(id, s))) : 1, price, choices: c.length, ...extra }; };
     if (mode === 'reward') {
       for (const id of p.offers) out.push(id.startsWith('ship:') ? shipE(id.slice(5), 0, { id, free: true }) : itemE(id, 0));
-      out.push({ type: 'button', label: `SKIP  (+${R.skipCredits} credits)` });
+      out.push({ type: 'button', label: `SKIP  (+${run.skipPay(R.skipCredits)} credits)` });
+    } else if (mode === 'relic') {
+      for (const id of p.offers) out.push({ type: 'relic', id, price: 0 });
+      out.push({ type: 'button', label: `NEITHER  (+${run.skipPay(R.relics.skip)} credits)` });
     } else if (mode === 'shop') {
       p.stock.forEach((e, i) => {
         const price = run.stockPrice(e);
@@ -404,7 +409,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const cut = new Set();   // (cards whose words did not all fit: for the tests)
   function cardInfo(e) {
     const d = run.data, broke = e.price > d.money;
-    const priceOf = () => (e.sold ? (e.type === 'repair' && !run.fleetNeedsRepair() ? 'FULL' : 'SOLD') : mode === 'reward' ? (e.free ? 'FREE SHIP' : 'PICK') : e.price === 0 ? 'FREE' : `${e.price} cr`);
+    const priceOf = () => (e.sold ? (e.type === 'repair' && !run.fleetNeedsRepair() ? 'FULL' : 'SOLD') : mode === 'reward' || mode === 'relic' ? (e.free ? 'FREE SHIP' : 'PICK') : e.price === 0 ? 'FREE' : `${e.price} cr`);
     const priceCol = e.sold ? '#9aa8b0' : mode === 'shop' && broke ? '#ff7a6a' : '#ffe27a';
     const dim = e.sold || (mode === 'shop' && broke);
     const C = e.ship && CONFIG.classes.list[e.ship];
@@ -432,6 +437,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       return { cat: 'NEW SHIP', col: CARD_COL.ship, tint: true, name: C.label, sub: e.swap && !e.sold ? (slot.max > 1 ? `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}: swap one` : `swap for your ${inSlot.length === 1 ? shipLabel(inSlot[0].ship) : slot.label.toLowerCase()}`) : `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}`, subCol: e.swap && !e.sold ? '#ffd34a' : '#d8ccff',
         lines: [C.blurb.replace(/^Corvette\. /, 'Corvette: ')], price: priceOf(), priceCol: e.swap && !e.sold ? (poor ? '#ff7a6a' : '#ffe27a') : priceCol, dim: e.swap && !e.sold ? poor : dim };
     }
+    if (e.type === 'relic' && e.id) return { cat: 'RELIC', col: CARD_COL.other, tint: true, name: RELICS[e.id].name, sub: 'yours for the whole run', subCol: '#ffffff', lines: [RELICS[e.id].blurb], price: priceOf(), priceCol, dim };
     if (e.type === 'relic') { const T = R.fleet.teleporter; return { cat: 'RELIC', col: CARD_COL.other, tint: true, name: T.name, sub: run.reserves().length ? `${run.reserves().length} ship(s) to jump into` : 'you need a 2nd ship too', subCol: '#ffffff', lines: [T.blurb], price: priceOf(), priceCol, dim }; }
     if (e.type === 'pilot') { const w = e.pilot; return { cat: 'NEW WINGMAN', col: CARD_COL.wingman, tint: true, name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: ['joins THE PATCH: flies with you every mission. Shot down = gone for the run'], price: priceOf(), priceCol, dim }; }
     if (e.type === 'job') {
@@ -444,10 +450,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function drawCards() {
     const d = run.data, list = entries();
     layout(list);
-    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT', swap: 'SWAP A SHIP', fit: 'WHICH SHIP?', camp: d.over ? 'KEEP A SHIP' : 'END OF THE SECTOR', stored: 'STORAGE IS FULL', muster: 'WHO COMES ALONG?' };
+    const heads = { reward: d.pending && d.pending.from === 'START' ? 'FREE STARTING UPGRADE' : 'CHOOSE AN UPGRADE', relic: 'YOU FOUND A RELIC', shop: 'TRADER', dock: 'REPAIR DOCK', contact: 'FACTION CONTACT', swap: 'SWAP A SHIP', fit: 'WHICH SHIP?', camp: d.over ? 'KEEP A SHIP' : 'END OF THE SECTOR', stored: 'STORAGE IS FULL', muster: 'WHO COMES ALONG?' };
     const pm = run.standingPrice(), own = sector().faction;
     const subs = {
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
+      relic: `${d.pending && d.pending.from}: a hard mission gives a rare find. It works in every ship you fly. Then you pick your upgrade`,
       shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}${run.rules.price > 1 ? `   |   VOLUME ${run.volume}: prices +${Math.round((run.rules.price - 1) * 100)}%` : ''}`,
       fit: mode === 'fit' && `${ITEMS[ask.id].name}: pick the ship that gets it. It stays on that ship`,
       camp: d.over ? 'your run is complete: store ONE of the ships you gained, with its upgrades, for later runs' : 'carry on, or retire: the run ends and ONE ship you gained goes into storage for later runs, with its upgrades',
@@ -457,7 +464,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',
       contact: 'two factions want a job done. Helping one costs standing with the other (or decline)',
     };
-    S.page({ shop: 'shop', dock: 'dock', reward: 'reward', fit: 'reward' }[mode] || 'contact');
+    S.page({ shop: 'shop', dock: 'dock', reward: 'reward', relic: 'reward', fit: 'reward' }[mode] || 'contact');
     const rich = !['dock', 'contact', 'camp', 'stored', 'muster'].includes(mode);
     S.heading(heads[mode], rich ? 44 : W / 2, 66, 84, rich ? 'left' : 'center', rich ? 760 : W - 100); S.note(subs[mode], W / 2, 134, 22);
     if (rich) S.heading(`${Math.round(d.money)} CREDITS`, W - 44, 62, 46, 'right', 380, 'white');
@@ -486,7 +493,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // --- Ship overview: the stats (base -> now, with your upgrades) and every upgrade you could carry ---
   // (the one picked in the hangar; a loaner or wingman has no upgrades of its own: then the ship you fly)
   const viewed = () => run.data.fleet.find((s) => s.id === hangar.picked) || run.flagship();
-  function readStats() {
+  function readStats(withRelics = false) {
     const d = ctx.player.defenses, C = CONFIG.classes.list[viewed().ship] || {};
     const m = (o, k) => (o && o[k]) || 1;
     return [
@@ -502,14 +509,14 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       ['Beat window (+/-)', CONFIG.rhythm.window * 1000, ' ms', 0],
       ['PERFECT window (+/-)', CONFIG.rhythm.perfect * 1000, ' ms', 0],
       ['Repair per kill (hull)', CONFIG.duel.killRepair.hull, '', 0],
-      ['Credit bonus', creditMult(viewed().items) * 100 - 100, ' %', 0],
+      ['Credit bonus', creditMult(viewed().items) * (withRelics ? run.payMult() : 1) * 100 - 100, ' %', 0],
     ];
   }
   function shipStats() {
     ctx.items.restore();
     const base = readStats();
-    ctx.items.apply(viewed().items);
-    const now = readStats();
+    ctx.items.apply(viewed().items, run.data.relics);
+    const now = readStats(true);
     ctx.items.restore();
     return base.map((b, i) => ({ label: b[0], unit: b[2], dp: b[3], base: b[1], now: now[i][1] }));
   }
@@ -525,8 +532,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     S.panel(40, 150, 600, 680, '#35e0ff');
     text('base  \u2192  now', 70 + S.title('STATS', 70, 182, 34, '#35e0ff') + 18, 183, 19, '#bcd6ea', 'left', 'normal');
     const fmt = (v, dp) => (dp ? v.toFixed(dp) : String(Math.round(v)));
+    const found = run.relics(), gap = found.length ? 34 : 44;   // (relics: a list under the stats)
+    if (found.length) S.title('RELICS', 70, 690, 28, '#ffffff');
+    found.forEach((id, i) => text(`${RELICS[id].name}: ${RELICS[id].blurb}`, 70, 718 + i * 19, 15, '#cfe8ff', 'left', 'normal', 550));
     shipStats().forEach((s, i) => {
-      const y = 232 + i * 44, up = Math.abs(s.now - s.base) > 1e-6, better = s.label === 'Recharge starts after' ? s.now < s.base : s.now > s.base;
+      const y = 232 + i * gap, up = Math.abs(s.now - s.base) > 1e-6, better = s.label === 'Recharge starts after' ? s.now < s.base : s.now > s.base;
       text(s.label, 70, y, 22, '#d6ecfa', 'left', 'normal');
       text(fmt(s.base, s.dp) + s.unit, 400, y, 22, '#8aa8b8', 'right', 'normal');
       text(up ? '\u2192' : '', 425, y, 22, '#7dff9a');
@@ -664,7 +674,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function openHangar() { hangarFrom = mode === 'cover' ? cover : null; tick(); show('hangar'); }
   function leaveHangar() { const c = hangarFrom; hangarFrom = null; if (c) openCover(c.n, c.from); else { tick(); show('map'); } }
   const hangar = createHangar({ ctx, run, ui: { g, W, S, text, button, rrect, wrap, inR }, act: (what) => { if (what === 'upgrades') show('ship'); else leaveHangar(); }, backLabel: () => (hangarFrom ? 'BACK TO MISSION' : 'BACK TO MAP') });
-  const cardMode = () => ['reward', 'shop', 'dock', 'contact', 'swap', 'fit', 'camp', 'stored', 'muster'].includes(mode);
+  const cardMode = () => ['reward', 'relic', 'shop', 'dock', 'contact', 'swap', 'fit', 'camp', 'stored', 'muster'].includes(mode);
   const hintGo = { x: 640, y: 540, w: 330, h: 84 }, hintLater = { x: 310, y: 540, w: 290, h: 84 };
   function drawHint() {
     g.fillStyle = 'rgba(10,6,24,0.62)'; g.fillRect(0, 0, W, H);
@@ -739,6 +749,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if (e.type === 'ship' && e.swap && !e.sold) { openAsk('swap', e, true); return; }
     if (e.type === 'item' && !e.sold && run.data.fleet.length > 1) { openAsk('fit', e); return; }
+    if (mode === 'relic') { if (run.takeRelic(e.type === 'button' ? null : e.id)) { tick(); showNext(); } return; }
     if (mode === 'reward') { run.takeReward(e.type === 'button' ? null : e.id);   // (an upgrade or a boss's free ship; the button = skip)
       tick(); showNext(); return; }
     if (mode === 'shop') {

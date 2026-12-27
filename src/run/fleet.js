@@ -7,7 +7,7 @@
 //             items = the upgrades fitted to that ship ({ id: level }). data.items is a shortcut to those of the ship you fly (not saved twice).
 //             rest = true: it waits in reserve. So do wingmen and loaners with `rest`; everybody else is your SQUAD and flies with you
 //             (CONFIG.run.fleet.squad at most, you included). When a mission costs you squad members, reserves take their places.
-//     relics  { teleporter: true }   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
+//     relics  { teleporter: true, ... }  (the rest: run/relics.js)   the TELEPORTER: when your ship dies you jump into one of your other ships that is flying with you
 //     patch   [{ id, name, ship, pilot, roster }]   permanent wingmen (one life: shot down = gone for the run; between runs: run/people.js)
 //     loans   [{ id, faction, ship, name, left }]   faction fighters lent for `left` more combat missions
 //   Places: four fighters, one corvette and one destroyer (CONFIG.run.fleet.slots). When a slot is full, a new ship replaces one in it.
@@ -45,6 +45,7 @@ export function createFleet(ctx, run) {
     delete d.escorts;
     d.relics = d.relics || {}; d.patch = d.patch || []; d.loans = d.loans || []; d.nextId = d.nextId || 10;
     d.ship = run.flagship(d).ship;
+    if (d.fleet.some((s) => (s.items || {}).syncopation)) d.relics.syncopation = true;   // (a run from when it was an upgrade: now it is a relic)
     for (const s of d.fleet) s.items = cleanItems(s.items);
     const old = Object.getOwnPropertyDescriptor(d, 'items');   // (an older save had one set of upgrades, for the ship you fly)
     if (old && old.enumerable) { if (!Object.keys(run.flagship(d).items).length) run.flagship(d).items = cleanItems(old.value); delete d.items; }
@@ -223,7 +224,7 @@ export function createFleet(ctx, run) {
     m.flag = c.s.id;
     if (ctx.items) ctx.items.restore();             // (your old ship's upgrades come off, the new class goes on, then that ship's own upgrades)
     ctx.classes.apply(c.s.ship);
-    if (ctx.items) ctx.items.apply(c.s.items);
+    if (ctx.items) ctx.items.apply(c.s.items, D().relics);
     return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull, from: c.f };
   }
 
@@ -262,6 +263,11 @@ export function createFleet(ctx, run) {
     for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.waiting.has('ship:' + s.id) && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
     const old = d.flag;
     if (m.flag !== old) { const L = label(run.flagship({ ...d, flag: m.flag }).ship); news.push(m.adrift ? `your ${L} brought you home: it is now your ship (the HANGAR lets you pick another)` : m.jumped ? `TELEPORTED into your ${L}: it is now your ship` : `your ${L} picked you up: it is now your ship`); d.flag = m.flag; }
+    if (m.limped) {   // LAST STAND: the first of yours shot down came home after all
+      const e = others(d).find((x) => run.tagOf(x) === m.limped) || d.fleet.find((x) => 'ship:' + x.id === m.limped);
+      m.lost.delete(m.limped);
+      if (e) { if (d.fleet.includes(e)) e.hull = R.relics.laststand.hull; news.push(`LAST STAND: ${e.name || 'your ' + label(e.ship)} limped home`); }
+    }
     for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${label(s.ship)} was destroyed: LOST`); }
     for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); run.people.shotDown(w); news.push(`${w.name} was shot down: gone for this run`); }
     for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }

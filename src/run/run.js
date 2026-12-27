@@ -34,6 +34,7 @@ import { readSave } from './saves.js';
 import { makeCall } from './distress.js';
 import { createEvents } from './events.js';
 import { singleData } from './single.js';
+import { addRelics } from './relics.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
 // How to bring an older save up to date: MIGRATE[2] = (d) => { ...; d.v = 3; }. Raising VERSION without a step here ends the run a player has in progress.
@@ -61,6 +62,7 @@ export function createRun(ctx) {
   };
   ctx.run = run;
   createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
+  addRelics(run);          // rare finds (run/relics.js)
   run.vault = createVault(run);   // ships kept between runs
   run.career = createCareer();    // XP, ranks and the free starting ship
   run.people = createPeople(ctx, run);   // wingmen, rival aces and factions who remember you
@@ -118,6 +120,7 @@ export function createRun(ctx) {
     if (!d) { run.newRun(); return; }
     data = d; run.last = null;
     data.pending = data.pending || null; data.rs = data.rs || 1;   // (saves from the first build have none of these)
+    for (let q = data.pending; q; q = q.next) if (q.type !== 'relic') for (const k of ['offers', 'stock']) if (q[k]) q[k] = q[k].filter((e) => (e.id || e) !== 'syncopation');   // (it was an upgrade once, now a relic)
     data.standing = data.standing || { authority: 0, syndicate: 0 }; data.story = data.story || []; data.flags = data.flags || {}; data.sectorWins = data.sectorWins || 0;
     run.initFleet(data);   // (a save from before phase 6: the ship you fly becomes your fleet of one)
   };
@@ -140,7 +143,7 @@ export function createRun(ctx) {
   function pay(amount, items = null) {   // items: of the ship the second player flies, for what they earn
     if (!mission || amount <= 0) return;
     const me = data.fleet.find((s) => s.id === mission.flag) || run.flagship();   // (the ship you are in now: its Salvage Rig counts)
-    amount *= creditMult(items || me.items);
+    amount *= creditMult(items || me.items) * run.payMult();
     mission.money += amount;
     ctx.entities.emit('runMoney', { amount, total: data.money + mission.money });
   }
@@ -207,7 +210,7 @@ export function createRun(ctx) {
     run.inMission = true;
     mission.spec = spec;
     ctx.fighters.ensure(mission.spec.lobby.slots.length - 1);
-    ctx.launchMission({ ...spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items });
+    ctx.launchMission({ ...spec, hullFrac: data.hullFrac, endOnPlayerOut: true, items: data.items, relics: data.relics });
     run.fleetBegin(mission); run.people.missionStart(mission.spec.aces); run.codex.missionStart();
     ctx.entities.emit('runMoney', { amount: 0, total: Math.round(data.money) });
   }
@@ -247,11 +250,11 @@ export function createRun(ctx) {
       if (!out.stays) { node.done = true; data.current = node.id; }
       save();
     } else if (result.outcome === 'win') {
-      const bonus = def.bonus + (m.spec.squadPay || 0);   // (more for the enemies your squad drew: missions.js growFoes)
+      const bonus = Math.round((def.bonus + (m.spec.squadPay || 0)) * run.payMult());   // (more for the enemies your squad drew: missions.js growFoes)
       out.outcome = 'win'; out.bonus = bonus; out.detail = result.detail || '';   // (a mission script's pay breakdown, run/objectives.js)
       data.money += m.money + bonus;
       const before = endHull;
-      data.hullFrac = before; run.repairFleet(run.rules.noRepair ? 0 : R.repairAfterWin);   // (every ship you own gets the repair)
+      data.hullFrac = before; run.repairFleet(run.rules.noRepair || run.hasRelic('overdrive') ? 0 : R.repairAfterWin);   // (every ship you own gets the repair)
       out.repaired = data.hullFrac - before; out.hullFrac = data.hullFrac;
       node.done = true; data.current = node.id;
       const s = data.stats; s.missions++; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money + bonus;
@@ -275,6 +278,10 @@ export function createRun(ctx) {
       if (!out.victory) {
         data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
         if (node.kind === 'boss' && R.fleet.bossShip) { const ks = shuffled(run.shipsForSale().filter((k) => R.fleet.bossShips.includes(k))); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship (no room for it? you may swap one of yours)
+      }
+      if (!out.victory && R.relics.from.includes(kind)) {   // a hard one: first a relic (pick 1 of 2), then the upgrade
+        const offers = run.rollRelics(rng(), R.relics.choices);
+        if (offers.length) data.pending = { type: 'relic', offers, from: def.label, next: data.pending };
       }
       if (out.victory) out.fleet.push(...finishRun(true)); else save();
     } else if (result.outcome === 'fail') {                  // a cargo mission failed but you got away: no bonus or reward, the run goes on
@@ -382,9 +389,17 @@ export function createRun(ctx) {
   run.takeReward = (id, shipId = null) => {
     if (!data.pending || data.pending.type !== 'reward') return false;
     if (id && id.startsWith('ship:') && data.pending.offers.includes(id)) { if (!run.addShip(id.slice(5), shipId)) return false; }
-    else if (id && data.pending.offers.includes(id)) { const s = target(id, shipId); if (!s) return false; give(id, s); } else data.money += R.skipCredits;
+    else if (id && data.pending.offers.includes(id)) { const s = target(id, shipId); if (!s) return false; give(id, s); } else data.money += run.skipPay(R.skipCredits);
     clearPending(); return true;
   };
+  // a relic after a hard mission: take one, or neither (null) for a few credits. Whatever was waiting behind it (the upgrade) comes next.
+  run.takeRelic = (id) => {
+    const p = data.pending;
+    if (!p || p.type !== 'relic' || (id && (!p.offers.includes(id) || !run.giveRelic(id)))) return false;
+    if (!id) data.money += run.skipPay(R.relics.skip);
+    data.pending = p.next || null; nextOwed(); save(); return true;
+  };
+  run.skipPay = (v) => Math.round(v * run.payMult());
   // choosing a non-combat node: its screen opens (saved, so a reload comes back to it)
   // (the message first; you are not there until you answer it or fly on)
   function hearCall(node) {
@@ -427,7 +442,7 @@ export function createRun(ctx) {
   };
   run.dockRepair = () => { const p = data.pending; if (!p || p.type !== 'dock' || p.used) return false; run.repairFleet(R.dockRepairShare); clearPending(); return true; };
   run.dockUpgrade = (id, shipId = null) => { const p = data.pending, s = p && p.type === 'dock' && !p.used ? target(id, shipId, true) : null; if (!s) return false; give(id, s); clearPending(); return true; };
-  run.leave = () => { if (data && data.pending && data.pending.type !== 'reward') clearPending(); };
+  run.leave = () => { if (data && data.pending && !['reward', 'relic'].includes(data.pending.type)) clearPending(); };
   run.upgradableOwned = () => ITEM_IDS.filter((id) => run.fitChoices(id, true).length);
 
   // --- The end of a sector: carry on, or retire and put one ship into storage for later runs (run/vault.js) ---

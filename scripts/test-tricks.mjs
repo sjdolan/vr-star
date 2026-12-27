@@ -77,10 +77,6 @@ for (const [mk, rest] of [[1, 4], [2, 2]]) {
 }
 ok(r.tr.sidechain === 2 && Object.entries(r.after).every(([k, v]) => !['burst', 'repeat', 'sidechain', 'stabiliser'].includes(k) || v === 0), 'the upgrades come off after the mission');
 // --- the ones that come with your rank ---
-const halves = (l) => l.filter((s) => Math.abs(s.beat % 1 - 0.5) < 0.1).length, syncPress = (k) => (k % 2 ? -0.5 : 0.02);
-r = await fly({ syncopation: 1 }, 3, syncPress);
-ok(halves(r.shots) >= 5 && r.misses.length === 0, `Syncopation: the half beat after a PERFECT fires (${halves(r.shots)} times): ` + round(r.shots).join(' '));
-r = await fly({}, 3, syncPress); ok(halves(r.shots) === 0 && r.misses.length > 0, 'without it that is a miss');
 r = await fly({ reverb: 1 }, 3, (k) => (k === 0 ? 0.02 : null));
 ok(r.shots.length === 6 && round(r.shots).join() === '0,1,4,5,8,9', 'Reverb: one shot on beat 1 fires again on beat 2: ' + round(r.shots).join(' '));
 r = await fly({ reverb: 1 }, 3, every); ok(r.shots.length >= 22, `Reverb: no shot is lost when you also fire on every beat (${r.shots.length} in 3 bars)`);

@@ -15,6 +15,7 @@ import { CONFIG } from '../config.js';
 import { missionDef } from './missions.js';
 import { placeFor } from './places.js';
 import { ITEM_IDS, fits, maxLevel } from './items.js';
+import { RELIC_IDS } from './relics.js';
 import { readSave, writeSave } from './saves.js';
 
 const R = CONFIG.run, KEY = 'vrstar.single';
@@ -27,7 +28,7 @@ const TYPICAL = ['shieldcap', 'armour', 'heavycells', 'nozzles'];   // about wha
 export const UPGRADES = [
   { label: 'NONE', items: () => ({}) },
   { label: 'TYPICAL', items: () => Object.fromEntries(TYPICAL.map((id) => [id, 1])) },
-  { label: 'EVERYTHING', items: (ship) => Object.fromEntries(ITEM_IDS.filter((id) => id !== 'glasscannon' && fits(id, ship)).map((id) => [id, maxLevel(id)])) },   // (the glass cannon costs you half your shields)
+  { label: 'EVERYTHING', items: (ship) => Object.fromEntries(ITEM_IDS.filter((id) => id !== 'glasscannon' && fits(id, ship)).map((id) => [id, maxLevel(id)])), relics: Object.fromEntries(RELIC_IDS.map((id) => [id, true])) },   // (the glass cannon costs you half your shields)
 ];
 
 // The first row of the sector's map that can hold this mission (it sets the enemy pilots' level), or the middle one if none does
@@ -59,7 +60,7 @@ export function singleData(setup) {
   const node = { id: 'single', kind: s.kind, row: rowFor(s.kind, s.sector), col: 0, next: [] };
   if (s.kind === 'sosShip') node.caller = ['authority', 'syndicate'].find((f) => f !== sec.faction);   // (whoever calls is not the sector's owner)
   const fleet = s.fleet.filter(Boolean).map((ship, i) => ({ id: `f${i + 1}`, ship, hull: 1, items: UPGRADES[s.upgrades].items(ship) }));
-  return { node, data: { trial: true, place: s.place, seed, rs: 1, sectorIdx: s.sector, sector: { rows: [[node]] }, current: null, ship: fleet[0].ship, fleet, flag: 'f1', money: 0, hullFrac: 1, over: false, pending: null,
+  return { node, data: { trial: true, place: s.place, seed, rs: 1, sectorIdx: s.sector, sector: { rows: [[node]] }, current: null, ship: fleet[0].ship, fleet, flag: 'f1', money: 0, hullFrac: 1, over: false, pending: null, relics: UPGRADES[s.upgrades].relics || {},
     volume: R.volume.base, standing: { authority: 0, syndicate: 0 }, acesOut: [], story: [], flags: {}, sectorWins: 0, stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } } };
 }
 export const fliesAlone = (setup) => !!missionDef(setup.kind, R.sectors[setup.sector]).solo;

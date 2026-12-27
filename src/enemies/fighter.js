@@ -288,13 +288,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     f.setSelected(false);
     root.visible = false;
     respawnIn = CONFIG.duel.enemyRespawnDelay;
+    const limped = !!(ctx.run && ctx.run.limpHome(f));   // (the Last Stand relic: it gets away, no big bang)
     if (ctx.match) ctx.match.shipDown(f);       // one life lost (out of lives = it does not come back)
-    ctx.explosions.spawn(root.position, 1.8 * (E.boomScale || 1));
+    ctx.explosions.spawn(root.position, (limped ? 0.5 : 1.8) * (E.boomScale || 1));
     if (turretSys) turretSys.reset();
     // Credit: you get the kill if your shot did it (or it simply crashed). Only your kills repair your ship.
     const byPlayer = killer === ctx.player || (!killer && !isAlly);
     if (byPlayer && ctx.player && !ctx.player.dead) ctx.player.defenses.repair(CONFIG.duel.killRepair);
-    ctx.entities.emit(isAlly ? 'allyDestroyed' : 'enemyDestroyed', { enemy: f, killer, byPlayer, distance: root.position.distanceTo(ctx.ship.position) });
+    ctx.entities.emit(isAlly ? 'allyDestroyed' : 'enemyDestroyed', { enemy: f, killer, byPlayer, limped, distance: root.position.distanceTo(ctx.ship.position) });
   }
   // After the player respawns, the fight restarts with a fresh enemy.
   ctx.entities.on('matchStart', () => { if (f.active && !possess) spawn(false, true); });
