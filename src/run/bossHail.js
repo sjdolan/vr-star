@@ -121,18 +121,24 @@ export function createBossHail(ctx, { scene, clearSpot }) {
   }
 
   // ---------------- where they arrive ----------------
-  // Nearer than a fleet starts, on the line to where they would have been or a little off it: somewhere clear that you can see from your seat.
-  // The escort keeps its places round the boss.
+  // Chosen as they jump: in front of you, whichever way you have turned since (never steeply up or down), somewhere clear that you can see from
+  // your seat. The escort keeps its places round the boss. No such place: where the mission had put them.
   function place() {
-    const P = ctx.ship.position, b = cur.bosses[0].position, dir = b.clone().sub(P), far = dir.length(), v = new THREE.Vector3(), at = new THREE.Vector3(), shift = new THREE.Vector3(); dir.normalize();
-    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(ctx.ship.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(ctx.ship.quaternion);
+    const P = ctx.ship.position, b = cur.bosses[0].position.clone(), v = new THREE.Vector3(), at = new THREE.Vector3(), q = new THREE.Quaternion();
+    const was = b.clone().sub(P).setY(0).normalize(), dir = v.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone(), flat = dir.clone().setY(0);
+    if (flat.lengthSq() < 0.05) flat.copy(was); flat.normalize(); dir.y = Math.max(-0.2, Math.min(0.2, dir.y)); dir.copy(flat).setY(dir.y).normalize();
+    const side = new THREE.Vector3(-flat.z, 0, flat.x), up = new THREE.Vector3(0, 1, 0);
+    const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(flat.x, flat.z) - Math.atan2(was.x, was.z));   // (the whole group, to face you from there)
+    const spots = cur.foes.map((f) => f.position.clone().sub(b).applyQuaternion(turn));
     for (let k = 0; k < 60; k++) {
-      const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4, d = Math.min(far, C.arriveAt * (1 + 0.1 * (k % 4)));
-      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(d).add(P); shift.copy(at).sub(b);
+      const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4;
+      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 + 0.1 * (k % 4))).add(P);
       if (ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
-      if (cur.foes.every((f) => clearSpot(v.copy(f.position).add(shift), cur.bosses.includes(f) ? 150 : 40))) { for (const f of cur.foes) f.position.add(shift); break; }
+      if (!spots.every((s, i) => clearSpot(v.copy(at).add(s), cur.bosses.includes(cur.foes[i]) ? 150 : 40))) continue;
+      cur.foes.forEach((f, i) => { f.position.copy(at).add(spots[i]); f.quaternion.premultiply(turn); });
+      break;
     }
-    const q = new THREE.Quaternion().setFromAxisAngle(v.set(0, 1, 0), C.crossDeg * DEG * (Math.random() < 0.5 ? -1 : 1));   // (across your view: about their own up)
+    q.setFromAxisAngle(up, C.crossDeg * DEG * (Math.random() < 0.5 ? -1 : 1));   // (across your view: about their own up)
     for (const f of cur.foes) f.quaternion.multiply(q);
   }
 
@@ -182,13 +188,14 @@ export function createBossHail(ctx, { scene, clearSpot }) {
       if (!C.on || AT_ONCE || !bosses.length || !card || !card.hail) return false;
       const foes = [...bosses, ...ctx.ships.filter((s) => s !== ctx.player && s.team !== ctx.player.team && !s.out && !bosses.includes(s))];
       cur = { phase: 'wait', t: 0, bosses, foes, card, lines: storyLines(id, ctx.run.data).slice(0, 2), done, textures: [], slamT: [9, 9, 9], flashT: 9, talked: false };
-      place(); for (const f of foes) f.stayAway();
+      for (const f of foes) f.stayAway();
       ctx.truce = true;
       return true;
     },
     steps,
     control(controls, dt) {
       const fire = !!controls.fire;
+      controls.slow = cur && cur.phase !== 'wait' ? C.slowTo : null;   // (your ship eases off while they talk, or you would be on top of them by the time the fight begins)
       if (letGo) { if (fire) controls.fire = false; else letGo = false; }
       if (!cur || !cur.talked) return;
       held = fire ? held + dt : 0; controls.fire = false;
@@ -204,7 +211,7 @@ export function createBossHail(ctx, { scene, clearSpot }) {
       if (c.phase === 'wait' && ctx.arrival && ctx.arrival.active) return;   // (you are still coming out of hyperspace yourself)
       c.t += dt; const t = c.t;
       switch (c.phase) {
-        case 'wait': if (t >= C.wait) { go('jump'); c.next = 0; } break;
+        case 'wait': if (t >= C.wait) { place(); go('jump'); c.next = 0; } break;
         case 'jump':
           for (; c.next < c.foes.length && t >= (c.next ? C.escortDelay + (c.next - 1) * C.escortGap : 0); c.next++) {
             const f = c.foes[c.next]; f.jumpIn(C.jumpTime, C.jumpFrom); c.flares[c.next].t = -C.jumpTime; ctx.entities.emit('bossJump', { boss: c.next === 0, position: f.position });

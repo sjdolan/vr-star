@@ -1354,6 +1354,7 @@ export const CONFIG = {
       cardHold: 2.0, flash: 0.45,    // how long the finished comic panel stays; how strong its short white flash is (three in some 4 s: no strobe)
       shipSize: 0.6, shipFlat: 0.3, shipGlow: 0.3,   // their ship on the screen: share of its width, how deep it is (1 = as built), and how much it is lit from within
       skipHold: 0.8,                 // hold FIRE this long to skip the rest
+      slowTo: 0.05,                  // your engine is held to this much throttle from their jump until the fight, so that it begins at a distance
     },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
