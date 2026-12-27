@@ -399,15 +399,15 @@ export const CONFIG = {
     hold: 1, holdDying: 0.5,  // Xbox LB + RB, or Backspace: held this long (s)
     warnHull: 0.3,            // the handle glows below this much hull
     oxygen: 90, lowAir: 20,   // seconds of air; it turns red and ticks below lowAir
-    // Out: a short flash as the charge under your seat goes off, then your ship fires its jets, drops away below you and blows up there.
+    // Out: a short flash as the charge under your seat goes off, then your ship sinks away below you, boosts ahead and blows up in front of you.
     flashSeconds: 0.09, clearSeconds: 0.55, flashColor: 0xffb060, flashAlpha: 0.96,   // (the flash hides the stop: no slowing down to feel in VR)
     drop: {
-      kick: 5, accel: 11,       // how fast (m/s) the ship leaves, and how hard its jets push it (m/s2)
-      ahead: 0.75,              // it also moves ahead, this much of the way down, so that you see it past your own knees
-      seconds: 2.7,             // it blows up after this long...
-      bigScale: 0.035, bigSeconds: 0.035,   // ...a big ship pushes harder and takes longer: + this x (its radius - 5)
+      kick: 5, accel: 3,        // how fast (m/s) the ship leaves, and how hard its jets push it down (m/s2)
+      boostAfter: 0.7, boost: 28,   // then its engines light: after this long (s), and how hard they push it ahead (m/s2)
+      seconds: 3,               // it blows up after this long: ahead of you and a little below, where you are looking anyway
+      bigScale: 0.035, bigSeconds: 0.035,   // ...a big ship goes further and takes longer (its engines light later too): + this x (its radius - 5)
       after: 1.3,               // you watch the explosion this long before the choices appear
-      room: 28,                 // it needs this much free space (m, + its radius) below, or it is the old way: a moment of black
+      room: 28,                 // it needs this much free space (m, + its radius) that way, or it is the old way: a moment of black
     },
     darkSeconds: 0.25, lightSeconds: 0.9,   // out of the cockpit through a short moment of black (no rush of speed: VR comfort)
     clearOf: 60,              // how far (m) from your exploding ship you come to rest

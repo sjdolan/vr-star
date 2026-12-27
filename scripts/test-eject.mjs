@@ -1,5 +1,5 @@
 // The ejector seat (src/ship/eject.js) in the real game, its clock stepped by hand and the drawing off. Needs vite on :5199.
-//   node scripts/test-eject.mjs [folder for pictures]
+//   node scripts/test-eject.mjs [folder for pictures]     SHIPS=lance,corvette//ventral (ship/faction/seat): only the leaving ship, for these
 import fs from 'fs';
 const pw = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/playwright/index.js'); const { chromium } = pw.default || pw;
 const out = process.argv[2]; if (out) fs.mkdirSync(out, { recursive: true });
@@ -31,7 +31,7 @@ async function open(lobby) {
 const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
 
 // ---------------- a skirmish: two of us, two of them ----------------
-{
+if (!process.env.SHIPS) {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), slot('talon', 2), ...Array(6).fill(slot('talon', 2, false))] });
   await p.evaluate(() => { __vrstar.game.lives = 3; __vrstar.launchMission(null); }); await stop(p);
   let r = await p.evaluate(() => { const c = __vrstar, P = c.player; __step(10); __calm(); P.protect = 0; __key('Backspace', true); __step(10); const mid = c.eject.pull; __key('Backspace', false); __step(3); return { state: c.game.state, phase: c.match.phase, lives: P.lives, mid, after: c.eject.pull, adrift: P.adrift }; });
@@ -78,7 +78,7 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
 }
 
 // ---------------- the biggest ships: slow to turn, and they must not run you over ----------------
-await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
+if (!process.env.SHIPS) await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot(kind, 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2500); await stop(p);
   const r = await p.evaluate(() => {
@@ -92,21 +92,24 @@ await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
 }));
 
 // ---------------- your ship drops away and blows up below you ----------------
-await Promise.all([['talon'], ['scat', 'syndicate'], ['bastion'], ['corvette', '', 'ventral']].map(async ([kind, faction, seat]) => {
+await Promise.all((process.env.SHIPS ? process.env.SHIPS.split(',').map((x) => x.split('/')) : [['talon'], ['scat', 'syndicate'], ['bastion'], ['corvette', '', 'ventral']]).map(async ([kind, faction, seat]) => {
   const p = await open({ ffa: false, slots: [{ ...slot(kind, 1), ...(faction ? { faction } : {}) }, slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2000); await stop(p);
   const r = await p.evaluate((seat) => {
     const c = __vrstar, V = c.ship.position.constructor, booms = [], spawn = c.explosions.spawn; c.explosions.spawn = (at, s, ...a) => { booms.push([at.clone(), s, c.elapsed]); return spawn(at, s, ...a); };
     __calm(); __step(5); if (seat) { c.seats.go(seat); __step(40); }
-    const root = c.classes.wreck().root, was = [root.visible, root.position.length()], up0 = new V(0, seat ? -1 : 1, 0).applyQuaternion(c.ship.quaternion), at = [], me = [];
+    const root = c.classes.wreck().root, was = [root.visible, root.position.length()], up0 = new V(0, seat === 'ventral' ? -1 : 1, 0).applyQuaternion(c.ship.quaternion), at = [], me = []; let near = 1e9;
+    // (its corners, in its own frame: how near does its skin come to your head once the flash has cleared?)
+    const pts = [], inv = root.matrixWorld.clone(), x = new V(); root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert(); root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.name !== 'jets' && o.material.side !== 1) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) pts.push(x.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).clone()); } });
     c.eject.go(); if (!c.eject.leaving) return { cut: true };
-    for (let i = 0; i < 300 && c.eject.phase !== 'out'; i++) { __step(1); if (c.eject.phase === 'drop') { me.push(c.ship.position.clone()); if (root.visible && root.position.lengthSq() > 0) at.push(c.ship.localToWorld(root.position.clone())); } }
+    for (let i = 0; i < 300 && c.eject.phase !== 'out'; i++) { __step(1); if (c.eject.phase === 'drop') { me.push(c.ship.position.clone()); if (root.visible && root.position.lengthSq() > 0) { at.push(c.ship.localToWorld(root.position.clone())); if (at.length > 14) { root.updateMatrix(); for (const p of pts) near = Math.min(near, x.copy(p).applyMatrix4(root.matrix).length()); } } } }
     const home = me[0], falls = at.map((x) => -x.clone().sub(home).dot(up0)), boom = booms.filter((x) => x[1] >= 2)[0], d = boom && boom[0].clone().sub(home);
     c.explosions.spawn = spawn;
-    return { phase: c.eject.phase, seat: c.seats.current, drops: falls.every((x, i) => !i || x > falls[i - 1]), last: Math.round(falls.at(-1)), still: +home.distanceTo(me.at(-1)).toFixed(1), boom: d && Math.round(d.length()), below: d && Math.round(d.angleTo(up0.clone().negate()) * 57.3), secs: +(me.length / 30).toFixed(1), back: root.visible === was[0] && root.position.length() === was[1], air: c.eject.air };
+    return { phase: c.eject.phase, seat: c.seats.current, drops: falls.every((x, i) => !i || x > falls[i - 1]), last: Math.round(falls.at(-1)), still: +home.distanceTo(me.at(-1)).toFixed(1), boom: d && Math.round(d.length()), low: d && Math.round(90 - d.angleTo(up0.clone().negate()) * 57.3), near: +near.toFixed(1), secs: +(me.length / 30).toFixed(1), back: root.visible === was[0] && root.position.length() === was[1], air: c.eject.air };
   }, seat);
-  ok(r.phase === 'out' && r.seat === 'pilot' && r.drops && r.still < 6 && r.boom > 35 && r.below < 50 && r.back && r.secs < 7, `a ${kind}${seat ? `'s ${seat} turret` : ''}: it drops away and blows up ${r.boom} m below you`, JSON.stringify(r)); await p.close();
+  ok(r.phase === 'out' && r.seat === 'pilot' && r.drops && r.still < 6 && r.boom > 60 && r.low > 10 && r.low < 32 && r.near > 0.9 && r.back && r.secs < 7, `a ${kind}${seat ? `'s ${seat} turret` : ''}: it drops away and blows up ${r.boom} m ahead, ${r.low} degrees below your nose, never touching you (${r.near} m)`, JSON.stringify(r)); await p.close();
 }));
+if (process.env.SHIPS) { console.log(errs.slice(0, 6).join('\n')); await b.close(); process.exit(fails ? 1 : 0); }
 {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(1500); await stop(p);
