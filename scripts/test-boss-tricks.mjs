@@ -55,6 +55,24 @@ r = await ev(() => {
   const easy = { hull: T.jammer().defenses.maxHull, more: c.fighters.all.filter((f) => f.held && f.held.slot.role === 'jammer').length, share: c.mix.xp('campaign') }; c.mix.reset('campaign'); return { hull, easy };
 });
 ok(r.easy.share < 1 && r.easy.more === 0 && r.easy.hull < r.hull * 0.75, `an easier mix: a weaker jammer and no second one ${JSON.stringify(r)}`);
+// THE MAGNIFICAT: the choir
+r = await ev(() => {
+  const T = window.__t, c = window.__vrstar; T.start(1); T.run(1);
+  const b = c.objective.state.bosses[0], d = b.defenses, S = () => c.bossTricks.singers(), smack = (n) => { for (let i = 0; i < n; i++) { b.hit(10, b.position, { source: c.player }); c.entities.emit('hit', { target: b, heavy: true, grade: 'good' }); } return { shield: Math.round(100 * d.shield / d.maxShield), hull: Math.round(100 * d.hull / d.maxHull) }; };
+  const cash = c.run.mission.money, out = { n: S().length, radio: T.radio.some((x) => /Sing, Descant/.test(x)), aims: c.objective.aims().map((a) => a.label), hint: c.bossTricks.hint(), three: smack(30), paid: c.run.mission.money - cash };
+  T.run(3); out.fleet = c.ships.filter((f) => f !== c.player && f.team === c.player.team && !f.dead && f.focus).map((f) => f.focus.role);
+  return out;
+});
+ok(r.n === 3 && r.radio && r.aims.join() === 'SINGER,BOSS' && /3 SINGERS/.test(r.hint) && r.three.shield === 100 && r.three.hull === 100 && r.paid === 0, `the Magnificat: nothing hurts it while three sing, and it pays nothing ${JSON.stringify(r)}`);
+ok(r.fleet.length > 0 && r.fleet.every((x) => x === 'singer'), `your fleet goes for the singers ${r.fleet}`);
+await ev(() => { const T = window.__t, c = window.__vrstar, b = c.objective.state.bosses[0]; T.run(4); c.ship.position.copy(b.position); c.ship.position.x += 330; c.ship.position.y += 50; c.ship.lookAt(c.ship.position.clone().multiplyScalar(2).sub(b.position)); T.step(); T.step(); c.camera.rotation.set(0, 0, 0); c.ink.update(1, c.camera); });
+fs.writeFileSync(`${out}/choir.jpg`, Buffer.from((await ev(() => { const c = window.__vrstar; c.renderer.render(c.scene, c.camera); return c.renderer.domElement.toDataURL('image/jpeg', 0.9); })).split(',')[1], 'base64'));
+r = await ev(() => {
+  const T = window.__t, c = window.__vrstar, b = c.objective.state.bosses[0], d = b.defenses, got = [], smack = (n) => { for (let i = 0; i < n; i++) b.hit(10, b.position, { source: c.player }); return [Math.round(100 * d.shield / d.maxShield), d.hull < d.maxHull]; };
+  while (c.bossTricks.singers().length) { T.kill(c.bossTricks.singers()[0]); T.run(0.1); got.push(c.bossTricks.singers().length ? smack(40) : [0, false]); }
+  const pays = !b.noPay, open = smack(12); return { got, open, pays, floor: d.floor };
+});
+ok(r.got[0].join() === '67,false' && r.got[1].join() === '33,false' && r.open[1] && r.pays && r.floor === 0, `each singer down weakens the shield; with nobody left the hull can be hurt ${JSON.stringify(r)}`);
 // THE MAESTOSO: the volley. You hang 380 m off its flank while everybody else is taken out of the fight.
 await ev(() => {
   const T = window.__t, c = window.__vrstar, V3 = c.ship.position.constructor;

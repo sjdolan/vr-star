@@ -170,6 +170,8 @@ export function createObjectives(ctx, { scene, ship }) {
     const live = (f) => f && !f.dead && !f.out;
     const attackers = ctx.fighters.all.filter((f) => f.active && live(f) && !f.held && !f.order && sideOf(f) === side && f !== roles.wards[side]);   // (a ship with orders from you follows those)
     if (!attackers.length) return;
+    const choir = side === 'ally' && cur && cur.bosses ? ctx.bossTricks.singers() : [];   // (the boss cannot be hurt while they sing: share them out, the nearest first)
+    if (choir.length) { attackers.forEach((a, i) => { a.focus = i < choir.length ? closest(choir.filter((s) => !attackers.slice(0, i).some((x) => x.focus === s)), a.position, a.focus) : closest(choir, a.position, a.focus); a.plan = null; }); return; }
     if (!live(ward)) { for (const a of attackers) { a.focus = null; a.plan = null; } return; }
     const defenders = ctx.ships.filter((s) => live(s) && s !== ward && (s === ctx.player ? side === 'foe' : !s.held && sideOf(s) === other));
     const press = roles.press, gone = !!press && side === 'foe' && ctx.ship.position.distanceTo(ward.position) > press.awayRange;
@@ -233,7 +235,7 @@ export function createObjectives(ctx, { scene, ship }) {
   const flying = (f) => !!f && !f.dead && !f.out && !(f.jumping > 0);
   function missionTargets() {   // the ships this mission is about destroying
     if (!cur) return roles && roles.escort === 'foe' ? [roles.wards.foe] : [];   // (Bomber Escort has no script)
-    return { strike: () => [cur.target], boss: () => cur.bosses, raid: () => cur.frs || [], duel: () => enemies() }[cur.script.type]?.() || [];
+    return { strike: () => [cur.target], boss: () => (ctx.bossTricks.singers().length ? ctx.bossTricks.singers() : cur.bosses), raid: () => cur.frs || [], duel: () => enemies() }[cur.script.type]?.() || [];
   }
   function missionWard() {      // what this mission is about protecting: a ship, or a place
     if (!cur) return null;
@@ -1234,7 +1236,7 @@ export function createObjectives(ctx, { scene, ship }) {
     switch (cur.script.type) {
       case 'duel': return shipAim(enemies()[0], 'ACE', HIT);
       case 'strike': return shipAim(cur.target, 'DESTROYER', HIT);
-      case 'boss': return [...ctx.bossTricks.jammers().flatMap((f) => shipAim(f, 'JAMMER', '#ff5cf0')), ...cur.bosses.flatMap((b) => shipAim(b, 'BOSS', HIT))];
+      case 'boss': return [...shipAim(nearest(ctx.bossTricks.singers(), (f) => f.position), 'SINGER', '#8ad8ff'), ...ctx.bossTricks.jammers().flatMap((f) => shipAim(f, 'JAMMER', '#ff5cf0')), ...cur.bosses.flatMap((b) => shipAim(b, 'BOSS', HIT))];
       case 'waves': return shipAim(cur.guard, 'GUARD', GUARD);
       case 'run': { const b = cur.beacons[cur.nextB]; return b ? [{ pos: b.pos, label: 'BEACON', color: GO }] : []; }
       case 'rings': { const r = cur.rings[cur.next]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; }

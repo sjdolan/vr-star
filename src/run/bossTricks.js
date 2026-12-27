@@ -8,19 +8,25 @@
 //                 (or, if you are far off, at whoever it is after). Then they reload for the rest of the bar and the ship takes extra damage.
 //                 It hangs on ship.volley, which weapons/turrets.js and enemies/fighter.js (hit) read. No music = no volley.
 //
-//   ctx.bossTricks = { jammed, jammers(), begin(script, bosses), hint(), update(dt) }
-//     begin    objectives.js, as a boss fight begins (after the hail); script.trick = 'volley' for Il Maestro
+//   THE PRECENTOR's battleship, the Magnificat: the three Descant aces sing its shield up (role 'singer', a beam from each to the ship). Every one you
+//                 shoot down weakens it, and only when nobody sings can the hull be hurt. Your fleet goes for the singers first (objectives.js plan).
+//                 It is defenses.floor (ship/defenses.js) on the battleship.
+//
+//   ctx.bossTricks = { jammed, singers(), jammers(), begin(script, bosses), hint(), update(dt) }
+//     begin    objectives.js, as a boss fight begins (after the hail); script.trick = 'volley' (Il Maestro) or 'choir' (the Magnificat)
 //     hint     a line for the mission panel, or ''
 //     update   main.js, every frame, BEFORE the ship moves: sets flight.state.boostJammed (ship/flight.js, and the autopilot in enemies/fighter.js)
 // A jammer is a ship with role 'jammer' (missions.js gives it to an escort that is still against you, for each group in the mission's `jammers`).
-// Numbers: CONFIG.run.bossTricks. Events: 'jam' { on }, 'jamPress' {} (you tried to boost all the same), 'volley' { step 0..4 }.
+// Numbers: CONFIG.run.bossTricks. Events: 'jam' { on }, 'jamPress' {} (you tried to boost all the same), 'volley' { step 0..4 }, 'singerDown' { left }.
 // An easier mix on the mixing deck makes it gentler: a weaker jammer, and no second one.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
+const NOBODY = [];
+
 export function createBossTricks(ctx, { scene }) {
-  const J = CONFIG.run.bossTricks.jammer, V = CONFIG.run.bossTricks.volley, col = new THREE.Color(J.color);
+  const J = CONFIG.run.bossTricks.jammer, V = CONFIG.run.bossTricks.volley, S = CONFIG.run.bossTricks.choir, col = new THREE.Color(J.color);
   const up = (f) => f.active && f.role === 'jammer' && !f.held && !f.dead && !f.out;
   const list = [];
   const gentle = () => !!ctx.mix && ctx.mix.xp('campaign') < 1;
@@ -36,9 +42,14 @@ export function createBossTricks(ctx, { scene }) {
   const api = {
     jammed: false,
     jammers: () => list,
-    hint: () => (vol && vol.near ? { count: 'VOLLEY COMING: DODGE ON 1', fire: 'DODGE!', reload: 'GUNS EMPTY: HIT IT NOW' }[vol.ship.volley.phase] || '' : ''),
+    singers: () => (choir ? choir.live : NOBODY),
+    hint: () => (choir && choir.live.length ? `SHIELD HELD BY ${choir.live.length} SINGER${choir.live.length === 1 ? '' : 'S'}` : vol && vol.near ? { count: 'VOLLEY COMING: DODGE ON 1', fire: 'DODGE!', reload: 'GUNS EMPTY: HIT IT NOW' }[vol.ship.volley.phase] || '' : ''),
     begin(script = {}, bosses = []) {
-      stopVolley();
+      stopVolley(); stopChoir();
+      if (script.trick === 'choir' && bosses[0]) {
+        const all = ctx.fighters.all.filter((f) => f.active && !f.held && f.role === 'singer').slice(0, gentle() ? S.gentle : 3);
+        if (all.length) { choir = { ship: bosses[0], all, live: all.slice(), told: 0 }; bosses[0].noPay = true; hold(); ctx.entities.emit('radio', { speaker: 'THE PRECENTOR', text: S.call, color: S.color, voice: 'precentor' }); }
+      }
       if (script.trick === 'volley' && bosses[0]) {
         const g = gentle() ? V.gentle : V;
         vol = { ship: bosses[0], free: g.free, from: null, beat: null, near: false, told: false };
@@ -65,6 +76,7 @@ export function createBossTricks(ctx, { scene }) {
       pressed = press;
       draw();
       volley(on);
+      sing(dt);
     },
   };
   function warn(first) {
@@ -110,6 +122,44 @@ export function createBossTricks(ctx, { scene }) {
     }
     card.show(!vol.near || s.volley.phase === 'free' ? null : k > 0 && k < 4 ? String(k + 1) : k === 0 ? 'GET READY' : k === 4 ? 'DODGE!' : 'HIT IT NOW', at - beat, s);
   }
+  // ---------------- the choir ----------------
+  let choir = null;
+  const glowing = (o) => new THREE.MeshBasicMaterial({ color: S.color, transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: THREE.AdditiveBlending, ...o });
+  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2);
+  const beams = [0, 1, 2].map(() => { const m = new THREE.Mesh(beamGeo, glowing({ side: THREE.DoubleSide })); m.name = 'choirBeam'; m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+  const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glowing()); bubble.name = 'choirShield'; bubble.visible = false; scene.add(bubble);
+  function hold() { const d = choir.ship.defenses; d.floor = d.maxShield * choir.live.length / choir.all.length; d.shield = Math.max(d.shield, Math.min(d.floor, d.maxShield)); }
+  function stopChoir() {
+    if (choir) { choir.ship.defenses.floor = 0; choir.ship.noPay = false; } choir = null;
+    bubble.visible = false; for (const m of beams) m.visible = false;
+  }
+  function sing(dt) {
+    if (!choir) return;
+    const s = choir.ship;
+    if (!ctx.match || !ctx.match.active || ctx.match.over || s.dead || s.out || !s.active) return stopChoir();
+    choir.told -= dt;
+    const before = choir.live.length; choir.live = choir.live.filter((f) => f.active && !f.dead && !f.out);
+    const left = choir.live.length;
+    if (left < before) {
+      ctx.entities.emit('singerDown', { left });
+      if (!left) { stopChoir(); ctx.rhythm.say('THE SHIELD IS OPEN', '#7dff9a', 'now sink the MAGNIFICAT'); ctx.entities.emit('radio', { speaker: 'THE PRECENTOR', text: S.last, color: S.color, voice: 'precentor' }); return; }
+      hold(); ctx.rhythm.say('VOICE SILENCED', S.color, `${left} still sing${left === 1 ? 's' : ''}`);
+    }
+    // the beams beat with the music
+    const c = ctx.rhythm.clock(), at = c.started ? (c.m - c.t0) / c.spb : ctx.elapsed * 2, pulse = Math.exp(-(at - Math.floor(at)) * 4);
+    beams.forEach((m, i) => {
+      const f = choir.live[i]; m.visible = !!f && !f.jumping;
+      if (!m.visible) return;
+      const far = f.position.distanceTo(s.position), w = S.beam * (0.6 + 0.6 * pulse);
+      m.position.copy(f.position).add(s.position).multiplyScalar(0.5); m.lookAt(s.position); m.scale.set(w, w, Math.max(1, far)); m.material.opacity = S.glow * (0.35 + 0.65 * pulse);
+    });
+    bubble.visible = true; bubble.position.copy(s.position); bubble.scale.setScalar(s.radius * 2.4); bubble.material.opacity = 0.05 * left * (0.6 + 0.4 * pulse);
+  }
+  // You hit the held shield: say why nothing happens
+  ctx.entities.on('hit', (e) => {
+    if (!choir || e.target !== choir.ship || choir.told > 0 || choir.ship.defenses.shield > choir.ship.defenses.floor + 0.01) return;
+    choir.told = S.tellEvery; ctx.rhythm.say('THE SHIELD HOLDS', S.color, 'shoot down the SINGERS');
+  });
   ctx.bossTricks = api;
   return api;
 }
