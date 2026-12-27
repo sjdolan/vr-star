@@ -1204,13 +1204,15 @@ export const CONFIG = {
     // What an UNKNOWN SIGNAL can be (run/events.js). A sector's `signals` = how many are on its map. None comes twice in a run.
     events: {
       list: ['derelict', 'crate', 'favour', 'sound', 'distress'],
+      // how often an event's best prize is a relic (run/relics.js) and not a Mk II upgrade: the derelict's vault, the crate if you open it, a flawless SOUNDCHECK
+      relic: { derelict: 1 / 3, crate: 0.25, sound: 1 },
       // the decks of the dead ship, in order: what lies there, and the risk of trouble instead. awake = how often the trouble is a crew (a fight) and not a blast
       derelict: { awake: 0.5, blast: 0.15, leastHull: 0.1, repairBelow: 0.75, choices: 2,   // blast = share of your hull (never below leastHull); repairBelow: hull this low = the engine room gives you a repair; choices = upgrade cards to pick from
         decks: [
           { id: 'hold', name: 'CARGO HOLD', finds: 'some credits', risk: 0, money: 60 },
           { id: 'engine', name: 'ENGINE ROOM', finds: 'a hull repair or credits', risk: 0.25, money: 120, repair: 0.3 },
           { id: 'bridge', name: 'BRIDGE', finds: 'a free upgrade', risk: 0.45, item: true },
-          { id: 'vault', name: 'SEALED VAULT', finds: 'a Mk II upgrade', risk: 0.65, top: true },
+          { id: 'vault', name: 'SEALED VAULT', finds: 'a Mk II upgrade or a relic', risk: 0.65, top: true },
         ] },
       // the crate: hunters join your next `fights` fights after `at` seconds or your first kill; then he pays (more in later sectors, like the traders' prices)
       crate: { fights: 2, pay: 250, standing: 1, opened: -2, hunters: [['talon', 'ace'], ['kestrel', 'hunter']], arrive: { at: 20, from: 'behind' }, never: ['sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'hardpoints'] },

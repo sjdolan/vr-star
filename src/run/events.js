@@ -16,8 +16,9 @@
 //     hunted(kind)        will the crate's hunters come to this mission?   hunters(spec, kind) puts them in
 //     missionEnd(out, node, kind)   after a mission that did not end the run: loot, delivery, a wingman who was away. Adds news lines to out.fleet
 //   }
-//   Saved in run.data: event (the open page), events (the ones you have had), crate { left, pay }, owed (upgrade cards still to come);
+//   Saved in run.data: event (the open page), events (the ones you have had), crate { left, pay }, owed (upgrade cards and relics still to come);
 //   on a wingman: away (sits out the next mission), gone (will not come back from it), level and lives (after a favour).
+//   relic (on the event and the crate) = the relic waiting in it, or null: then the best prize is a Mk II upgrade.
 //   Every roll is made when the signal is answered, so reloading the page does not change your luck.
 // Numbers: CONFIG.run.events.
 // ---------------------------------------------------------------------------
@@ -36,7 +37,7 @@ const FOUND = {
   hold: (l) => [`The cargo hold is open. I found ${l}.`, 'The way to the engine room is clear.'],
   engine: (l) => [`The engine room is dark. I found ${l}.`, 'There is a ladder up to the bridge.'],
   bridge: () => ['I am on the bridge. The computer still holds upgrade plans. I am copying them.', 'There is a sealed vault behind the captain\'s chair.'],
-  vault: () => ['The vault is open. This is military grade, and nobody has ever used it.', 'That was the last door. I am coming home.'],
+  vault: (l) => [l === 'a relic' ? 'The vault is open. I do not know what this is. I do not think anybody does.' : 'The vault is open. This is military grade, and nobody has ever used it.', 'That was the last door. I am coming home.'],
 };
 const FAVOUR = [
   (w) => ['The pilot who shot down my old wing is close by. I know that engine sound.', 'I am going after them.', 'Are you coming?'],
@@ -45,7 +46,7 @@ const FAVOUR = [
 ];
 
 const deckNote = (d) => (d.risk ? `${d.name}: ${d.finds}. Risk of trouble: ${pct(d.risk)}` : `${d.name}: ${d.finds}, no risk`);
-const lootWords = (loot) => loot.map((l) => (l.money ? `${l.money} credits` : l.repair ? 'parts for a hull repair' : l.top ? 'a Mk II upgrade' : 'an upgrade'));
+const lootWords = (loot) => loot.map((l) => (l.money ? `${l.money} credits` : l.repair ? 'parts for a hull repair' : l.relic ? 'a relic' : l.top ? 'a Mk II upgrade' : 'an upgrade'));
 
 export function eventPage(data) {
   const e = data && data.event; if (!e) return { ...DRONE, lines: [], buttons: ['CONTINUE'] };
@@ -59,10 +60,10 @@ export function eventPage(data) {
   }
   if (e.id === 'crate') return { ...CAT, lines: ['I have a little job for you, kid. Carry this crate for me.', 'Do not open it. Do not ask why it hums.', 'The Authority may ask. With guns.'], buttons: ['TAKE IT', 'REFUSE'],
     note: `${e.pay} credits and Syndicate ${sgn(E.crate.standing)} after ${E.crate.fights} fights   |   in each, ${E.crate.hunters.length} hunters jump in   |   refuse: no change` };
-  if (e.id === 'open') return e.step === 'start' ? { ...DRONE, speaker: 'THE CRATE', ship: 'talon', dead: false, voice: 'caller', lines: ['Hmmmmmm.', 'It hums louder when you put your hand on the lid.'], buttons: ['OPEN IT', 'LEAVE IT SHUT'], note: `inside: one strong upgrade   |   you lose the ${data.crate ? data.crate.pay : 0} credits, and Syndicate ${sgn(E.crate.opened)}` }
+  if (e.id === 'open') return e.step === 'start' ? { ...DRONE, speaker: 'THE CRATE', ship: 'talon', dead: false, voice: 'caller', lines: ['Hmmmmmm.', 'It hums louder when you put your hand on the lid.'], buttons: ['OPEN IT', 'LEAVE IT SHUT'], note: `inside: a Mk II upgrade or a relic   |   you lose the ${data.crate ? data.crate.pay : 0} credits, and Syndicate ${sgn(E.crate.opened)}` }
     : { ...CAT, lines: ['Funny thing, kid. The humming stopped.', 'I notice when the humming stops.'], note: `Syndicate standing ${sgn(E.crate.opened)}   |   the hunters will leave you alone now`, buttons: ['CONTINUE'] };
   if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority cannot find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
-    note: `${e.pay} credits from ${pct(CONFIG.run.missions.evSound.script.pass)}, and an upgrade from ${pct(E.sound.upgrade)}. Flawless: a Mk II   |   play badly: nothing happens` };
+    note: `${e.pay} credits from ${pct(CONFIG.run.missions.evSound.script.pass)}, and an upgrade from ${pct(E.sound.upgrade)}. Flawless: ${e.relic ? 'a relic' : 'a Mk II'}   |   play badly: nothing happens` };
   if (e.id === 'favour') {
     const me = { speaker: e.name, faction: 'collective', ship: e.ship, voice: 'wing' };
     return e.step === 'start' ? { ...me, lines: FAVOUR[e.text % FAVOUR.length](e.name), buttons: ['GO WITH THEM', 'NOT NOW'], note: `go: you two against three   |   not now: ${e.name} sits out your next mission, and may not come back` }
@@ -86,7 +87,7 @@ export function createEvents(run, tools) {
   const owe = (o) => { const d = D(); d.owed = [...(d.owed || []), o]; };
   function collect(loot) {
     for (const l of loot) {
-      if (l.money) pay(l.money); else if (l.repair) run.repairFleet(l.repair); else owe({ n: E.derelict.choices, top: !!l.top, from: 'THE DERELICT' });
+      if (l.money) pay(l.money); else if (l.repair) run.repairFleet(l.repair); else owe({ n: E.derelict.choices, top: !!l.top, relic: l.relic, from: 'THE DERELICT' });
     }
   }
   function search(e, deck) {
@@ -96,7 +97,7 @@ export function createEvents(run, tools) {
       if (!e.awake) d.hullFrac = Math.max(Math.min(d.hullFrac, S.leastHull), d.hullFrac - S.blast);
     } else {
       e.step = 'found'; e.deck = deck;
-      e.loot.push(at.item ? { item: true } : at.top ? { top: true } : at.repair && d.hullFrac < S.repairBelow ? { repair: at.repair } : { money: at.money });
+      e.loot.push(at.item ? { item: true } : at.top ? { top: true, relic: e.relic } : at.repair && d.hullFrac < S.repairBelow ? { repair: at.repair } : { money: at.money });
     }
     tools.save(); return 'page';
   }
@@ -117,6 +118,7 @@ export function createEvents(run, tools) {
       if (id === 'crate') e.pay = Math.round(E.crate.pay * (1 + R.sectorPriceRise * d.sectorIdx) / 5) * 5;
       if (id === 'sound') e.pay = Math.round(E.sound.pay * (1 + R.sectorPriceRise * d.sectorIdx) / 5) * 5;
       if (id === 'favour') { const w = rand.pick(wingmen()); Object.assign(e, { wing: w.id, name: w.name, ship: w.ship, text: rand.int(FAVOUR.length), gone: rand() < E.favour.gone }); }
+      if (E.relic[id]) e.relic = rand() < E.relic[id] ? run.rollRelic(rand) : null;   // (null too when you have them all)
       open(e);
     },
     openCrate() { if (D().crate) open({ id: 'open', node: null, step: 'start' }); },
@@ -128,9 +130,9 @@ export function createEvents(run, tools) {
         if (i === 0 && (e.step === 'start' || (e.step === 'found' && e.deck + 1 < E.derelict.decks.length))) return search(e, e.deck + 1);
         collect(e.loot);
       } else if (e.id === 'sound') { if (i === 0) return fly('evSound');
-      } else if (e.id === 'crate') { if (i === 0) d.crate = { left: E.crate.fights, pay: e.pay };
+      } else if (e.id === 'crate') { if (i === 0) d.crate = { left: E.crate.fights, pay: e.pay, relic: e.relic };
       } else if (e.id === 'open') {
-        if (e.step === 'start' && i === 0) { d.crate = null; tools.shiftStanding({ syndicate: E.crate.opened }); owe({ n: 1, top: true, from: 'THE CRATE' }); e.step = 'after'; tools.save(); return 'page'; }
+        if (e.step === 'start' && i === 0) { const { relic } = d.crate; d.crate = null; tools.shiftStanding({ syndicate: E.crate.opened }); owe({ n: 1, top: true, relic, from: 'THE CRATE' }); e.step = 'after'; tools.save(); return 'page'; }
       } else if (e.id === 'favour' && e.step === 'start') {
         if (i === 0) return fly('evFavour');
         const w = d.patch.find((x) => x.id === e.wing); if (w) { w.away = true; w.gone = e.gone; }
@@ -167,7 +169,7 @@ export function createEvents(run, tools) {
         if (e.id === 'derelict') { if (won) { collect(e.loot); if (e.loot.length) news.push(`from the derelict: ${listed(lootWords(e.loot))}`); } else if (e.loot.length) news.push('what you found on the derelict is lost'); }
         if (e.id === 'sound' && won) {   // (instead of the cards every won mission gives)
           const c = run.contest || { score: 0 }; d.pending = null; pay(e.pay); news.push(`the DJ pays up: +${e.pay} credits`);
-          if (c.flawless || c.score >= E.sound.upgrade) owe({ n: E.sound.choices, top: !!c.flawless, from: 'DEAD AIR' });
+          if (c.flawless || c.score >= E.sound.upgrade) owe({ n: E.sound.choices, top: !!c.flawless, relic: c.flawless ? e.relic : null, from: 'DEAD AIR' });
         }
         const w = e.id === 'favour' && won && d.patch.find((x) => x.id === e.wing);
         if (w) { w.level = Math.min(CONFIG.difficulty.levels.length, (w.level || R.patch.level) + E.favour.level); w.lives = E.favour.lives; news.push(`${w.name} settled the score: flies a level better, and has a spare life in every mission`); }
