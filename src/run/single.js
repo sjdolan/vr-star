@@ -19,7 +19,7 @@ import { RELIC_IDS } from './relics.js';
 import { readSave, writeSave } from './saves.js';
 
 const R = CONFIG.run, KEY = 'vrstar.single';
-export const KINDS = ['patrol', 'skirmish', 'ambush', 'elite', 'aceduel', 'bomber', 'holdline', 'strike', 'hardpoints', 'trench', 'escort', 'raid', 'rescue', 'salvage', 'mining', 'timetrial', 'asteroidrun', 'dive', 'sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'evSound', 'boss'];
+export const KINDS = ['patrol', 'skirmish', 'ambush', 'elite', 'aceduel', 'crossfire', 'bomber', 'holdline', 'strike', 'hardpoints', 'trench', 'escort', 'raid', 'rescue', 'salvage', 'mining', 'timetrial', 'asteroidrun', 'dive', 'sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'evSound', 'boss'];
 const LABELS = { sosPilot: 'DISTRESS: PILOT', sosShip: 'DISTRESS: FREIGHTER', sosTrap: 'DISTRESS: TRAP', evFavour: 'OLD SCORES', boss: 'SECTOR BOSS' };
 export const kindLabel = (kind) => LABELS[kind] || R.missions[kind].label;
 export const SHIPS = Object.keys(R.fleet.ships);

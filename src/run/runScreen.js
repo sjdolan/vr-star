@@ -41,8 +41,8 @@ import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { signal: '#ff8af0', evDerelict: '#ff8af0', evFavour: '#ff8af0', evSound: '#ff8af0', crate: '#e0a04a', trench: '#5ad8ff', hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
-const KIND_MARK = { trench: '\u25CE', hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?', signal: '?', evDerelict: '?', evFavour: '?', crate: '' };
+const KIND_COL = { crossfire: '#ffb02a', signal: '#ff8af0', evDerelict: '#ff8af0', evFavour: '#ff8af0', evSound: '#ff8af0', crate: '#e0a04a', trench: '#5ad8ff', hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
+const KIND_MARK = { crossfire: '\u2694', trench: '\u25CE', hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?', signal: '?', evDerelict: '?', evFavour: '?', crate: '' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -208,7 +208,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       const bossNote = M.boss ? bossStandingText(sector(), run.data.standing) || bossHelpText(sector(), run.data.sectorIdx, run.data.standing) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
-      text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
+      text(`${M.foes.length && !M.neutral ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = [run.events.hunted(n.kind) ? 'THE CRATE: 2 Authority hunters will jump in' : '', joinText(n)].filter(Boolean).join('   |   ');
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
@@ -656,7 +656,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), aces = run.people.acesFor(n), spec = run.specFor(n.kind, n.row, aces);
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.script && M.script.type === 'rings') lines.push(sentence(`Your time decides your pay: ${medalPay(M.script)}`));
-    if (M.foes.length) lines.push(sentence(/^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
+    if (M.foes.length) lines.push(sentence(M.neutral || /^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     const helpNote = M.boss ? bossHelpText(sec, d.sectorIdx, d.standing) : ''; if (helpNote) lines.push(`${helpNote}.`);
