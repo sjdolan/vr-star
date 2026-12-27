@@ -22,7 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { part, dreadnought, ring, containers, carrier } from './hulkDesigns.js';
 import { station, drumStation, hubRing, spaceport, panelFrame } from './stationDesign.js';
-import { stationCentre } from './keepout.js';
+import { stationCentre, nearCarrier } from './keepout.js';
 import { hulkSegments } from './solidKernels.js';
 import { rand } from './random.js';
 
@@ -150,7 +150,7 @@ function greeble(out, lights, m, w, h, d, base, budget) {
 }
 
 // What a hulk is made of, for flying into (all in hulk space): its collision boxes and how far out they reach. Cheap: spots are tried out with it.
-function hulkShape(design, scale) {
+export function hulkShape(design, scale) {
   const parts = [];
   let boundR = 0;
   const e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -180,7 +180,7 @@ function* mergeSteps(list) {
 }
 
 // What you see of it: merged geometry, and the lit windows and strips. Slow, so only for wrecks that have found their spot (in steps: steps.js).
-function* hulkModel(design, scale) {
+export function* hulkModel(design, scale) {
   const gmax = design.greeb || H.greebles;   // visual-only detail pieces per wreck (they are not collidable)
   const geos = [];
   const lights = [];
@@ -232,92 +232,10 @@ function nearParts(h, lp, margin) {
   return false;
 }
 
-// (in steps: world.js runs them all at once, or a few every frame)
-export function* hulkSteps(scene) {
-  const field = H.fieldSize, half = field / 2;
+// What you can hit: the "solid" of a list of things built from boxes (hulkShape), each repeating every `field` metres.
+export function boxSolid(hulks, field) {
+  const half = field / 2;
   const wrap = (v) => ((((v + half) % field) + field) % field) - half;
-  const mat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), vertexColors: true, emissive: 0x20283a });
-  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-
-  const hulks = [];
-  const tmpF = new THREE.Vector3();
-  const tmp = new THREE.Vector3(), tw = new THREE.Vector3();
-  const nearC = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
-
-  // Do two wrecks (the candidate `a` and the placed `b`) come closer than `gap` metres? Checks sample points inside each against the other's boxes.
-  function tooClose(a, b, gap) {
-    nearC(b, a.center, tmp); // where b is, nearest to a
-    const reach = a.boundR + b.boundR + gap;
-    if (tmp.distanceToSquared(a.center) > reach * reach) return false;
-    const bc = tmp.clone();
-    for (const sm of a.samples) {
-      tw.copy(sm).applyQuaternion(a.quat).add(a.center).sub(bc).applyQuaternion(b.invQuat);
-      if (nearParts(b, tw, gap)) return true;
-    }
-    for (const sm of b.samples) {
-      tw.copy(sm).applyQuaternion(b.quat).add(bc).sub(a.center).applyQuaternion(a.invQuat);
-      if (nearParts(a, tw, gap)) return true;
-    }
-    return false;
-  }
-
-  // Build one wreck of `design` at `center` / `quat`. Returns it (not yet added) so the caller can test the spot first.
-  function make(design, center, quat) {
-    const sc = (design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax)) * H.sizeFactor;
-    const built = hulkShape(design, sc);
-    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, design, hollow: design.hollow !== false };
-  }
-  function* add(h) {
-    const { geometry, lightGeo } = yield* hulkModel(h.design, h.scale); h.design = null;
-    h.mesh = new THREE.Mesh(geometry, mat);
-    h.mesh.quaternion.copy(h.quat);
-    if (lightGeo) h.mesh.add(new THREE.Mesh(lightGeo, lightMat));
-    scene.add(h.mesh);
-    hulks.push(h);
-  }
-  const bag = []; // shuffled bag of designs so every kind turns up
-  const nextDesign = () => {
-    if (!bag.length) { for (const i of DESIGNS.keys()) bag.splice(Math.floor(rand() * (bag.length + 1)), 0, i); }
-    return DESIGNS[bag.pop()]();
-  };
-  const randQuat = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.6, 0.6), rnd(0, 6.28), rnd(-0.6, 0.6)));
-  const startClear = (h) => h.center.length() > h.boundR + 300; // keep the player's start free
-  const placeOk = (h) => startClear(h) && hulks.every((o) => !tooClose(h, o, H.laneClearance));
-
-  // 1) Fixed spots near the start so there is something to fly at straight away (the original three designs).
-  const fixed = [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];
-  // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km). Which one depends on the map.
-  const kind = CONFIG.station.kind;
-  if (kind === 'tunnels') yield* add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
-  else if (kind === 'cylinder') yield* add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
-  else if (kind === 'hub') { const q = new THREE.Quaternion(); if (CONFIG.planet.mega) q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmp.set(...CONFIG.planet.mega.towardStar).normalize()); yield* add(make(hubRing(), stationCentre.clone(), q)); }   // (its axis along the tube)
-  else if (kind === 'port') yield* add(make(spaceport(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0))));
-  else if (kind === 'frame') yield* add(make(panelFrame(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0.1))));
-  for (let i = 0; i < Math.min(fixed.length, H.count); i++) yield* add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
-  // 2) Loose wrecks scattered around.
-  for (let i = fixed.length; i < H.count; i++) {
-    for (let t = 0; t < 40; t++) {
-      const h = make(nextDesign(), new THREE.Vector3(rnd(-half, half), rnd(-half, half), rnd(-half, half)), randQuat());
-      yield;
-      if (placeOk(h)) { yield* add(h); break; }
-    }
-  }
-  // 3) Clusters: several wrecks lined up roughly alike, with lanes between them (at least laneClearance wide).
-  for (let ci = 0; ci < H.clusters; ci++) {
-    const cc = new THREE.Vector3();
-    do { cc.set(rnd(-half, half), rnd(-half, half), rnd(-half, half)); } while (cc.length() < H.clusterMinFromStart);
-    const base = randQuat();
-    const want = Math.round(rnd(H.perClusterMin, H.perClusterMax));
-    let placed = 0;
-    for (let t = 0; t < 60 && placed < want; t++) {
-      const off = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(H.clusterRadius);
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3))).premultiply(base);
-      const h = make(nextDesign(), cc.clone().add(off), q);
-      yield;
-      if (placeOk(h)) { yield* add(h); placed++; }
-    }
-  }
-
   const c = new THREE.Vector3(), lp = new THREE.Vector3(), ls = new THREE.Vector3(), le = new THREE.Vector3(),
     ps = new THREE.Vector3(), pe = new THREE.Vector3(), pd = new THREE.Vector3(), nl = new THREE.Vector3(), cl = new THREE.Vector3(), dd = new THREE.Vector3();
   const nearCopy = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
@@ -383,6 +301,96 @@ export function* hulkSteps(scene) {
     snapshot: () => ({ type: 'hulk', field, items: hulks.map((h) => ({ center: h.center.toArray(), quat: h.quat.toArray(), boundR: h.boundR,
       parts: h.parts.map((pt) => ({ half: pt.half.toArray(), rot: pt.rot.toArray(), inv: pt.inv.toArray(), c: pt.c.toArray(), r: pt.r })) })) }),
   };
+  return solid;
+}
+
+// (in steps: world.js runs them all at once, or a few every frame)
+export function* hulkSteps(scene) {
+  const field = H.fieldSize, half = field / 2;
+  const wrap = (v) => ((((v + half) % field) + field) % field) - half;
+  const mat = new THREE.MeshLambertMaterial({ map: metalTexture('ship'), vertexColors: true, emissive: 0x20283a });
+  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+
+  const hulks = [];
+  const tmpF = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), tw = new THREE.Vector3();
+  const nearC = (h, point, out) => out.set(point.x + wrap(h.center.x - point.x), point.y + wrap(h.center.y - point.y), point.z + wrap(h.center.z - point.z));
+
+  // Do two wrecks (the candidate `a` and the placed `b`) come closer than `gap` metres? Checks sample points inside each against the other's boxes.
+  function tooClose(a, b, gap) {
+    nearC(b, a.center, tmp); // where b is, nearest to a
+    const reach = a.boundR + b.boundR + gap;
+    if (tmp.distanceToSquared(a.center) > reach * reach) return false;
+    const bc = tmp.clone();
+    for (const sm of a.samples) {
+      tw.copy(sm).applyQuaternion(a.quat).add(a.center).sub(bc).applyQuaternion(b.invQuat);
+      if (nearParts(b, tw, gap)) return true;
+    }
+    for (const sm of b.samples) {
+      tw.copy(sm).applyQuaternion(b.quat).add(bc).sub(a.center).applyQuaternion(a.invQuat);
+      if (nearParts(a, tw, gap)) return true;
+    }
+    return false;
+  }
+
+  // Build one wreck of `design` at `center` / `quat`. Returns it (not yet added) so the caller can test the spot first.
+  function make(design, center, quat) {
+    const sc = (design.scale ? rnd(design.scale[0], design.scale[1]) : rnd(H.scaleMin, H.scaleMax)) * H.sizeFactor;
+    const built = hulkShape(design, sc);
+    return { scale: sc, center: center.clone(), quat: quat.clone(), invQuat: quat.clone().invert(), parts: built.parts, boundR: built.boundR, samples: built.samples, design, hollow: design.hollow !== false };
+  }
+  function* add(h) {
+    const { geometry, lightGeo } = yield* hulkModel(h.design, h.scale); h.design = null;
+    h.mesh = new THREE.Mesh(geometry, mat);
+    h.mesh.quaternion.copy(h.quat);
+    if (lightGeo) h.mesh.add(new THREE.Mesh(lightGeo, lightMat));
+    scene.add(h.mesh);
+    hulks.push(h);
+  }
+  const bag = []; // shuffled bag of designs so every kind turns up
+  const nextDesign = () => {
+    if (!bag.length) { for (const i of DESIGNS.keys()) bag.splice(Math.floor(rand() * (bag.length + 1)), 0, i); }
+    return DESIGNS[bag.pop()]();
+  };
+  const randQuat = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.6, 0.6), rnd(0, 6.28), rnd(-0.6, 0.6)));
+  const startClear = (h) => h.center.length() > h.boundR + 300; // keep the player's start free
+  const placeOk = (h) => startClear(h) && !nearCarrier(h.center, h.boundR, field) && hulks.every((o) => !tooClose(h, o, H.laneClearance));
+
+  // 1) Fixed spots near the start so there is something to fly at straight away (the original three designs).
+  const fixed = CONFIG.world.carriers ? [] : [[-420, 40, -650], [520, -80, -1050], [60, -300, -1500]];   // (the carriers are there already)
+  // The station: the centre piece (it repeats with the field, so one is always within ~1.5 km). Which one depends on the map.
+  const kind = CONFIG.station.kind;
+  if (kind === 'tunnels') yield* add(make(station(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.35, 0.08))));
+  else if (kind === 'cylinder') yield* add(make(drumStation(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.9, 0.12))));
+  else if (kind === 'hub') { const q = new THREE.Quaternion(); if (CONFIG.planet.mega) q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmp.set(...CONFIG.planet.mega.towardStar).normalize()); yield* add(make(hubRing(), stationCentre.clone(), q)); }   // (its axis along the tube)
+  else if (kind === 'port') yield* add(make(spaceport(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0))));
+  else if (kind === 'frame') yield* add(make(panelFrame(), stationCentre.clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0.1))));
+  for (let i = 0; i < Math.min(fixed.length, H.count); i++) yield* add(make(DESIGNS[i](), new THREE.Vector3(...fixed[i]), randQuat()));
+  // 2) Loose wrecks scattered around.
+  for (let i = fixed.length; i < H.count; i++) {
+    for (let t = 0; t < 40; t++) {
+      const h = make(nextDesign(), new THREE.Vector3(rnd(-half, half), rnd(-half, half), rnd(-half, half)), randQuat());
+      yield;
+      if (placeOk(h)) { yield* add(h); break; }
+    }
+  }
+  // 3) Clusters: several wrecks lined up roughly alike, with lanes between them (at least laneClearance wide).
+  for (let ci = 0; ci < H.clusters; ci++) {
+    const cc = new THREE.Vector3();
+    do { cc.set(rnd(-half, half), rnd(-half, half), rnd(-half, half)); } while (cc.length() < H.clusterMinFromStart);
+    const base = randQuat();
+    const want = Math.round(rnd(H.perClusterMin, H.perClusterMax));
+    let placed = 0;
+    for (let t = 0; t < 60 && placed < want; t++) {
+      const off = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(H.clusterRadius);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3))).premultiply(base);
+      const h = make(nextDesign(), cc.clone().add(off), q);
+      yield;
+      if (placeOk(h)) { yield* add(h); placed++; }
+    }
+  }
+
+  const solid = boxSolid(hulks, field);
 
   // Warm work-lights for the station: one point light that follows you when you are near the station (so the tunnels are not black).
   const stationHulk = kind === 'tunnels' ? hulks[0] : null;
@@ -393,7 +401,7 @@ export function* hulkSteps(scene) {
     solid,
     update(dt, ctx) {
       const s = ctx.ship.position;
-      for (const h of hulks) nearCopy(h, s, h.mesh.position);
+      for (const h of hulks) nearC(h, s, h.mesh.position);
       if (stationHulk) {
         const d = stationHulk.mesh.position.distanceTo(s), k = Math.max(0, Math.min(1, (stationHulk.boundR * 1.05 - d) / 120));
         glowLight.intensity = k * H.station.lightIntensity;

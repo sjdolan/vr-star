@@ -274,6 +274,35 @@ export const MAPS = {
       gates: { count: 5, color: 0xffb040 },
     },
   },
+
+  // Step 1 of the carrier battle: two rough carriers side by side, and hardly anything else (the Quest's frame rate).
+  carriers: {
+    label: 'CARRIERS (TEST)',
+    blurb: 'two 2 km carriers, open space',
+    config: {
+      world: {
+        asteroidCount: 8, asteroidFieldSize: 6000,   // (a long period, so nothing repeats inside the battle)
+        arenaCentre: [0, -60, -750],
+        carriers: { at: [[0, -260, 0], [0, -260, -1500]], yawDeg: [90, -90], size: [360, 260, 2100], keepOut: 60, startAbove: 260, tint: [0xb8ccff, 0xffc0a8] },
+        sunDir: [0.6, 0.45, -0.66],
+        light: { sun: 0xfff0d8, sunIntensity: 2.7, sky: 0x9a7a66, ground: 0x4a2a18, hemi: 0.85, glow: 0xffe8c0, glowSize: 1000 },
+        sky: [{ kind: 'moon', dir: [-0.55, 0.3, -0.8], size: 17, color: '#d9d2c4', dark: '#6f6a70' }],
+      },
+      planet: {
+        palette: 'gas', radius: 170000, visualScale: 0.04, startAlt: 2000,
+        direction: [0.05, -0.98, 0.18], tilt: 1.0, spin: 2.2,
+        atmosphereColor: 0xc87a40, cloudColor: [0.95, 0.86, 0.72], warnText: 'ENTERING THE CLOUD TOPS',
+      },
+      station: { kind: 'none' },
+      asteroids: { color: [0.06, 0.28, 0.3, 0.22], scaleMin: 22, scaleMax: 80 },
+      hulks: { count: 6, clusters: 0, fieldSize: 6000 },
+      arches: { count: 0 },
+      debris: { plates: 3, beams: 3, chunks: 4 },
+      shapes: { tunnels: { count: 0 }, spires: { groves: 0 }, crystals: { count: 0 } },
+      mines: { fields: 0 },
+      gates: { count: 0 },
+    },
+  },
 };
 
 // --- Campaign-only maps (phase 5b: faction sectors). Not in the lobby's MAP picker (campaign: true). ---

@@ -22,6 +22,7 @@ import { createSpace } from './space.js';
 import { hulkSteps } from './hulks.js';
 import { drain } from '../steps.js';
 import { seedRandom } from './random.js';
+import { carrierSteps } from './carriers.js';
 import { createDebris } from './debris.js';
 import { createArches } from './arches.js';
 import { createShapes } from './shapes.js';
@@ -80,15 +81,18 @@ export function createWorld(scene, ctx) {
     group.visible = false; scene.add(group);
     if (seed !== null) seedRandom(seed);
     const space = createSpace(group), hulks = yield* hulkSteps(group); yield;
+    const carriers = CONFIG.world.carriers ? yield* carrierSteps(group) : null; yield;
     const debris = createDebris(group); yield;
     const arches = createArches(group); yield;
     ctx.asteroids = space.asteroids;
     ctx.hulks = hulks.solid;
     ctx.arches = arches;
+    ctx.carriers = carriers;   // null, or { list, solid }
     ctx.station = CONFIG.station.kind === 'tunnels' ? hulks.solid.hulks[0] : null;
     ctx.arenaCentre = CONFIG.station.kind === 'none' ? new THREE.Vector3(...CONFIG.world.arenaCentre) : stationCentre;
     const pr = ctx.solids.providers;
     pr.length = 0; pr.push(space.asteroids, arches, debris.field, hulks.solid);
+    if (carriers) pr.push(carriers.solid);
     // The newer obstacles look for clear spots among everything that is already there, so they go last (mines last of all).
     const shapes = createShapes(group, ctx); if (shapes.solid.list.length) pr.push(shapes.solid);
     yield;
