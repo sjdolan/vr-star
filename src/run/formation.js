@@ -86,6 +86,7 @@ export function createFormation(ctx) {
   function update(dt) {
     if (!on || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) return;
     follow(dt, !started); started = true; contactT += dt;
+    if (ctx.truce) { api.contact = false; quietT = 0; return; }   // (a boss is hailing you: the fleet stays on your wing until the talking is over)
     const foes = ctx.ships.filter((s) => s.team !== ctx.player.team && !s.dead && !s.out && !s.held);
     if (api.contact) {
       quietT = foes.length ? 0 : quietT + dt;

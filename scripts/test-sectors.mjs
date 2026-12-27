@@ -39,9 +39,7 @@ for (const si of (process.env.SECTORS || '0,1,2,3').split(',').map(Number)) {   
   await p.evaluate((si) => { const c = window.__vrstar; c.run.data.sectorIdx = si; c.run.data.current = null; c.player.defenses.hull = c.player.defenses.maxHull; c.run.data.hullFrac = 1;
     const sec = c.CONFIG.run.sectors[si]; c.run.data.sector = { rows: [[{ id: 'x', kind: 'boss', row: sec.rows, next: [] }]], boss: null }; c.runScreen.show('map'); }, si);
   await p.waitForTimeout(4000);
-  await enter(); await p.waitForTimeout(900); await enter(); await p.waitForTimeout(900);   // (the mission's cover first)
-  ok((await mode()) === 'story', `sector ${si}: the boss taunts first`);
-  await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/taunt-${si}.png` });
+  await enter(); await p.waitForTimeout(900);   // (the mission's cover first)
   for (let i = 0; i < 3 && (await p.evaluate(() => window.__vrstar.game.state)) === 'run'; i++) { await enter(); await p.waitForTimeout(500); }
   await p.waitForTimeout(3000);
   info = await p.evaluate(() => { const c = window.__vrstar; return { state: c.game.state, map: c.map, bosses: c.fighters.all.filter((f) => f.active && f.role === 'boss').map((f) => `${f.name}/${f.cls}/${f.faction}/${Math.round(f.defenses.maxHull)}`), foes: c.fighters.all.filter((f) => (f.active || f.held) && f.team !== c.player.team).length, allies: c.fighters.all.filter((f) => f.active && f.team === c.player.team).length, track: c.rhythm.track && c.rhythm.track.name }; });

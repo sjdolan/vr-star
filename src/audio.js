@@ -313,6 +313,51 @@ export function createAudio() {
         o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.1);
       }
     },
+    // A boss fight's opening (run/bossHail.js). A ship drops out of hyperspace: a rush that rises, then a deep thump. `k` 0..1 = how loud.
+    jumpIn(k = 1) {
+      if (!ready() || k <= 0.02) return;
+      const t = ac.currentTime, at = t + 0.7;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
+      f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(3200, at); f.frequency.exponentialRampToValueAtTime(150, at + 0.7);
+      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.7 * k, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.9);
+      src.connect(f).connect(g).connect(master); src.start(t); src.stop(at + 0.95);
+      const o = ac.createOscillator(), og = ac.createGain();
+      o.frequency.setValueAtTime(95, at); o.frequency.exponentialRampToValueAtTime(26, at + 0.9);
+      og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.0001, at - 0.01); og.gain.exponentialRampToValueAtTime(0.95 * k, at + 0.02); og.gain.exponentialRampToValueAtTime(0.001, at + 1.1);
+      o.connect(og).connect(master); o.start(t); o.stop(at + 1.15);
+    },
+    // The hailing screen opens (two rising blips) or closes (two falling ones).
+    hail(on = true) {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      (on ? [520, 780, 1040] : [780, 520]).forEach((hz, i) => {
+        const o = ac.createOscillator(), g = ac.createGain(), s = t + i * 0.09;
+        o.type = 'square'; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.14, s + 0.01); g.gain.exponentialRampToValueAtTime(0.001, s + 0.085);
+        o.connect(g).connect(master); o.start(t); o.stop(s + 0.1);
+      });
+    },
+    // A title slams in: a drum hit and a low brass chord cut short, then its echoes, each softer and duller. `step` 0, 1, 2 climbs to the last, longest one.
+    slam(step = 0) {
+      if (!ready()) return;
+      const t = ac.currentTime, root = [73.4, 87.3, 110][step] || 73.4, last = step === 2;
+      for (let n = 0; n < 5; n++) {
+        const s = t + n * 0.27, vol = Math.pow(0.42, n), len = last ? 0.42 : 0.24;
+        const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 3600 * Math.pow(0.6, n); tone.connect(master);
+        const o = ac.createOscillator(), og = ac.createGain();   // the drum
+        o.frequency.setValueAtTime(150, s); o.frequency.exponentialRampToValueAtTime(38, s + 0.22);
+        og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.0001, s); og.gain.exponentialRampToValueAtTime(0.8 * vol, s + 0.006); og.gain.exponentialRampToValueAtTime(0.001, s + 0.3);
+        o.connect(og).connect(tone); o.start(t); o.stop(s + 0.32);
+        const src = ac.createBufferSource(), ng = ac.createGain();
+        src.buffer = noise; ng.gain.setValueAtTime(0.45 * vol, s); ng.gain.exponentialRampToValueAtTime(0.001, s + 0.12);
+        src.connect(ng).connect(tone); src.start(s); src.stop(s + 0.13);
+        const cg = ac.createGain();                              // the brass: root, fifth, octave, minor tenth
+        cg.gain.setValueAtTime(0.0001, t); cg.gain.setValueAtTime(0.0001, s); cg.gain.exponentialRampToValueAtTime(0.13 * vol, s + 0.012); cg.gain.setValueAtTime(0.13 * vol, s + len * 0.5); cg.gain.exponentialRampToValueAtTime(0.0008, s + len);
+        for (const [mul, det] of [[1, -7], [1, 7], [1.5, 0], [2, -5], [2, 5], [2.4, 0]]) { const b = ac.createOscillator(); b.type = 'sawtooth'; b.frequency.value = root * mul; b.detune.value = det; b.connect(cg); b.start(t); b.stop(s + len + 0.02); }
+        cg.connect(tone);
+      }
+    },
     // Rumbling boom: filtered noise fading out.
     explosion() {
       if (!ready()) return;
@@ -474,6 +519,9 @@ export function createAudio() {
     drift: [0.65, (on) => 'drift:' + !!on, () => 1, (on) => [on]],
     select: [0.2, () => 'select', () => 1, () => []],
     explosion: [1.05, () => 'explosion', () => 1, () => []],
+    jumpIn: [1.9, () => 'jumpIn', (k = 1) => k, () => [1], undefined, 0.02],
+    hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
+    slam: [1.9, (i = 0) => 'slam:' + i, () => 1, (i = 0) => [i]],
     enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
     choirNote: [0.55, (c, semi = 0) => 'choir:' + semi, (c = 1) => c, (c, semi = 0) => [1, semi], ['choirNote', 4], 0.02],
     shieldHit: [0.35, () => 'shieldHit', () => 1, () => []],
@@ -488,8 +536,8 @@ export function createAudio() {
   // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
   // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
   function prebake() {
-    const calls = [['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
-    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote'].includes(name)) calls.push([name]);
+    const calls = [['slam', 0], ['slam', 1], ['slam', 2], ['hail', true], ['hail', false], ['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote', 'slam', 'hail'].includes(name)) calls.push([name]);
     for (const [name, ...args] of calls) {
       const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
       if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));

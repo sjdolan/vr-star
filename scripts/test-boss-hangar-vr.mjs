@@ -14,6 +14,6 @@ const press = async (h, id) => { await p.waitForFunction(() => window.__vrstar.r
 const go = async (h, id, mode, m) => { await press(h, id); const s = await p.evaluate(() => ({ mode: window.__vrstar.runScreen.mode, flying: window.__vrstar.run.inMission })); ok(s.mode === mode && !s.flying, `${m} ${JSON.stringify(s)}`); };
 await go('left', 'x-button', 'hangar', 'X on the map: the hangar'); await go('right', 'b-button', 'map', 'B: the map');
 await go('right', 'a-button', 'cover', 'A: the boss\'s cover'); await go('left', 'x-button', 'hangar', 'X on the cover: the hangar'); await go('right', 'b-button', 'cover', 'B: the cover');
-await go('right', 'a-button', 'story', 'A: the taunt'); await go('right', 'b-button', 'cover', 'B on the taunt: the cover, no fight'); await go('right', 'b-button', 'map', 'B: the map');
+await go('right', 'b-button', 'map', 'B: the map');
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
