@@ -136,7 +136,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   }
 
   function canSwap() {
-    return ctx.classes && ctx.classes.big() && ctx.turrets && ctx.game && ctx.game.state === 'playing' && ctx.player && !ctx.player.dead && ctx.match && ctx.match.phase === 'alive' && !pending;
+    return ctx.classes && ctx.classes.big() && ctx.turrets && ctx.game && ctx.game.state === 'playing' && ctx.player && !ctx.player.dead && ctx.match && ['alive', 'gate'].includes(ctx.match.phase) && !pending;
   }
   seats.go = (name) => {
     if (!order().includes(name) || name === seats.current || !canSwap()) return false;
