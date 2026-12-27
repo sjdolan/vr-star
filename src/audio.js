@@ -188,6 +188,7 @@ export function createAudio() {
       }
     },
     // SOUNDCHECK's three sounds (run/soundcheck.js), now or at an exact moment of the audio clock: 'fire' a sharp zap, 'boost' a deep whoosh, 'target' a bright two-note blip.
+    // And its metronome: 'tick', a dry wooden click, and 'tock', a higher one for the first beat of the bar.
     // All of them start hard, so they sit on the beat.
     jam(id, at = 0) {
       if (!ready()) return;
@@ -199,6 +200,8 @@ export function createAudio() {
         o.connect(g).connect(master); o.start(s); o.stop(s + len + 0.02);
       };
       if (id === 'fire') { tone('sawtooth', 2400, 160, 0.4, 0.17); tone('square', 1200, 90, 0.18, 0.12); }
+      else if (id === 'tick') tone('sine', 1050, 900, 0.32, 0.045);
+      else if (id === 'tock') { tone('sine', 1750, 1500, 0.42, 0.05); tone('sine', 875, 750, 0.2, 0.05); }
       else if (id === 'target') { tone('triangle', 1319, 1319, 0.6, 0.09); tone('triangle', 1976, 1976, 0.6, 0.2, 0.07); }
       else {
         tone('sine', 170, 42, 0.95, 0.36);

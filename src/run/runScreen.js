@@ -340,7 +340,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       out.push({ type: 'button', label: `SKIP  (+${run.skipPay(R.skipCredits)} credits)` });
     } else if (mode === 'relic') {
       for (const id of p.offers) out.push({ type: 'relic', id, price: 0 });
-      out.push({ type: 'button', label: `NEITHER  (+${run.skipPay(R.relics.skip)} credits)` });
+      out.push({ type: 'button', label: `${p.offers.length > 1 ? 'NEITHER' : 'LEAVE IT'}  (+${run.skipPay(R.relics.skip)} credits)` });
     } else if (mode === 'shop') {
       p.stock.forEach((e, i) => {
         const price = run.stockPrice(e);
@@ -454,7 +454,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const pm = run.standingPrice(), own = sector().faction;
     const subs = {
       reward: d.pending && d.pending.from === 'START' ? 'your free starting upgrade: pick one (or skip for credits)' : `reward for ${d.pending && d.pending.from}: pick one, or skip for credits`,
-      relic: `${d.pending && d.pending.from}: a hard mission gives a rare find. It works in every ship you fly. Then you pick your upgrade`,
+      relic: d.pending && d.pending.event ? `${d.pending.from}: a rare find. It works in every ship you fly, for the whole run` : `${d.pending && d.pending.from}: a hard mission gives a rare find. It works in every ship you fly. Then you pick your upgrade`,
       shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}${run.rules.price > 1 ? `   |   VOLUME ${run.volume}: prices +${Math.round((run.rules.price - 1) * 100)}%` : ''}`,
       fit: mode === 'fit' && `${ITEMS[ask.id].name}: pick the ship that gets it. It stays on that ship`,
       camp: d.over ? 'your run is complete: store ONE of the ships you gained, with its upgrades, for later runs' : 'carry on, or retire: the run ends and ONE ship you gained goes into storage for later runs, with its upgrades',
