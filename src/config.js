@@ -474,6 +474,14 @@ export const CONFIG = {
     sizeDeg: [15, 25],       // how far a crack reaches from its middle, as seen from your seat
     lineDeg: 0.15,           // thickness of the lines
     aheadClearDeg: 11,       // no cracks this close to dead ahead: you still have to aim
+    frontDeg: 13, frontSizeDeg: 36, frontClearDeg: 4,   // ...but the first crack and every third after it sit this far off dead ahead, are this big, and only spare the crosshair itself
+    hole: {                  // the blown-out canopy: a jagged hole in front of you, with tinted glass left round it
+      upDeg: 7, fromDeg: 12, toDeg: 25,   // its middle is this far above dead ahead (the dash is below); its points reach in to `from`, its notches out to `to`
+      edgeDeg: 50,           // the glass round it is drawn this far out, fading over the last 10 (more to draw = slower on the Quest)
+      color: [0.42, 0.74, 1], tint: [0.16, 0.34],   // each piece of glass has its own strength between these two
+      lineDeg: 0.3,          // thickness of the broken edge
+    },
+    sign: { seconds: 3.5, flashHz: 2, upDeg: 18, widthDeg: 28 },   // the CANOPY DAMAGED / CANOPY BROKEN warning
     muffleFromHz: 2600, muffleToHz: 260,   // sounds above this are cut: at the first splinter, and at the worst
     muffleVolume: 0.6,       // loudness at the worst (1 = no change)
     muffleSeconds: 0.12,     // how quickly it changes
