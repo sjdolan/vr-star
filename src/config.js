@@ -365,6 +365,28 @@ export const CONFIG = {
     signDeg: 34, fadeOut: 0.25, fadeIn: 0.6,
   },
 
+  // --- Between two campaign missions: out through a jump gate (src/run/departure.js), a hyperspace tunnel round your cockpit (src/effects/hyperspace.js) ---
+  hyperspace: {
+    enabled: true,
+    colors: ['#35e0ff', '#ff5cf0', '#ffffff', '#8f7bff', '#ffd34a'],
+    veil: { color: 0x5a4fb0, in: 0.35, out: 0.9 },   // the soft flash as you go in and come out (s)
+    arrive: 1.6,              // the last streaks slow down and fade over this long (s)
+    tunnel: {
+      radius: 40, length: 1400, tile: 350,           // metres; tile = the streak pattern repeats after this much
+      bigScale: { corvette: 1.8, capital: 3.2 },     // wider round a big ship
+      back: '#17103a', end: 0x8f86d8, streaks: 48, lights: 10,
+      speed: { jump: 700, load: 420, menu: 110 }, ease: 1.2,   // m/s: as you enter, while a mission loads, and calmly behind the results and the map
+    },
+    gate: {
+      color: 0xb98cff, bossColor: 0xffd34a, openSeconds: 1,
+      // how far ahead it opens and how wide it is (m), and how much room the way there needs
+      sizes: { fighter: { distance: 1100, radius: 50, lane: 20 }, corvette: { distance: 1100, radius: 75, lane: 35 }, capital: { distance: 800, radius: 110, lane: 60 } },
+      offAxis: [0, 8, 16, 28, 45, 70, 100, 140],     // degrees off your nose, tried in this order
+      wingWait: 0.35, wingGo: 500, wingJump: 150,    // your wingmen hang back until you are this near to it (m), and jump this close to it
+      tellAfter: 2.3, autoAfter: 45, countFrom: 10,                  // not through by then (s): you jump from where you are, with a countdown at the end
+    },
+  },
+
   // --- Crash comfort vignette (src/effects/comfort.js): the view narrows during an impact, then eases out ---
   comfort: {
     enabled: true,

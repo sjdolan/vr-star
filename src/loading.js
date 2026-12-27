@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// loading.js - what you see between LAUNCH and the mission: your cockpit among the stars, and a small sign. You can look around freely.
+// loading.js - what you see between LAUNCH and the mission: your cockpit among the stars (a campaign mission: in hyperspace), and a small sign. You can look around freely.
 //
 // Building a mission takes a second or more (wrecks and station, ships, ink outlines, and the graphics card's first look at it all).
 // In one go that freezes the picture, which is unpleasant in a headset. So it is done in steps (steps.js), a few milliseconds every
@@ -8,7 +8,7 @@
 //   5. the launch itself (launchScreen.js / run.js: quick now, everything it asks for is there)   6. one hidden drawing of every new thing
 //   7. a short dip to black, and the mission is there.
 //
-//   ctx.loading.start({ map, lobby, label, music }, go)   go() = the launch; music = [track, speed], or null without Rhythm mode
+//   ctx.loading.start({ map, lobby, label, music, hyper }, go)   go() = the launch; music = [track, speed], or null without Rhythm mode
 //   ctx.loading.update(dt) -> true while it is busy: main.js then only draws (loading.draw())
 //   ctx.loading.took       what the last one needed: { ms, frames, worst (ms of work in the slowest frame), work (ms of it in all) }
 // Tuning: CONFIG.loading.
@@ -24,7 +24,7 @@ const each = (m, f) => { if (Array.isArray(m)) m.forEach(f); else if (m) f(m); }
 
 export function createLoading(ctx, { scene, camera, ship, rig, stars, world, interior, cockpit, fade, onDone, trial }) {
   const L = CONFIG.loading, renderer = ctx.renderer;
-  let job = null, map = null, mine = [], t = 0, fill = 0, frames = 0, worst = 0, spent = 0, began = 0, took = null;
+  let hyper = false, job = null, map = null, mine = [], t = 0, fill = 0, frames = 0, worst = 0, spent = 0, began = 0, took = null;
 
   // ---- the sign ----
   const W = 768, H = 160, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -46,7 +46,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
   const all = () => { const list = []; scene.traverse((o) => { if (drawable(o)) list.push(o); }); return list; };
   function shown() {
     const set = new Set();
-    for (const r of [stars, rig, sign, cockpit.object, ...interior, ...mine]) r.traverse((o) => set.add(o));
+    for (const r of [ctx.hyper.on ? ctx.hyper.object : stars, rig, sign, cockpit.object, ...interior, ...mine]) r.traverse((o) => set.add(o));
     return set;
   }
   // Draw with every drawable outside `keep` left out. (By layer, not by .visible: a hidden sun would mean other shaders.)
@@ -145,13 +145,14 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
     fill = 0.9; yield* firstDraw([scene]);
     if (ctx.classes.big()) { const window = ctx.turretCams.target; yield* shaders([scene], scene, { window }); yield* firstDraw([scene], window); }
     fill = 1;
-    fade.go({ alpha: 1, color: 0x000000, seconds: L.fadeOut });
+    fade.go({ alpha: 1, color: hyper ? CONFIG.hyperspace.veil.color : 0x000000, seconds: L.fadeOut });
     for (const end = t + L.fadeOut; t < end;) yield 'frame';
   }
 
   return {
     get fill() { return fill; },   // (0..1; for the tests)
     get busy() { return !!job; },
+    get hyper() { return hyper; },   // you are in hyperspace meanwhile (effects/hyperspace.js)
     get took() { return took; },
     start(what, go) {
       if (job) return;
@@ -159,7 +160,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
       let gone = false; const once = () => { if (!gone) { gone = true; go(); } };
       mine = []; write((what.label || 'LAUNCH').toUpperCase()); sign.visible = true; fill = 0; frames = 0; worst = spent = 0; began = performance.now(); t = 0;
       seat.copy(ship.quaternion);
-      ctx.game.state = 'loading'; map = what.map;
+      ctx.game.state = 'loading'; map = what.map; hyper = !!what.hyper;
       job = { it: steps(what, once), once };
     },
     // Every frame, before anything else happens: true = still loading (nothing else may move).
@@ -175,7 +176,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
       if (!over) return true;
       job = null; batch = null; sign.visible = false; stars.quaternion.identity();
       took = { ms: Math.round(performance.now() - began), frames, worst: Math.round(worst), work: Math.round(spent) };
-      fade.set(1); fade.go({ alpha: 0, seconds: L.fadeIn });
+      if (hyper) { const V = CONFIG.hyperspace.veil; fade.set(1, V.color); fade.go({ alpha: 0, color: V.color, seconds: V.out }); } else { fade.set(1); fade.go({ alpha: 0, seconds: L.fadeIn }); }
       onDone();
       return false;
     },

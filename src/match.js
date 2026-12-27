@@ -19,7 +19,7 @@ import { CONFIG } from './config.js';
 import { createFade } from './effects/fade.js';
 
 export function createMatch(ctx, camera) {
-  const M = CONFIG.match;
+  const M = CONFIG.match, V = CONFIG.hyperspace.veil;
   const fade = createFade(camera);
   const match = {
     active: false, over: false, lives: M.livesDefault, phase: 'idle', result: null,
@@ -51,13 +51,16 @@ export function createMatch(ctx, camera) {
     ctx.entities.emit('matchStart', { lives });
   };
 
+  // It is decided. A won campaign mission: out through a jump gate (run/departure.js); anything else fades to black after a moment.
+  function wayOut() { match.phase = ctx.departure && ctx.departure.open(match.result) ? 'gate' : 'ending'; t = 0; }
+
   // A scripted mission decides its own ending (run/objectives.js): 'win' | 'lose'.
   match.conclude = (outcome, names = '') => {
     if (!match.active || match.over) return;
     match.over = true; match.result = { outcome, names };
     if (ctx.eject) ctx.eject.verdict(match.result);
     ctx.entities.emit('matchOver', match.result);
-    if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }
+    if (match.phase === 'dying') finishAfterDeath = true; else wayOut();
   };
 
   // You were only watching, and there is a ship for you after all (src/net/coop.js): ctx.teleport puts you in it.
@@ -141,7 +144,7 @@ export function createMatch(ctx, camera) {
       if (ctx.eject) ctx.eject.verdict(match.result);
       ctx.entities.emit('matchOver', match.result);
       if (match.phase === 'dying') finishAfterDeath = true; // let the death fade play out first
-      else { match.phase = 'ending'; t = 0; }
+      else wayOut();
     }
 
     if (match.phase === 'dying') {
@@ -165,6 +168,11 @@ export function createMatch(ctx, camera) {
           fade.go({ alpha: 0, color: 0x000000, seconds: M.respawnFadeSeconds });
         }
       }
+    } else if (match.phase === 'gate') {
+      if (ctx.departure.update(dt)) { match.phase = 'jump'; t = 0; fade.go({ alpha: 1, color: V.color, seconds: V.in }); }
+    } else if (match.phase === 'jump') {
+      p.protect = 1;
+      if (t >= V.in) { ctx.hyper.enter(); finish(); fade.set(1, V.color); fade.go({ alpha: 0, color: V.color, seconds: V.out }); }   // (the results come up in the tunnel)
     } else if (match.phase === 'ending') {
       if (t >= M.endDelay) { fade.go({ alpha: 1, color: 0x000000, seconds: M.endFadeSeconds }); match.phase = 'fadeout'; t = 0; }
     } else if (match.phase === 'fadeout') {

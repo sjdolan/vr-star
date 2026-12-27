@@ -286,6 +286,31 @@ export function createAudio() {
       o.connect(g).connect(master);
       o.start(t); o.stop(t + 0.6);
     },
+    // A jump gate opens: three soft notes going up.
+    gateOpen() {
+      if (!ready()) return;
+      const t = ac.currentTime;
+      for (const [i, f] of [[0, 392], [1, 587], [2, 880]]) {
+        const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i * 0.13;
+        o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.7);
+        o.connect(g).connect(master); o.start(t0); o.stop(t0 + 0.75);
+      }
+    },
+    // Into hyperspace (a rush of air going up), or out of it (coming down, with a low thump at the end).
+    hyperspace(into) {
+      if (!ready()) return;
+      const t = ac.currentTime, len = into ? 1.8 : 1.3;
+      const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      n.buffer = noise; n.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
+      f.frequency.setValueAtTime(into ? 200 : 2600, t); f.frequency.exponentialRampToValueAtTime(into ? 2600 : 140, t + len * 0.6);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      n.connect(f).connect(g).connect(master); n.start(t); n.stop(t + len);
+      const o = ac.createOscillator(), og = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(into ? 60 : 110, t); o.frequency.exponentialRampToValueAtTime(into ? 240 : 38, t + len * 0.7);
+      og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.35, t + 0.08); og.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(og).connect(master); o.start(t); o.stop(t + len);
+    },
     // The throttle going through zero: two short notes, falling into reverse, rising out of it.
     reverse(on) {
       if (!ready()) return;

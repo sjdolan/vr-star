@@ -46,7 +46,8 @@ export function createObjectives(ctx, { scene, ship }) {
   const O = CONFIG.run.objectives;
   const api = { active: false, get state() { return cur; }, begin, end, update, finishBegin };   // finishBegin(): the slow rest of begin(), in steps (loading.js)
   // the objectives the arrows point at right now (the cockpit radar shows them too)
-  api.marks = () => (missionOn() ? aims() : []);
+  api.marks = () => (leaving() ? [ctx.departure.aim()] : missionOn() ? aims() : []);
+  const leaving = () => !!ctx.departure && ctx.departure.on;   // (the mission is won: a jump gate waits, departure.js)
   ctx.objective = api;
   let cur = null;          // the running mission: { script, t, ... }
   let group = null;        // everything the mission added to the scene
@@ -98,6 +99,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const p = (c.m - c.t0) / c.spb; return p - Math.floor(p);
   }
   const pulseOf = () => Math.exp(-beatPhase() * 5);
+  api.pulse = pulseOf;
   const award = (n, why) => { if (ctx.run && ctx.run.award) ctx.run.award(n, why); };
 
   // ---------------- begin / end ----------------
@@ -1196,7 +1198,8 @@ export function createObjectives(ctx, { scene, ship }) {
   const missionOn = () => (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
   function update(dt) {
     direct(dt);
-    arrows.show(missionOn() ? aims() : null);
+    arrows.show(leaving() ? api.marks() : missionOn() ? aims() : null);
+    if (leaving() && ctx.departure.told && ctx.game.state === 'playing') { toastT = Math.max(0, toastT - dt); panel.visible = true; drawPanel(...ctx.departure.lines()); }
   }
   function direct(dt) {
     if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); }
