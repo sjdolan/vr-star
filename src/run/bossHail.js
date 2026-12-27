@@ -133,7 +133,7 @@ export function createBossHail(ctx, { scene, clearSpot }) {
     for (let n = 0; n < 120; n++) {
       const k = n % 60;
       const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4;
-      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 - 0.04 * (k % 4))).add(P);
+      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 - 0.02 * (k % 4))).add(P);
       if (n < 60 && ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
       if (!spots.every((s, i) => clearSpot(v.copy(at).add(s), cur.bosses.includes(cur.foes[i]) ? 150 : 40))) continue;
       cur.foes.forEach((f, i) => { f.position.copy(at).add(spots[i]); f.quaternion.premultiply(turn); });
