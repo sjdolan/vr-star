@@ -5,6 +5,8 @@
 //   (quitting to the menu, leaving the campaign map). A finished skirmish goes to its lobby instead, to show the result.
 //   Add ?lobby to the address to start in the skirmish lobby (the test scripts do).
 //
+//   It hangs out in space beyond the canopy, a little above straight ahead (CONFIG.launch.titleSpace).
+//
 //   Up / down (arrows, W / S, d-pad, either stick) and Enter / A / trigger, or click / point at a button.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -16,7 +18,7 @@ const W = 1280, H = 960, TILT = [-2, 1, -1.2, 0.8, 1, -0.8, -1, 1.2];   // (degr
 const OFFLINE = { saving: 'Saving for offline play...', ready: 'Ready to play offline', new: 'New version: reload to play it' };
 
 export function createTitleScreen({ ship, camera, element, ctx, audio }) {
-  const L = CONFIG.launch, game = ctx.game;
+  const L = CONFIG.launch, SP = L.titleSpace, game = ctx.game;
   const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   let sel = 0, key = '';
 
@@ -25,7 +27,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const rect = (i) => (RIGHT[ITEMS[i]] || { x: 46 + i * 6, y: 444 + i * 81, w: 410, h: 72 });
   const hit = (p) => ITEMS.findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
+    ship, camera, element, W, H, distance: SP.distance, widthDeg: L.panelWidthDeg, outside: SP,
     isOpen: () => game.state === 'title' && !(ctx.calibrate && ctx.calibrate.isOpen),
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; choose(); } },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
@@ -72,6 +74,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   return {
     pointerTarget: P.pointerTarget,
     get sel() { return sel; },
+    get showing() { return P.mesh.visible; },   // (a PC's view tilts up to it: main.js)
     // Every frame, like the lobby: returns true while the title screen owns the controls.
     update(dt, inVR) {
       const on = game.state === 'title';
