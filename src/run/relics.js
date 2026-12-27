@@ -6,7 +6,7 @@
 //   run.hasRelic(id)       run.relics() -> ids you have
 //   run.rollRelic(rnd)     a random one you do not have (rnd() -> 0..1), WITHOUT giving it. Null = you have them all
 //   run.giveRelic(id)      yours from now on, saved. False = unknown, or you have it already
-//   run.payMult()          OVERDRIVE's share on everything that pays
+//   run.payMult()          what OVERDRIVE makes missions pay (1 without it)
 // Where they come from: a win in one of CONFIG.run.relics.from (run.js endMission: pick 1 of 2). Numbers: CONFIG.run.relics.
 // The flying ones are run by createRelics(ctx) -> ctx.relics, only while a campaign mission is on.
 // ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@ export const RELICS = {
   sidestep: { name: 'SIDESTEP', blurb: `a thruster kick exactly on the beat: nothing can hurt you for ${N.sidestep.seconds} s (once a bar)` },
   slipstream: { name: 'SLIPSTREAM', blurb: 'flying fast and close past a rock or a wreck refills your boost' },
   laststand: { name: 'LAST STAND', blurb: 'the first of your ships shot down in each mission limps home instead of being lost (not the one you fly)' },
-  overdrive: { name: 'OVERDRIVE', blurb: `everything pays ${pct(N.overdrive.pay - 1)}% more credits, but no free hull repair after a win` },
+  overdrive: { name: 'OVERDRIVE', blurb: `missions pay ${pct(N.overdrive.pay - 1)}% more credits, but no free hull repair after a win` },
   syncopation: { name: 'SYNCOPATION', blurb: `fire on the half beats too, but you must be ${pct(1 - N.syncopation.window)}% closer to the beat`,
     fx: (t) => { t.add(t.cfg.rhythm.tricks, 'sync', 1); for (const k of ['perfect', 'good', 'window']) t.mul(t.cfg.rhythm, k, N.syncopation.window); } },
 };
