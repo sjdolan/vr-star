@@ -1727,8 +1727,10 @@ export const CONFIG = {
     haptics: true,          // tick in both Quest controllers on every beat (stronger on the bar line)
     padRumble: true,        // tick in the Xbox pad too
     // How hard and how long each tick is. quest = [strength 0..1, ms], in both hands; pad = [heavy motor, light motor, ms].
-    beatBuzz: { quest: [0.65, 45], pad: [0.45, 0.5, 90] },
-    barBuzz: { quest: [1, 70], pad: [0.8, 0.9, 130] },
+    // These are the 100% strengths; the player's BEAT VIBRATION setting (settings screen, pause menu) scales them. Your own shots are not scaled.
+    beatBuzz: { quest: [0.65, 45], pad: [0.56, 0.62, 90] },
+    barBuzz: { quest: [1, 70], pad: [1, 1, 130] },
+    beatBuzzLevels: [0, 20, 40, 60, 80, 100], beatBuzzLevel: 80,   // the choices in percent (0 = off), and the one to start with
     // Your own shot, by timing grade: longer than a beat tick, so it still stands out (Quest: right hand).
     shotBuzz: { perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
     // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and
