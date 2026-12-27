@@ -4,6 +4,7 @@
 //   derelict   a dead ship, searched deck by deck: better loot and a higher risk each time (mission evDerelict if somebody is aboard)
 //   crate      the Fat Cat's sealed crate: Authority hunters join your next fights, then he pays. Or open it, from the map
 //   favour     one of your own wingmen has a score to settle (mission evFavour)
+//   sound      a pirate DJ's beat contest (mission evSound, run/soundcheck.js)
 //   distress   the DISTRESS CALL, which has its own file (distress.js)
 //
 //   eventPage(data) -> { speaker, faction, ship, voice, lines, buttons: [label, label?], note, pulse }   the page run.data.event is at (run/story.js, id 'event')
@@ -30,6 +31,7 @@ const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.le
 // --- the words ---
 const DRONE = { speaker: 'YOUR DRONE', faction: 'collective', ship: 'freighter', dead: true, voice: 'wing' };
 const CAT = { speaker: 'THE FAT CAT', faction: 'syndicate' };
+const DJ = { speaker: 'DJ DEAD AIR', faction: 'syndicate', ship: 'corvette', voice: 'caller' };
 const FOUND = {
   hold: (l) => [`The cargo hold is open. I found ${l}.`, 'The way to the engine room is clear.'],
   engine: (l) => [`The engine room is dark. I found ${l}.`, 'There is a ladder up to the bridge.'],
@@ -59,6 +61,8 @@ export function eventPage(data) {
     note: `${e.pay} credits and Syndicate ${sgn(E.crate.standing)} after ${E.crate.fights} fights   |   in each, ${E.crate.hunters.length} hunters jump in   |   refuse: no change` };
   if (e.id === 'open') return e.step === 'start' ? { ...DRONE, speaker: 'THE CRATE', ship: 'talon', dead: false, voice: 'caller', lines: ['Hmmmmmm.', 'It hums louder when you put your hand on the lid.'], buttons: ['OPEN IT', 'LEAVE IT SHUT'], note: `inside: one strong upgrade   |   you lose the ${data.crate ? data.crate.pay : 0} credits, and Syndicate ${sgn(E.crate.opened)}` }
     : { ...CAT, lines: ['Funny thing, kid. The humming stopped.', 'I notice when the humming stops.'], note: `Syndicate standing ${sgn(E.crate.opened)}   |   the hunters will leave you alone now`, buttons: ['CONTINUE'] };
+  if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority cannot find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
+    note: `${e.pay} credits from ${pct(CONFIG.run.missions.evSound.script.pass)}, and an upgrade from ${pct(E.sound.upgrade)}. Flawless: a Mk II   |   play badly: nothing happens` };
   if (e.id === 'favour') {
     const me = { speaker: e.name, faction: 'collective', ship: e.ship, voice: 'wing' };
     return e.step === 'start' ? { ...me, lines: FAVOUR[e.text % FAVOUR.length](e.name), buttons: ['GO WITH THEM', 'NOT NOW'], note: `go: you two against three   |   not now: ${e.name} sits out your next mission, and may not come back` }
@@ -111,6 +115,7 @@ export function createEvents(run, tools) {
       const e = { id, node: node.id, step: 'start' };
       if (id === 'derelict') Object.assign(e, { deck: -1, loot: [], awake: rand() < E.derelict.awake, rolls: E.derelict.decks.map(() => rand()) });
       if (id === 'crate') e.pay = Math.round(E.crate.pay * (1 + R.sectorPriceRise * d.sectorIdx) / 5) * 5;
+      if (id === 'sound') e.pay = Math.round(E.sound.pay * (1 + R.sectorPriceRise * d.sectorIdx) / 5) * 5;
       if (id === 'favour') { const w = rand.pick(wingmen()); Object.assign(e, { wing: w.id, name: w.name, ship: w.ship, text: rand.int(FAVOUR.length), gone: rand() < E.favour.gone }); }
       open(e);
     },
@@ -122,6 +127,7 @@ export function createEvents(run, tools) {
         if (e.step === 'woke') return fly('evDerelict');
         if (i === 0 && (e.step === 'start' || (e.step === 'found' && e.deck + 1 < E.derelict.decks.length))) return search(e, e.deck + 1);
         collect(e.loot);
+      } else if (e.id === 'sound') { if (i === 0) return fly('evSound');
       } else if (e.id === 'crate') { if (i === 0) d.crate = { left: E.crate.fights, pay: e.pay };
       } else if (e.id === 'open') {
         if (e.step === 'start' && i === 0) { d.crate = null; tools.shiftStanding({ syndicate: E.crate.opened }); owe({ n: 1, top: true, from: 'THE CRATE' }); e.step = 'after'; tools.save(); return 'page'; }
@@ -159,6 +165,10 @@ export function createEvents(run, tools) {
       const e = d.event;
       if (e && e.node === node.id) {
         if (e.id === 'derelict') { if (won) { collect(e.loot); if (e.loot.length) news.push(`from the derelict: ${listed(lootWords(e.loot))}`); } else if (e.loot.length) news.push('what you found on the derelict is lost'); }
+        if (e.id === 'sound' && won) {   // (instead of the cards every won mission gives)
+          const c = run.contest || { score: 0 }; d.pending = null; pay(e.pay); news.push(`the DJ pays up: +${e.pay} credits`);
+          if (c.flawless || c.score >= E.sound.upgrade) owe({ n: E.sound.choices, top: !!c.flawless, from: 'DEAD AIR' });
+        }
         const w = e.id === 'favour' && won && d.patch.find((x) => x.id === e.wing);
         if (w) { w.level = Math.min(CONFIG.difficulty.levels.length, (w.level || R.patch.level) + E.favour.level); w.lives = E.favour.lives; news.push(`${w.name} settled the score: flies a level better, and has a spare life in every mission`); }
         close();
