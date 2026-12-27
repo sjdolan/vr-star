@@ -7,7 +7,7 @@
 //     of(data) (optional) parts of the card that depend on the run (the distress call: whose ship it is)
 //     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
 //              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
-//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the taunt before a boss), beaten_<sector>, ending.
+//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the boss's hail), beaten_<sector>, ending.
 //   A line that opens with somebody else's name ("SYNDICATE WING: ...") is spoken by them (lineVoice below).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -41,7 +41,9 @@ export const STORY = {
     of: (d) => (d && d.distress && d.distress.faction ? { speaker: `${CONFIG.factions[d.distress.faction].short} FREIGHTER`, faction: d.distress.faction, ship: 'freighter' } : null) },
   // an UNKNOWN SIGNAL (run/events.js): the page comes from run.data.event, with its own buttons
   event: { speaker: '', faction: 'collective', lines: (d) => eventPage(d).lines, of: (d) => { const p = eventPage(d); return { ...p, choice: p.buttons.length > 1 ? 'event' : null }; } },
-  boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: (d) => (st(d, 'syndicate') > 0 ? [
+  // The four bosses hail you as the fight opens (run/bossHail.js): two messages, with a title card between them (hail = their ship, and a line about them).
+  // Any lines after those two are friends of yours, on the radio once the fight is on.
+  boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', hail: { ship: 'HONKY-TONK', tag: 'The beat costs extra!' }, lines: (d) => (st(d, 'syndicate') > 0 ? [
     'Business is business, kid. The lane through my pulsar is not for sale.',
     'Some of my boys like you, though. Do not count on all of them.',
   ] : [
@@ -56,9 +58,9 @@ export const STORY = {
     'Little noise-maker. You come to our shrine without a hymn.',
     'The beat is holy. It is not yours to free.',
   ] },
-  boss_choir: { speaker: 'THE PRECENTOR', faction: 'choir', lines: [
-    'Descant, rise. Sing this one to silence.',
-    'Magnificat, take up the hymn.',
+  boss_choir: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'MAGNIFICAT', tag: 'Bow your head. Or lose it.' }, lines: [
+    'Little noise-maker. You have come to our shrine, and you are out of tune.',
+    'Magnificat, take up the hymn. Descant, sing this one to silence.',
   ] },
   beaten_choir: { speaker: 'THE PRECENTOR', faction: 'choir', lines: [
     'You have broken the Magnificat. It does not matter.',
@@ -68,10 +70,10 @@ export const STORY = {
     'Collective pilot. You are flying without a licence.',
     'Garrison Orbit is closed. The core is closed. Turn back, or be corrected.',
   ] },
-  boss_authority: { speaker: 'IL MAESTRO', faction: 'authority', lines: (d) => [
-    'A battuta! Back in strict time, all of you.',
-    'The Maestoso holds the blockade. Nothing passes out of time.',
-    ...(st(d, 'authority') >= 2 ? ['AUTHORITY PILOT, on a side channel: some of us remember the pirates you broke. We fly with you.'] : []),
+  boss_authority: { speaker: 'IL MAESTRO', faction: 'authority', hail: { ship: 'MAESTOSO', tag: 'Strictly on time!' }, lines: (d) => [
+    'Unlicensed pilot. The Maestoso holds this blockade. Nothing passes out of time.',
+    'A battuta! In strict time, all of you. Correct this one.',
+    ...(st(d, 'authority') >= 2 ? ['AUTHORITY PILOT: some of us remember the pirates you broke. We fly with you.'] : []),
   ] },
   beaten_authority: { speaker: 'IL MAESTRO', faction: 'authority', lines: [
     '...The blockade is broken. The core is open.',
@@ -81,8 +83,9 @@ export const STORY = {
     'That is the core. A black hole, its jet swinging like a giant metronome.',
     'The Precentor\'s flagship got there first. Beat them to the jet.',
   ] },
-  boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', lines: (d) => [
-    'Listen. This is the last hymn.',
+  boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'CHOIR FLAGSHIP', tag: 'One last hymn!' }, lines: (d) => [
+    'You followed me to the end of the song, little noise-maker. Listen. This is the last hymn.',
+    'When it ends, there will be no beat but ours. Sing with us, or be silent.',
     ...(st(d, 'authority') >= CONFIG.run.standing.finaleHelp ? ['AUTHORITY WING: Maestro\'s orders. We are with you to the end.'] : []),
     ...(st(d, 'syndicate') >= CONFIG.run.standing.finaleHelp ? ['SYNDICATE WING: The Fat Cat says you are good for it. Let\'s go.'] : []),
   ] },

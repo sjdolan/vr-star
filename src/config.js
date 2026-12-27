@@ -1340,6 +1340,24 @@ export const CONFIG = {
     // Where ships that join a boss fight appear: yours on the side you came from, theirs on the far side, within `spreadDeg` of that line, and so
     // far from every ship in the fight that even at full boost they need `seconds` to get within firing range of anybody.
     bossArrive: { seconds: 6, spreadDeg: 35 },   // (6 on paper: the fight often moves towards them, so in practice it is 5 or a little more)
+    // How a boss fight opens (run/bossHail.js): the boss jumps in after you, hails you on a big screen, and then the fight begins. Seconds, metres, degrees.
+    bossHail: {
+      on: true,
+      wait: 3,                       // after your own arrival, before they come
+      arriveAt: 800, offDeg: 14,     // how far in front of you the boss appears, and how far off the straight line at most to find a place you can see
+      crossDeg: 50,                  // they come in across your view, this far off flying straight at you (so you see the streak, and the ship from the side)
+      jumpTime: 0.8, jumpFrom: 2600, // the streak: how long it takes, and from how far behind their place
+      escortDelay: 0.9, escortGap: 0.18, jumpHold: 2.2,   // the escort follows the boss one by one; the hail starts this long after the boss's jump
+      flareTime: 1.1, flareSize: 16, // the glow on each one's nose as it comes, and the flash as it arrives (size = times the ship's radius)
+      distance: 14, widthDeg: 48, upDeg: 18,   // the screen: how far away, how wide, and how high above your crosshair its middle is
+      openTime: 0.45,
+      readBase: 1.1, readWord: 0.3, readAfter: 0.5,       // a message stays for its voice, or long enough to read, whichever is longer
+      slamGap: 0.95, slamTime: 0.13, slamFrom: 2.3,       // name, ship, ship's name: each on the first beat at least slamGap after the one before; how fast it lands, from how big
+      cardHold: 2.0, flash: 0.45,    // how long the finished comic panel stays; how strong its short white flash is (three in some 4 s: no strobe)
+      shipSize: 0.6, shipFlat: 0.3, shipGlow: 0.3,   // their ship on the screen: share of its width, how deep it is (1 = as built), and how much it is lit from within
+      skipHold: 0.8,                 // hold FIRE this long to skip the rest
+      slowTo: 0.05,                  // your engine is held to this much throttle from their jump until the fight, so that it begins at a distance
+    },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.

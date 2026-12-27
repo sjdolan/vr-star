@@ -443,7 +443,7 @@ export function createInstruments(ship) {
       const mine = (s) => !!me.team && s.team === me.team;
       if (me && panelTurn === 0 && rightClock <= 0) {
         rightClock = 1 / C.wingFps;
-        drawRight(me.defenses, ctx.elapsed, matchOn ? me.lives : undefined, me.out, listOf((ctx.ships || []).filter((s) => s !== me && !mine(s)), false, sel));
+        drawRight(me.defenses, ctx.elapsed, matchOn ? me.lives : undefined, me.out, listOf((ctx.ships || []).filter((s) => s !== me && !mine(s) && !s.offstage && !(s.arriving > 0)), false, sel));
       }
 
       // ---- left panel ----

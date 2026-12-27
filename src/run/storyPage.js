@@ -10,7 +10,7 @@ import { createShipPictures } from './shipPicture.js';
 import { INK, SPEECH, rays, dots, inked, caption, balloon, button } from '../ui/comic.js';
 
 // back / ray = the big panel, dot = its printed dots, name = the speaker's lettering (top, bottom), small = the small panels
-const LOOK = {
+export const LOOK = {
   collective: { ship: 'talon', back: '#ff3b6b', ray: '#ffc72e', dot: '#7a1fb8', name: ['#ffe93b', '#ff9a1f'], small: ['#19b5d8', '#7a1fb8', '#ff7a1f'] },
   syndicate: { ship: 'shuffle', back: '#3f8f2a', ray: '#9dff3a', dot: '#e0641e', name: ['#e4ff8a', '#5fc21a'], small: ['#ffc72e', '#7a1fb8', '#e0641e'] },
   choir: { ship: 'chorister', back: '#4a1f9a', ray: '#b070ff', dot: '#ffc93a', name: ['#fff0b0', '#ffb01f'], small: ['#e0267f', '#1b52cf', '#ffb01f'] },

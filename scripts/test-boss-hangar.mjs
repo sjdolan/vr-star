@@ -1,4 +1,4 @@
-// The way back to the map and the hangar once you have chosen a mission: from its cover, and from a boss's taunt (run/runScreen.js).
+// The way back to the map and the hangar once you have chosen a mission: from its cover (run/runScreen.js).
 // Needs vite on :5199 and PW_PATH. node scripts/test-boss-hangar.mjs [outdir]
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.argv[2] || '/tmp/boss-hangar'; (await import('fs')).mkdirSync(out, { recursive: true });
@@ -32,18 +32,14 @@ await ev(() => window.__vrstar.run.setFlag('x1'));   // (fly the other ship)
 await key('Escape'); await is('cover', 'Esc: the cover again');
 await key('ArrowLeft'); await key('Enter'); await is('hangar', 'the HANGAR button on the cover');
 await click(1150, 858); await is('cover', 'the hangar\'s last button: the cover again');
-await key('Enter'); await is('story', 'LAUNCH: the boss taunts'); await p.waitForTimeout(1000); await p.screenshot({ path: out + '/taunt.png' });
-await key('Escape'); await is('cover', 'Esc on the taunt goes back, it does not start the fight');
-await key('Enter'); await key('ArrowLeft'); await key('Enter'); await is('cover', 'the BACK button on the taunt');
 await key('Escape'); await is('map', 'Esc on the cover: the map');
 // Xbox pad: 0 = A, 1 = B, 8 = Back, 14 = d-pad left
 await press(0); await is('cover', 'pad A: the cover'); await press(8); await is('hangar', 'pad Back: the hangar'); await press(1); await is('cover', 'pad B: the cover');
-await press(0); await is('story', 'pad A: the taunt'); await press(1); await is('cover', 'pad B on the taunt: the cover'); await press(1); await is('map', 'pad B: the map');
+await press(1); await is('map', 'pad B: the map');
 // the pointer
-await key('Enter'); await click(775, 876); await is('hangar', 'pointing at HANGAR'); await key('Escape'); await click(1065, 876); await is('story', 'pointing at LAUNCH');
-await click(430, 842); await is('cover', 'pointing at BACK on the taunt'); await click(525, 876); await is('map', 'pointing at BACK TO MAP');
+await key('Enter'); await click(775, 876); await is('hangar', 'pointing at HANGAR'); await key('Escape'); await click(525, 876); await is('map', 'pointing at BACK TO MAP');
 // and the fight still starts, in the ship that was picked
-await key('Enter'); await key('Enter'); await key('Enter'); await key('Enter'); await p.waitForTimeout(2500);
+await key('Enter'); await click(1065, 876); await p.waitForTimeout(2500);
 const s = await ev(() => ({ flying: window.__vrstar.run.inMission, kind: window.__vrstar.run.mission && window.__vrstar.run.mission.node.kind, ship: window.__vrstar.shipClass })); ok(s.flying && s.kind === 'boss' && s.ship === 'kestrel', 'the boss fight starts, in the ship picked in the hangar ' + JSON.stringify(s));
 // leave it from the pause menu: the boss waits, and the hangar is open to you
 await ev(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(500); await is('result', 'you left the fight');

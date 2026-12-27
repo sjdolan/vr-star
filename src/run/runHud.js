@@ -36,7 +36,7 @@ export function createRunHud(ship, ctx) {
   return {
     update(dt) {
       const on = !!(ctx.run && ctx.run.inMission) && ctx.game.state === 'playing';
-      spr.visible = on;
+      spr.visible = on && !(ctx.bossHail && ctx.bossHail.talking);
       if (!on) return;
       if (gainT > 0) { gainT -= dt; dirty = true; if (gainT <= 0) gain = 0; }
       if (dirty) draw();
