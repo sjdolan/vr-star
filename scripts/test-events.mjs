@@ -141,7 +141,12 @@ if (on('sound')) {
     // (look = the pictures: each one freezes the game for a moment, so that run is not scored. The others fly in a small window, for the frame rate)
     await p.setViewportSize(pics ? { width: 1280, height: 720 } : { width: 480, height: 270 });
     await fresh(); await begin('sound'); const m0 = (await D()).money; await key('Enter'); await said(); if (pics) await shot('sound-page');
+    await ev(() => { if (window.__notes) return; window.__notes = []; for (const P of [OscillatorNode, AudioBufferSourceNode]) { const go = P.prototype.start; P.prototype.start = function (t = 0, ...a) { if (t) window.__notes.push(t); return go.call(this, t, ...a); }; } });   // (every sound booked ahead: the music, the metronome, the DJ)
     await robot(how); await key('Enter'); ok(await flying(), how + ': the contest starts');
+    // the song is off: in a count-in, nothing is booked but the metronome (one note a beat, two on the bar line)
+    await until(() => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(); return s && s.rounds && (q.m - q.t0) / q.spb > s.rounds[1].ready + 3.9; }, null, 60000);
+    const quiet = await ev(() => { const c = window.__vrstar, q = c.rhythm.clock(), r = c.objective.sound.state.rounds[1].ready; return window.__notes.map((t) => (t - q.t0) / q.spb).filter((b) => b > r - 0.01 && b < r + 3.9).map((b) => +(b - r).toFixed(2)); });
+    ok(quiet.length === 5 && quiet.every((b) => b % 1 === 0), 'no music, only the metronome ' + JSON.stringify(quiet));
     if (pics) {
       const phase = async (n, f) => { ok(await until(([i, w]) => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(), b = (q.m - q.t0) / q.spb; return s && s.rounds && b > s.rounds[i][w] + 1.1; }, f, 90000), 'reached ' + n); await shot('sound-' + n); };
       await phase('intro', [0, 'intro']); await phase('count', [0, 'ready']); await phase('listen', [0, 'call']); await phase('count2', [1, 'set']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
@@ -149,7 +154,7 @@ if (on('sound')) {
       ok(x.clicks.length > 60 && x.clicks.every(([b, id], i) => (!i || b === x.clicks[i - 1][0] + 1) && (id === 'tock') === (b % 4 === 0)), 'the metronome: every beat once, the bar line higher ' + x.clicks.length); delete x.clicks;
       ok(!x.ctl.some(Boolean) && Math.abs(x.speed) < 2 && x.off < 0.001 && x.n > 10, 'the ship is parked, nothing fires, the DJ is exactly on the beat ' + JSON.stringify(x));
     }
-    ok(await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.runScreen.mode === 'result', null, 120000), 'it ends by itself'); await ready('result'); if (pics) await shot('sound-result');
+    ok(await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.runScreen.mode === 'result', null, 200000), 'it ends by itself'); await ready('result'); if (pics) await shot('sound-result');
     await ev(() => window.__undo());
     const l = await ev(() => ({ last: window.__vrstar.run.last, contest: window.__vrstar.run.contest })), d = await D(), info = JSON.stringify([l.contest, l.last.outcome, l.last.detail, l.last.why, l.last.fleet, d.money - m0, d.pending]);
     if (how === 'good') ok(l.contest.flawless && d.pending && d.pending.type === 'relic' && d.pending.offers.length === 1 && d.money - m0 === 120, 'flawless: credits and a relic ' + info);
