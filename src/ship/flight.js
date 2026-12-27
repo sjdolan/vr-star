@@ -21,6 +21,7 @@ export function createFlight(ship, onToggle) {
     speed: f.minSpeed,    // metres per second right now, along the nose (- = going backwards)
     throttle: 0,          // actual throttle -reverseMax..1 (eases toward controls.throttle)
     boosting: false,
+    boostJammed: false,   // a boss's jammer is about: the afterburner does not light (run/bossTricks.js)
     boostCharge: 1,       // 0..1 of the afterburner's charge (CONFIG.flight.boostSeconds)
     speedFraction: 0,     // 0..1 of the top boosted speed, handy for gauges
     forward: new THREE.Vector3(0, 0, -1),
@@ -111,7 +112,7 @@ export function createFlight(ship, onToggle) {
       if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
       state.throttle += ((slow === null ? controls.throttle : Math.max(-slow, Math.min(slow, controls.throttle))) - state.throttle) * ease(f.throttleEase, dt);
       if (!controls.boost) boostSpent = false;
-      state.boosting = !!controls.boost && slow === null && !state.drift && !boostSpent && state.boostCharge > 0; // no afterburner with the engine cut
+      state.boosting = !!controls.boost && slow === null && !state.drift && !boostSpent && !state.boostJammed && state.boostCharge > 0; // no afterburner with the engine cut
       if (state.boosting) {
         state.boostCharge = Math.max(0, state.boostCharge - dt / f.boostSeconds);
         if (state.boostCharge === 0) boostSpent = true;

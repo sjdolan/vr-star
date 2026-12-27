@@ -1083,6 +1083,13 @@ export const CONFIG = {
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+    // The title screen hangs out in space, seen through the canopy: the cockpit covers it where they overlap.
+    titleSpace: {
+      distance: 40,         // metres away
+      upDeg: 15,            // its middle is this far above straight ahead: you look up a little to see all of it, and the dashboard stays below its buttons
+      desktopFov: 60,       // on a PC the view tilts up to it by itself, and closes in to this many degrees so that it can be read
+      behind: 6,            // it hides behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
+    },
   },
 
   // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---
@@ -1397,6 +1404,13 @@ export const CONFIG = {
       skipHold: 0.8,                 // hold FIRE this long to skip the rest
       slowTo: 0.05,                  // your engine is held to this much throttle from their jump until the fight, so that it begins at a distance
     },
+    // Each boss's own trick (run/bossTricks.js). The Fat Cat's jammer (a mission's `jammers` = the groups that
+    // have one, '' = there from the start; missions.js picks the ship): `gentle` = its armour on an easier mix; `size` = its rings in metres,
+    // but never smaller than `sizeFar` of the distance; `tellEvery` = the least time between two "boost jammed" messages, seconds.
+    bossTricks: {
+      jammer: { color: '#ff5cf0', rings: 4, size: 26, sizeFar: 0.05, glow: 0.8, gentle: 0.6, tellEvery: 4, plainName: 'SCAT',
+        taunt: 'No boost for you, kid!', again: 'Another jammer, on the house!' },
+    },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
@@ -1535,7 +1549,7 @@ export const CONFIG = {
       // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones. guns = share of a destroyer's firepower.
       // (27 Dec, Stephen found the bosses a bit weak: every scale here +10%, guns 0.5 -> 0.6)
-      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats, and a JAMMER kills your boost; sink it', wavesDefect: true, jammers: ['', 'b'], info: 'HONKY-TONK battleship + 2 SHUFFLE (one a JAMMER), SCAT swarms in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.605, faction: 'syndicate', guns: 0.6 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
                          ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],

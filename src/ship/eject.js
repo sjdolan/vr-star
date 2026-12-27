@@ -58,6 +58,11 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     const s = xrInput.spaceOf(hand); if (!s) return null;
     return out.copy(s.position).applyQuaternion(rig.quaternion).add(rig.position).sub(seatPos()).applyQuaternion(seatQuat().invert());
   }
+  function place() {
+    root.position.copy(seatPos()); root.quaternion.copy(seatQuat());
+    handle.position.copy(HANDLE_AT); handle.position.y += pull * E.pull;
+  }
+  place();   // (at once: the title screen and the loading picture show the cockpit too, before control() has ever run)
   function pullHandle(controls) {   // Quest: 0 .. 1
     let best = 0;
     for (const side of ['left', 'right']) {
@@ -493,7 +498,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     control(dt, controls, inVR) {
       look.x = controls.yaw || 0; look.y = controls.pitch || 0;
       const playing = ctx.game && ctx.game.state === 'playing';
-      if (!playing) { pull = holding = 0; warn.mesh.visible = false; return; }
+      if (!playing) { pull = holding = 0; warn.mesh.visible = false; place(); return; }
       if (P.adrift || phase) { pull = 0; if (phase !== 'gone') out(dt, controls, inVR); controls.targetNext = controls.weaponSwap = controls.seatCycle = false; controls.seatPick = 0; }
       else if (canEject()) {
         pull = inVR ? pullHandle(controls) : holdButtons(dt, controls);
@@ -501,8 +506,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       } else { pull = holding = 0; if (P.critical > 0) { P.critical = 0; if (!P.dead && ctx.match.active && !ctx.match.over) P.die(killer); } }
       // how it looks
       const near = hands.left.near || hands.right.near, hot = P.critical > 0 ? 1 : near ? 0.7 : P.defenses.hullFraction < E.warnHull ? 0.35 : 0;
-      root.position.copy(seatPos()); root.quaternion.copy(seatQuat());
-      handle.position.copy(HANDLE_AT); handle.position.y += pull * E.pull;
+      place();
       handle.material.emissive.copy(dim).lerp(amber, hot * (0.65 + 0.35 * Math.sin(ctx.elapsed * (P.critical > 0 ? 18 : 5))));
       drawWarning(inVR);
       chair.visible = !!phase && phase !== 'bang';

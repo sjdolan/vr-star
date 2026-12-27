@@ -1358,7 +1358,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     const F = CONFIG.flight, top = E.maxSpeed * skill().speed;
     if (ctx.formation && ctx.formation.easing(f)) want = Math.min(want, top);
     if (f.boostSpent && f.boostCharge >= AI.boostRelight) f.boostSpent = false;
-    f.boosting = !f.drift && !f.boostSpent && want > top * 1.01;
+    f.boosting = !f.drift && !f.boostSpent && !(possess && ctx.flight.state.boostJammed) && want > top * 1.01;
     if (f.boosting) {
       f.boostCharge = Math.max(0, f.boostCharge - dt / F.boostSeconds); f.stats.boostT = (f.stats.boostT || 0) + dt;
       if (f.boostCharge === 0) f.boostSpent = true;

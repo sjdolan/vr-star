@@ -323,6 +323,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function bossFight() {
     const s = cur.script; say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
+    ctx.bossTricks.begin();
     // friends who have come for the last fight say so (story.js: the lines after the boss's own two)
     const sec = ctx.run && ctx.run.data ? ctx.run.sectorDef : null, friends = sec ? storyLines('boss_' + sec.id, ctx.run.data).slice(2) : [];
     friends.forEach((line, i) => { const [who, text] = line.split(/: (.*)/s); setTimeout(() => { if (cur && !cur.over && cur.script === s) ctx.entities.emit('radio', { speaker: who, text, color: '#7dff9a', voice: 'wing' }); }, 1500 + i * 4500); });
@@ -1226,7 +1227,7 @@ export function createObjectives(ctx, { scene, ship }) {
     switch (cur.script.type) {
       case 'duel': return shipAim(enemies()[0], 'ACE', HIT);
       case 'strike': return shipAim(cur.target, 'DESTROYER', HIT);
-      case 'boss': return cur.bosses.flatMap((b) => shipAim(b, 'BOSS', HIT));
+      case 'boss': return [...ctx.bossTricks.jammers().flatMap((f) => shipAim(f, 'JAMMER', '#ff5cf0')), ...cur.bosses.flatMap((b) => shipAim(b, 'BOSS', HIT))];
       case 'waves': return shipAim(cur.guard, 'GUARD', GUARD);
       case 'run': { const b = cur.beacons[cur.nextB]; return b ? [{ pos: b.pos, label: 'BEACON', color: GO }] : []; }
       case 'rings': { const r = cur.rings[cur.next]; return r ? [{ pos: r.pos, label: 'RING', color: '#ff5cf0' }] : []; }
