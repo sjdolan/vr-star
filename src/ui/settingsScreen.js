@@ -30,6 +30,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'skirmish', label: `SKIRMISH: ${ctx.mix.word('skirmish')}`, sub: 'How hard it is: opens the mixing deck', col: GOLD, do: () => deck('skirmish') },
       { id: 'sound', label: 'CALIBRATE SOUND', sub: `For your headphones. Now ${ms > 0 ? '+' : ''}${ms} ms`, col: CYAN, do: () => { P.mesh.visible = false; ctx.calibrate.open(back); } },
       { id: 'controls', label: 'CONTROLS', sub: `Quest and Xbox buttons. Hands-on flying: ${bindings.handsOn ? 'ON' : 'OFF'}`, col: CYAN, do: () => { P.mesh.visible = false; ctx.controlsScreen.open(back); } },
+      { id: 'vibration', label: `BEAT VIBRATION: ${ctx.rhythm.buzzLabel}`, sub: 'How hard the controllers tick on the beat', col: CYAN, do: () => ctx.rhythm.nextBuzz() },
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },
       { id: 'renderer', label: `RENDERER: ${trial ? 'BOTH EYES (TEST)' : 'STANDARD'}`, sub: 'A test for the Quest. Changing it reloads the game', col: DIM, do: () => { note = 'Reloading...'; setTimeout(() => setMultiview(!trial), 50); } },
       { id: 'back', label: 'TITLE MENU', sub: 'Your settings are saved', col: GREEN, do: leave },
