@@ -124,6 +124,7 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
     return !(ctx.solids && ctx.solids.segmentHit(o, s.position, null) >= 0);
   }
   function pickTarget(t) {
+    if (ctx.truce) return null;   // (a boss is hailing you: run/bossHail.js)
     pivotWorld(t, o);
     // FOCUS FIRE (destroyers): every turret that can reach the ship's own target takes it first (yours: the target you
     // have locked from the bridge; an AI destroyer's: the ship its captain is chasing)

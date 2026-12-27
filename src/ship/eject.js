@@ -99,7 +99,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   let killer = null, bangT = 0;
   const lesson = () => !!(ctx.game && ctx.game.lesson), taught = () => lesson() && ctx.objective.tutorial.step === 'eject';
   function canEject() {
-    return E.enabled && !P.dead && !!ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over && ctx.match.phase === 'alive' && !(ctx.duel && ctx.duel.on) && (!lesson() || taught());
+    return E.enabled && !P.dead && !!ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over && ctx.match.phase === 'alive' && !(ctx.bossHail && ctx.bossHail.talking) && !(ctx.duel && ctx.duel.on) && (!lesson() || taught());
   }
   function dying(dt) {
     P.defenses.hull = P.defenses.shield = 0;   // (nothing mends it now)

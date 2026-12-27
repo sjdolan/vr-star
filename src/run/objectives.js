@@ -32,6 +32,7 @@ import { buildFreighter, FREIGHTER_LENGTH } from '../enemies/freighterModel.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSawtooth } from '../enemies/collectiveModels.js';
 import { drain } from '../steps.js';
+import { storyLines } from './story.js';
 import { createObjectiveArrows } from './objectiveArrows.js';
 import { createTutorial } from './tutorial.js';
 import { createDive } from './dive.js';
@@ -39,6 +40,7 @@ import { createAssault } from './assault.js';
 import { createTrench } from './trench.js';
 import { createSoundcheck } from './soundcheck.js';
 import { helpShips, shipCount } from './missions.js';
+import { createBossHail } from './bossHail.js';
 import { flightRange } from '../enemies/fighter.js';
 
 const DEG = Math.PI / 180;
@@ -271,7 +273,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function cleanup(keepLobby) {
     if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
     if (!cur && !group) return;
-    dive.end(); assault.end(); trench.end(); sound.end();
+    dive.end(); assault.end(); trench.end(); sound.end(); hail.end();
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group = null; }
     dropSolids();
     if (cur && cur.ore) for (const o of cur.ore) { const i = ctx.targets.indexOf(o); if (i >= 0) ctx.targets.splice(i, 1); }
@@ -312,8 +314,15 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
     cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.first;
     cur.bench = ((cur.spec && cur.spec.bench) || []).length; cur.called = 0; cur.toCome = CONFIG.run.bossLaunch.total + cur.bench;
+    const hailed = hail.begin(cur.bosses, bossFight);   // (they jump in after you, and talk first: bossFight() when they are done)
     const b = cur.bosses[0]; cur.side = (b ? ctx.ship.position.clone().sub(b.position) : new THREE.Vector3(0, 0, 1)).normalize();   // (from the boss to where you came from)
-    say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
+    if (hailed) { later = hail.steps(); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); } else bossFight();
+  }
+  function bossFight() {
+    const s = cur.script; say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
+    // friends who have come for the last fight say so (story.js: the lines after the boss's own two)
+    const sec = ctx.run && ctx.run.data ? ctx.run.sectorDef : null, friends = sec ? storyLines('boss_' + sec.id, ctx.run.data).slice(2) : [];
+    friends.forEach((line, i) => { const [who, text] = line.split(/: (.*)/s); setTimeout(() => { if (cur && !cur.over && cur.script === s) ctx.entities.emit('radio', { speaker: who, text, color: '#7dff9a', voice: 'wing' }); }, 1500 + i * 4500); });
     const sp = cur.spec;
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
     if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
@@ -1224,9 +1233,11 @@ export function createObjectives(ctx, { scene, ship }) {
     arrows.show(missionOn() ? aims() : null);
   }
   function direct(dt) {
+    hail.update(dt);
     if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); if (customs) customsArrive(dt); }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over) { panel.visible = false; return; }
+    if (hail.active) { panel.visible = false; return; }   // (a boss fight that has not begun yet: its clock stands still)
     cur.t += dt;
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
     panel.visible = !['tutorial', 'sound'].includes(cur.script.type);   // (these have a bigger card of their own)
@@ -1237,6 +1248,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const n = enemies().length;
     drawPanel('ELITE DUEL', [cur.name ? `ACE ${cur.name}` : 'ACE', ''], n ? '' : '');
   }
+  const hail = createBossHail(ctx, { scene, clearSpot });
   const dive = createDive(ctx, { makeRing, makeMarker, markerScale, finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup, pulse: pulseOf, group: () => group });
   const assault = createAssault(ctx, { finish, award, say, drawPanel, aimHint, clock, timedWaves, releaseGroup });
   const trench = createTrench(ctx, { makeRing, finish, award, say, drawPanel, aimHint, clock, pulse: pulseOf, group: () => group });

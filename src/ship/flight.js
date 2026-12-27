@@ -82,7 +82,8 @@ export function createFlight(ship, onToggle) {
       ship.quaternion.normalize();
 
       // Drift toggle (edge-triggered: one press = one switch).
-      const pressed = !!controls.driftToggle;
+      const slow = Number.isFinite(controls.slow) ? controls.slow : null;   // the most throttle allowed just now (a boss hails you: run/bossHail.js); your own setting comes back after it
+      const pressed = !!controls.driftToggle && slow === null;
       if (pressed && !lastToggle) {
         state.drift = !state.drift;
         if (state.drift) {
@@ -108,9 +109,9 @@ export function createFlight(ship, onToggle) {
         if (n > T.maxNudge * up.maxNudge) state.nudge.multiplyScalar(T.maxNudge * up.maxNudge / n);
       }
       if (!state.drift) state.nudge.multiplyScalar(Math.exp(-T.decay * dt));
-      state.throttle += (controls.throttle - state.throttle) * ease(f.throttleEase, dt);
+      state.throttle += ((slow === null ? controls.throttle : Math.max(-slow, Math.min(slow, controls.throttle))) - state.throttle) * ease(f.throttleEase, dt);
       if (!controls.boost) boostSpent = false;
-      state.boosting = !!controls.boost && !state.drift && !boostSpent && state.boostCharge > 0; // no afterburner with the engine cut
+      state.boosting = !!controls.boost && slow === null && !state.drift && !boostSpent && state.boostCharge > 0; // no afterburner with the engine cut
       if (state.boosting) {
         state.boostCharge = Math.max(0, state.boostCharge - dt / f.boostSeconds);
         if (state.boostCharge === 0) boostSpent = true;
@@ -119,6 +120,7 @@ export function createFlight(ship, onToggle) {
       if (state.drift) {
         // Engine off: velocity never changes (except rebounds and optional drag). Only the nose turns.
         state.vel.add(state.impulse); state.impulse.set(0, 0, 0);
+        if (slow !== null) state.vel.multiplyScalar(Math.exp(-1.5 * dt));
         if (D.drag > 0) { const dk = Math.exp(-D.drag * dt); state.vel.multiplyScalar(dk); state.nudge.multiplyScalar(dk); }
         state.speed = state.vel.length();
       } else {
