@@ -144,8 +144,9 @@ if (on('sound')) {
     await robot(how); await key('Enter'); ok(await flying(), how + ': the contest starts');
     if (pics) {
       const phase = async (n, f) => { ok(await until(([i, w]) => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(), b = (q.m - q.t0) / q.spb; return s && s.rounds && b > s.rounds[i][w] + 1.1; }, f, 90000), 'reached ' + n); await shot('sound-' + n); };
-      await phase('intro', [0, 'intro']); await phase('listen', [0, 'call']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
-      const x = await ev(() => { const c = window.__vrstar; return { ctl: window.__ctl, speed: c.flight.state.velSpeed, off: Math.max(...window.__jams.map(([b]) => Math.abs(b - Math.round(b)))), n: window.__jams.length }; });
+      await phase('intro', [0, 'intro']); await phase('count', [0, 'ready']); await phase('listen', [0, 'call']); await phase('count2', [1, 'set']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
+      const x = await ev(() => { const c = window.__vrstar; return { ctl: window.__ctl, speed: c.flight.state.velSpeed, off: Math.max(...window.__jams.map(([b]) => Math.abs(b - Math.round(b)))), n: window.__jams.length, clicks: window.__jams.filter(([b, id]) => id === 'tick' || id === 'tock').map(([b, id]) => [Math.round(b), id]) }; });
+      ok(x.clicks.length > 60 && x.clicks.every(([b, id], i) => (!i || b === x.clicks[i - 1][0] + 1) && (id === 'tock') === (b % 4 === 0)), 'the metronome: every beat once, the bar line higher ' + x.clicks.length); delete x.clicks;
       ok(!x.ctl.some(Boolean) && Math.abs(x.speed) < 2 && x.off < 0.001 && x.n > 10, 'the ship is parked, nothing fires, the DJ is exactly on the beat ' + JSON.stringify(x));
     }
     ok(await until(() => window.__vrstar.game.state === 'run' && window.__vrstar.runScreen.mode === 'result', null, 120000), 'it ends by itself'); await ready('result'); if (pics) await shot('sound-result');

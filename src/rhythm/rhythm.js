@@ -44,6 +44,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
 
   // --- State ---
   const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; } };
+  let muted = false;                         // the song is off, the beat goes on (mute)
   let held = false, startAt = null;          // a duel holds the song until both players are there (hold / startSongAt)
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
@@ -195,7 +196,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     stop() {
       jukebox = null; jukeboxOn = false;
-      api.enabled = false; api.started = false; pending = false; held = false; startAt = null; shot = null; extras.length = 0;
+      api.enabled = false; api.started = false; pending = false; held = false; muted = false; startAt = null; shot = null; extras.length = 0;
       restorePace();
       if (music) music.stop();
       hud.visible = false;
@@ -210,6 +211,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     canopy(level, open) {
       if (level === glass.level && open === glass.open) return;
       glass = { level, open }; if (music) music.canopy(level, open);
+    },
+    // SOUNDCHECK: the song stops but the beat clock runs on. Off again: it starts over on the next bar line, still on the same beat.
+    mute(on) {
+      if (on === muted || !api.started || !music || !ac) return;
+      muted = on;
+      if (on) music.stop(); else music.start(t0 + Math.ceil((rawNow() + 0.3 - t0) / (4 * spb)) * 4 * spb, track);
     },
     duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
@@ -256,7 +263,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
         return;
       }
       // keep the music scheduled from the frame loop too: in a VR session the browser may run page timers late
-      if (api.started && music && ac) music.pump();
+      if (api.started && music && ac && !muted) music.pump();
       if (pending) { // wait for the browser to let the audio clock run (or give up and use the plain clock)
         pendingFor += dt;
         const rig = audio.rig();

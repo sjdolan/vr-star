@@ -1521,9 +1521,9 @@ export const CONFIG = {
                   easy: { foes: [['talon', 'hunter', null, { name: 'THE RIVAL', scale: 1.2 }], ['kestrel', 'ace'], ['kestrel', 'ace']] } },
       // the beat contest (run/soundcheck.js). rounds: how many of the three sounds are in it (fire, boost, target), notes in the pattern, its length in bars, blind = no lamps.
       // points per note; stray = what a press on a rest, off the beat or twice costs; pass = the score that wins, great = what a flawless one needs besides no mistakes
-      // introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
+      // The song is off: a metronome keeps the beat. countBeats = the 4, 3, 2, 1 before you listen and before your turn. introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
       evSound:  { danger: 1, solo: true, label: 'SOUNDCHECK', blurb: 'play the beat back with your fire, boost and target buttons', info: 'no enemies, just your timing', bonus: 0, allies: [], foes: [],
-                  script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 2, flash: 0.35, ahead: 0.25, tail: 2,
+                  script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 1, countBeats: 4, flash: 0.35, ahead: 0.25, tail: 2,
                     rounds: [{ sounds: 1, notes: 2 }, { sounds: 1, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 3, notes: 3 }, { sounds: 3, notes: 4 }, { sounds: 3, notes: 5, bars: 2, blind: true }, { sounds: 3, notes: 6, bars: 2, blind: true }] } },
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).

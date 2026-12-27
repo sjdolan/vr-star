@@ -62,7 +62,7 @@ export function eventPage(data) {
     note: `${e.pay} credits and Syndicate ${sgn(E.crate.standing)} after ${E.crate.fights} fights   |   in each, ${E.crate.hunters.length} hunters jump in   |   refuse: no change` };
   if (e.id === 'open') return e.step === 'start' ? { ...DRONE, speaker: 'THE CRATE', ship: 'talon', dead: false, voice: 'caller', lines: ['Hmmmmmm.', 'It hums louder when you put your hand on the lid.'], buttons: ['OPEN IT', 'LEAVE IT SHUT'], note: `inside: a Mk II upgrade or a relic   |   you lose the ${data.crate ? data.crate.pay : 0} credits, and Syndicate ${sgn(E.crate.opened)}` }
     : { ...CAT, lines: ['Funny thing, kid. The humming stopped.', 'I notice when the humming stops.'], note: `Syndicate standing ${sgn(E.crate.opened)}   |   the hunters will leave you alone now`, buttons: ['CONTINUE'] };
-  if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority cannot find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
+  if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority cannot find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'I count you in: four, three, two, one. Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
     note: `${e.pay} credits from ${pct(CONFIG.run.missions.evSound.script.pass)}, and an upgrade from ${pct(E.sound.upgrade)}. Flawless: ${e.relic ? 'a relic' : 'a Mk II'}   |   play badly: nothing happens` };
   if (e.id === 'favour') {
     const me = { speaker: e.name, faction: 'collective', ship: e.ship, voice: 'wing' };
