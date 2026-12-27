@@ -104,7 +104,7 @@ function growFoes(slots, M, joined, given, level, owner, max, mate) {
   const points = joined.reduce((a, e) => a + (S.weight[e.ship] || 1), 0) - given;
   if ((M.solo && !mate) || !M.foes.length || (points <= 0 && !M.escorts)) return out;
   const want = M.solo ? S.duoFoes : M.escorts ? M.escorts[Math.min(joined.length, M.escorts.length - 1)] : Math.round(points * (M.growBy || S.foes)), waves = ((M.script && M.script.waves) || []).map((w) => w.group);
-  const when = M.script && M.script.type === 'rescue' ? waves : [undefined, ...waves];   // (a rescue starts quietly: they come with the hunters)
+  const when = M.script && (M.script.type === 'rescue' || M.script.derelict) ? waves : [undefined, ...waves];   // (a rescue starts quietly: they come with the hunters)
   while (out.moreFoes < want && slots.length < max) {
     const [s, pilot] = S.ships[out.moreFoes % S.ships.length], fs = factionShip(s, owner);
     slots.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: CONFIG.run.enemyLives, level, hold: when[out.moreFoes % when.length], extra: true });

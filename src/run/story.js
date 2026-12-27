@@ -11,6 +11,7 @@
 //   A line that opens with somebody else's name ("SYNDICATE WING: ...") is spoken by them (lineVoice below).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { eventPage } from './events.js';
 import { callLines } from './distress.js';
 
 const st = (d, k) => (d && d.standing ? d.standing[k] || 0 : 0);
@@ -38,6 +39,8 @@ export const STORY = {
   ] },
   distress: { speaker: 'UNKNOWN CALLER', faction: 'collective', choice: 'distress', lines: (d) => callLines(d && d.distress, CONFIG.run.sectors[d ? d.sectorIdx : 0]),
     of: (d) => (d && d.distress && d.distress.faction ? { speaker: `${CONFIG.factions[d.distress.faction].short} FREIGHTER`, faction: d.distress.faction, ship: 'freighter' } : null) },
+  // an UNKNOWN SIGNAL (run/events.js): the page comes from run.data.event, with its own buttons
+  event: { speaker: '', faction: 'collective', lines: (d) => eventPage(d).lines, of: (d) => { const p = eventPage(d); return { ...p, choice: p.buttons.length > 1 ? 'event' : null }; } },
   // The four bosses hail you as the fight opens (run/bossHail.js): two messages, with a title card between them (hail = their ship, and a line about them).
   // Any lines after those two are friends of yours, on the radio once the fight is on.
   boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', hail: { ship: 'HONKY-TONK', tag: 'The beat costs extra!' }, lines: (d) => (st(d, 'syndicate') > 0 ? [
@@ -103,5 +106,5 @@ export const factionColour = (f) => '#' + ((CONFIG.factions[f] || CONFIG.faction
 const VOICE_OF = { PATCHBAY: 'patchbay', 'THE FAT CAT': 'cat', 'THE PRECENTOR': 'precentor', 'IL MAESTRO': 'maestro' };
 export function lineVoice(card, line) {
   const other = /^[A-Z][A-Z ]+(, [a-z ]+)?: /.exec(line);
-  return other ? { voice: 'wing', text: line.slice(other[0].length) } : { voice: VOICE_OF[card.speaker] || 'caller', text: line };
+  return other ? { voice: 'wing', text: line.slice(other[0].length) } : { voice: card.voice || VOICE_OF[card.speaker] || 'caller', text: line };
 }

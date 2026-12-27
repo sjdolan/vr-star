@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { CONFIG, shipMarker, withMarker } from '../config.js';
 import { rockGeometry } from '../world/space.js';
+import { buildFreighter, FREIGHTER_LENGTH } from '../enemies/freighterModel.js';
 import { createSphereField } from '../world/sphereField.js';
 import { buildSawtooth } from '../enemies/collectiveModels.js';
 import { drain } from '../steps.js';
@@ -50,6 +51,7 @@ export function createObjectives(ctx, { scene, ship }) {
   // the objectives the arrows point at right now (the cockpit radar shows them too)
   api.marks = () => (missionOn() ? aims() : []);
   ctx.objective = api;
+  let customs = null;      // the hunters after the Fat Cat's crate (run/events.js): { at, from, t, kills }. They come to missions without a script too
   let cur = null;          // the running mission: { script, t, ... }
   let group = null;        // everything the mission added to the scene
   let ownSolids = null;    // an extra solids provider we added (asteroid run)
@@ -252,7 +254,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
 
   function begin(spec) {
-    cleanup(true); orderClock = 0;
+    cleanup(true); orderClock = 0; customs = spec && spec.customs ? { ...spec.customs, t: 0, kills: 0 } : null;
     applyRoles(spec && spec.roles);
     // threat budget: a share of shields + hull for flagged ships (a crippled destroyer in sector 1; an ace is tougher)
     if (spec) for (const f of ctx.fighters.all) if (f.active && f.scale) scaleShip(f, f.scale);
@@ -264,7 +266,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
     ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), trench: () => trench.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
   }
-  function end() { cleanup(false); }
+  function end() { customs = null; cleanup(false); }
   function dropSolids() { const i = ownSolids ? ctx.solids.providers.indexOf(ownSolids) : -1; if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
   function cleanup(keepLobby) {
     if (roles && !keepLobby) { for (const f of ctx.fighters.all) { f.guard = null; f.focus = null; f.plan = null; } roles = null; }
@@ -430,9 +432,21 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.kills = 0;
     cur.guard = s.guard ? ctx.fighters.all.find((f) => f.active && f.kind === 'ally' && f.cls === 'corvette' && !f.runTag) || null : null;
     cur.timeLeft = s.time || 0;
+    if (s.derelict) deadShip();
     say(s.intro || '', '#ffd34a', 4);
   }
-  ctx.entities.on('enemyDestroyed', () => { if (cur) cur.kills = (cur.kills || 0) + 1; });
+  // THE DERELICT: a dead freighter ahead of you, dark and solid; its crew comes out of it (waves from: 'wreck')
+  function deadShip() {
+    const P = ctx.ship.position, fwd = tmp2.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone(), pos = new THREE.Vector3();
+    for (let k = 0; k < 40; k++) { pos.copy(P).add(tmp.copy(fwd).applyAxisAngle(UPV, rand(-0.25, 0.25) * (1 + k / 20)).multiplyScalar(rand(650, 900))); if (clearSpot(pos, FREIGHTER_LENGTH)) break; }
+    const M = buildFreighter('collective', 0x223040); for (const m of M.hullMats || []) if (m.color) m.color.multiplyScalar(0.4);
+    M.root.traverse((o) => { if (o.material && o.material.isMeshBasicMaterial && o.material.color) o.material.color.multiplyScalar(0.12); });   // (its lights are out)
+    M.root.position.copy(pos); M.root.quaternion.setFromEuler(new THREE.Euler(rand(-0.4, 0.4), rand(0, 6), rand(-0.6, 0.6))); group.add(M.root);
+    const solid = []; for (let z = -0.42; z <= 0.43; z += 0.12) solid.push({ pos: tmp.set(0, 0, z * FREIGHTER_LENGTH).applyQuaternion(M.root.quaternion).add(pos).clone(), radius: 8 });
+    ownSolids = createSphereField(solid, 1e8, CONFIG.asteroids.damageScale); ctx.solids.providers.push(ownSolids);
+    cur.hulk = pos;
+  }
+  ctx.entities.on('enemyDestroyed', () => { if (customs) customs.kills++; if (cur) cur.kills = (cur.kills || 0) + 1; });
   // Where a ship that joins a boss fight appears (CONFIG.run.bossArrive): your side's come from where you did, theirs from beyond the boss, and
   // nobody is so close that they are in the fight at once.
   function arrivalSpot(cls, mine, pos, k, together) {   // (together = the ships it arrives with)
@@ -446,8 +460,8 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function releaseGroup(name, from, msg, max = Infinity, only = null) {   // (only = just these ships of the group)
     const fs = only || ctx.fighters.all.filter((f) => f.held && f.held.group === name).slice(0, max);
-    const w = cur.ward && !cur.ward.dead ? cur.ward : null;
-    const joins = !!cur.bosses && (from === 'boss' || from === 'help');   // (a boss fight: arrivalSpot)
+    const w = cur && cur.ward && !cur.ward.dead ? cur.ward : null;   // (no cur: the hunters in a plain dogfight)
+    const joins = !!cur && !!cur.bosses && (from === 'boss' || from === 'help');   // (a boss fight: arrivalSpot)
     const cen = from === 'guard' && cur.guard ? cur.guard.position : (from === 'ahead' || from === 'convoy') && w ? w.position : ctx.ship.position;
     const wf = w ? tmp3.set(0, 0, -1).applyQuaternion(w.quaternion).clone() : null;
     const back = tmp.set(0, 0, 1).applyQuaternion(ctx.ship.quaternion);
@@ -461,6 +475,7 @@ export function createObjectives(ctx, { scene, ship }) {
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
         else if (joins) arrivalSpot(h.slot.cls, h.slot.team === playerTeam(), pos, k, fs);
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
+        else if (from === 'wreck' && cur.hulk) pos.copy(cur.hulk).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(80, 130)));
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
         else pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(O.waveDistance * rand(0.9, 1.2)));
@@ -499,6 +514,14 @@ export function createObjectives(ctx, { scene, ship }) {
   // why: shown on the results screen for a fail; detail: a pay breakdown shown for a win
   function finish(outcome, why = '', detail = '') { if (cur.over) return; cur.over = true; if (ctx.match) { ctx.match.conclude(outcome, why); if (ctx.match.result) ctx.match.result.detail = detail; } }
   function timedWaves() { for (const w of cur.waves || []) if (!w.fired && w.at !== undefined && cur.t >= w.at) sendWave(w); }
+  function customsArrive(dt) {
+    customs.t += dt;
+    const n = ctx.fighters.all.filter((f) => f.held && f.held.group === 'customs').length, room = CONFIG.run.maxShips - ctx.ships.filter((s) => !s.out).length;
+    if ((customs.t < customs.at && !customs.kills) || (n && room <= 0)) return;
+    releaseGroup('customs', customs.from, '', room);
+    if (!customs.called) ctx.entities.emit('radio', { speaker: 'AUTHORITY PATROL', text: 'You are carrying contraband. Hand over the crate.', color: '#ff9a3a', voice: 'maestro' });
+    customs.called = true; if (n <= room) customs = null;
+  }
   // A wave arrives, but never more ships in the air than CONFIG.run.maxShips: the ones there is no room for yet follow as soon as others are shot down
   function sendWave(w) {
     const waiting = ctx.fighters.all.filter((f) => f.held && f.held.group === w.group).length, room = CONFIG.run.maxShips - ctx.ships.filter((s) => !s.out).length;
@@ -1209,7 +1232,7 @@ export function createObjectives(ctx, { scene, ship }) {
   }
   function direct(dt) {
     hail.update(dt);
-    if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); }
+    if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); if (customs) customsArrive(dt); }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over) { panel.visible = false; return; }
     if (hail.active) { panel.visible = false; return; }   // (a boss fight that has not begun yet: its clock stands still)

@@ -510,7 +510,7 @@ renderer.setAnimationLoop(() => {
 });
 
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
-const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer);
+const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer, ship);
 ctx.ink = ink;
 const loading = createLoading(ctx, { scene, camera, ship, rig, stars: stars.object, world, interior, cockpit, fade: match.fade, trial: MULTIVIEW, onDone() { if (MULTIVIEW) warmUp(); stateWas = ctx.game.state; } });
 ctx.loading = loading;
