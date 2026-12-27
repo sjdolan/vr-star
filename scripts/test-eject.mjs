@@ -43,9 +43,9 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
   r = await p.evaluate(() => { const c = __vrstar, P = c.player; __step(40); const dead = P.dead, phase = c.match.phase, lives = P.lives; const back = __until(() => !P.dead, 10); return { dead, phase, lives, back, critical: P.critical }; });
   ok(r.dead && r.phase === 'dying' && r.lives === 2 && r.back && !r.critical, 'too slow: shot down as before', JSON.stringify(r));
   // eject from the dying ship
-  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; __kill(); __key('Backspace', true); __step(20); __key('Backspace', false); __step(40); return { adrift: P.adrift, dead: P.dead, phase: c.eject.phase, lives: P.lives, air: c.eject.air, ch: c.eject.choices().map((x) => x.id + ':' + x.usable), cockpit: c.match.fade.alpha }; });
-  ok(r.adrift && r.phase === 'out' && r.lives === 2 && r.air > 85 && r.air < 90 && r.ch.length === 2, 'out: no life lost yet, two choices', JSON.stringify(r)); await p.shot('adrift');
-  r = await p.evaluate(() => { const c = __vrstar, a = c.ship.quaternion.clone(); __key('ArrowLeft', true); __step(30); __key('ArrowLeft', false); const turned = a.angleTo(c.ship.quaternion); __key('ArrowRight', true); __step(30); __key('ArrowRight', false); return { turned }; });
+  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; __kill(); c.ship.rotateZ(2); c.ship.rotateX(0.6); __key('Backspace', true); __step(20); __key('Backspace', false); __until(() => c.eject.phase === 'out', 9); return { adrift: P.adrift, dead: P.dead, phase: c.eject.phase, lives: P.lives, air: c.eject.air, ch: c.eject.choices().map((x) => x.id + ':' + x.usable), cockpit: c.match.fade.alpha }; });
+  ok(r.adrift && r.phase === 'out' && r.lives === 2 && r.air > 85 && r.air <= 90 && r.ch.length === 2, 'out: no life lost yet, two choices', JSON.stringify(r)); await p.shot('adrift');
+  r = await p.evaluate(() => { const c = __vrstar; __step(90); const a = c.ship.quaternion.clone(); __key('ArrowLeft', true); __step(30); __key('ArrowLeft', false); const turned = a.angleTo(c.ship.quaternion); __key('ArrowRight', true); __step(30); __key('ArrowRight', false); return { turned }; });
   ok(r.turned > 0.5, 'the arrow keys look round', r.turned.toFixed(2));
   r = await p.evaluate(() => { const c = __vrstar, f = c.eject.rescuers()[0]; f.position.copy(c.ship.position); f.position.x += 1500; f.position.y += 300; const from = f.position.distanceTo(c.ship.position); c.eject.choose('help'); const t0 = c.elapsed; __step(30); return { from, name: f.name, goto: !!f.goto, want: c.eject.want }; });
   await p.shot('help-coming');
@@ -70,9 +70,9 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
   r = { ...r, ...await p.evaluate(() => { const c = __vrstar, P = c.player, t0 = c.elapsed; const got = __until(() => !P.adrift, 80), secs = c.elapsed - t0; __step(20); const f = c.fighters.all[0]; return { got, secs, cls: c.shipClass, dead: P.dead, lives: P.lives, phase: c.match.phase, helperLives: f.lives, helperDead: f.dead, goto: !!f.goto, visible: c.eject.phase }; }) };
   ok(r.got && r.cls === 'kestrel' && !r.dead && r.lives === 2 && r.phase === 'alive' && r.helperLives === 2 && r.helperDead && !r.goto, `fetched in ${r.secs.toFixed(0)} s: you fly its ship, its pilot lost the life`, JSON.stringify(r)); await p.shot('fetched');
   r = await p.evaluate(() => { const c = __vrstar, f = c.fighters.all[0]; return { back: __until(() => !f.dead, 20) }; }); ok(r.back, 'its pilot comes back on the next life');
-  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; c.eject.go(); __step(40); c.eject.choose('quit'); const sure = P.adrift; c.eject.choose('quit'); __step(2); const l = P.lives; const back = __until(() => !P.dead, 10); return { sure, l, back, cls: c.shipClass }; });
+  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; c.eject.go(); __until(() => c.eject.phase === 'out', 9); c.eject.choose('quit'); const sure = P.adrift; c.eject.choose('quit'); __step(2); const l = P.lives; const back = __until(() => !P.dead, 10); return { sure, l, back, cls: c.shipClass }; });
   ok(r.sure && r.l === 1 && r.back, 'giving up asks once, then costs a life', JSON.stringify(r));
-  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; c.eject.go(); __step(40); c.eject.air = 1; __step(45); return { adrift: P.adrift, out: P.out, spect: __until(() => P.spectator, 10), phase: c.eject.phase }; });
+  r = await p.evaluate(() => { const c = __vrstar, P = c.player; __calm(); P.protect = 0; c.eject.go(); __until(() => c.eject.phase === 'out', 9); c.eject.air = 1; __step(45); return { adrift: P.adrift, out: P.out, spect: __until(() => P.spectator, 10), phase: c.eject.phase }; });
   ok(!r.adrift && r.out && r.spect && !r.phase, 'out of air on the last life: a spectator', JSON.stringify(r));
   await p.close();
 }
@@ -82,7 +82,7 @@ await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot(kind, 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2500); await stop(p);
   const r = await p.evaluate(() => {
-    const c = __vrstar, P = c.player, V = c.ship.position.constructor; __calm(); P.protect = 0; c.eject.go(); __step(40);
+    const c = __vrstar, P = c.player, V = c.ship.position.constructor; __calm(); P.protect = 0; c.eject.go(); __until(() => c.eject.phase === 'out', 9);
     const f = c.eject.rescuers()[0], t0 = c.elapsed; f.position.copy(c.ship.position); f.position.x += 640; f.position.z += 480; f.quaternion.setFromUnitVectors(new V(0, 0, -1), new V(0.8, 0, 0.6)); c.eject.choose('help');   // (facing away from you)
     let near = 1e9; const h = f.radius * 2.4;
     for (let i = 0; i < 2800 && P.adrift; i++) { __step(1); if (c.eject.phase !== 'pickup') continue; const n = new V(0, 0, -1).applyQuaternion(f.quaternion), d = f.position.clone().sub(c.ship.position); near = Math.min(near, d.addScaledVector(n, Math.max(-h, Math.min(h, -d.dot(n)))).length()); }
@@ -90,6 +90,29 @@ await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
   });
   ok(r.got && r.cls === kind && r.secs < 70 && r.near > r.r * 0.6 + 2, `a ${kind} turns round and reaches you from 800 m in ${r.secs} s`, JSON.stringify(r)); await p.close();
 }));
+
+// ---------------- your ship drops away and blows up below you ----------------
+await Promise.all([['talon'], ['scat', 'syndicate'], ['bastion'], ['corvette', '', 'ventral']].map(async ([kind, faction, seat]) => {
+  const p = await open({ ffa: false, slots: [{ ...slot(kind, 1), ...(faction ? { faction } : {}) }, slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
+  await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2000); await stop(p);
+  const r = await p.evaluate((seat) => {
+    const c = __vrstar, V = c.ship.position.constructor, booms = [], spawn = c.explosions.spawn; c.explosions.spawn = (at, s, ...a) => { booms.push([at.clone(), s, c.elapsed]); return spawn(at, s, ...a); };
+    __calm(); __step(5); if (seat) { c.seats.go(seat); __step(40); }
+    const root = c.classes.wreck().root, was = [root.visible, root.position.length()], up0 = new V(0, seat ? -1 : 1, 0).applyQuaternion(c.ship.quaternion), at = [], me = [];
+    c.eject.go(); if (!c.eject.leaving) return { cut: true };
+    for (let i = 0; i < 300 && c.eject.phase !== 'out'; i++) { __step(1); if (c.eject.phase === 'drop') { me.push(c.ship.position.clone()); if (root.visible && root.position.lengthSq() > 0) at.push(c.ship.localToWorld(root.position.clone())); } }
+    const home = me[0], falls = at.map((x) => -x.clone().sub(home).dot(up0)), boom = booms.filter((x) => x[1] >= 2)[0], d = boom && boom[0].clone().sub(home);
+    c.explosions.spawn = spawn;
+    return { phase: c.eject.phase, seat: c.seats.current, drops: falls.every((x, i) => !i || x > falls[i - 1]), last: Math.round(falls.at(-1)), still: +home.distanceTo(me.at(-1)).toFixed(1), boom: d && Math.round(d.length()), below: d && Math.round(d.angleTo(up0.clone().negate()) * 57.3), secs: +(me.length / 30).toFixed(1), back: root.visible === was[0] && root.position.length() === was[1], air: c.eject.air };
+  }, seat);
+  ok(r.phase === 'out' && r.seat === 'pilot' && r.drops && r.still < 6 && r.boom > 35 && r.below < 50 && r.back && r.secs < 7, `a ${kind}${seat ? `'s ${seat} turret` : ''}: it drops away and blows up ${r.boom} m below you`, JSON.stringify(r)); await p.close();
+}));
+{
+  const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
+  await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(1500); await stop(p);
+  const r = await p.evaluate(() => { const c = __vrstar; __calm(); const own = c.solids.blocked; c.solids.blocked = () => true; c.eject.go(); c.solids.blocked = own; const cut = !c.eject.leaving; __step(12); const dark = c.eject.phase; __step(40); return { cut, dark, phase: c.eject.phase, away: Math.round(c.ship.position.length()) }; });
+  ok(r.cut && r.dark === 'out' && r.phase === 'out', 'no room below: a moment of black instead', JSON.stringify(r)); await p.close();
+}
 
 // ---------------- the campaign ----------------
 {
@@ -104,7 +127,7 @@ await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
     window.__node = d.sector.rows.flat().find((n) => n.kind === kind) || { id: 't-' + kind, kind, row: 0, next: [] }; delete window.__node.done; r.startMission(window.__node); __step(10); __calm(); c.player.protect = 0;
     return { inMission: r.inMission, lives: c.player.lives };
   }, [kind, fleet, wing, tele]);
-  const eject = () => p.evaluate(() => { const c = __vrstar; c.eject.go(); __step(40); return { ids: c.eject.choices().map((x) => x.id).join(), rescuers: c.eject.rescuers().map((f) => f.name), adrift: c.player.adrift }; });
+  const eject = () => p.evaluate(() => { const c = __vrstar; c.eject.go(); __until(() => c.eject.phase === 'out', 9); return { ids: c.eject.choices().map((x) => x.id).join(), rescuers: c.eject.rescuers().map((f) => f.name), adrift: c.player.adrift }; });
   const ending = () => p.evaluate(() => { const c = __vrstar, r = c.run; __until(() => !r.inMission, 15); const o = r.last || {}, d = r.data; return { state: c.game.state, outcome: o.outcome, rescued: o.rescued, stays: o.stays, ship: d && d.ship, fleet: d && d.fleet.map((s) => s.ship).join(), hull: d && +d.hullFrac.toFixed(2), over: d && d.over, done: !!window.__node.done, news: (o.fleet || []).slice(0, 3), adrift: c.player.adrift, fade: c.match.active }; });
   let r, e;
   await start('skirmish', ['kestrel', 'bassdrop*'], { wing: 1 }); r = await eject();

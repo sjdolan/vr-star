@@ -4,6 +4,9 @@
 //   LAST CHANCE   the hull hits zero: explosions all round you, the controls are dead, and you have CONFIG.eject.lastChance seconds to get out.
 //   EJECTING      Quest: reach down to the striped handle between your knees, hold the grip and pull up (either hand).
 //                 Xbox: hold LB + RB. Keyboard: hold Backspace. It works at any time, not only when the ship is dying. The ship is lost.
+//   YOUR SHIP     a flash as the charge under your seat goes off; then it fires its jets, drops away below you and blows up there (CONFIG.eject.drop).
+//                 "Below" = away from the seat you sat in: out of a belly turret the ship leaves the other way. No room for it (a tunnel, a rock,
+//                 the air of a planet)? Then a moment of black, and you hang in the clear beside the explosion.
 //   ADRIFT        you hang in space in your seat, with CONFIG.eject.oxygen seconds of air, and the fight goes on. Nobody shoots at you. You can:
 //                   give up      the same as being shot down (a campaign mission: the TELEPORTER still works, otherwise the run is over)
 //                   wait         your side fights on; what happens after the fight is below (campaign only)
@@ -33,7 +36,7 @@ import { nearStation } from '../world/keepout.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
 import { handleParts, seatParts, fittingMat, HANDLE_AT } from './fittings.js';
 
-const DEG = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0);
+const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const W = 1200, H = 330;
 
@@ -113,8 +116,9 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
 
   // ---------------- out ----------------
-  // phase: null, 'bang' (the screen is going dark), 'out', 'pickup' (a ship is here and pulls up in front of you), 'boarding' (going dark again), 'gone' (dead or fetched home: the picture is dark or about to be)
-  let phase = null, t = 0, air = 0, want = null, helper = null, toast = '', toastT = 0, sure = 0, aloneT = 0, yaw = 0, pitch = 0, snapped = true, sel = 0, beepAt = 0, pushT = 0;
+  // phase: null, 'bang' (the flash, or the screen is going dark), 'drop' (your ship leaves and blows up), 'out', 'pickup' (a ship is here and pulls up in front of you), 'boarding' (going dark again), 'gone' (dead or fetched home: the picture is dark or about to be)
+  let phase = null, t = 0, air = 0, want = null, helper = null, toast = '', toastT = 0, sure = 0, aloneT = 0, yaw = 0, pitch = 0, snapped = true, sel = 0, beepAt = 0, pushT = 0, easing = false;
+  const base = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);   // the way your seat hangs; the look-round (yaw, pitch) goes on top
   const wreck = new THREE.Vector3(), away = new THREE.Vector3(), contact = { normal: new THREE.Vector3(), depth: 0 };
   const inRun = () => !!(run() && run().inMission);
   const say = (s, secs = 5) => { toast = s; toastT = secs; };
@@ -124,13 +128,93 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     killer = P.critical > 0 ? killer : P.hitAge < 4 ? P.lastHitBy : null;
     phase = 'bang'; t = 0; air = E.oxygen; want = null; helper = null; sure = 0; aloneT = 0; toast = ''; toastT = 0; pull = holding = 0; hands.left.held = hands.right.held = false; beepAt = E.lowAir;
     wreck.copy(ship.position);
-    ctx.seats.reset();
+    leaving = canDrop(); if (!leaving) ctx.seats.reset();
     P.critical = 0; P.dead = true; P.adrift = true; P.shake = 0; ctx.match.phase = 'ejected';
-    ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: E.darkSeconds });
+    if (leaving) { ctx.match.fade.set(ctx.match.fade.alpha, E.flashColor); ctx.match.fade.go({ alpha: E.flashAlpha, color: E.flashColor, seconds: E.flashSeconds }); } else ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: E.darkSeconds });
     audio.glassBreak(); audio.explosion(); xrInput.pulse('left', 1, 300); xrInput.pulse('right', 1, 300); desktopInput.rumble(1, 1, 400);
     ctx.entities.emit('playerEjected', { at: wreck });
     return true;
   }
+  // ---------------- your ship leaves ----------------
+  const D = E.drop, W0 = { pos: new THREE.Vector3(), q: new THREE.Quaternion(), down: new THREE.Vector3(), ahead: new THREE.Vector3() };   // where it starts, and which way it goes
+  const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), inv = new THREE.Quaternion(), m5 = new THREE.Matrix4(), eye = new THREE.Vector3(), eyeQ = new THREE.Quaternion();
+  const jets = createJets(); ship.add(jets.mesh);   // (kept in the scene, so that its shader is built before the fight)
+  let leaving = false, hull = null, gone = false, blowAt = 0, power = 1, puffT = 0, lookT = 0;
+  const size = () => Math.max(0, (P.radius || 5) - 5);
+  const fallen = (s) => (D.kick * s + 0.5 * D.accel * s * s) * power;
+  // How you will hang there: your seat's place, and "up" = away from the ship. (A turret: straight out of the hull, whichever side it is on.)
+  function seatNow() {
+    eye.copy(ship.position); eyeQ.copy(ship.quaternion);
+    const g = ctx.seats.gunner;
+    if (g) {
+      eye.copy(seatPos()).applyQuaternion(ship.quaternion).add(ship.position);
+      const U = w.copy(g.U).normalize(), B = v.copy(g.F).multiplyScalar(-1).addScaledVector(U, g.F.dot(U)).normalize();
+      eyeQ.multiply(q.setFromRotationMatrix(m5.makeBasis(new THREE.Vector3().crossVectors(U, B), U, B)));
+    }
+    W0.down.set(0, -1, 0).applyQuaternion(eyeQ); W0.ahead.set(0, 0, -1).applyQuaternion(eyeQ);
+  }
+  function canDrop() {
+    if (!D || !ctx.classes.wreck()) return false;
+    seatNow(); power = 1 + size() * D.bigScale; blowAt = D.seconds + size() * D.bigSeconds;
+    if (nearStation(eye, 20) || (ctx.solids && ctx.solids.blocked(eye, 6))) return false;
+    if (ctx.planet && ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60 - ctx.planet.altitude(eye) > 0) return false;   // (too low: your ships could not reach you there)
+    const need = D.room + (P.radius || 5); let last = 0;
+    for (let s = 0.3; s <= blowAt; s += 0.3) {   // (something in the way further down: it blows up as it gets there)
+      wreckAt(s, w); if (nearStation(w, 10) || (ctx.solids && ctx.solids.blocked(w, Math.min(8, P.radius || 5)))) break;
+      last = s;
+    }
+    if (last < blowAt - 0.31) { if (fallen(last) < need) return false; blowAt = last; }
+    return true;
+  }
+  const wreckAt = (s, out) => out.copy(ship.position).addScaledVector(W0.down, fallen(s)).addScaledVector(W0.ahead, D.ahead * 0.5 * D.accel * s * s * power);
+  // Behind the flash: out of the cockpit, and everything stands still.
+  function release() {
+    seatNow(); W0.pos.copy(ship.position); W0.q.copy(ship.quaternion);
+    ctx.seats.reset();
+    hull = ctx.classes.wreck().root; hull.userData.was = [hull.position.clone(), hull.quaternion.clone(), hull.visible];
+    ship.position.copy(eye); base.copy(eyeQ); up.set(0, 1, 0).applyQuaternion(base); yaw = pitch = 0; face(); stop();
+    away.copy(up).multiplyScalar(E.driftSpeed);
+    jets.fit(hull, W0.down, W0.q); hull.add(jets.mesh); hull.visible = jets.mesh.visible = true; gone = false; puffT = 0.3; lookT = 0;
+    mine.add(hull); snapped = true;
+    ctx.match.fade.go({ alpha: 0, color: E.flashColor, seconds: E.clearSeconds });
+  }
+  function poseHull() {   // (it hangs in your own frame, which turns as you look round: so work out its place from the world's)
+    if (!hull || gone) return;
+    const s = Math.min(t, blowAt), a = fallen(s);
+    wp.copy(W0.pos).addScaledVector(W0.down, a).addScaledVector(W0.ahead, D.ahead * 0.5 * D.accel * s * s * power);
+    wq.copy(W0.q).multiply(q.setFromEuler(euler.set(-0.05 * s * s, 0, 0.035 * s * s)));   // (nobody is flying it)
+    inv.copy(ship.quaternion).invert();
+    hull.position.copy(wp).sub(ship.position).applyQuaternion(inv); hull.quaternion.copy(inv).multiply(wq);
+    jets.flicker(ctx.elapsed);
+  }
+  function blowUp() {
+    gone = true; const s = ctx.classes.big() ? 4 : 2, r = P.radius || 5; wreck.copy(wp); stow();
+    ctx.explosions.spawn(wreck, s);
+    for (const k of [1, -1]) ctx.explosions.spawn(w.set(0, 0, k * r * 0.8).applyQuaternion(W0.q).add(wreck), s * 0.6);
+    audio.explosion(); audio.crash(1); xrInput.pulse('left', 0.7, 250); xrInput.pulse('right', 0.7, 250); desktopInput.rumble(0.7, 0.7, 300);
+  }
+  function stow() {   // (the big ships' hulls are the ones you fly: back to where they belong)
+    if (!hull) return;
+    const [p, r, on] = hull.userData.was; hull.position.copy(p); hull.quaternion.copy(r); hull.visible = on;
+    ship.add(jets.mesh); jets.mesh.visible = false; mine.delete(hull); hull = null;
+    const s = ctx.flight.state; s.speedFraction = 0; s.boosting = false;
+  }
+  function dropping(dt, inVR) {
+    if (!gone) {
+      const s = ctx.flight.state; s.speedFraction = Math.max(0, 1 - t / blowAt * 0.7); s.boosting = true;   // (the roar of its jets, further and further off)
+      if (t >= blowAt) blowUp();
+      else if (t > blowAt - 1 && (puffT -= dt) <= 0) {   // fires break out
+        puffT = 0.22; const r = P.radius || 5;
+        ctx.explosions.spawn(w.set((Math.random() - 0.5) * r, r * 0.2, (Math.random() - 0.5) * 2 * r).applyQuaternion(W0.q).add(wp), 0.35 + r * 0.02, 30, 0.8); audio.explosion();
+      }
+    }
+    if (!inVR) {   // on a PC the seat looks after it by itself; in VR you do (never turn somebody's head for them)
+      v.copy(wp).sub(ship.position).applyQuaternion(inv.copy(base).invert());
+      pitch += (clamp(Math.atan2(v.y, -v.z), -1.1, 0) - pitch) * (1 - Math.exp(-(t < 0.3 ? 1 : 5) * dt));
+    }
+    if (t >= blowAt + D.after) { phase = 'out'; easing = !inVR; arrive(); }
+  }
+
   // In the dark: your seat is put down a little way off, with your ship blowing up in front of you and the fight behind it.
   function settle() {
     let n = 0; w.set(0, 0, 0);
@@ -144,14 +228,18 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       if (!(ctx.solids && ctx.solids.blocked(v, 20))) { yaw = a; break; }
     }
     if (ctx.planet) { const low = ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60 - ctx.planet.altitude(v); if (low > 0) v.addScaledVector(ctx.planet.up(v, w), low); }   // (thrown clear of the air, where your ships can reach you)
+    base.identity(); up.set(0, 1, 0);
     ship.position.copy(v); pitch = clamp(Math.atan2(wreck.y - v.y, Math.hypot(wreck.x - v.x, wreck.z - v.z)), -0.5, 0.5) * (ctx.renderer.xr.isPresenting ? 0 : 1);
     away.copy(v).sub(wreck).normalize().multiplyScalar(E.driftSpeed); face(); stop();
     const s = ctx.classes.big() ? 4 : 2;
     ctx.explosions.spawn(wreck, s); ctx.explosions.spawn(w.copy(wreck).add(v.set(6, 4, -5)), s * 0.6);
+    arrive();
+  }
+  function arrive() {   // the choices
     sel = Math.max(0, choices().findIndex((c) => c.id === (inRun() && !rescuers().length ? 'wait' : 'help')));
     panel.rearm(); panel.mesh.visible = true; snapped = true;
   }
-  const face = () => ship.quaternion.setFromEuler(euler.set(pitch, yaw, 0, 'YXZ'));
+  const face = () => ship.quaternion.setFromEuler(euler.set(pitch, yaw, 0, 'YXZ')).premultiply(base);
   function stop() {   // you have no engine: nothing on the instruments, no streaks of dust
     const s = ctx.flight.state; ctx.flight.reset(); s.speed = s.speedFraction = s.velSpeed = s.throttle = 0; s.vel.set(0, 0, 0); s.velocity.set(0, 0, 0); s.forward.set(0, 0, -1).applyQuaternion(ship.quaternion);
   }
@@ -196,13 +284,13 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   // Is there a clear way? In front of you if it can be, or else a bit to the side. False = no: then it simply goes dark, as you are close enough.
   function planPickup(f) {
     const K = E.pickup, r = f.radius, gap = K.gap + K.perRadius * r, speed = Math.max(18, f.velocity.length());
-    camera.getWorldDirection(ahead); const down = clamp(ahead.y, -0.15, 0.4), az = Math.atan2(-ahead.x, -ahead.z);
+    camera.getWorldDirection(ahead).applyQuaternion(inv.copy(base).invert()); const down = clamp(ahead.y, -0.15, 0.4), az = Math.atan2(-ahead.x, -ahead.z);
     dock.from.copy(f.position); dock.v0.copy(f.velocity); dock.seat.copy(ship.position);
     const big = r > 12, half = r * (big ? 2.4 : 1.4), wide = r * 0.6;   // (half its length, half its width)
     // (where you can see it first, even if that is further off; to the side only when nothing in front is free)
     for (const turns of [[0, 15, -15], [35, -35], [60, -60, 80, -80]]) for (const far of [1, 1.5, 2.1]) for (const turn of turns) {
       const a = az + turn * DEG;
-      ahead.set(-Math.sin(a), down, -Math.cos(a)).normalize(); side.crossVectors(ahead, UP).normalize();
+      ahead.set(-Math.sin(a), down, -Math.cos(a)).normalize().applyQuaternion(base); side.crossVectors(ahead, up).normalize();
       dock.to.copy(ship.position).addScaledVector(ahead, gap * far);
       const first = v.copy(dock.to).sub(dock.from).dot(side) >= 0 ? 1 : -1;   // (it crosses your view the way it was going anyway)
       for (const s of [first, -first]) {
@@ -226,9 +314,9 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     f.position.copy(cp).add(v.copy(ship.position).sub(dock.seat));   // (you both drift)
     f.velocity.copy(cv); f.vel.copy(cv); f.nudge.set(0, 0, 0); f.speed = cv.length();
     // nose along the curve; it leans into the turn, and in the end a little towards you, so that you look into the cockpit
-    side.copy(cv); const level = Math.hypot(cv.x, cv.z) * 0.5; side.y = clamp(side.y, -level, level);   // (no steep dives in your face)
-    m4.lookAt(v.set(0, 0, 0), side, UP); qt.setFromRotationMatrix(m4);
-    w.set(0, 0, -1).applyQuaternion(f.quaternion); const turn = Math.atan2(w.z * cv.x - w.x * cv.z, w.x * cv.x + w.z * cv.z);   // (above zero: to the left)
+    const rise = cv.dot(up); side.copy(cv).addScaledVector(up, -rise); const level = side.length() * 0.5; side.addScaledVector(up, clamp(rise, -level, level));   // (no steep dives in your face)
+    m4.lookAt(v.set(0, 0, 0), side, up); qt.setFromRotationMatrix(m4);
+    w.set(0, 0, -1).applyQuaternion(f.quaternion); const turn = Math.atan2(v.crossVectors(w, cv).dot(up), w.dot(cv));   // (above zero: to the left)
     const lean = u < 0.8 ? clamp(turn * 2.5, -0.7, 0.7) : -dock.side * 0.22;
     dock.roll += (lean - dock.roll) * (1 - Math.exp(-3 * dt));
     qt.multiply(q.setFromAxisAngle(v.set(0, 0, 1), dock.roll));
@@ -255,12 +343,12 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds });
     audio.select();
   }
-  function end() { call(null); phase = null; P.adrift = false; P.critical = 0; panel.mesh.visible = false; hint.visible = false; }
+  function end() { call(null); stow(); phase = null; P.adrift = false; P.critical = 0; panel.mesh.visible = false; hint.visible = false; }
   // Give up: from here on it is as if you had been shot down.
   function forfeit() {
     if (P.critical > 0) { P.critical = 0; P.die(killer); return; }
     if (!P.adrift || ctx.match.over) return;
-    call(null); phase = 'gone'; P.adrift = false; panel.mesh.visible = false; hint.visible = false;
+    call(null); stow(); phase = 'gone'; P.adrift = false; panel.mesh.visible = false; hint.visible = false;
     ctx.entities.emit('playerDestroyed', { killer, adrift: true });
   }
   // The end of the fight, for somebody without a ship. (A skirmish: your side won or lost, that is all.)
@@ -274,6 +362,8 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   function out(dt, controls, inVR) {
     t += dt; toastT -= dt; sure = Math.max(0, sure - dt);
+    if (phase === 'bang' && leaving) { if (t >= E.flashSeconds) { release(); phase = 'drop'; t = 0; } return; }
+    if (phase === 'drop') { dropping(dt, inVR); return; }
     if (phase === 'bang') { if (t >= E.darkSeconds) { settle(); phase = 'out'; ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds }); } return; }
     const over = ctx.match.over;
     if (phase === 'pickup') {
@@ -292,7 +382,9 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (inVR) {
       const x = controls.turnStick || 0;
       if (Math.abs(x) < 0.4) snapped = false; else if (!snapped && Math.abs(x) > 0.7) { snapped = true; yaw -= Math.sign(x) * E.snapDeg * DEG; }
-    } else { yaw -= look.x * E.lookRate * DEG * dt; pitch = clamp(pitch + look.y * E.lookRate * DEG * dt, -80 * DEG, 80 * DEG); }
+    } else if (easing && !look.x && !look.y) {   // (back up from the explosion)
+      pitch += (-0.12 - pitch) * (1 - Math.exp(-2 * dt)); if (pitch > -0.14) easing = false;
+    } else { easing = false; yaw -= look.x * E.lookRate * DEG * dt; pitch = clamp(pitch + look.y * E.lookRate * DEG * dt, -80 * DEG, 80 * DEG); }
     // the menu
     const list = choices(), inp = panel.input({ ...controls, pauseNavX: controls.chooseX, pauseNavY: 0 }, inVR);
     if (inp.x) { sel = clamp(sel + inp.x, 0, list.length - 1); audio.select(); }
@@ -388,7 +480,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   const mine = new Set([root, chair, hint, warn.mesh, panel.mesh, rig]);
   const api = {
-    get phase() { return phase; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get sel() { return sel; },
+    get phase() { return phase; }, get leaving() { return leaving; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get sel() { return sel; },
     go, choose, choices, rescuers, forfeit, verdict, canEject, handle,   // (go .. rescuers: for the tests too)
     pointerTarget: panel.pointerTarget,
     lastChance() {
@@ -419,7 +511,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       if (phase === 'bang') return;
       ship.position.addScaledVector(away, dt);
       if ((pushT -= dt) <= 0) { pushT = 0.2; if (ctx.solids && ctx.solids.contact(ship.position, 10, contact)) ship.position.addScaledVector(contact.normal, Math.min(contact.depth, 1)); }
-      face();
+      face(); if (phase === 'drop') poseHull();
     },
     draw(fn) {
       if (!phase || phase === 'bang') { fn(); return; }
@@ -439,6 +531,46 @@ function createSprite(w, h, order) {
   mesh.renderOrder = order; mesh.frustumCulled = false; mesh.visible = false;
   let key = '';
   return { mesh, draw(k, fn) { if (k === key) return; key = k; g.clearRect(0, 0, w, h); fn(g, w, h); tex.needsUpdate = true; } };
+}
+// The jets that push your ship away: blue flames out of its back, four of them, spread over its hull.
+function createJets() {
+  const one = new THREE.ConeGeometry(0.5, 1, 8, 1, true).translate(0, 0.5, 0).toNonIndexed(), n = one.attributes.position.count, pos = new Float32Array(n * 12), col = new Float32Array(n * 12);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+  mesh.name = 'jets'; mesh.frustumCulled = false; mesh.visible = false;
+  const box = new THREE.Box3(), b = new THREE.Box3(), m = new THREE.Matrix4(), out = new THREE.Vector3(), p = new THREE.Vector3(), turn = new THREE.Quaternion(), c = new THREE.Vector3(), h = new THREE.Vector3(), v2 = new THREE.Vector3(), ray = new THREE.Raycaster(); let feet = [], long = [];
+  function write(k = 1) {
+    feet.forEach((f, j) => { for (let i = 0; i < n; i++) {
+      const y = one.attributes.position.getY(i), l = long[j] * (k + (j % 2 ? 0.12 : -0.12) * (k - 1));
+      p.set(one.attributes.position.getX(i) * long[j] * 0.22 + Math.sign(one.attributes.position.getX(i)) * long[j] * 0.025, y * l, one.attributes.position.getZ(i) * long[j] * 0.22).applyQuaternion(turn).add(f).toArray(pos, (j * n + i) * 3);
+    } }); geo.attributes.position.needsUpdate = true;
+  }
+  one.attributes.position.array.forEach((_, i) => { if (i % 3 === 1) one.attributes.position.array[i] = 1 - one.attributes.position.array[i]; });   // (narrow at the nozzle, wide and faint at the end)
+  for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) { const y = one.attributes.position.getY(i), a = (1 - y) * 0.55; col.set([0.12 * a, 0.5 * a, a], (j * n + i) * 3); }
+  return {
+    mesh,
+    fit(hull, down, q) {   // hull = its model; down = the way it has to go (in the world), q = how it lies there
+      box.makeEmpty(); hull.updateMatrixWorld(true); m.copy(hull.matrixWorld).invert();
+      hull.traverse((o) => { if (o.isMesh && o.geometry && o !== mesh && !o.isInstancedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(m)); } });
+      box.getCenter(c); box.getSize(h).multiplyScalar(0.5);
+      out.copy(down).negate().applyQuaternion(turn.copy(q).invert()); turn.setFromUnitVectors(p.set(0, 1, 0), out);
+      const way = out.y < 0 ? -1 : 1, l = Math.min(12, 1.6 + Math.min(h.x, h.z) * 0.42);
+      if (!hull.userData.jets) hull.userData.jets = {};
+      if (hull.userData.jets[way]) { [feet, long] = hull.userData.jets[way]; write(); return; }
+      feet = []; long = []; const solid = []; hull.traverse((o) => { if (o.isMesh && o !== mesh && !o.isInstancedMesh && o.geometry && o.material && !o.material.transparent && o.material.side !== THREE.BackSide) solid.push(o); });
+      for (const [x, z] of [[0.45, -0.05], [-0.45, -0.05], [0.45, 0.55], [-0.45, 0.55]]) {   // on its skin: a look straight at the hull from outside; past its edge? then nearer the middle
+        let at = null;
+        for (const k of [1, 0.75, 0.5, 0.3]) {
+          p.set(c.x + x * k * h.x, c.y + way * (h.y + 5), c.z + z * h.z); ray.set(p.applyMatrix4(hull.matrixWorld), v2.copy(out).negate().transformDirection(hull.matrixWorld));
+          const hit = ray.intersectObjects(solid, false)[0]; if (hit) { at = hit.point.clone().applyMatrix4(m); break; }
+        }
+        feet.push(at || new THREE.Vector3(c.x, c.y, c.z + z * h.z)); long.push(l);
+      }
+      hull.userData.jets[way] = [feet, long];
+      write();
+    },
+    flicker(t) { write(1 + 0.16 * Math.sin(t * 61) + 0.1 * Math.sin(t * 97)); },
+  };
 }
 function createHint() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');

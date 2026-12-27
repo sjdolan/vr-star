@@ -20,7 +20,7 @@ const SILL = -0.4, TEAM = 0x35e0ff;
 // hoops: [z at the sill, half width, height, how far the top leans back, band width, thickness]. The glass is stretched over them, front to back.
 // tip: where the glass meets the nose. eye: the pilot's place in the ship's model, scale: model metres -> cockpit metres.
 // canopy: [z from, z to] of the model's own (painted) glass, which is taken off.
-const SHIPS = {
+export const SHIPS = {
   talon: {
     build: buildSawtooth, scale: 1.15, eye: [0, 1.02, -2.4], canopy: [-6.0, 1.2], sill: 0.5,
     tip: { w: 0.62, h: 0.1, z: -1.5 },
