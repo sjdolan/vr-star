@@ -413,6 +413,7 @@ export const CONFIG = {
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
     driftSpeed: 0.8,          // and how fast (m/s) you drift on
     lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
+    rescueDamage: 0.5,        // the ship that fetches you takes this much of every hit on its way; its shields are full again when you take over
     pickupRange: 90, bigRange: 6,   // the ship that fetches you has to come this close (m; a big, slow-turning one: + bigRange x its radius)...
     slowDown: 0.35,           // ...and slows to this x the distance left (m/s) as it does
     pickup: {                 // ...then it flies a curve to a spot in front of you, side-on, so that you see what fetches you

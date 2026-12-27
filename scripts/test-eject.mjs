@@ -136,8 +136,9 @@ if (process.env.SHIPS) { console.log(errs.slice(0, 6).join('\n')); await b.close
   await start('skirmish', ['kestrel', 'bassdrop*'], { wing: 1 }); r = await eject();
   ok(r.ids === 'quit,wait,help' && r.rescuers.length === 1 && /ARP/.test(r.rescuers[0]), 'three choices; only your own flying ship can come, not the wingman or the reserve', JSON.stringify(r));
   await p.shot('campaign-adrift');
-  r = await p.evaluate(() => { const c = __vrstar; c.eject.choose('help'); const got = __until(() => !c.player.adrift, 85); return { got, air: c.eject.air, cls: c.shipClass, hull: c.player.defenses.hullFraction, lost: [...c.run.mission.lost], flag: c.run.mission.flag }; });
+  r = await p.evaluate(() => { const c = __vrstar; const f0 = c.eject.rescuers()[0], took = () => { f0.defenses.shield = f0.maxShield; f0.realHit(4, f0.position, {}); return f0.maxShield - f0.shield; }, full = took(); c.eject.choose('help'); const half = took() / full; f0.defenses.shield = 0; const got = __until(() => !c.player.adrift, 85); return { got, half: +half.toFixed(2), shield: c.player.defenses.shieldFraction, air: c.eject.air, cls: c.shipClass, hull: c.player.defenses.hullFraction, lost: [...c.run.mission.lost], flag: c.run.mission.flag }; });
   ok(r.got && r.cls === 'kestrel' && Math.abs(r.hull - 0.6) < 0.02 && r.lost.join() === 'ship:a', `fetched in ${(90 - r.air).toFixed(0)} s, with that ship's damage`, JSON.stringify(r));
+  ok(r.half === 0.5 && r.shield === 1, 'it takes half damage on its way, and its shields are full when you take over', JSON.stringify([r.half, r.shield]));
   await p.evaluate(() => __vrstar.match.conclude('win')); e = await ending();
   ok(e.outcome === 'win' && e.ship === 'kestrel' && e.fleet === 'kestrel,bassdrop', 'then won: the first ship is gone', JSON.stringify(e));
 

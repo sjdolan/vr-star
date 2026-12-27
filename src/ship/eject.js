@@ -328,7 +328,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   // You are in the ship that came for you.
   function board(f) {
-    const share = f.maxShield ? f.shield / f.maxShield : 1, name = f.name;
+    const name = f.name;
     call(null);
     let hull = f.maxHull ? f.hull / f.maxHull : 1, label = CL[f.cls].label;
     if (inRun()) { const tp = run().board(f); if (!tp) { phase = 'out'; ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds }); return; } hull = tp.hull; label = tp.label; }
@@ -339,7 +339,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     end();
     ctx.flight.reset(); ctx.controls.throttle = CONFIG.flight.launchThrottle;
     P.respawn(); P.protect = CONFIG.match.respawnProtect;
-    const d = P.defenses; d.hull = clamp(d.maxHull * hull, 1, d.maxHull); d.shield = d.maxShield * share;
+    const d = P.defenses; d.hull = clamp(d.maxHull * hull, 1, d.maxHull); d.shield = d.maxShield;   // (its hull as it was, its shields full)
     ctx.match.phase = 'alive';
     ctx.entities.emit('playerReturned', { lives: P.lives, pickup: { label, name } });
     ctx.match.fade.go({ alpha: 0, color: 0x000000, seconds: E.lightSeconds });
