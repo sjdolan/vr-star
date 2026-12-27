@@ -1391,6 +1391,12 @@ export const CONFIG = {
       skipHold: 0.8,                 // hold FIRE this long to skip the rest
       slowTo: 0.05,                  // your engine is held to this much throttle from their jump until the fight, so that it begins at a distance
     },
+    // Each boss's own trick (run/bossTricks.js). The Fat Cat's jammer: `gentle` = its armour on an easier mix; `size` = its rings in metres,
+    // but never smaller than `sizeFar` of the distance; `tellEvery` = the least time between two "boost jammed" messages, seconds.
+    bossTricks: {
+      jammer: { color: '#ff5cf0', rings: 4, size: 34, sizeFar: 0.05, glow: 0.8, gentle: 0.6, tellEvery: 4, plainName: 'SCAT',
+        taunt: 'Nice engine, kid. Shame about the boost!', again: 'Another jammer, on the house!' },
+    },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
@@ -1528,10 +1534,10 @@ export const CONFIG = {
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come from the far side of the fight (from: 'boss'; bossArrive).
       // guns = its turrets' damage: bosses hit softer, now that they bring their turrets to bear (swivel).
       // Battleships are reskinned destroyers with more shields + hull (scale) until the parts kit builds real ones.
-      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + 2 SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
+      bossSyndicate: { danger: 5, label: 'THE FAT CAT', blurb: 'the HONKY-TONK battleship calls in swarms of Scats, and a JAMMER kills your boost; sink it', wavesDefect: true, info: 'HONKY-TONK battleship + JAMMER + SHUFFLE, SCAT swarms in waves', boss: true, bonus: 490,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace', 1, { keep: true }]],
-                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace'], ['shuffle', 'hunter'],
-                         ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b' }], ['scat', 'hunter', null, { hold: 'b' }]],
+                  foes: [['bastion', 'ace', 1, { role: 'boss', name: 'HONKY-TONK', mark: 'B1', scale: 0.55, faction: 'syndicate', guns: 0.5 }], ['shuffle', 'ace', null, { role: 'jammer', name: 'JAMMER' }], ['shuffle', 'hunter'],
+                         ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'hunter', null, { hold: 'a' }], ['scat', 'ace', null, { hold: 'b', role: 'jammer', name: 'JAMMER 2' }], ['scat', 'hunter', null, { hold: 'b' }]],
                   script: { type: 'boss', title: 'THE FAT CAT', intro: 'SINK THE HONKY-TONK', waves: [{ group: 'a', at: 38, from: 'boss', msg: 'SCAT SWARM INBOUND' }, { group: 'b', at: 94, from: 'boss', msg: 'MORE SCATS!' }] } },
       bossChoir: { danger: 5, label: 'THE MAGNIFICAT', blurb: 'the Choir battleship and the Descant, their ace squadron', info: 'MAGNIFICAT battleship + 3 DESCANT aces, REQUIEM bombers later', boss: true, bonus: 630,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],

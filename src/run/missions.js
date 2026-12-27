@@ -155,11 +155,11 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     const S = R.standing, fac = owner;
     const good = fac && fac !== 'choir' ? Math.max(0, standing[fac] || 0) : 0;
     if (good > 0) {
-      const escorts = foes.filter((f) => f.role !== 'boss');
-      dropped = Math.min(Math.max(0, escorts.length - 1), Math.floor(good / S.dropPerPoints));
+      const escorts = foes.filter((f) => !f.role);   // (not the boss, nor the ship that does its trick: run/bossTricks.js)
+      dropped = Math.min(Math.max(0, escorts.length - (foes.some((f) => f.role === 'jammer') ? 0 : 1)), Math.floor(good / S.dropPerPoints));
       for (let i = 0; i < dropped; i++) { const j = foes.lastIndexOf(escorts[escorts.length - 1 - i]); if (j >= 0) foes.splice(j, 1); }
       const chance = defectChance(good);
-      for (const f of foes) if (f.role !== 'boss' && (!f.hold || M.wavesDefect) && rnd() < chance) { f.team = 1; f.defector = true; f.level = 3; defectors++; if (f.hold) lateDefectors++; }
+      for (const f of foes) if (!f.role && (!f.hold || M.wavesDefect) && rnd() < chance) { f.team = 1; f.defector = true; f.level = 3; defectors++; if (f.hold) lateDefectors++; }
     }
     const friends = key === 'finale' ? ['authority', 'syndicate'].filter((f) => (standing[f] || 0) >= S.finaleHelp) : [];
     for (const fac2 of friends) {   // at the core, a faction you stood well with sends help (2 fighters; 1 each if both do)
