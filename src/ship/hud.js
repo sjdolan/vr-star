@@ -194,6 +194,7 @@ export function createHud(view, entities) {
   entities.on('shipOut', (e) => { showMessage(`${e.ship.name} ELIMINATED`, '#7dff6b', 2.5); });
   entities.on('matchOver', (r) => { if (r.outcome === 'win') showMessage('VICTORY', '#5dff8a', 0); else if (r.outcome === 'lose') showMessage('DEFEATED', '#ff6a5a', 0); else showMessage('DRAW', '#ffd34a', 0); });
   entities.on('allyDestroyed', (e) => (e.limped ? showMessage(`${e.enemy.name} LIMPS HOME`, '#7dff9a', 3) : showMessage('Wingman Down', '#ffb13a', 2.2)));
+  entities.on('gateOpen', () => showMessage('VICTORY', '#5dff8a', 2.2));   // (you are still flying: do not leave it in your view)
 
   return {
     lobes,   // (for tests)
