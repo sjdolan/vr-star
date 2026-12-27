@@ -1203,7 +1203,7 @@ export const CONFIG = {
     },
     // What an UNKNOWN SIGNAL can be (run/events.js). A sector's `signals` = how many are on its map. None comes twice in a run.
     events: {
-      list: ['derelict', 'crate', 'favour', 'distress'],
+      list: ['derelict', 'crate', 'favour', 'sound', 'distress'],
       // the decks of the dead ship, in order: what lies there, and the risk of trouble instead. awake = how often the trouble is a crew (a fight) and not a blast
       derelict: { awake: 0.5, blast: 0.15, leastHull: 0.1, repairBelow: 0.75, choices: 2,   // blast = share of your hull (never below leastHull); repairBelow: hull this low = the engine room gives you a repair; choices = upgrade cards to pick from
         decks: [
@@ -1215,6 +1215,8 @@ export const CONFIG = {
       // the crate: hunters join your next `fights` fights after `at` seconds or your first kill; then he pays (more in later sectors, like the traders' prices)
       crate: { fights: 2, pay: 250, standing: 1, opened: -2, hunters: [['talon', 'ace'], ['kestrel', 'hunter']], arrive: { at: 20, from: 'behind' }, never: ['sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'hardpoints'] },
       favour: { level: 1, lives: 2, gone: 0.25 },   // won: levels gained, lives in each mission from then on; refused: the chance they do not come back
+      // SOUNDCHECK: credits for a win (more in later sectors), the score that also earns an upgrade, and how many cards to pick from (flawless: they are Mk II)
+      sound: { pay: 120, upgrade: 0.8, choices: 3 },
     },
     // The distress call (run/distress.js): how likely each truth behind it is, and what helping a faction's freighter does for your standing with it
     distress: { odds: { pilot: 35, ship: 30, trap: 35 }, standing: 2, rival: -1 },   // (rival = the other faction hears of it)
@@ -1475,6 +1477,12 @@ export const CONFIG = {
       evFavour: { danger: 3, label: 'OLD SCORES', blurb: 'you and your wingman against their old rival and two escorts', bonus: 130, allies: [],
                   foes: [['talon', 'hunter', null, { name: 'THE RIVAL', level: 1, scale: 1.3 }], ['talon', 'ace'], ['kestrel', 'ace']],
                   easy: { foes: [['talon', 'hunter', null, { name: 'THE RIVAL', scale: 1.2 }], ['kestrel', 'ace'], ['kestrel', 'ace']] } },
+      // the beat contest (run/soundcheck.js). rounds: how many of the three sounds are in it (fire, boost, target), notes in the pattern, its length in bars, blind = no lamps.
+      // points per note; stray = what a press on a rest, off the beat or twice costs; pass = the score that wins, great = what a flawless one needs besides no mistakes
+      // introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
+      evSound:  { danger: 1, solo: true, label: 'SOUNDCHECK', blurb: 'play the beat back with your fire, boost and target buttons', info: 'no enemies, just your timing', bonus: 0, allies: [], foes: [],
+                  script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 2, flash: 0.35, ahead: 0.25, tail: 2,
+                    rounds: [{ sounds: 1, notes: 2 }, { sounds: 1, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 3, notes: 3 }, { sounds: 3, notes: 4 }, { sounds: 3, notes: 5, bars: 2, blind: true }, { sounds: 3, notes: 6, bars: 2, blind: true }] } },
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
       // --- Phase 5b: the faction bosses (script 'boss', run/objectives.js). Foes are written as FACTION ships (no swapping).
       // role 'boss' = the ship you must destroy to win; name = its call sign; waves come from the far side of the fight (from: 'boss'; bossArrive).
