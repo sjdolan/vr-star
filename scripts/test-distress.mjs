@@ -19,14 +19,14 @@ const st = await ev(async () => {
   const n = { pilot: 0, ship: 0, trap: 0 }; let empty = 0, own = 0, withStop = 0, stuck = 0, maps = 0;
   R.sectors.forEach((sec, i) => { for (let s = 0; s < 500; s++) {
     const c = makeCall(makeRng(s * 7919 + i), sec); n[c.truth]++; if (!callLines(c, sec).length) empty++; if (c.faction && c.faction === sec.faction) own++;
-    const m = makeSector(sec, makeRng(s * 104729 + i), i); maps++; if (m.rows.flat().some((x) => x.kind === 'distress')) withStop++;
-    if (m.rows.some((r) => !r[0].id.endsWith('last') && r.every((x) => R.nodes[x.kind] && x.kind !== 'distress'))) stuck++;
+    const m = makeSector(sec, makeRng(s * 104729 + i), i); maps++; if (m.rows.flat().some((x) => x.kind === 'signal')) withStop++;
+    if (m.rows.some((r) => !r[0].id.endsWith('last') && r.every((x) => R.nodes[x.kind] )) stuck++;
   } });
   return { n, empty, own, withStop, stuck, maps };
 });
 console.log(JSON.stringify(st));
 ok(Object.values(st.n).every((x) => x > 500), 'all three truths come up'); ok(!st.empty && !st.own, 'every call has a message, and no owner of a sector calls for help there');
-ok(st.withStop > st.maps * 0.5, `most sector maps have a call (${Math.round(100 * st.withStop / st.maps)}%)`); ok(!st.stuck, 'no row is services only (but the trader before the boss)');
+ok(st.withStop > st.maps * 0.5, `most sector maps have a signal (${Math.round(100 * st.withStop / st.maps)}%)`); ok(!st.stuck, 'no row is services only (but the trader before the boss)');
 
 // --- a run whose first row holds the call; force = the truth behind it ---
 let d, o;

@@ -41,8 +41,8 @@ import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
 const W = 1280, H = 960;
-const KIND_COL = { trench: '#5ad8ff', hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
-const KIND_MARK = { trench: '\u25CE', hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?' };
+const KIND_COL = { signal: '#ff8af0', evDerelict: '#ff8af0', evFavour: '#ff8af0', crate: '#e0a04a', trench: '#5ad8ff', hardpoints: '#b98cff', dive: '#ff9a3a', ambush: '#ff6a4a', aceduel: '#ffb13a', holdline: '#7dff9a', strike: '#ff8a3a', asteroidrun: '#c7a27a', timetrial: '#ff5cf0', mining: '#ffd34a', patrol: '#35e0ff', skirmish: '#6aa8ff', bomber: '#ff7ab8', elite: '#ff9a3a', boss: '#ff4ad8', trader: '#ffe27a', repair: '#7dff6b', contact: '#b59bff', escort: '#7dd8ff', raid: '#ffcf4a', salvage: '#d8b36a', rescue: '#9dff6a', distress: '#ff8a8a', sosPilot: '#ff8a8a', sosShip: '#ff8a8a', sosTrap: '#ff8a8a' };
+const KIND_MARK = { trench: '\u25CE', hardpoints: '\u25C6', dive: '\u25BC', ambush: 'A', aceduel: 'D', holdline: 'H', strike: 'X', asteroidrun: 'R', timetrial: 'T', mining: 'M', patrol: 'P', skirmish: 'S', bomber: 'B', elite: '!', boss: '\u2605', trader: '$', repair: '+', contact: 'F', escort: 'E', raid: 'C', salvage: 'V', rescue: 'L', distress: '?', sosPilot: '?', sosShip: '?', sosTrap: '?', signal: '?', evDerelict: '?', evFavour: '?', crate: '' };
 
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
@@ -83,11 +83,16 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const newBtn = { x: 330, y: 800, w: 300, h: 84 };
   const lobbyBtn2 = { x: 650, y: 800, w: 300, h: 84 };
   const sector = () => run.sectorDef;
+  // The Fat Cat's crate, while you carry it (run/events.js): it can be chosen on the map like a stop, to open it
+  const CRATE = { id: 'crate', kind: 'crate', next: [] };
+  const stops = () => [...run.available(), ...(run.data && run.data.crate ? [CRATE] : [])];
   const nodePos = (n) => {
+    if (n === CRATE) return { x: 78, y: 590 };
     const rows = run.data.sector.rows.length, dx = (W - 2 * 170) / (rows - 1);
     return { x: 170 + n.row * dx, y: 300 + n.col * 130 };
   };
   const nodeAt = (p) => {
+    if (run.data.crate) { const q = nodePos(CRATE); if (Math.abs(p.x - q.x) <= 44 && Math.abs(p.y - q.y) <= 44) return CRATE; }
     for (const row of run.data.sector.rows) for (const n of row) { const q = nodePos(n), r = n.kind === 'boss' ? 62 : 48; if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= r * r) return n; }
     return null;
   };
@@ -120,7 +125,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function fleetLine() {
     const d = run.data, sq = run.squad().length + 1, rest = run.reserves().length + d.loans.length + d.patch.length + 1 - sq;
     const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${shipLabel(d.ship)}`, `SQUAD ${sq}/${R.fleet.squad}${rest ? `, ${rest} in reserve` : ''}`];
-    if (d.patch.length) parts.push(`PATCH ${d.patch.map((w) => w.name).join(', ')}`);
+    if (d.patch.length) parts.push(`PATCH ${d.patch.map((w) => w.name + (w.away ? ' (away)' : '')).join(', ')}`);
     if (d.loans.length) parts.push(`LOAN ${d.loans.length} (${d.loans[0].left} mission${d.loans[0].left === 1 ? '' : 's'})`);
     parts.push(run.hasTeleporter() ? 'TELEPORTER' : 'no teleporter: eject or the run ends');
     return parts.join('   |   ');
@@ -135,7 +140,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
 
   function drawMap(pulse) {
-    const d = run.data, sec = sector(), av = run.available();
+    const d = run.data, sec = sector(), av = stops();
     S.heading(sec.name, 44, 50, 64, 'left', 720); S.heading(`${d.money} CREDITS`, W - 44, 50, 46, 'right', 400, 'white');
     S.panel(24, 88, W - 48, 720, sec.faction && CONFIG.factions[sec.faction] ? factionColour(sec.faction) : '#35e0ff');
     button(shipBtn, 'HANGAR', '#b59bff', false, 30);
@@ -187,6 +192,13 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(info(n.kind).label, q.x, q.y + r + 22, 17, isAv ? '#e8f8ff' : '#6f8da0', 'center', 'normal');
       if (combat(n.kind)) { pips(q.x, q.y + r - 22, dangerFor(n.kind, n.row, sector()), n.done ? 0.4 : isAv ? 1 : 0.5); }
     }
+    if (d.crate) {
+      const q = nodePos(CRATE), on = av[sel] === CRATE;
+      g.fillStyle = KIND_COL.crate; g.fillRect(q.x - 30, q.y - 26, 60, 52); g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(q.x - 30, q.y - 26, 60, 52);
+      g.lineWidth = 4; g.beginPath(); g.moveTo(q.x - 30, q.y - 8); g.lineTo(q.x + 30, q.y - 8); g.stroke();
+      if (on) { g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(q.x - 38, q.y - 34, 76, 68); }
+      text('CRATE', q.x, q.y + 48, 17, '#ffd9a0', 'center', 'normal');
+    }
     // the chosen mission
     const n = av[sel];
     g.fillStyle = '#2a1d52'; g.fillRect(40, 668, W - 80, 126); g.strokeStyle = INK; g.lineWidth = 4; g.strokeRect(40, 668, W - 80, 126);
@@ -197,7 +209,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       const bossNote = M.boss ? bossStandingText(sector(), run.data.standing) || bossHelpText(sector(), run.data.sectorIdx, run.data.standing) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
       text(`${M.foes.length ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
-      const jn = joinText(n);
+      const jn = [run.events.hunted(n.kind) ? 'THE CRATE: 2 Authority hunters will jump in' : '', joinText(n)].filter(Boolean).join('   |   ');
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
       text(`DANGER ${dg} of ${DN.length}  ${DN[dg - 1]}`, 70, 779, 22, levelCol(dg), 'left');
@@ -205,13 +217,18 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       text(`Win bonus  ${M.bonus}`, W - 70, 702, 30, '#ffe27a', 'right');
       text(M.script && M.script.type === 'rings' ? '+ ' + medalPay(M.script) : M.script && M.script.type === 'mine' ? '+ credits for ore' : '+ credits for every hit, more ON the beat', W - 70, 740, 20, '#ffe9a0', 'right', 'normal');
       text('hull damage carries over  |  win = pick an upgrade', W - 70, 772, 20, '#ffb0a0', 'right', 'normal');
+    } else if (n === CRATE) {
+      const c = d.crate, k = c.left;
+      S.title('THE SEALED CRATE', 70, 702, 42, KIND_COL.crate);
+      text(`${k} more fight${k === 1 ? '' : 's'} to deliver it: ${c.pay} credits, and the Fat Cat will like you more. Authority hunters join each of them.`, 70, 740, 22, '#d6ecfa', 'left', 'normal', W - 140);
+      text('Solo missions and bosses do not count. It hums. You could open it...', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     } else if (n) {
       const M = R.nodes[n.kind], col = KIND_COL[n.kind];
       S.title(M.label, 70, 702, 42, col);
       text(M.blurb, 70, 740, 22, '#d6ecfa', 'left', 'normal');
-      text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : n.kind === 'distress' ? 'It may be a pilot who joins you, a ship in trouble, or a trap. Listen closely.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
+      text(n.kind === 'trader' ? 'No fight here. Optional: spend what you earned.' : n.kind === 'signal' ? 'It could be a chance, a favour, a call for help, or trouble. Listen closely.' : n.kind === 'distress' ? 'It may be a pilot who joins you, a ship in trouble, or a trap. Listen closely.' : 'No fight here. One free choice.', 70, 772, 20, '#9fd8ee', 'left', 'normal');
     }
-    button(launchBtn, av[sel] && !combat(av[sel].kind) ? (av[sel].kind === 'distress' ? 'LISTEN' : 'VISIT') : 'FLY MISSION', null, true);
+    button(launchBtn, av[sel] && !combat(av[sel].kind) ? (av[sel] === CRATE ? 'LOOK AT IT' : ['signal', 'distress'].includes(av[sel].kind) ? 'LISTEN' : 'VISIT') : 'FLY MISSION', null, true);
     button(lobbyBtn, 'PATCHBAY', '#7fb6d6', false, 30);
     S.button(mixBtn, 'MIXING DECK', { sub: ctx.mix.word('campaign').toLowerCase(), tint: '#ffe93b' });
     const D = ctx.duel;
@@ -400,7 +417,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     }
     if (e.type === 'fit') {
       const s = e.own, it = ITEMS[ask.id], no = !e.can, max = e.level > maxLevel(ask.id);
-      return { ...shipCat(s), name: shipLabel(s.ship), sub: no ? (max ? 'already at the top level' : ask.overhaul ? 'not fitted' : 'no forward guns') : e.level > 1 ? `${levelName(e.level - 1)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(1)}`, subCol: no ? '#9aa8b0' : e.level > 1 ? '#ffd34a' : '#7dff9a',
+      return { ...shipCat(s), name: shipLabel(s.ship), sub: no ? (max ? 'already at the top level' : ask.overhaul ? 'not fitted' : 'no forward guns') : (s.items || {})[ask.id] ? `${levelName(s.items[ask.id])}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: no ? '#9aa8b0' : e.level > 1 ? '#ffd34a' : '#7dff9a',
         lines: [...(no ? [] : [it.blurb(e.level)]), ...(!no && !it.ai && s.id !== d.flag ? ['only works while YOU fly this ship'] : []), `has: ${fitted(s)}`],
         price: no ? '-' : ask.from === 'shop' ? `${e.price} cr` : 'FIT IT', priceCol: broke ? '#ff7a6a' : '#ffe27a', dim: no || broke };
     }
@@ -538,7 +555,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   function draw(pulse) {
     const d = run.data;
-    const mk = ctx.duel && ctx.duel.campaign.marker, still = `${mode}|${sel}|${guest ? guest.sel : ''}|${mode === 'map' || mode === 'hangar' ? inviteText() : ''}|${mk ? mk.x + ',' + mk.y : ''}|${hint ? hint.sel : ''}|${confirmAbandon}|${story ? story.id + story.shown : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
+    const mk = ctx.duel && ctx.duel.campaign.marker, still = `${mode}|${sel}|${guest ? guest.sel : ''}|${mode === 'map' || mode === 'hangar' ? inviteText() : ''}|${mk ? mk.x + ',' + mk.y : ''}|${hint ? hint.sel : ''}|${confirmAbandon}|${story ? story.id + story.shown + '.' + (story.page || 0) : ''}|${d ? d.money + '|' + d.current + '|' + d.hullFrac + '|' + JSON.stringify(d.pending) + JSON.stringify(d.items) + JSON.stringify(d.fleet) + JSON.stringify(ask) + taking + run.vault.ships.length + d.flag + JSON.stringify([d.loans, d.patch].map((g) => g.map((x) => [x.id, x.rest]))) : ''}|${run.last ? run.last.outcome + run.last.earned : ''}|${mode === 'hangar' ? hangar.key : ''}`;
     const key = `${still}|${pulse}`;
     if (key === drawnKey) return;
     if (!drawnKey.startsWith(still + '|')) drawn++;   // (the pulse alone is nothing new)
@@ -553,6 +570,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   let story = null;           // { ids, i, id, lines, shown, wait (seconds to the next line), then, back (where its BACK button goes; none = no such button) }
   const payBtn = { x: 330, y: 800, w: 300, h: 84 }, refuseBtn = { x: 650, y: 800, w: 300, h: 84 }, storyBtn = { x: 440, y: 800, w: 400, h: 84 };
   const tauntBack = { x: 280, y: 800, w: 300, h: 84 }, tauntGo = { x: 610, y: 800, w: 390, h: 84 };
+  const eventA = { x: 210, y: 836, w: 480, h: 74 }, eventB = { x: 710, y: 836, w: 360, h: 74 }, eventGo = { x: 440, y: 836, w: 400, h: 74 };
   const LINE_GAP = 1.5;       // seconds between lines, at least (a line waits until the one before it has been spoken)
   function playStory(ids, then, back = null) {
     ids = ids.filter((id) => STORY[id]);
@@ -562,7 +580,16 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     show('story');
   }
   function openCard() { const id = story.ids[story.i]; story.id = id; story.lines = storyLines(id, run.data); story.shown = 0; story.wait = 0; for (const ln of story.lines) { const v = lineVoice(storyCard(id, run.data), ln); ctx.radio.prepare(v.voice, v.text); } }
+  let beat = 0, beats = 0;   // the derelict's reactor, heard while its page is open (run/events.js: steady, or losing the beat)
+  function reactor(dt) {
+    const pulse = story && storyCard(story.id, run.data).pulse; if (!pulse) { beat = 0.6; beats = 0; return; }
+    if ((beat -= dt) > 0) return;
+    const k = beats++ % 4, slow = 0.95;
+    beat = pulse === 'steady' ? slow : [slow, slow * 0.55, slow * 1.75, slow * 0.8][k];
+    ctx.radio.thump(pulse === 'steady' ? 1 : [1, 0.45, 1, 0.7][k]);
+  }
   function storyTick(dt) {
+    reactor(dt);
     if (!story || story.shown >= story.lines.length) return;
     story.wait -= dt;
     if (story.wait > 0) return;
@@ -573,7 +600,13 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (!story) return;
     ctx.radio.stop();
     if (story.shown < story.lines.length && !skip) { story.shown = story.lines.length; tick(); return; }   // show the rest at once
-    const card = STORY[story.id];
+    const card = storyCard(story.id, run.data);
+    if (story.id === 'event') {   // an UNKNOWN SIGNAL: another page, a fight, or back to the map (by way of the upgrade cards you won)
+      const r = run.events.choose(card.choice ? sel : 0); tick();
+      if (r === 'page') { openCard(); sel = 0; story.page = (story.page || 0) + 1; }
+      else { story = null; if (r.fly) { panel.visible = false; audio.start(); run.flyMission(r.fly); } else showNext(); }
+      return;
+    }
     if (card.choice === 'distress') {   // answer: straight into it, whatever it is; fly on: back to the map
       tick(); story = null;
       if (sel === 0) { panel.visible = false; audio.start(); run.flyMission(run.answerCall()); } else { run.ignoreCall(); showNext(); }
@@ -592,7 +625,10 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const at = /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
     let buttons = [{ r: storyBtn, label: all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', on: true }], note = '';
     if (story.back) buttons = [{ r: tauntBack, label: 'BACK', on: sel === 1 }, { r: tauntGo, label: all ? 'FIGHT!' : 'SKIP', on: sel === 0 }];
-    if (card.choice === 'distress' && all) {
+    if (story.id === 'event') {
+      note = all && card.note ? card.note.split('   |   ') : '';
+      if (all) buttons = card.buttons.length > 1 ? [{ r: eventA, label: card.buttons[0], on: sel === 0 }, { r: eventB, label: card.buttons[1], on: sel === 1 }] : [{ r: eventGo, label: card.buttons[0], on: true }]; else buttons = [{ r: eventGo, label: 'SKIP', on: true }];
+    } else if (card.choice === 'distress' && all) {
       buttons = [{ r: payBtn, label: 'ANSWER IT', on: sel === 0 }, { r: refuseBtn, label: 'FLY ON', on: sel === 1 }];
       note = 'A pilot, a ship in trouble, or a trap?   |   fly on: nothing happens';
     } else if (card.choice && all) {
@@ -619,6 +655,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     const helpNote = M.boss ? bossHelpText(sec, d.sectorIdx, d.standing) : ''; if (helpNote) lines.push(`${helpNote}.`);
     if (spec.bench.length) lines.push(`In reserve: ${spec.bench.map((e) => e.name.replace(/^YOUR /, '')).join(', ')}. When you lose a ship and no faction sends help, one flies in.`);
+    if (run.events.hunted(n.kind)) lines.push('You carry the crate: Authority hunters will jump in.');
     if (join) lines.push(...join.split('|').map((t) => sentence(t.replace(/\s+/g, ' ').replace(/\bYOUR /g, ''))));   // (who flies with you | what your squad brings on)
     cover = { n, from, art: { key: `${d.seed}|${d.sectorIdx}|${n.id}|${d.stats.missions}|${d.flag}|${d.ship}|${lines.join()}`, kind: n.kind, label: M.label, place: MAPS[run.placeOf(n)].label, issue: d.stats.missions + 1, danger: { level, of: names.length, name: names[level - 1] },
       bonus: spec.bonus + (spec.squadPay || 0), lines, owner: owner(), ...coverCast(spec), me: { ship: d.ship, faction: (CONFIG.classes.list[d.ship] || {}).faction || null } } };
@@ -653,8 +690,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function toLobby() { panel.visible = false; ctx.openPatchbay(); }   // (the home screen between runs)
   function startNew() { run.abandon(); run.newRun(); showNext(); }   // (story cards and the free starting upgrade first, as from the lobby)
   function fly() {
-    const n = run.available()[sel];
+    const n = stops()[sel];
     if (!n) return;
+    if (n === CRATE) { tick(); audio.start(); run.events.openCrate(); showNext(); return; }
     if (!combat(n.kind)) { tick(); run.visit(n); showNext(); return; }   // a trader or repair dock: no fight
     openCover(n);
   }
@@ -742,7 +780,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   function back() {
     if (guest) { closeInvite(false); return; }
     if (hint) { closeHint(false); return; }
-    if (mode === 'story') { if (story.back) storyBack(); else if (!STORY[story.id].choice) storyOk(true); return; }
+    if (mode === 'story') { if (story.back) storyBack(); else if (!storyCard(story.id, run.data).choice) storyOk(true); return; }
     if (mode === 'cover') { closeCover(); return; }
     if (mode === 'ship') { tick(); show('hangar'); return; }
     if (mode === 'hangar') { leaveHangar(); return; }
@@ -757,19 +795,19 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (mode === 'hangar') { hangar.move(dx, dy); tick(); return; }
     const d = dx || dy;
     if (mode === 'cover') { sel = (sel + (dx ? -dx : dy) + 3) % 3; tick(); return; }   // (LAUNCH is the one on the right)
-    if (mode === 'story') { if (story && (story.back || (story.shown >= story.lines.length && STORY[story.id].choice))) { sel = 1 - sel; tick(); } return; }
-    if (mode === 'map') { const n = run.available().length; if (n) { sel = (sel + d + n) % n; confirmAbandon = false; tick(); } }
+    if (mode === 'story') { if (story && (story.back || (story.shown >= story.lines.length && storyCard(story.id, run.data).choice))) { sel = 1 - sel; tick(); } return; }
+    if (mode === 'map') { const n = stops().length; if (n) { sel = (sel + d + n) % n; confirmAbandon = false; tick(); } }
     else if (mode === 'result' && (!goesOn(run.last))) { sel = 1 - sel; tick(); }
     else if (cardMode()) { const n = entries().length; if (n) { sel = (sel + d + n) % n; if (mode === 'camp') ask = null; tick(); } }
   }
   function clickAt(p) {
     if (guest) { if (inR(guestClose, p)) { guest.sel = 0; inviteOk(); } else if (inR(guestEnd, p)) { guest.sel = 1; inviteOk(); } return; }
     if (hint) { if (inR(hintGo, p)) closeHint(true); else if (inR(hintLater, p)) closeHint(false); return; }
-    if (mode === 'story') { if (story && story.back && inR(tauntBack, p)) storyBack(); else if (story && STORY[story.id].choice && story.shown >= story.lines.length) { if (inR(payBtn, p)) { sel = 0; storyOk(); } else if (inR(refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
+    if (mode === 'story') { if (story && story.back && inR(tauntBack, p)) storyBack(); else if (story && storyCard(story.id, run.data).choice && story.shown >= story.lines.length) { const ev = story.id === 'event'; if (inR(ev ? eventA : payBtn, p)) { sel = 0; storyOk(); } else if (inR(ev ? eventB : refuseBtn, p)) { sel = 1; storyOk(); } } else storyOk(); return; }
     if (mode === 'hangar') { if (hangar.click(p)) tick(); return; }
     if (mode === 'cover') { if (inR(coverGo, p)) launch(); else if (inR(coverHangar, p)) openHangar(); else if (inR(coverBack, p)) closeCover(); return; }
     if (mode === 'map') {
-      const n = nodeAt(p), av = run.available();
+      const n = nodeAt(p), av = stops();
       if (n && av.includes(n)) { const i = av.indexOf(n); if (i === sel) fly(); else { sel = i; confirmAbandon = false; tick(); } return; }
       if (inR(shipBtn, p)) { openHangar(); return; }
       if (inR(inviteBtn, p)) { openInvite(); return; }
@@ -822,7 +860,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       panel, W, H,
       active: () => game.state === 'run',
       click: (p) => { if (armed) clickAt(p); },
-      hover: (p) => { if (guest) { if (inR(guestClose, p)) guest.sel = 0; else if (inR(guestEnd, p)) guest.sel = 1; } else if (hint) { if (inR(hintGo, p)) hint.sel = 0; else if (inR(hintLater, p)) hint.sel = 1; } else if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverHangar, p)) sel = 1; else if (inR(coverBack, p)) sel = 2; } else if (mode === 'story') { if (story && story.back) sel = inR(tauntBack, p) ? 1 : 0; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = run.available(); if (n && av.includes(n)) sel = av.indexOf(n); } },
+      hover: (p) => { if (guest) { if (inR(guestClose, p)) guest.sel = 0; else if (inR(guestEnd, p)) guest.sel = 1; } else if (hint) { if (inR(hintGo, p)) hint.sel = 0; else if (inR(hintLater, p)) hint.sel = 1; } else if (mode === 'hangar') hangar.hover(p); else if (mode === 'cover') { if (inR(coverGo, p)) sel = 0; else if (inR(coverHangar, p)) sel = 1; else if (inR(coverBack, p)) sel = 2; } else if (mode === 'story') { if (story && story.back) sel = inR(tauntBack, p) ? 1 : 0; } else if (cardMode()) { const list = entries(); layout(list); const i = list.findIndex((e) => inR(e.rect, p)); if (i >= 0 && i !== sel) { sel = i; if (mode === 'camp') ask = null; } } else if (mode === 'map') { const n = nodeAt(p), av = stops(); if (n && av.includes(n)) sel = av.indexOf(n); } },
     },
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {

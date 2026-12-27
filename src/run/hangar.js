@@ -31,13 +31,13 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
 
   // --- who is on your side ---
   function crew() {
-    const d = run.data, out = [], badge = (e) => (e.rest ? 'IN RESERVE' : 'FLIES WITH YOU');
+    const d = run.data, out = [], badge = (e) => (e.away ? 'AWAY' : e.rest ? 'IN RESERVE' : 'FLIES WITH YOU');
     const ups = (s) => { const n = Object.values(s.items || {}).reduce((a, b) => a + b, 0); return n ? `, +${n}` : ''; };   // (+3 = three levels of upgrades)
     const F = run.flagship();
     out.push({ id: F.id, ship: F.ship, name: shipLabel(F.ship), type: `your ship${ups(F)}`, col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
     for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: badge(s), order: s.order });
     for (const l of d.loans) out.push({ id: l.id, ship: l.ship, faction: l.faction, name: l.name, type: `on loan, ${l.left} mission${l.left === 1 ? '' : 's'} left`, col: factionColour(l.faction), badge: badge(l), order: l.order });
-    for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}`, col: GREEN, badge: badge(w), order: w.order });
+    for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}${w.level ? `, level ${w.level}` : ''}${w.lives > 1 ? ', a spare life' : ''}`, col: GREEN, badge: badge(w), order: w.order });
     return out;
   }
   const chosen = (list = crew()) => list.find((c) => c.id === picked) || list[0];
@@ -107,7 +107,7 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
       g.fillStyle = sel ? 'rgba(53,224,255,0.20)' : hovered === i ? 'rgba(53,224,255,0.12)' : 'rgba(20,50,80,0.6)'; rrect(r.x, r.y, r.w, r.h, 14); g.fill();
       g.strokeStyle = on ? '#ffffff' : sel ? CYAN : 'rgba(127,182,214,0.35)'; g.lineWidth = on ? 5 : sel ? 3 : 2; rrect(r.x, r.y, r.w, r.h, 14); g.stroke();
       g.fillStyle = e.col; rrect(r.x + 10, r.y + 10, 7, r.h - 20, 3); g.fill();
-      const p2 = run.mate(), tag = e.flag ? 'YOU' : p2 && p2.id === e.id ? 'PLAYER 2' : e.badge !== 'FLIES WITH YOU' ? 'RESERVE' : ORDERS[e.order || 'free'].tag;
+      const p2 = run.mate(), tag = e.flag ? 'YOU' : p2 && p2.id === e.id ? 'PLAYER 2' : e.badge === 'AWAY' ? 'AWAY' : e.badge !== 'FLIES WITH YOU' ? 'RESERVE' : ORDERS[e.order || 'free'].tag;
       text(e.name, r.x + 30, cy - up, fit(e.name, r.w - (tag ? 145 : 50), r.h < 60 ? 21 : 25), '#ffffff', 'left');
       text(e.type, r.x + 30, cy + down, r.h < 60 ? 15 : 17, '#9fd8ee', 'left', 'normal');
       if (tag) text(tag, r.x + r.w - 16, cy - up, r.h < 60 ? 15 : 17, e.flag ? CYAN : e.badge !== 'FLIES WITH YOU' ? '#8aa0ac' : '#ffe27a', 'right');
