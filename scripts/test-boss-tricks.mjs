@@ -55,6 +55,40 @@ r = await ev(() => {
   const easy = { hull: T.jammer().defenses.maxHull, more: c.fighters.all.filter((f) => f.held && f.held.slot.role === 'jammer').length, share: c.mix.xp('campaign') }; c.mix.reset('campaign'); return { hull, easy };
 });
 ok(r.easy.share < 1 && r.easy.more === 0 && r.easy.hull < r.hull * 0.75, `an easier mix: a weaker jammer and no second one ${JSON.stringify(r)}`);
+// THE MAESTOSO: the volley. You hang 380 m off its flank while everybody else is taken out of the fight.
+await ev(() => {
+  const T = window.__t, c = window.__vrstar, V3 = c.ship.position.constructor;
+  T.steps = []; c.entities.on('volley', (e) => T.steps.push(e.step)); T.took = 0; const hit = c.player.hit; c.player.hit = (d, ...a) => { T.took += d; return hit.call(c.player, d, ...a); };
+  T.flank = () => {
+    T.start(2); T.boss = c.objective.state.bosses[0]; for (const f of c.fighters.all) if (f !== T.boss && f.active && !f.held) { f.vanish(); f.out = true; }
+    T.hold();
+  };
+  T.hold = () => { const b = T.boss, st = c.flight.state; c.ship.position.copy(b.position).add(new V3(380, 40, 0).applyQuaternion(b.quaternion)); c.ship.quaternion.copy(b.quaternion); st.vel.set(0, 0, 0); st.nudge.set(0, 0, 0); st.impulse.set(0, 0, 0); c.controls.throttle = 0.4; };
+  T.phase = () => (T.boss.volley || {}).phase;
+  T.until = (test, most = 60, each) => { let t = 0; while (!test() && t < most) { if (each) each(); T.step(); t += 1 / 60; } return t; };
+  // one whole round, with or without a dodge as they fire -> { shots in each phase, damage you took from the volley }
+  T.round = (dodge) => {
+    const out = { free: 0, count: 0, fire: 0, reload: 0 }, seen = [], on = (e) => {}; T.until(() => T.phase() === 'count', 60, T.hold); T.until(() => T.phase() === 'free'); T.until(() => T.phase() === 'count', 60, T.hold);
+    T.steps.length = 0; let last = T.boss.stats.turretShots || 0;
+    const go = (each) => { const ph = T.phase(); if (each) each(); T.step(); const n = T.boss.stats.turretShots || 0; out[ph] += n - last; last = n; if (seen[seen.length - 1] !== ph) seen.push(ph); };
+    while (T.phase() === 'count') go(T.steps.length < 4 ? T.hold : null);
+    T.took = 0; if (dodge) c.controls.thrustY = 1; for (let i = 0; i < 100; i++) go(); c.controls.thrustY = 0; const took = T.took;
+    let panel = c.bossTricks.hint(); const h = T.boss.defenses.hull + T.boss.defenses.shield; T.boss.hit(4, T.boss.position, { source: c.player }); const hurt = h - T.boss.defenses.hull - T.boss.defenses.shield;
+    return { out, seen, steps: [...T.steps], took: Math.round(took * 10) / 10, panel, hurt, phase: T.phase() };
+  };
+  T.flank();
+});
+r = await ev(() => { const T = window.__t; return { stay: T.round(false), call: T.radio.some((x) => /my count/.test(x)) }; });
+ok(r.call && r.stay.steps.join() === '1,2,3,4' && r.stay.out.count === 0 && r.stay.out.fire >= 4 && r.stay.out.reload === 0 && r.stay.took > 5, `the Maestoso counts, holds its fire, then fires everything at once ${JSON.stringify(r)}`);
+ok(r.stay.phase === 'reload' && Math.abs(r.stay.hurt - 6) < 0.01 && /EMPTY/.test(r.stay.panel), 'and takes half as much damage again while it reloads');
+r = await ev(() => { const T = window.__t, a = [], b = []; for (let i = 0; i < 3; i++) { b.push(T.round(true).took); a.push(T.round(false).took); } return { dodged: b, stayed: a }; });
+ok(r.dodged.reduce((x, y) => x + y) < 0.4 * r.stayed.reduce((x, y) => x + y), `a thruster dodge on beat 1 saves you most of it ${JSON.stringify(r)}`);
+for (const [step, name] of [[2, 'count'], [4, 'dodge']]) {
+  await ev((step) => { const T = window.__t, c = window.__vrstar; T.until(() => T.phase() === 'free'); T.until(() => T.phase() === 'count', 60, T.hold); T.steps.length = 0; T.until(() => T.steps.includes(step), 20, step === 4 ? T.hold : null); T.hold(); c.ship.lookAt(c.ship.position.clone().multiplyScalar(2).sub(T.boss.position)); T.step(); T.step(); T.step(); c.camera.rotation.set(0, 0, 0); c.ink.update(1, c.camera); }, step);
+  fs.writeFileSync(`${out}/volley-${name}.jpg`, Buffer.from((await ev(() => { const c = window.__vrstar; c.renderer.render(c.scene, c.camera); return c.renderer.domElement.toDataURL('image/jpeg', 0.9); })).split(',')[1], 'base64'));
+}
+r = await ev(() => { const T = window.__t, c = window.__vrstar; T.kill(T.boss); T.run(0.2); const after = c.bossTricks.hint() + (T.boss.volley ? 'still' : ''); T.start(1); return { after, other: !!c.objective.state.bosses[0].volley }; });
+ok(!r.after && !r.other, `over when the ship is gone, and only his ship does it ${JSON.stringify(r)}`);
 r = await ev(() => { const T = window.__t; return [1, 2, 3].map((s) => { T.start(s); return T.boost(0.5).boosting; }); });
 ok(r.every(Boolean), `the other bosses do not jam ${r}`);
 ok(!errs.length, 'no errors ' + errs.slice(0, 3));

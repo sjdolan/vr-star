@@ -23,10 +23,14 @@ const out = await p.evaluate(async () => {
   fresh(); set(0.6); for (let i = 0; i < 3; i++) lucky(() => hit(4)); ok('above 30% no hit cracks it', c.canopy.level === 0, `hull ${D.hullFraction.toFixed(2)}`);
   set(0.34); P.protect = 0; D.shield = 12; lucky(() => { P.hit(4, null, {}); __step(1); }); ok('a hit the shields take does nothing', c.canopy.level === 0);
   set(0.34); lucky(() => hit(4)); const l1 = c.canopy.level; ok('below 30% a hit cracks it', l1 > 0 && c.canopy.cracks === 1 && last()[0] > 0 && !last()[1], `level ${l1.toFixed(2)}`);
+  // in front of you: how near dead ahead (degrees) the drawn corners of a mesh come, and the warning
+  const nearest = (m) => { const a = m.geometry.attributes.position.array, n = m.geometry.index ? 130 * 8 : m.geometry.drawRange.count; let best = 180; for (let i = 0; i < n; i++) { const [x, y, z] = a.subarray(i * 3, i * 3 + 3), l = Math.hypot(x, y, z); if (l > 0.01) best = Math.min(best, Math.acos(-z / l) * 57.3); } return best; };
+  const parts = c.ship.getObjectByName('canopyDamage').children, sign = c.view.getObjectByName('canopySign'); let near = nearest(parts[0]);
+  ok('the first crack is in front of you, clear of the crosshair', near > 3.5 && near < 9, `${near.toFixed(1)} deg`); ok('CANOPY DAMAGED flashes up', sign.visible);
   set(0.29); lucky(() => hit(2), 0.99); ok('an unlucky roll does not', c.canopy.cracks === 1); set(0.29); lucky(() => hit(4)); ok('the next one makes it worse', c.canopy.level > l1 + 0.2 && c.canopy.cracks === 2);
-  const l2 = c.canopy.level; __step(60, 100); ok('it creeps on', c.canopy.level > l2 + 0.03, `${l2.toFixed(2)} -> ${c.canopy.level.toFixed(2)}`);
+  const l2 = c.canopy.level; __step(60, 100); ok('...and goes away', !sign.visible); ok('it creeps on', c.canopy.level > l2 + 0.03, `${l2.toFixed(2)} -> ${c.canopy.level.toFixed(2)}`);
   D.repair({ hull: D.maxHull * 0.2 }); { const l = c.canopy.level, n = c.canopy.cracks; __step(100, 50); ok('repaired above 30%: still cracked, no worse', l > 0 && c.canopy.level === l && c.canopy.cracks === n && last()[0] > 0, l.toFixed(2)); } fresh(); ok('new ship: whole', c.canopy.level === 0 && last()[0] === 0);
-  set(0.2); lucky(() => hit(4)); ok('below 15% it can go', c.canopy.open && last()[1]); const g = c.ship.getObjectByName('cockpit').children.find((x) => x.visible); let glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('the glass is gone', glass === 0);
+  set(0.2); lucky(() => hit(4)); ok('below 15% it can go', c.canopy.open && last()[1]); const g = c.ship.getObjectByName('cockpit').children.find((x) => x.visible); let glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('the glass is gone', glass === 0); ok('CANOPY BROKEN flashes up', sign.visible); near = nearest(parts[1]); ok('a hole in front of you with glass round it', near > 3 && near < 14, `${near.toFixed(1)} deg`);
   D.repair({ hull: 3 }); __step(1); ok('a small repair does not bring it back', c.canopy.open); D.repair({ hull: 20 }); __step(1); glass = 0; g.traverse((m) => { if (m.name === 'glass' && m.visible) glass++; }); ok('nor does a big one', c.canopy.open && glass === 0 && last()[1]);
   set(0.2); lucky(() => hit(4)); hit(400); ok('destroyed while open', P.dead && c.canopy.open); for (let i = 0; i < 200 && (P.dead || c.match.phase !== 'alive'); i++) __step(1, 100); ok('new life, new canopy', !c.canopy.open && c.canopy.level === 0 && !last()[1]);
   // the running sound chain: a laser's loudness as it leaves the muffling, whole / cracked / open
@@ -40,7 +44,7 @@ const out = await p.evaluate(async () => {
   const diff = () => { const a = calls(false), z = calls(true); return `+${z[0] - a[0]} draw call, +${z[1] - a[1]} triangles`; };
   const w = diff(); ok('whole glass costs nothing', w.startsWith('+0 '), w); set(0.34); for (let i = 0; i < 7; i++) { set(0.29); lucky(() => hit(0.4)); } __step(30, 50); ok('seven cracks', c.canopy.cracks === 7, diff());
   let t0 = Date.now(); set(0.29); lucky(() => hit(0.4)); ok('time for a hit with 7 cracks', true, `${Date.now() - t0} ms incl. 2 game frames`);
-  set(0.2); lucky(() => hit(4)); __step(4, 50); ok('open', c.canopy.open, diff());
+  set(0.2); t0 = Date.now(); lucky(() => hit(4)); const tb = Date.now() - t0; __step(4, 50); ok('open', c.canopy.open, `${diff()}, ${tb} ms`); __step(60, 100); ok('open, once the warning and the pieces are gone', !sign.visible, diff());
   // turret: the same damage follows you to the other seat and back
   fresh(); c.classes.apply('corvette'); __step(3); set(0.29); lucky(() => hit(D.maxHull * 0.05)); c.seats.go('dorsal'); __step(20, 60); const root = cd.position.length(); ok('cracks follow into a turret', c.canopy.cracks === 1 && c.seats.current === 'dorsal' && root > 1, `pod at ${root.toFixed(1)} m`);
   c.seats.go('pilot'); __step(20, 60); ok('and back to the bridge', cd.position.length() === 0 && c.canopy.cracks === 1);
