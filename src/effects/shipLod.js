@@ -67,7 +67,7 @@ export function createShipLod(model, radius) {
   // The detailed parts move into their own group, so they can be hidden in one go without touching their own visibility.
   const detail = new THREE.Group(); detail.name = 'shipDetail';
   for (const ch of [...body.children]) detail.add(ch);
-  body.add(detail, far);
+  body.add(detail, far); body.userData.shipRadius = radius;   // (the ink style's dots: one size for all the parts)
 
   const nearD = radius * L.switchFactor, farD = nearD * (1 + L.margin);
   const api = {

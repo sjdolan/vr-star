@@ -7,7 +7,7 @@
 //   ctx.bossTricks = { jammed, jammers(), begin(), update(dt) }
 //     begin    objectives.js, as a boss fight begins (after the hail)
 //     update   main.js, every frame, BEFORE the ship moves: sets flight.state.boostJammed (ship/flight.js, and the autopilot in enemies/fighter.js)
-// A jammer is a ship with role 'jammer' in the mission's list (config.js): it never changes sides, and a good standing does not send it away.
+// A jammer is a ship with role 'jammer' (missions.js gives it to an escort that is still against you, for each group in the mission's `jammers`).
 // Numbers: CONFIG.run.bossTricks. Events: 'jam' { on }, 'jamPress' {} (you tried to boost all the same).
 // An easier mix on the mixing deck makes it gentler: a weaker jammer, and no second one.
 // ---------------------------------------------------------------------------
