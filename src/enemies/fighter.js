@@ -1687,7 +1687,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (ctx.game && ctx.game.state !== 'playing') return; // a menu is up: nothing fights
       if (f.active && f.remote) { if (!f.dead) { f.remote.fly(dt); hitEffects(dt); } return; }
       if (ctx.duel && ctx.duel.holding) return;         // (waiting for the other player: nobody moves yet)
-      if (ctx.match && ctx.match.over && !(ctx.departure && ctx.departure.moves(f))) return;   // (departure: on the way out through the jump gate)   // the mission / match is decided: everyone stops (no more shooting at the end)
+      if (ctx.match && ctx.match.over) return;   // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.arriving > 0) { arrive(dt); return; }
       if (f.dead) {

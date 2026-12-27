@@ -10,6 +10,8 @@
 //   protection) or, when out of lives with the match still running, you become a SPECTATOR: you can fly
 //   around but not shoot, the AI cannot see you and bolts pass through you.
 //   When the match ends the screen fades to black and the launch screen returns with the result.
+//   A campaign mission is not over when its objective is done: then a jump gate opens (run/departure.js) and match.leaving is true. The fight goes
+//   on, you can still be shot down (and lose), and it is won once you are through. Decided while your ship is going down? That plays out first.
 //
 //   Exposes ctx.match = { active, lives, over, shipDown(ship), start(lives), standing() ... }
 //   Emits: matchStart, shipOut { ship }, playerReturned { lives }, spectate, matchOver { outcome }, matchEnd.
@@ -22,14 +24,14 @@ export function createMatch(ctx, camera) {
   const M = CONFIG.match, V = CONFIG.hyperspace.veil;
   const fade = createFade(camera);
   const match = {
-    active: false, over: false, lives: M.livesDefault, phase: 'idle', result: null,
+    active: false, over: false, leaving: false, lives: M.livesDefault, phase: 'idle', result: null,
     endOnPlayerOut: false,   // set by a campaign run mission (see run/run.js)
     scripted: false,         // a campaign mission with its own win rule (run/objectives.js): the last team standing does not end it
     get controlsLocked() { return match.active && (match.phase === 'dying' || match.phase === 'ejected' || ctx.player.critical > 0 || !!ctx.player.adrift); }, // no steering while your ship is a wreck, or without one (ship/eject.js)
     fade,
   };
   ctx.match = match;
-  let t = 0, step = 0, finishAfterDeath = false;
+  let t = 0, step = 0, finishAfterDeath = false, won = false;   // (won = the objective is done, and you are not on your way out yet)
 
   const ships = () => ctx.ships || [];
   // Teams that still have a ship in the match (a ship waiting to respawn still counts).
@@ -39,7 +41,7 @@ export function createMatch(ctx, camera) {
   match.standing = standingShips;
 
   match.start = (lives) => {
-    match.lives = lives; match.active = true; match.over = false; match.result = null;
+    match.lives = lives; match.active = true; match.over = match.leaving = won = false; match.result = null;
     match.phase = 'alive'; finishAfterDeath = false; t = 0; step = 0; match.scripted = false;
     for (const s of ships()) { s.lives = s.startLives || lives; s.out = false; }   // (startLives: this ship's own lives, from the lobby card)
     ctx.player.spectator = false; ctx.player.protect = 0;
@@ -52,16 +54,30 @@ export function createMatch(ctx, camera) {
     ctx.entities.emit('matchStart', { lives });
   };
 
-  // It is decided. A won campaign mission: out through a jump gate (run/departure.js); anything else fades to black after a moment.
-  function wayOut() { match.phase = ctx.departure && ctx.departure.open(match.result) ? 'gate' : 'ending'; t = 0; }
+  // It is decided. A won campaign mission: out through a jump gate first; anything else is over, and fades to black after a moment.
+  function decide(result) {
+    match.result = result;
+    if (result.outcome === 'win' && ctx.departure && ctx.departure.wanted()) { won = true; wayOut(); } else end();
+  }
+  function wayOut() {
+    const p = ctx.player;
+    if (p.adrift) { end(); return; }   // (you are out in your ejector seat: the fight is won, ship/eject.js)
+    if (match.phase !== 'alive' || p.dead || p.critical > 0) return;   // (your ship is going down: first see how that ends)
+    won = false;
+    if (ctx.departure.open()) match.leaving = true; else end();
+  }
+  function end() {
+    match.over = true; match.leaving = won = false;
+    if (ctx.eject) ctx.eject.verdict(match.result);
+    ctx.entities.emit('matchOver', match.result);
+    if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }   // (let the death fade play out first)
+  }
 
   // A scripted mission decides its own ending (run/objectives.js): 'win' | 'lose'.
   match.conclude = (outcome, names = '') => {
     if (!match.active || match.over) return;
-    match.over = true; match.result = { outcome, names };
-    if (ctx.eject) ctx.eject.verdict(match.result);
-    ctx.entities.emit('matchOver', match.result);
-    if (match.phase === 'dying') finishAfterDeath = true; else wayOut();
+    if ((won || match.leaving) && outcome === 'win') return;   // (known)
+    decide({ outcome, names });
   };
 
   // You were only watching, and there is a ship for you after all (src/net/coop.js): ctx.teleport puts you in it.
@@ -87,7 +103,7 @@ export function createMatch(ctx, camera) {
     match.phase = 'dying'; t = 0; step = 0;
     if (e.adrift) { t = M.deathGlowSeconds; step = 1; }   // (you gave up in your ejector seat: no fire round you, straight to black)
     if (match.endOnPlayerOut && p.out && !match.over) {   // a campaign run: when you are out the mission is lost, no spectating
-      match.over = true; match.result = { outcome: 'lose', names: '' }; finishAfterDeath = true;
+      match.over = true; match.leaving = won = false; match.result = { outcome: 'lose', names: '' }; finishAfterDeath = true;
       ctx.entities.emit('matchOver', match.result);
     }
   });
@@ -107,7 +123,7 @@ export function createMatch(ctx, camera) {
   }
 
   // You quit in the middle of it: nothing goes on behind the menus.
-  ctx.entities.on('menuOpen', () => { if (match.active) { match.active = false; match.phase = 'idle'; fade.set(0); } });
+  ctx.entities.on('menuOpen', () => { match.leaving = won = false; if (match.active) { match.active = false; match.phase = 'idle'; fade.set(0); } });
 
   function finish() {
     match.active = false; match.phase = 'idle';
@@ -139,14 +155,15 @@ export function createMatch(ctx, camera) {
     t += dt;
 
     // Has the match been decided? (not while the ending is already under way)
-    if (!match.over && !match.scripted && ships().length > 1 && standingTeams().size <= 1) {   // (alone in SOLO FLIGHT: it never ends)
-      match.over = true;
-      match.result = decideResult();
-      if (ctx.eject) ctx.eject.verdict(match.result);
-      ctx.entities.emit('matchOver', match.result);
-      if (match.phase === 'dying') finishAfterDeath = true; // let the death fade play out first
-      else wayOut();
-    }
+    if (won) wayOut();
+    else if (match.leaving) {
+      if (p.adrift) { if (!ctx.departure.foes().length) end(); }   // (nobody left to fight: your side picks you up)
+      else if (match.phase === 'alive' && ctx.departure.update(dt)) {   // through the gate: that is the end of it
+        match.over = true; match.leaving = false; match.phase = 'jump'; t = 0;
+        ctx.entities.emit('matchOver', match.result);
+        fade.go({ alpha: 1, color: V.color, seconds: V.in });
+      }
+    } else if (!match.over && !match.scripted && ships().length > 1 && standingTeams().size <= 1) decide(decideResult());   // (alone in SOLO FLIGHT: it never ends)
 
     if (match.phase === 'dying') {
       const blackAt = M.deathGlowSeconds, doneAt = blackAt + M.deathBlackSeconds + M.blackHoldSeconds;
@@ -156,7 +173,7 @@ export function createMatch(ctx, camera) {
         if (finishAfterDeath) { finish(); return; }
         if (p.lives > 0 && ctx.teleport && ctx.teleport.active() && !ctx.teleport.canJump()) {   // every ship you own is gone
           p.lives = 0; p.out = true;
-          if (match.endOnPlayerOut && !match.over) { match.over = true; match.result = { outcome: 'lose', names: '' }; ctx.entities.emit('matchOver', match.result); finish(); return; }
+          if (match.endOnPlayerOut && !match.over) { match.over = true; match.leaving = won = false; match.result = { outcome: 'lose', names: '' }; ctx.entities.emit('matchOver', match.result); finish(); return; }
         }
         if (p.lives > 0) {
           respawnPlayer();
@@ -169,8 +186,6 @@ export function createMatch(ctx, camera) {
           fade.go({ alpha: 0, color: 0x000000, seconds: M.respawnFadeSeconds });
         }
       }
-    } else if (match.phase === 'gate') {
-      if (ctx.departure.update(dt)) { match.phase = 'jump'; t = 0; fade.go({ alpha: 1, color: V.color, seconds: V.in }); }
     } else if (match.phase === 'jump') {
       p.protect = 1;
       if (t >= V.in) { ctx.hyper.enter(); finish(); fade.set(1, V.color); fade.go({ alpha: 0, color: V.color, seconds: V.out }); }   // (the results come up in the tunnel)

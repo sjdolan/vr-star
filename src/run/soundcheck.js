@@ -97,7 +97,7 @@ export function createSoundcheck(ctx, ship, H) {
 
   // ---------------- the contest ----------------
   let cur = null, CON = CONFIG.run.missions.evSound.script, was = {}, pressed = [];
-  const live = () => !!cur && !cur.over;
+  const live = () => !!cur && !cur.over && !(ctx.match && ctx.match.leaving);
   const light = (id, k = 1) => { lamps[SOUNDS.findIndex((x) => x.id === id)].lit = k; };
 
   // Every round's place in the song, in beats from the first one: [intro], a count (ready), the DJ's bars (call), a count (set), your bars (answer)

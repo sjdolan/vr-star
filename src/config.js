@@ -387,10 +387,13 @@ export const CONFIG = {
     gate: {
       color: 0xb98cff, bossColor: 0xffd34a, openSeconds: 1,
       // how far ahead it opens and how wide it is (m), and how much room the way there needs
-      sizes: { fighter: { distance: 1100, radius: 50, lane: 20 }, corvette: { distance: 1100, radius: 75, lane: 35 }, capital: { distance: 800, radius: 110, lane: 60 } },
+      sizes: { fighter: { distance: 1600, radius: 50, lane: 20 }, corvette: { distance: 1600, radius: 75, lane: 35 }, capital: { distance: 800, radius: 110, lane: 60 } },
       offAxis: [0, 8, 16, 28, 45, 70, 100, 140],     // degrees off your nose, tried in this order
-      wingWait: 0.35, wingGo: 500, wingJump: 150,    // your wingmen hang back until you are this near to it (m), and jump this close to it
-      tellAfter: 2.3, autoAfter: 45, countFrom: 10,                  // not through by then (s): you jump from where you are, with a countdown at the end
+      // your side leaves one at a time: the first sets off after wingAfter s, jumps are at least wingGap s apart, as soon as its nose is within
+      // wingAim degrees of the gate (or after wingTurn s, if it is being held up); the last one waits until you are wingGo m from it
+      wingAfter: 2.5, wingGap: 2, wingAim: 12, wingTurn: 6, wingGo: 500,
+      chase: { ships: 2, after: 2, along: 0.6, aside: 300 },   // so many of the enemies who are left go for you. Nobody left? Then so many cut you off, this long after it opens (s): this far along your way, this far off it (m). 0 = nobody
+      tellAfter: 2.3,                                // the panel's words come after the big message (s)
     },
   },
 

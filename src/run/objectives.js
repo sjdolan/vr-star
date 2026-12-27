@@ -52,7 +52,8 @@ export function createObjectives(ctx, { scene, ship }) {
   const api = { active: false, get state() { return cur; }, begin, end, update, finishBegin };   // finishBegin(): the slow rest of begin(), in steps (loading.js)
   // the objectives the arrows point at right now (the cockpit radar shows them too)
   api.marks = () => (leaving() ? [ctx.departure.aim()] : missionOn() ? aims() : []);
-  const leaving = () => !!ctx.departure && ctx.departure.on;   // (the mission is won: a jump gate waits, departure.js)
+  const leaving = () => !!ctx.departure && ctx.departure.on;   // (the objective is done: a jump gate waits, departure.js)
+  api.ward = () => { const w = missionWard(); return w && w.quaternion ? w : null; };   // the ship you are here to protect, if any
   ctx.objective = api;
   let customs = null;      // the hunters after the Fat Cat's crate (run/events.js): { at, from, t, kills }. They come to missions without a script too
   let cur = null;          // the running mission: { script, t, ... }
@@ -479,6 +480,7 @@ export function createObjectives(ctx, { scene, ship }) {
         else if (from === 'convoy' && wf) pos.copy(cen).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(450, 650)));
         else if (joins) arrivalSpot(h.slot.cls, h.slot.team === playerTeam(), pos, k, fs);
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
+        else if (from === 'chase') pos.copy(chaseAt).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(80 + k * 40));
         else if (from === 'wreck' && cur.hulk) pos.copy(cur.hulk).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(80, 130)));
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
         else if (from === 'behind') pos.copy(cen).addScaledVector(back, O.ambushDistance * rand(0.9, 1.2)).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(140 + i * 80));
@@ -496,6 +498,19 @@ export function createObjectives(ctx, { scene, ship }) {
     if (foes.length) ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }
+  // You are on your way to the jump gate and nobody is left (departure.js): up to n fighters cut you off, ones you shot down before or who never got to join in:
+  // they jump in `along` of the way to the gate, `aside` metres off it, and go for you.
+  // (The same ships again: their models are there already, so nothing has to be built in mid-flight.)
+  api.chase = ({ ships: n, along, aside }, gate) => {
+    const pick = ctx.fighters.all.filter((f) => { const s = f.held ? f.held.slot : f.active && f.out && !f.jumped && !f.mount && !f.aceId && f.slot; return !!s && s.team !== playerTeam() && !s.role && !s.ace && shipCount(s.cls) === 1; }).sort((a, b) => !!a.held - !!b.held || Math.random() - 0.5).slice(0, n);   // (ones you met first)
+    if (!pick.length) return;
+    for (const f of pick) f.held = { slot: f.held ? f.held.slot : f.slot, group: 'chase', lives: 1, scale: 0 };
+    const P = ctx.ship.position; tmp.copy(gate).sub(P).normalize(); chaseOff.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)); chaseOff.addScaledVector(tmp, -chaseOff.dot(tmp)).normalize().multiplyScalar(aside);
+    chaseAt.copy(P).lerp(gate, along).add(chaseOff);
+    releaseGroup('chase', 'chase', pick.length === 1 ? 'A HUNTER CUTS YOU OFF' : 'HUNTERS CUT YOU OFF', Infinity, pick);
+    for (const f of pick) { f.noPay = f.noRecall = true; f.guard = null; f.focus = ctx.player; f.focusMul = CONFIG.ai.escort.orderFocusMul; }
+  };
+  const chaseAt = new THREE.Vector3(), chaseOff = new THREE.Vector3();
   function updateWaves(dt, s) {
     for (const w of cur.waves) {
       if (w.fired) continue;
@@ -1239,7 +1254,7 @@ export function createObjectives(ctx, { scene, ship }) {
     hail.update(dt);
     if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); if (customs) customsArrive(dt); }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
-    if (cur.over) { panel.visible = false; return; }
+    if (cur.over || ctx.match.leaving) { panel.visible = false; return; }   // (its objective is done; what is left is the way out, departure.js)
     if (hail.active) { panel.visible = false; return; }   // (a boss fight that has not begun yet: its clock stands still)
     cur.t += dt;
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
