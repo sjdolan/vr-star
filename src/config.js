@@ -399,10 +399,21 @@ export const CONFIG = {
     hold: 1, holdDying: 0.5,  // Xbox LB + RB, or Backspace: held this long (s)
     warnHull: 0.3,            // the handle glows below this much hull
     oxygen: 90, lowAir: 20,   // seconds of air; it turns red and ticks below lowAir
+    // Out: a short flash as the charge under your seat goes off, then your ship sinks away below you, boosts ahead and blows up in front of you.
+    flashSeconds: 0.09, clearSeconds: 0.55, flashColor: 0xffb060, flashAlpha: 0.96,   // (the flash hides the stop: no slowing down to feel in VR)
+    drop: {
+      kick: 5, accel: 3,        // how fast (m/s) the ship leaves, and how hard its jets push it down (m/s2)
+      boostAfter: 0.7, boost: 28,   // then its engines light: after this long (s), and how hard they push it ahead (m/s2)
+      seconds: 3,               // it blows up after this long: ahead of you and a little below, where you are looking anyway
+      bigScale: 0.035, bigSeconds: 0.035,   // ...a big ship goes further and takes longer (its engines light later too): + this x (its radius - 5)
+      after: 1.3,               // you watch the explosion this long before the choices appear
+      room: 28,                 // it needs this much free space (m, + its radius) that way, or it is the old way: a moment of black
+    },
     darkSeconds: 0.25, lightSeconds: 0.9,   // out of the cockpit through a short moment of black (no rush of speed: VR comfort)
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
     driftSpeed: 0.8,          // and how fast (m/s) you drift on
     lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
+    rescueDamage: 0.5,        // the ship that fetches you takes this much of every hit on its way; its shields are full again when you take over
     pickupRange: 90, bigRange: 6,   // the ship that fetches you has to come this close (m; a big, slow-turning one: + bigRange x its radius)...
     slowDown: 0.35,           // ...and slows to this x the distance left (m/s) as it does
     pickup: {                 // ...then it flies a curve to a spot in front of you, side-on, so that you see what fetches you

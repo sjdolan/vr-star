@@ -133,6 +133,7 @@ export function createTutorial(ctx, ship, kit) {
     const J = ctx.eject;
     if (fetched) return ['You fly their ship now. Your old one is lost.', 'In the campaign only a ship of your own can', 'fetch you, so keep a spare one.'];
     if (!ctx.player.adrift) return ['Ship about to blow up? Get out!', ...words().eject];
+    if (J.phase === 'bang' || J.phase === 'drop') return ['Your ship drops away below you, flies on', 'without you and blows up.'];
     if (J.want === 'help') return ['Your friend drops everything and comes.', 'Look for the green ring.'];
     return ['You are out, with air for ' + CONFIG.eject.oxygen + ' seconds.', 'Nobody shoots at you here.', 'Choose HELP ME on the panel below.'];
   }

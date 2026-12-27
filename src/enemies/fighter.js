@@ -121,6 +121,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     hit(damage, point, extra = {}) {
       if (f.dead || f.docked) return;
       if (f.remote) { f.remote.hit(damage, point, extra); return; }   // another player's ship: their machine keeps the score
+      if (f.rescue) damage *= CONFIG.eject.rescueDamage;   // (on its way to somebody in an ejector seat)
       damage *= ctx.mix.damage(f, extra.source);   // (the mixing deck: src/mix.js)
       const r = defenses.damage(damage);
       f.hitAge = 0; f.stats.damageTaken += damage; if (extra.source) f.lastHitBy = extra.source;
