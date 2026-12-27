@@ -1080,6 +1080,13 @@ export const CONFIG = {
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
     panelDistance: 2.2,     // metres in front of your eyes
     panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
+    // The title screen hangs out in space, seen through the canopy: the cockpit covers it where they overlap.
+    titleSpace: {
+      distance: 40,         // metres away
+      upDeg: 15,            // its middle is this far above straight ahead: you look up a little to see all of it, and the dashboard stays below its buttons
+      desktopFov: 60,       // on a PC the view tilts up to it by itself, and closes in to this many degrees so that it can be read
+      behind: 6,            // it hides behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
+    },
   },
 
   // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---

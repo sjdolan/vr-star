@@ -383,6 +383,7 @@ const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, 
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
 const controlsScreen = createControlsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // which button does what (settings, pause menu)
 const titleScreen = createTitleScreen({ ship, camera, element: renderer.domElement, ctx, audio });
+ctx.titleScreen = titleScreen;
 const settingsScreen = createSettingsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // look, VR detail, sound, difficulty (from the title screen)
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
 const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
@@ -443,6 +444,15 @@ const draw = () => eject.draw(() => renderer.render(scene, camera));
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 let mvScan = 0;
+// PC only: while the title screen is up (out in space, a little above the nose) the view tilts up to it and closes in; it eases back afterwards.
+let gaze = 0, tilt = 0;   // gaze: 0 = straight ahead, 1 = at the title screen; tilt: the same in radians
+function gazeAtTitle(dt) {
+  const T = CONFIG.launch.titleSpace, to = titleScreen.showing ? 1 : 0;
+  gaze += (to - gaze) * (1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing)); if (Math.abs(to - gaze) < 0.001) gaze = to;
+  tilt = gaze * T.upDeg * Math.PI / 180;
+  const fov = CONFIG.render.desktopFov + (T.desktopFov - CONFIG.render.desktopFov) * gaze;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
 function turnHead(dt) {
   const k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing);
   look.yaw += (-controls.lookYaw * CONFIG.desktop.lookMaxYaw - look.yaw) * k;
@@ -460,8 +470,8 @@ renderer.setAnimationLoop(() => {
   if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held; }   // (a hand on the stick is not drawn beside it)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   const busy = loading.update(dt); hyper.update(dt);
-  if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
-  if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas;   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
+  if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtTitle(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
+  if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas; if (!inVR && gaze) { gazeAtTitle(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); }   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; draw(); return; }   // paused: everything stands still
   if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // two players, and one of them paused: both games stand still
   if (duel.on && pauseMenu.paused) { controls.throttle = thrWas; controls.fire = controls.boost = controls.driftToggle = false; controls.pitch = controls.yaw = controls.roll = controls.thrustX = controls.thrustY = controls.thrustZ = 0; }   // (the menu is open but the duel goes on: hands off)
@@ -472,10 +482,10 @@ renderer.setAnimationLoop(() => {
 
   // D-pad head look (PC only): turn the camera inside the cockpit, easing back to centre when released.
   if (!inVR) {
-    turnHead(dt);
+    turnHead(dt); gazeAtTitle(dt);
     // Hits rattle the view (desktop only: shaking the view in VR is nauseating).
     const sh = ctx.player ? ctx.player.shake : 0;
-    camera.rotation.set(look.pitch + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
+    camera.rotation.set(look.pitch + tilt + (Math.random() - 0.5) * 0.06 * sh, look.yaw + (Math.random() - 0.5) * 0.06 * sh, (Math.random() - 0.5) * 0.08 * sh, 'YXZ');
     if (seats.gunner) seats.poseCamera(camera);   // in a turret the view follows the barrels
   }
 
