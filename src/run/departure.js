@@ -139,7 +139,7 @@ export function createDeparture(ctx, { scene, ship }) {
     aim: () => ({ pos: gate.position, label: 'GATE', color: boss ? '#ffd34a' : '#b98cff' }),
     lines() {
       const n = foes().length;
-      return [boss ? 'BOSS DOWN' : 'OBJECTIVE DONE', ['FLY THROUGH THE GATE', `${Math.round(ship.position.distanceTo(gate.position) / 20) * 20} m`], ctx.seats.gunner ? `the autopilot takes you there${n ? `  |  ${n} hostile${n === 1 ? '' : 's'}` : ''}` : n ? `${n} hostile${n === 1 ? '' : 's'} left: it is not over until you are through` : 'it is not over until you are through'];
+      return [boss ? 'BOSS DOWN' : 'OBJECTIVE DONE', ['FLY THROUGH THE GATE', `${Math.round(ship.position.distanceTo(gate.position) / 20) * 20} m`], ctx.seats.gunner ? `the autopilot takes you there${n ? `  |  ${n} hostile${n === 1 ? '' : 's'}` : ''}` : n ? `${n} hostile${n === 1 ? '' : 's'} left` : 'not over until you are through'];
     },
   };
   ctx.departure = api;
