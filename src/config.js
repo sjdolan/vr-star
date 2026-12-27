@@ -33,10 +33,11 @@ export const CONFIG = {
     outlineDepthPush: 0.004,  // tucks the outline just behind the surface (fraction of distance)
     outlineMinPixels: 6,      // skip outlines on things smaller than this on screen (saves triangles)
     dots: {                   // printed dots instead of pen lines on ships, wrecks, rocks and debris (never the sky, stars or planets)
-      size: 0.0125,           // spacing of the dots as an angle to the eye (radians)
-      fade: [0.035, 0.08],    // no dots on things smaller than this to the eye (radius / distance), all of them above the second number
+      spacing: [0.32, 0.1, 1], // metres from dot to dot on a fighter; bigger ships and rocks have bigger dots; least and most
+      fade: [0.0035, 0.007],  // spacing as an angle to the eye (radians): below the first number an even tone, above the second full dots (fighter: 91 m, 46 m)
       strength: 1,            // 0 = pen lines, as before
       cockpit: 0.5,           // ...and inside the cockpit you sit in (0 = pen lines there)
+      cockpitSize: 0.0125,    // spacing there, as an angle to the eye (radians)
     },
     bands: [0.12, 0.5],       // cel shading: light levels step at these angles (0 = edge-on to the sun, 1 = facing it)
   },
