@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { judgePress, judgeAuto, judgeLoose, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit, extraShots, judgeHalf } from './judge.js';
+import { judgePress, judgeAuto, judgeLoose, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit, extraShots, judgeHalves } from './judge.js';
 import { createMusic } from './music.js';
 import { INK, SPEECH, inked } from '../ui/comic.js';
 import { TRACKS } from './tracks.js';
@@ -49,7 +49,6 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   let ac = null, music = null;
   let t0 = 0, lastUsed = -1, lastLoose = -1, jam = createJam(), combo = 0;
   let perfectRow = 0;        // PERFECT shots in a row (Arpeggiator)
-  let halfAfter = null;      // the beat of the last PERFECT, while its half beat is still free (Syncopation)
   let encore = 0;            // shots left that count as PERFECT (Encore)
   const extras = [];         // extra shots still to come: { at: model time, shot }
   let wasFire = false, fireArmed = false, lastTickK = -1;
@@ -162,7 +161,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       music.canopy(glass.level, glass.open);
       music.start(t0, track);
     }
-    lastUsed = -1; lastLoose = -1; jam = createJam(); combo = 0; perfectRow = 0; halfAfter = null; encore = 0; extras.length = 0; lastTickK = -1; shot = null;
+    lastUsed = -1; lastLoose = -1; jam = createJam(); combo = 0; perfectRow = 0; encore = 0; extras.length = 0; lastTickK = -1; shot = null;
     fireArmed = false; wasFire = true;      // the trigger that launched the game is probably still down: it must be let go first
     api.started = true;
     hud.visible = true;
@@ -266,18 +265,20 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       }
       const m = modelNow();
       const { k, p } = beatPhase(m, t0, spb);
+      // what you can fire on: the beats, or with the Syncopation relic the half beats too (the ring then closes on each of them)
+      const halves = R.tricks.sync > 0, step = halves ? spb / 2 : spb, { k: hk, p: hp } = beatPhase(m, t0, step), between = halves && Math.abs(hk % 2) === 1;
 
       // --- Beat indicator ---
-      const close = Math.pow(p, 2.2);                              // 0 just after a beat .. 1 on the next one
+      const close = Math.pow(hp, 2.2);                              // 0 just after a beat .. 1 on the next one
       const locked = m < jam.until;
-      const off = Math.min(p, 1 - p) * spb, inWindow = off <= Math.min(R.window, spb * 0.45);   // seconds from the nearest beat
-      const cs = r * (1.7 + 5.3 * (1 - p));                          // ring radius: wide just after a beat, on the crosshair as the next lands
+      const off = Math.min(hp, 1 - hp) * step, inWindow = off <= Math.min(R.window, step * 0.45);   // seconds from the nearest beat
+      const cs = r * (1.7 + 5.3 * (1 - hp));                         // ring radius: wide just after a beat, on the crosshair as the next lands
       closing.scale.setScalar(cs);
       closeMat.opacity = k < 0 ? 0.2 : (locked ? 0.25 : 0.15 + 0.85 * close);
       closeMat.color.setHex(locked ? 0xff3a2a : inWindow ? GRADES[gradeOf(off, R)].ring : 0x35e0ff);
-      const sp = p * spb / 0.22;                                    // the shock ring: a quick flash outward when a beat lands
+      const sp = hp * step / 0.22;                                  // the shock ring: a quick flash outward when a beat lands
       shock.visible = k >= 0 && sp < 1;
-      if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * 0.9; shockMat.color.setHex(k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
+      if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * (between ? 0.45 : 0.9); shockMat.color.setHex(between ? 0x35e0ff : k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
       const bar = ((k % 4) + 4) % 4;
       for (let i = 0; i < 4; i++) pips[i].material = locked && jam.bar ? pipJam : (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
       if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
@@ -312,20 +313,19 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       if (!fire) fireArmed = true;
       const unarmed = ctx.classes && ctx.classes.spec().noGuns && !(ctx.seats && ctx.seats.gunner);   // a destroyer's bridge has no guns: nothing to judge
       const way = ctx.mix.triggerNow;   // the mixing deck: 'auto' = hold to fire on every beat, 'loose' = every pull fires
-      const auto = way === 'auto' && fire && fireArmed ? judgeAuto(m, t0, spb, lastUsed) : null;
+      const auto = way === 'auto' && fire && fireArmed ? (halves ? judgeHalves(judgeAuto, m, t0, spb, lastUsed) : judgeAuto(m, t0, spb, lastUsed)) : null;
       const pulled = way === 'auto' ? !!auto : fire && !wasFire && fireArmed && !(way === 'loose' && m - lastLoose < CONFIG.mix.looseGap);
       if (pulled && !unarmed && !(ctx.turretGuns && ctx.turretGuns.autoFire())) {
         const jammedForBar = () => { say('GUNS JAMMED', '#ff3a2a', '2 misses: wait for the next bar'); audio.misfire(); xrInput.pulse('right', 1, 160); desktopInput.rumble(0.8, 0.2, 180); };
         if (m < jam.until && !way) {
-          perfectRow = 0; halfAfter = null;
+          perfectRow = 0;
           const res = addMiss(jam, m, t0, spb, R);
           if (res === 'bar') { jammedForBar(); ctx.entities.emit('rhythmMiss', { bar: true }); } else { say('GUNS JAMMED', '#ff3a2a', res === 'held' ? 'wait for the next bar' : ''); audio.misfire(); ctx.entities.emit('rhythmJammed', {}); }
         }
         else {
-          const TR = R.tricks, half = TR.sync && !auto ? judgeHalf(m, t0, spb, halfAfter, R) : null;
-          const j = half || auto || (way === 'loose' ? judgeLoose : judgePress)(m, t0, spb, lastUsed, R), off = !!j.loose;   // (off: a CACOPHONY shot off the beat)
+          const TR = R.tricks, judge = way === 'loose' ? judgeLoose : judgePress;
+          const j = auto || (halves ? judgeHalves(judge, m, t0, spb, lastUsed, R) : judge(m, t0, spb, lastUsed, R)), off = !!j.loose, half = !off && !Number.isInteger(j.k);   // (off: a CACOPHONY shot off the beat)
           lastLoose = m;
-          halfAfter = null;
           if (j.grade === 'miss') {
             combo = 0; perfectRow = 0;
             const res = addMiss(jam, m, t0, spb, R);
@@ -338,20 +338,20 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
             }
             ctx.entities.emit('rhythmMiss', { bar: res === 'bar' });
           } else {
-            if (!half && !off) lastUsed = j.k;
+            if (!off) lastUsed = j.k;
             if (off) combo = 0; else combo++; addHit(jam);
             const encored = encore > 0; if (encored) { encore--; j.grade = 'perfect'; }
-            const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R) * (half ? TR.syncShare[TR.sync - 1] : 1);
+            const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R), sling = ctx.relics ? ctx.relics.shot(perfect) : 1;   // (sling: the Slingshot relic, for this shot and not its echoes)
             if (shot && shot.extra) extras.unshift({ at: m, shot });   // (an upgrade's shot due in this very frame: it goes next)
             const bar = !off && (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
-            shot = { grade: j.grade, perfect, bar, mult, damage: R.damageMult * mult };
-            if (!half) { perfectRow = perfect ? perfectRow + 1 : 0; if (perfect) halfAfter = j.k; }
+            shot = { grade: j.grade, perfect, bar, mult: mult * sling, damage: R.damageMult * mult * sling };
+            if (!half) perfectRow = perfect ? perfectRow + 1 : 0;   // (Arpeggiator counts the beats only)
             const burst = TR.burst && perfect && !half ? perfectRow % TR.burstEvery || TR.burstEvery : 0;   // where you are in the run of PERFECTs (the last one bursts)
             if (!off) for (const e of extraShots(j.k, half ? 0 : perfectRow, t0, spb, TR)) extras.push({ at: e.at, shot: { grade: j.grade, perfect, bar: false, extra: true, mult: mult * e.share, damage: R.damageMult * mult * e.share } });
             extras.sort((a, b) => a.at - b.at);
             ctx.entities.emit('rhythmShot', { grade: j.grade, half: !!half });
             const ms = Math.round(j.err * 1000);
-            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (encored ? `encore${encore ? ` ${encore} left` : ''}` : off ? 'off the beat' : auto ? 'auto-tune' : half ? 'OFFBEAT' : burst === TR.burstEvery ? 'BURST' : burst ? `burst ${burst}/${TR.burstEvery}` : perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
+            say(G.text, G.color, (combo >= 3 ? `x${combo}   ` : '') + (bar && ctx.classes && ctx.classes.spec().bomb ? (bombFlash = 1, 'BOMB AWAY   ') : '') + (sling > 1 ? `SLINGSHOT x${sling}` : encored ? `encore${encore ? ` ${encore} left` : ''}` : off ? 'off the beat' : auto ? 'auto-tune' : half ? 'OFFBEAT' : burst === TR.burstEvery ? 'BURST' : burst ? `burst ${burst}/${TR.burstEvery}` : perfect ? '' : `${ms < 0 ? 'early' : 'late'} ${Math.abs(ms)} ms`));
           }
         }
       }

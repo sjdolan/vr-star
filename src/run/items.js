@@ -3,13 +3,14 @@
 //
 //   ITEMS[id] = { name, cat, price, blurb(level), fx(level, t) }   max level CONFIG.run.maxLevel (Mk I, Mk II), or the item's own `max`
 //   createItems(ctx) -> ctx.items = { apply(levels), restore() }
-//     apply({ shieldcap: 1, heavy: 2, ... }) lays the upgrades on top of the CURRENT numbers (after Rhythm mode and the ship class
+//     apply({ shieldcap: 1, heavy: 2, ... }, relics) lays the upgrades on top of the CURRENT numbers (after Rhythm mode and the ship class
 //       have set theirs) and remembers the old values; restore() puts every number back (called when a mission ends, before the class
 //       and Rhythm mode put theirs back: they stack last-in first-out).
 //   mult(levels, 'credits') -> the credit multiplier from the items.
 // Effects only ever change numbers that are read live from CONFIG (or the player's defenses).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
+import { RELICS } from './relics.js';
 
 const roman = ['', 'I', 'II', 'III'];
 export const levelName = (l) => `Mk ${roman[l] || l}`;
@@ -37,7 +38,6 @@ export const ITEMS = {
   sidechain: { name: 'SIDECHAIN', cat: 'RHYTHM', price: 110, blurb: (l) => `a PERFECT hit knocks a fighter off course (${l > 1 ? 'every 2 beats' : 'once a bar'})`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'sidechain', l) },
   stabiliser: { name: 'LASER STABILISER', cat: 'RHYTHM', price: 90, max: 1, blurb: () => 'the first miss in each bar does not jam your guns', fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'stabiliser', l) },
   // These join the cards as your rank goes up (CONFIG.run.career.ranks)
-  syncopation: { name: 'SYNCOPATION', cat: 'RHYTHM', price: 120, blurb: (l) => `after a PERFECT you can fire on the half beat too${l > 1 ? ', at full strength' : ` (${Math.round(TR.syncShare[0] * 100)}% strength)`}`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'sync', l) },
   reverb: { name: 'REVERB', cat: 'RHYTHM', price: 130, blurb: (l) => `every shot fires again one beat later at ${l > 1 ? 'half' : 'a third'} strength`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'reverb', l) },
   encore: { name: 'ENCORE', cat: 'RHYTHM', price: 120, blurb: (l) => `after a kill your next ${TR.encoreShots[l - 1]} shots count as PERFECT`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'encore', l) },
   crowdsurfing: { name: 'CROWD SURFING', cat: 'RHYTHM', price: 90, blurb: (l) => `PERFECT hits refill your boost (up to ${Math.round(TR.surfBoost[l - 1] * 200)}% a shot)`, fx: (l, t) => t.add(t.cfg.rhythm.tricks, 'surf', l) },
@@ -78,9 +78,10 @@ export function createItems(ctx) {
   };
   const api = {
     tune: NO_TUNE,   // the same upgrades as seen by the autopilot (it flies your ship while you are in a turret)
-    apply(levels) {
+    apply(levels, relics = null) {   // relics: { id: true }, yours whatever ship you fly (run/relics.js)
       api.restore(); api.tune = aiTune(levels);
       for (const [id, l] of Object.entries(levels || {})) if (ITEMS[id] && l > 0) ITEMS[id].fx(l, t);
+      for (const id of Object.keys(relics || {})) if (RELICS[id] && RELICS[id].fx) RELICS[id].fx(t);
       const d = ctx.player.defenses; d.shield = d.maxShield; d.hull = Math.min(d.hull, d.maxHull);
     },
     restore() { api.tune = NO_TUNE; while (saved.length) { const [o, k, v] = saved.pop(); o[k] = v; } },

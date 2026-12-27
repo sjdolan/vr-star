@@ -75,12 +75,10 @@ export function addMiss(J, m, t0, spb, cfg) {
 }
 export function addHit(J) { J.row = 0; J.bar = false; }
 
-// Syncopation: a press near the half beat straight after a PERFECT on beat `perfectK` (null = the last shot was no PERFECT).
-// Returns { grade, k: perfectK + 0.5, err }, or null: then it is an ordinary press. It never reaches further than half way to the beats either side.
-export function judgeHalf(m, t0, spb, perfectK, cfg) {
-  if (perfectK === null) return null;
-  const err = m - (t0 + (perfectK + 0.5) * spb), off = Math.abs(err);
-  return off <= Math.min(cfg.window, spb / 4) ? { grade: gradeOf(off, cfg), k: perfectK + 0.5, err } : null;
+// The Syncopation relic: the half beats count as beats too. judge = one of the three above; k comes back in beats (3.5 = the half beat after beat 3).
+export function judgeHalves(judge, m, t0, spb, lastUsed, cfg) {
+  const j = judge(m, t0, spb / 2, lastUsed * 2, cfg);
+  return j && { ...j, k: j.k / 2 };
 }
 
 // The extra shots an upgrade adds to a judged shot on beat k (k + 0.5: a Syncopation shot, which only Reverb repeats): [{ at: model time, share: of that shot's damage }], soonest first.

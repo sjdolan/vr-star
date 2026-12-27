@@ -20,12 +20,13 @@ export function createPlayer(ship, ctx) {
     defenses,
     dead: false,
     spectator: false, // out of lives but the match goes on: you can fly, not shoot; nobody can hit or target you (dead stays true)
+    untouchable: 0,   // seconds left of the Sidestep relic (run/relics.js)
     protect: 0,       // seconds of protection after coming back on a new life
     lives: 0, out: false,
     lastHitBy: null, hitAge: 99,   // whoever shot you last, and how long ago (a crash just after counts as theirs)
     shake: 0, // 0..1, used by main.js to rattle the desktop camera
     hit(damage, point, extra = {}) {
-      if (player.dead || player.protect > 0 || player.critical > 0) return;   // (critical: the ship is already blowing up, eject.js)
+      if (player.dead || player.protect > 0 || player.untouchable > 0 || player.critical > 0) return;   // (critical: the ship is already blowing up, eject.js)
       if (extra.source && extra.source.remote && !extra.source.remote.ai && !extra.net && !extra.mine) return;   // a duel: the shooter's machine decides whether its bolt hit you (src/net/duel.js); here it is only a picture
       const r = defenses.damage(damage * ctx.mix.damage(player, extra.source));   // (the mixing deck: src/mix.js)
       if (extra.source) { player.lastHitBy = extra.source; player.hitAge = 0; }
@@ -41,7 +42,7 @@ export function createPlayer(ship, ctx) {
     // Back in the fight with full shields and hull (called when you press Launch).
     respawn() {
       player.dead = false; player.spectator = false;
-      player.shake = 0; player.lastHitBy = null; player.hitAge = 99;
+      player.shake = 0; player.untouchable = 0; player.lastHitBy = null; player.hitAge = 99;
       defenses.reset();
       ctx.entities.emit('playerRespawn', {});
     },
@@ -52,6 +53,7 @@ export function createPlayer(ship, ctx) {
     update(dt) {
       player.shake = Math.max(0, player.shake - dt * 2.5);
       player.hitAge += dt;
+      player.untouchable = Math.max(0, player.untouchable - dt);
       if (player.dead || player.critical > 0) return;
       defenses.update(dt);
     },
