@@ -69,6 +69,7 @@ import { createHyperspace } from './effects/hyperspace.js';
 import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
 import { createRelics } from './run/relics.js';
+import { createBossTricks } from './run/bossTricks.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
@@ -335,6 +336,9 @@ entities.on('bossJump', ({ boss, position }) => {
   audio.from(placeOf(position), () => audio.jumpIn(boss ? 1 : 0.3));
   if (boss) { xrInput.pulse('right', 0.6, 250); xrInput.pulse('left', 0.6, 250); desktopInput.rumble(0.6, 0.3, 350); }
 });
+// The Fat Cat's jammer (run/bossTricks.js): your boost goes dead, comes back, or fizzles as you try it
+entities.on('jam', ({ on }) => { if (on) audio.misfire(); else audio.jam('boost'); xrInput.pulse('left', 0.7, on ? 300 : 120); desktopInput.rumble(0.4, 0.5, on ? 300 : 120); });
+entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {
   audio.slam(step);
@@ -363,6 +367,7 @@ const launchScreen = createLaunchScreen({
 });
 // Quest: a laser from the right controller to point and click on the lobby / pause panels.
 const runScreen = createRunScreen({ ship, camera, element: renderer.domElement, ctx, audio, run, launchScreen });   // the sector map and mission results
+entities.add(createBossTricks(ctx, { scene }));   // campaign: what is special about each boss (run/bossTricks.js)
 entities.add(createRelics(ctx));      // campaign: the relics that work while you fly (run/relics.js)
 entities.add(createFormation(ctx));   // campaign: your fleet on your wing until the fight starts (run/formation.js)
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
