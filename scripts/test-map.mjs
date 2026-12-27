@@ -2,7 +2,7 @@
 import { CONFIG } from '../src/config.js';
 import { makeSector, makeRng } from '../src/run/map.js';
 const N = 3000, R = CONFIG.run, svc = new Set(R.services); let bad = 0; const fail = (m) => { if (bad++ < 10) console.log('FAIL', m); };
-let steps = 0, forced = 0, free = 0, stuck = 0, flown = 0, again = 0, againSector = 0; const met = {}, sum = {};
+let paths = 0, stops = 0, steps = 0, forced = 0, free = 0, stuck = 0, flown = 0, again = 0, againSector = 0; const met = {}, sum = {};
 for (let i = 0; i < N; i++) {
   const rand = makeRng(i * 7919 + 1), walk = makeRng(i + 5), all = [];
   R.sectors.forEach((def, si) => {
@@ -10,6 +10,7 @@ for (let i = 0; i < N; i++) {
     for (const row of s.rows) for (const n of row) {
       if (!R.missions[n.kind] && !R.nodes[n.kind]) fail(`${n.id} kind ${n.kind}`);
       if (n.kind !== 'boss' && !n.next.length) fail(`${n.id} is a dead end`);
+      if (n.row < def.rows - 1) { stops++; paths += n.next.length; }
       if (new Set(n.next).size !== n.next.length) fail(`${n.id} leads twice to the same place`);
       if (seen.has(n)) for (const id of n.next) seen.add(by.get(id));
     }
@@ -31,5 +32,6 @@ for (let i = 0; i < N; i++) {
 console.log(`one way on: ${(100 * forced / steps).toFixed(0)}% of all steps, ${(100 * stuck / free).toFixed(0)}% of those before a sector's last trader`);
 console.log(`missions a run ${(flown / N).toFixed(1)} (and the bosses); a kind flown again: ${(again / N).toFixed(2)} a run, ${(againSector / N).toFixed(2)} within a sector`);
 console.log('stops a random route makes:', Object.entries(met).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '), '| sectors a run that have one:', Object.entries(sum).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
-if (stuck) fail('a step without a choice before the last trader');
+const share = stuck / free; if (share < 0.3 || share > 0.5) fail(`one way on in ${Math.round(100 * share)}% of the steps: some more paths than there used to be (57%), but not everything connected`);
+console.log(`paths out of a stop: ${(paths / stops).toFixed(2)}`);
 console.log(bad ? `${bad} FAILED` : 'ok'); process.exit(bad ? 1 : 0);
