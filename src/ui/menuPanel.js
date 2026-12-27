@@ -7,6 +7,8 @@
 //   P.size(inVR)                  every frame while it is up
 //   P.input(controls, inVR)       { x, y, ok, back }: x / y are -1, 0 or 1 once per push, ok / back once per press. Whatever is
 //                                 already held when the screen opens has to be let go first (call P.rearm() on opening).
+//   outside: { upDeg, behind }    (optional) the panel is out in space: `distance` away, raised by upDeg and turned to face you, and hidden by
+//                                 what is nearer than `behind` metres (the cockpit). Without it a panel is drawn over everything.
 //   P.pointerTarget               for the Quest laser (vrPointer.js)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -24,11 +26,20 @@ export function placePanel(mesh, distance, camera, inVR) {
   mesh.position.applyQuaternion(mesh.quaternion).add(inVR ? s : camera.position);
 }
 
-export function createMenuPanel({ ship, camera, element, W, H, distance, widthDeg = 56, fill = 0.88, order = 5000, isOpen, onClick, onHover = () => {}, onDrag = null }) {
+export function createMenuPanel({ ship, camera, element, W, H, distance, widthDeg = 56, fill = 0.88, order = 5000, outside = null, isOpen, onClick, onHover = () => {}, onDrag = null }) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  if (outside) {
+    mat.depthTest = true;
+    // To the depth test the whole panel is `behind` metres away: past the cockpit, but nearer than the rocks and ships between here and there.
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uBehind = { value: outside.behind };
+      sh.vertexShader = 'uniform float uBehind;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        gl_Position.z = (projectionMatrix[3][2] / uBehind - projectionMatrix[2][2]) * gl_Position.w;`);
+    };
+  }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
   mesh.position.set(0, 0, -distance); mesh.renderOrder = order; mesh.frustumCulled = false; mesh.visible = false;
   ship.add(mesh);
@@ -36,8 +47,10 @@ export function createMenuPanel({ ship, camera, element, W, H, distance, widthDe
   // a fixed visual angle in the headset; fitted to the window on a PC monitor
   function size(inVR) {
     let w = 2 * distance * Math.tan(widthDeg * DEG / 2);
-    if (!inVR) { const visH = 2 * distance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * fill, visH * fill * (W / H)); }
+    if (outside) w = inVR ? w : Math.min(w, 2 * distance * Math.tan(camera.fov * DEG / 2) * camera.aspect * 0.95);   // (the same size on a PC, unless the window is very narrow)
+    else if (!inVR) { const visH = 2 * distance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * fill, visH * fill * (W / H)); }
     mesh.scale.set(w, w, 1); placePanel(mesh, distance, camera, inVR);
+    if (outside) { const a = outside.upDeg * DEG; mesh.position.set(0, Math.sin(a) * distance, -Math.cos(a) * distance); mesh.rotation.set(a, 0, 0); }
   }
   const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: comicMenu.js)
   const button = (r, label, sub, on, color = null, px = 60) => S.button(r, label, { sub, on, tint: color, px });
