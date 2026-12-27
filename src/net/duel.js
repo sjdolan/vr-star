@@ -14,7 +14,7 @@
 //   - The host picks the arena, song and lives, starts the match and calls the result.
 //
 // ctx.duel = { on (a match is being loaded or flown), holding (waiting for the first beat), guest, phase, role, ... } `role`: null | 'owner' | 'wing' (in a campaign); `phase`: off | calling | lobby | match
-// Messages: { k: 'hello' | 'me' | 'setup' | 'start' | 'ready' | 'go' | 's' shot | 'h' hit | 'down' | 'over' | 'quit' | 'full' | 'hold' a pause | 'sync' where the song is, after one | 'ping' | 'pong' | 'p' position }
+// Messages: { k: 'hello' | 'me' | 'setup' | 'start' | 'ready' | 'go' | 's' shot | 'h' hit | 'down' | 'over' | 'quit' | 'full' | 'hold' a pause | 'sync' where the song is, after one | 'ping' | 'pong' | 'p' position | 'cross' crossfire's own news }
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -23,7 +23,7 @@ import { createLink } from './link.js';
 import { createCoop } from './coop.js';
 import { createCampaign } from './campaign.js';
 
-const PROTOCOL = 3;   // raise it when the messages or the arena builder change: two different versions then refuse each other
+const PROTOCOL = 4;   // raise it when the messages or the arena builder change: two different versions then refuse each other
 const WHY = {
   nobody: 'No game with that code. Check it with the host.', service: 'Cannot reach the meeting service. Is this machine online?',
   blocked: 'Found no way through to the other machine. Try both on the same Wi-Fi.', browser: 'This browser cannot connect to another player.',
@@ -65,6 +65,8 @@ export function createDuel(ctx, { lasers, world }) {
     get frozen() { return frozen; }, get heldBy() { return holds.me ? 'me' : holds.them ? 'them' : null; },
     get canPause() { return api.on && !!api.role && !over && !api.holding; },
     pause, still,
+    tell: (m) => { if (api.on && link) link.send(m); },   // (a mission's own news for the other machine: { k: 'cross', ... }, run/crossfire.js)
+    conclude: (outcome, more) => { if (link) link.send({ k: 'over', outcome, more }); finish(outcome, more); },   // (a mission that calls its own end: the machine with the AI does)
     get canStart() { return api.phase === 'lobby' && !api.role && !api.guest && !!them && them.back; },
     host() { open(false); link.host(); },
     invite() { open(true, true); link.host(); },   // (to your campaign)
@@ -191,10 +193,15 @@ export function createDuel(ctx, { lasers, world }) {
     if (!over && link) { link.send({ k: 'quit' }); api.note = api.note || (api.role ? 'You left the fight.' : 'You left the match.'); }
     api.phase = 'lobby'; tell();
   });
-  function finish(outcome) {
+  function finish(outcome, more = null) {   // more = { why, detail, sided, pay } from the mission
     if (over) return;
     over = true;
-    if (api.role) { api.note = outcome === 'win' ? 'Mission won!' : 'PLAYER 1 is down, and the campaign with them.'; ctx.match.conclude(outcome); return; }
+    if (api.role) { 
+      api.note = outcome === 'win' ? 'Mission won!' : outcome === 'fail' ? 'That one was lost, but the campaign goes on.' : 'PLAYER 1 is down, and the campaign with them.';
+      if (more && more.pay && api.role === 'owner') ctx.run.award(more.pay);
+      ctx.match.conclude(outcome, (more && more.why) || ''); if (more && ctx.match.result) Object.assign(ctx.match.result, { detail: more.detail || '', sided: more.sided || null });
+      return;
+    }
     api.wins[0] += outcome === 'win' ? 1 : 0; api.wins[1] += outcome === 'lose' ? 1 : 0;
     api.note = (coop.on ? { win: 'You won it together!', lose: 'The enemy won: none of you are left.' } : { win: 'You won!', lose: 'The other player won.', draw: 'A draw: you both went down together.' })[outcome];
     ctx.match.conclude(outcome);
@@ -240,7 +247,8 @@ export function createDuel(ctx, { lasers, world }) {
         if (Math.abs(ahead) > N.campaign.offBeat) ctx.rhythm.shift(ahead);
         break;
       }
-      case 'over': finish(m.outcome); break;
+      case 'over': finish(m.outcome, m.more); break;
+      case 'cross': if (api.on && ctx.objective.cross) ctx.objective.cross(m); break;
       case 'quit':
         waiting = null; if (!api.on || over) break;
         if (api.role === 'owner') { ctx.run.scrapMission(); camp.news = 'PLAYER 2 left the fight: it counts as never flown'; }

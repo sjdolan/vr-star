@@ -41,7 +41,7 @@ if (on('screen')) {
   s = await press('ArrowUp'); ok(['sector', 'place', 'upgrades'].includes(s.id), 'up: sector / place / upgrades');
   const reach = await ev(() => { const S = window.__vrstar.singleScreen; const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); }; const seen = new Set(); for (let n = 0; n < 12; n++) go('ArrowUp'); for (let r = 0; r < 12; r++) { for (let n = 0; n < 6; n++) go('ArrowLeft'); for (let n = 0; n < 7; n++) { seen.add(S.sel.id + S.sel.i); go('ArrowRight'); } go('ArrowDown'); } return [seen.size, S.items.length]; });
   ok(reach[0] === reach[1], 'every button can be reached with the arrows ' + reach);
-  s = await click('kind', 8); ok(s.setup.kind === 'hardpoints', 'mouse: HARDPOINTS');
+  s = await click('kind', 9); ok(s.setup.kind === 'hardpoints', 'mouse: HARDPOINTS');
   s = await click('sector', 0); ok(s.setup.sector === 1, 'mouse: sector 2');
   s = await click('place', 1); ok(s.setup.place === 'orbit', 'mouse: a place ' + s.setup.place);
   s = await click('ship', 1); s = await click('ship', 1); s = await click('ship', 3); ok(s.setup.fleet[1] === 'talon' && s.setup.fleet[3] === 'kestrel', 'mouse: wingmen ' + s.setup.fleet);

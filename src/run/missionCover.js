@@ -21,7 +21,7 @@ const LOOK = {
 const SECOND = ['skirmish', 'bomber', 'aceduel', 'raid', 'rescue', 'asteroidrun', 'mining', 'boss'];   // (these use the second scheme)
 // The small line above the mission's name
 const STRAP = {
-  patrol: 'ONE ON ONE!', skirmish: 'DOGFIGHT!', elite: 'HUNT THE HUNTERS!', bomber: 'STOP THE BOMBER!', ambush: "IT'S AN...", aceduel: 'TWO SHIPS, ONE WINNER!', holdline: 'TWO MINUTES!',
+  patrol: 'ONE ON ONE!', skirmish: 'DOGFIGHT!', elite: 'HUNT THE HUNTERS!', crossfire: 'WHOSE SIDE ARE YOU ON?', bomber: 'STOP THE BOMBER!', ambush: "IT'S AN...", aceduel: 'TWO SHIPS, ONE WINNER!', holdline: 'TWO MINUTES!',
   strike: 'AIM FOR THE BIG ONE!', asteroidrun: 'MIND THE ROCKS!', timetrial: 'RACE THE CLOCK!', mining: 'STRIKE IT RICH!', escort: 'PRECIOUS CARGO!', raid: 'STOP THAT CONVOY!', salvage: 'FINDERS KEEPERS!',
   hardpoints: 'CRACK IT OPEN!', trench: 'RIGHT DOWN THEIR THROAT!', dive: 'TOO HOT TO FOLLOW!', rescue: 'NO PILOT LEFT BEHIND!', sosPilot: 'ANYBODY OUT THERE?', sosShip: 'ANYBODY OUT THERE?', sosTrap: 'ANYBODY OUT THERE?', evDerelict: 'SOMEBODY IS HOME!', evFavour: 'THIS ONE IS PERSONAL!', evSound: 'DROP THE BEAT!', boss: 'SHOWDOWN WITH',
 };
@@ -36,8 +36,8 @@ const bulk = (k) => (CONFIG.classes.list[k] || {}).hitRadius || 0;
 export function coverCast(spec) {
   const seen = new Set(), cast = [];
   for (const s of spec.lobby.slots.slice(1)) {
-    if (!s.on || (s.team === 1 && s.ship !== WARD[spec.kind])) continue;
-    const c = { ship: s.ship, faction: s.paint || s.faction || null, ward: s.team === 1, boss: s.role === 'boss' }, k = `${c.ship}|${c.faction}`;
+    if (!s.on || (s.team === 1 && s.ship !== WARD[spec.kind] && !spec.neutral)) continue;
+    const c = { ship: s.ship, faction: s.paint || s.faction || null, ward: s.team === 1 && !spec.neutral, boss: s.role === 'boss' }, k = `${c.ship}|${c.faction}`;
     if (!seen.has(k)) { seen.add(k); cast.push(c); }
   }
   cast.sort((a, b) => b.ward - a.ward || b.boss - a.boss || bulk(b.ship) - bulk(a.ship));

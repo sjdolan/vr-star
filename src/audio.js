@@ -387,6 +387,26 @@ export function createAudio() {
         o.connect(g).connect(master); o.start(t); o.stop(s + 0.1);
       });
     },
+    // The Maestoso's volley (run/bossTricks.js): 0 = its guns lock (a clank), 1..3 = the count, each drum higher and louder, 4 = every gun at once.
+    volley(step = 0) {
+      if (!ready()) return;
+      const t = ac.currentTime, boom = step === 4;
+      const drum = (f0, f1, vol, len) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len * 0.7);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+        o.connect(g).connect(master); o.start(t); o.stop(t + len + 0.02);
+      };
+      const hiss = (freq, vol, len) => {
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(120, t + len);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+        src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + len + 0.02);
+      };
+      if (boom) { drum(120, 28, 0.95, 0.9); hiss(5000, 0.6, 0.7); }
+      else if (step === 0) { drum(520, 260, 0.25, 0.12); hiss(6000, 0.3, 0.08); }
+      else { drum(150 + 45 * step, 80 + 25 * step, 0.55 + 0.1 * step, 0.28); hiss(3000, 0.18, 0.06); }
+    },
     // A title slams in: a drum hit and a low brass chord cut short, then its echoes, each softer and duller. `step` 0, 1, 2 climbs to the last, longest one.
     slam(step = 0) {
       if (!ready()) return;
@@ -570,6 +590,7 @@ export function createAudio() {
     explosion: [1.05, () => 'explosion', () => 1, () => []],
     jumpIn: [1.9, () => 'jumpIn', (k = 1) => k, () => [1], undefined, 0.02],
     hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
+    volley: [1.0, (i = 0) => 'volley:' + i, () => 1, (i = 0) => [i]],
     slam: [1.9, (i = 0) => 'slam:' + i, () => 1, (i = 0) => [i]],
     enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
     choirNote: [0.55, (c, semi = 0) => 'choir:' + semi, (c = 1) => c, (c, semi = 0) => [1, semi], ['choirNote', 4], 0.02],
@@ -585,8 +606,8 @@ export function createAudio() {
   // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
   // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
   function prebake() {
-    const calls = [['slam', 0], ['slam', 1], ['slam', 2], ['hail', true], ['hail', false], ['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
-    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote', 'slam', 'hail'].includes(name)) calls.push([name]);
+    const calls = [['slam', 0], ['slam', 1], ['slam', 2], ['volley', 0], ['volley', 1], ['volley', 2], ['volley', 3], ['volley', 4], ['hail', true], ['hail', false], ['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote', 'slam', 'volley', 'hail'].includes(name)) calls.push([name]);
     for (const [name, ...args] of calls) {
       const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
       if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));

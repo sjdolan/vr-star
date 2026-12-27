@@ -1077,7 +1077,7 @@ export const CONFIG = {
     ships: ['talon', 'kestrel'], livesDefault: 3,
     // Side by side against the AI (src/net/coop.js): the host's machine flies every AI ship
     // Another player as a wingman in your campaign (src/net/campaign.js): they fly in these missions, the others are still yours alone
-    campaign: { missions: ['patrol', 'aceduel', 'skirmish', 'elite', 'bomber', 'strike'], pay: 0.5, picHz: 3, picWidth: 960, picQuality: 0.6, pointSeconds: 5, pauseMs: 150, offBeat: 0.02, syncMs: 400, lostPaused: 300 },   // pay = share of the usual credits per hit and kill (two of you earn them); pic* = the picture of your map they see; pauseMs = notice before both games stop; lostPaused = lostAfter while paused
+    campaign: { missions: ['patrol', 'aceduel', 'crossfire', 'skirmish', 'elite', 'bomber', 'strike'], pay: 0.5, picHz: 3, picWidth: 960, picQuality: 0.6, pointSeconds: 5, pauseMs: 150, offBeat: 0.02, syncMs: 400, lostPaused: 300 },   // pay = share of the usual credits per hit and kill (two of you earn them); pic* = the picture of your map they see; pauseMs = notice before both games stop; lostPaused = lostAfter while paused
     aiHz: 20,               // how often it sends the other player where they all are
     coop: { wingmen: 2, wingmenMax: 3, foes: 4, foesMin: 2, foesMax: 6, wings: ['kestrel', 'talon'], foes: ['talon', 'kestrel', 'talon'] },
   },
@@ -1359,6 +1359,7 @@ export const CONFIG = {
     standing: {
       min: -5, max: 5,
       // (24 Dec: what pleases one costs you nearly as much with the other, so staying friends with both is very hard)
+      sided: { won: [2, -2], lost: [1, -1] },   // crossfire: [the side you fought for, the other one]
       onWin: { syndicate: { authority: 1, syndicate: -1 }, authority: { authority: -1 }, choir: {} },
       offer: { price: 85, pay: { syndicate: 3, authority: -2 }, refuse: { syndicate: -1, authority: 0.5 } },
       // After any other win against the Syndicate's ships in its sector (never the boss) there is this chance that the Fat Cat offers to
@@ -1415,6 +1416,12 @@ export const CONFIG = {
     bossTricks: {
       jammer: { color: '#ff5cf0', rings: 4, size: 26, sizeFar: 0.05, glow: 0.8, gentle: 0.6, tellEvery: 4, plainName: 'SCAT',
         taunt: 'No boost for you, kid!', again: 'Another jammer, on the house!' },
+      // The Maestoso's volley: after `free` bars of ordinary fire its guns go quiet for a bar and count (2, 3, 4), all fire together on the next
+      // beat 1, and reload for the rest of that bar, when it takes `exposed` times the damage. mult, heavy = how much harder each bolt / flak shell
+      // hits than usual (both barrels fire), size = how big the bolts look. `near` = you see and hear the count within this many metres.
+      // gentle = on an easier mix. upDeg, wideDeg = where the count hangs over your crosshair, and its size.
+      volley: { free: 2, mult: 4, heavy: 1.5, size: 1.6, exposed: 1.5, near: 900, fireSeconds: 0.3, gentle: { free: 3, mult: 2.4, heavy: 1 },
+        upDeg: 14, wideDeg: 15, color: '#ffb43a', openColor: '#7dff9a', call: 'All guns, on my count. Two, three, four!' },
     },
     // Only you and the boss left: after `after` seconds of that, and every `after` seconds more, somebody may come to your aid after all:
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
@@ -1432,6 +1439,21 @@ export const CONFIG = {
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
       // script.quiet = { seconds, from, msg }: nobody to fight at the start. The first enemies arrive after that long, as a wave of their own (Hold the Line's clock waits for them)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
+      // --- CROSSFIRE (run/crossfire.js): the Authority and the Syndicate at war, and you alone in the middle. side 1 / 2 = which fleet; hold: r1 / r2 =
+      //   its reserve (one for every ship it loses), x1 / x2 = the extra fighters it calls in if you turn on it (three, and a fourth against two players: duo). The two fleets must stay equally strong:
+      //   one to one a SHUFFLE beats an ALLEGRO, so the Authority's pilots are a level better, and scaleBySector (their shields + hull) does the rest
+      //   (AI only: each side wins about half; scripts/eval-crossfire.mjs).
+      //   callAt = seconds until each leader calls you; hitsToJoin = hits on one side that make you join the other, sameShot = hits this close together count
+      //   as one, forget = a stray hit is forgotten after so long; behindAt = your side has less than this share of the other's strength when you join: it
+      //   is losing, and pays behindPay times as much; extraAfter = seconds until those come; mostOnYou = with this many already after you, the others look for somebody else; roomForTwo = with two players, this many more ships in the air than maxShips (their PC flies them all); pay = credits when you did fullShare of the damage or more (alone / two of you together; basePay of it for nothing);
+      //   aloneAgainst = with your side gone you may still win against this many
+      crossfire: { danger: 3, solo: true, neutral: true, label: 'CROSSFIRE', blurb: 'the Authority and the Syndicate are at war here: shoot one side and you join the other', info: 'two equal fleets: a GUNBOAT + 4 fighters each, 2 more in reserve. Pay by your share of the fight, more on the losing side', bonus: 60, maxShips: 30, allies: [], scaleBySector: [0.95, 1, 1.12, 1.05],
+                  foes: [['tamburo', 'ace', 1, { side: 1, level: 1, strike: true }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true }], ['allegro', 'hunter', null, { side: 1, level: 1, strike: true }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true }],
+                         ['hihat', 'ace', 1, { side: 2 }], ['shuffle', 'ace', null, { side: 2 }], ['shuffle', 'ace', null, { side: 2 }], ['shuffle', 'hunter', null, { side: 2 }], ['scat', 'ace', null, { side: 2 }],
+                         ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'r1' }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true, hold: 'r1' }], ['shuffle', 'ace', null, { side: 2, hold: 'r2' }], ['scat', 'ace', null, { side: 2, hold: 'r2' }],
+                         ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['shuffle', 'ace', null, { side: 2, hold: 'x2' }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['scat', 'ace', null, { side: 2, hold: 'x2' }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['shuffle', 'ace', null, { side: 2, hold: 'x2' }],
+                         ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1', duo: true }], ['shuffle', 'ace', null, { side: 2, hold: 'x2', duo: true }]],
+                  script: { type: 'crossfire', sides: ['authority', 'syndicate'], callAt: [3, 10], hitsToJoin: 2, sameShot: 0.25, forget: 12, extraAfter: 2, mostOnYou: 2, roomForTwo: 2, behindAt: 0.8, behindPay: 1.4, pay: 260, basePay: 0.15, fullShare: [0.3, 0.45], aloneAgainst: 1 } },
       ambush:   { danger: 2, label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 210, allies: [['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }]],
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
@@ -1564,11 +1586,11 @@ export const CONFIG = {
                   foes: [['lance', 'ace', 1, { role: 'boss', name: 'MAGNIFICAT', mark: 'B1', scale: 0.88, faction: 'choir', guns: 0.6 }], ['cantor', 'hunter', null, { level: 1, name: 'DESCANT I', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT II', ace: true }], ['chorister', 'hunter', null, { level: 1, name: 'DESCANT III', ace: true }],
                          ['requiem', 'ace', null, { hold: 'a' }], ['requiem', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', title: 'THE MAGNIFICAT', intro: 'SILENCE THE MAGNIFICAT', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'REQUIEM BOMBERS' }] } },
-      bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade, A BATTUTA flying tight formation round it', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
+      bossAuthority: { danger: 5, label: 'IL MAESTRO', blurb: 'the MAESTOSO battleship holds the blockade and fires all its guns on the count: 2, 3, 4, dodge!', info: 'MAESTOSO battleship + 4 A BATTUTA fighters, SFORZANDO wave', boss: true, bonus: 770,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.1, faction: 'authority', guns: 0.6 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
-                  script: { type: 'boss', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+                  script: { type: 'boss', trick: 'volley', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first: destroy it and the Precentor', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
@@ -1578,8 +1600,8 @@ export const CONFIG = {
     },
     // (the three missions a distress call can lead to are not in this list: run/distress.js)
     // Which mission types can appear in each row of a sector (rows count from 0).
-    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive'],
-               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'timetrial', 'dive', 'hardpoints', 'trench'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'timetrial', 'hardpoints', 'trench']],
+    rowKinds: [['patrol', 'skirmish', 'timetrial', 'mining', 'salvage'], ['skirmish', 'ambush', 'asteroidrun', 'timetrial', 'escort', 'rescue', 'salvage'], ['skirmish', 'ambush', 'holdline', 'bomber', 'mining', 'escort', 'raid', 'salvage', 'dive', 'crossfire'],
+               ['ambush', 'holdline', 'bomber', 'strike', 'elite', 'raid', 'rescue', 'escort', 'timetrial', 'dive', 'hardpoints', 'trench', 'crossfire'], ['bomber', 'strike', 'elite', 'aceduel', 'holdline', 'raid', 'escort', 'timetrial', 'hardpoints', 'trench']],
     // What a convoy freighter's cargo pays when you destroy it (convoy raid)
     cargo: { ORE: 85, FUEL: 125, TECH: 210 },   // full value: you did all the damage (less your wingman's share, down to the raid's basePay)
     // Mission scripts (run/objectives.js)
