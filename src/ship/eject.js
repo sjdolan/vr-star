@@ -2,7 +2,7 @@
 // eject.js - the ejector seat (Stephen's rules, 26 Dec; numbers in CONFIG.eject).
 //
 //   LAST CHANCE   the hull hits zero: explosions all round you, the controls are dead, and you have CONFIG.eject.lastChance seconds to get out.
-//   EJECTING      Quest: reach down to the striped handle between your knees, hold the grip and pull up (either hand).
+//   EJECTING      Quest: reach up to the striped handle over your head, hold the grip and pull down (either hand).
 //                 Xbox: hold LB + RB. Keyboard: hold Backspace. It works at any time, not only when the ship is dying. The ship is lost.
 //   YOUR SHIP     a flash as the charge under your seat goes off; then its jets push it down and away from you, its engines light, and it blows up ahead of you, a little below (CONFIG.eject.drop).
 //                 "Below" = away from the seat you sat in: out of a belly turret the ship leaves the other way. No room for it (a tunnel, a rock,
@@ -34,7 +34,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { nearStation } from '../world/keepout.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
-import { handleParts, seatParts, fittingMat, HANDLE_AT } from './fittings.js';
+import { handleParts, handleBoxParts, seatParts, fittingMat, HANDLE_AT, HANDLE_TOP } from './fittings.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,8 +47,12 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   // ---------------- the handle ----------------
   const root = new THREE.Group(); root.name = 'eject'; ship.add(root);
-  const handle = new THREE.Mesh(handleParts(), fittingMat().clone()); handle.name = 'ejectHandle'; root.add(handle);
-  const amber = new THREE.Color(0xff7a1a), dim = handle.material.emissive.clone();
+  // It hangs from a box, and that from a post to the roof of whatever you sit in: canopy, bridge or turret. Only in VR: on a PC nobody can take hold of it, and it would hang in the picture.
+  const handle = new THREE.Mesh(handleParts(), new THREE.MeshBasicMaterial({ vertexColors: true })); handle.name = 'ejectHandle'; root.add(handle);
+  const box = new THREE.Mesh(handleBoxParts(), new THREE.MeshBasicMaterial({ vertexColors: true })); box.position.copy(HANDLE_AT); root.add(box);
+  const rod = (r, colour) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: colour, emissive: 0x14141e })); m.userData.noInk = true; root.add(m); return m; };
+  const post = rod(0.013, 0x5a6078), cable = rod(0.005, 0xb8c0d8);
+  const plain = new THREE.Color(1, 1, 1), hotCol = new THREE.Color(1, 0.32, 0.2);
   const hands = { left: { near: false, held: false, was: false, y: 0 }, right: { near: false, held: false, was: false, y: 0 } };
   let pull = 0;        // 0 .. 1: how far the handle is out
   const seatPos = () => v.set(CONFIG.seat.x, CONFIG.seat.y, CONFIG.seat.z);
@@ -60,9 +64,36 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
   function place() {
     root.position.copy(seatPos()); root.quaternion.copy(seatQuat());
-    handle.position.copy(HANDLE_AT); handle.position.y += pull * E.pull;
+    handle.position.copy(HANDLE_AT); handle.position.y -= pull * E.pull;
+    cable.visible = pull > 0.02; cable.position.copy(HANDLE_AT); cable.position.y += HANDLE_TOP - pull * E.pull; cable.scale.y = Math.max(0.01, pull * E.pull);
+    const seat = `${ctx.shipClass}|${ctx.shipFaction}|${ctx.seats ? ctx.seats.current : 'pilot'}`;
+    if (seat !== hungIn && root.visible) { hungIn = seat; hang(); }
   }
-  place();   // (at once: the title screen and the loading picture show the cockpit too, before control() has ever run)
+  // The post is as long as it has to be: measured once for every seat you sit in, straight up from the box, or leaning forward a little where the top is open (a turret's ring).
+  const ray = new THREE.Raycaster(), hits = [];
+  function hang() {
+    let roof = Infinity, lean = 0;   // (roof: how far above the top of the box)
+    root.updateWorldMatrix(true, false); ray.near = 0; ray.far = 2;
+    const look = (o) => {
+      if (!o.visible || mine.has(o) || o === ctx.view || o.isSprite) return;
+      if (o.isMesh && !o.isInstancedMesh && !o.userData.inkOutline && !Array.isArray(o.material) && o.material.depthTest !== false) {
+        const m = o.material, side = m.side; m.side = THREE.DoubleSide; hits.length = 0; o.updateWorldMatrix(true, false); o.raycast(ray, hits); m.side = side;
+        for (const h of hits) roof = Math.min(roof, h.distance - 0.04);
+      }
+      for (const k of o.children) look(k);
+    };
+    for (const a of [0, 6, 12, 20, 30]) {
+      ray.ray.origin.set(0.004, HANDLE_AT.y + HANDLE_TOP - 0.04, HANDLE_AT.z).applyMatrix4(root.matrixWorld); ray.ray.direction.set(0, Math.cos(a * DEG), -Math.sin(a * DEG)).transformDirection(root.matrixWorld);   // (from a little lower: a low canopy may touch the box)
+      for (const o of ship.children) look(o);
+      if (roof < Infinity) { lean = a * DEG; break; }
+    }
+    if (roof === Infinity) roof = 0.12;
+    post.visible = roof > 0; post.position.set(0, HANDLE_AT.y + HANDLE_TOP - 0.004, HANDLE_AT.z); post.rotation.x = -lean; post.scale.y = Math.max(0.01, roof + 0.012);
+  }
+  let hungIn = null;
+  const inHeadset = (on) => { root.visible = on; if (on) place(); };
+  ctx.renderer.xr.addEventListener('sessionstart', () => inHeadset(true)); ctx.renderer.xr.addEventListener('sessionend', () => inHeadset(false));
+  root.visible = !!ctx.renderer.xr.isPresenting; place();   // (at once: the title screen and the loading picture show the cockpit too, before control() has ever run)
   function pullHandle(controls) {   // Quest: 0 .. 1
     let best = 0;
     for (const side of ['left', 'right']) {
@@ -72,7 +103,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       if (!grip || !at) h.held = false;
       else if (!h.was && h.near) { h.held = true; h.y = at.y; xrInput.pulse(side, 0.6, 40); }   // (the squeeze has to START at the handle)
       h.was = grip;
-      if (h.held) best = Math.max(best, clamp((at.y - h.y) / E.pull, 0, 1));
+      if (h.held) best = Math.max(best, clamp((h.y - at.y) / E.pull, 0, 1));
     }
     if (best > 0.2) controls.thrustX = controls.roll = 0;   // (the grips do something else as well: not while you pull)
     return best;
@@ -90,7 +121,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     warn.mesh.visible = show; if (!show) return;
     warn.mesh.position.copy(seatPos()).add(w.set(0, 0.62, -2).applyQuaternion(seatQuat())); warn.mesh.quaternion.copy(seatQuat());
     if (!inVR) { camera.getWorldPosition(warn.mesh.position); ship.worldToLocal(warn.mesh.position); warn.mesh.quaternion.copy(camera.quaternion); warn.mesh.position.add(w.set(0, 0.62, -2).applyQuaternion(camera.quaternion)); }   // (in a turret the view turns with the gun)
-    const how = inVR ? 'PULL THE STRIPED HANDLE' : ctx.controls.padHeld ? 'HOLD LB + RB' : 'HOLD BACKSPACE', bar = Math.round(pull * 20) / 20, blink = dying && Math.floor(ctx.elapsed * 6) % 2;
+    const how = inVR ? 'REACH UP: PULL THE STRIPED HANDLE' : ctx.controls.padHeld ? 'HOLD LB + RB' : 'HOLD BACKSPACE', bar = Math.round(pull * 20) / 20, blink = dying && Math.floor(ctx.elapsed * 6) % 2;
     warn.draw(`${dying}|${how}|${bar}|${blink}`, (g, w2, h2) => {
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       const line = (s, y, px, col) => { g.font = `bold ${px}px system-ui, sans-serif`; g.lineWidth = px / 5; g.strokeStyle = 'rgba(20,4,10,0.9)'; g.strokeText(s, w2 / 2, y); g.fillStyle = col; g.fillText(s, w2 / 2, y); };
@@ -488,7 +519,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   const mine = new Set([root, chair, hint, warn.mesh, panel.mesh, rig]);
   const api = {
     get phase() { return phase; }, get leaving() { return leaving; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get sel() { return sel; },
-    go, choose, choices, rescuers, forfeit, verdict, canEject, handle,   // (go .. rescuers: for the tests too)
+    go, choose, choices, rescuers, forfeit, verdict, canEject, handle, post,   // (go .. rescuers: for the tests too)
     pointerTarget: panel.pointerTarget,
     lastChance() {
       if (!canEject() || !(E.lastChance > 0)) return false;
@@ -507,7 +538,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       // how it looks
       const near = hands.left.near || hands.right.near, hot = P.critical > 0 ? 1 : near ? 0.7 : P.defenses.hullFraction < E.warnHull ? 0.35 : 0;
       place();
-      handle.material.emissive.copy(dim).lerp(amber, hot * (0.65 + 0.35 * Math.sin(ctx.elapsed * (P.critical > 0 ? 18 : 5))));
+      handle.material.color.copy(plain).lerp(hotCol, hot * (0.65 + 0.35 * Math.sin(ctx.elapsed * (P.critical > 0 ? 18 : 5))));
       drawWarning(inVR);
       chair.visible = !!phase && phase !== 'bang';
       if (phase === 'out') { drawPanel(inVR); drawHint(); } else hint.visible = false;
@@ -523,8 +554,8 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       if (!phase || phase === 'bang') { fn(); return; }
       const off = [];
       for (const o of ship.children) if (o.visible && !mine.has(o) && !(o.renderOrder >= 5000)) { o.visible = false; off.push(o); }
-      const h = handle.visible; handle.visible = false;
-      try { fn(); } finally { for (const o of off) o.visible = true; handle.visible = h; }
+      const h = root.visible; root.visible = false;
+      try { fn(); } finally { for (const o of off) o.visible = true; root.visible = h; }
     },
   };
   ctx.eject = api;

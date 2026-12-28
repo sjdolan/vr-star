@@ -6,7 +6,7 @@
 //   throttleParts() { base, baseLit, lever }   lever turns about (0,0,0) = the hinge
 //   mountParts(which) { shell, lit }   what the stick ('stick') or throttle ('throttle') stands on: a bracket that grows out of the dash
 //   seatParts(look) { shell, soft }       shell: bare geometry for the painted hull metal; look = SEAT_LOOKS key
-//   handleParts() the ejection handle, on its own because it moves (eject.js)
+//   handleParts() the ejection handle, on its own because it moves (eject.js); handleBoxParts() what it hangs from
 //   dashTrimParts() the lower dash
 //   pedalParts()    one pedal, hinged at (0,0,0)
 // Everything but `shell` carries its colours in the corners, so each is one mesh. fittingMat() is the shared paint for them.
@@ -161,7 +161,7 @@ export function mountParts(which) {
   return { shell, lit: L.done() };
 }
 
-// ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions and the striped handle ----
+// ---- THE SEAT: an ejection seat. A painted shell on rails, stitched cushions ----
 export function seatParts(look = 'classic', free = false) {   // free: a chair on its own post (bridges, turrets): no rails, legs or hose
   const C = SEAT_LOOKS[look] || SEAT_LOOKS.classic, K = kit(), shell = [];
   const plate = (x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => {
@@ -206,15 +206,24 @@ export function seatParts(look = 'classic', free = false) {   // free: a chair o
   return { shell, soft: K.done() };
 }
 
-// ---- THE EJECTION HANDLE: a striped loop between your knees, in every seat (eject.js moves it). Its top is (0,0,0), at HANDLE_AT seen from your head ----
-export const HANDLE_AT = V(0, -0.655, -0.097);
+// ---- THE EJECTION HANDLE: a striped loop that hangs over your head, in every seat (eject.js moves it) ----
+// Overhead, because a real chair hides whatever sits at seat height (Stephen, 28 Dec). The bottom of the loop is (0,0,0), at HANDLE_AT seen from your head.
+export const HANDLE_AT = V(0, 0.35, -0.36);
+const LOOP = 0.085, BOX = 0.036;   // how tall the loop is, and the box it hangs from
+export const HANDLE_TOP = LOOP + BOX;   // the top of that box, above HANDLE_AT: from there a post goes up to the roof
 export function handleParts() {
-  const K = kit(), n = 9;
-  const c = new THREE.CatmullRomCurve3([[-0.034, -0.085, 0.022], [-0.045, -0.03, 0.007], [0, 0, 0], [0.045, -0.03, 0.007], [0.034, -0.085, 0.022]].map((p) => V(...p)));
+  const K = kit(), n = 11;
+  const c = new THREE.CatmullRomCurve3([[-0.05, LOOP, 0], [-0.075, 0.042, 0], [-0.045, 0.004, 0], [0, 0, 0], [0.045, 0.004, 0], [0.075, 0.042, 0], [0.05, LOOP, 0]].map((p) => V(...p)));
   for (let k = 0; k < n; k++) {
-    const a = c.getPoint(k / n), b = c.getPoint((k + 1) / n), g = new THREE.CylinderGeometry(0.0095, 0.0095, a.distanceTo(b) * 1.08, 6);
-    g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? DARK : YELLOW);
+    const a = c.getPointAt(k / n), b = c.getPointAt((k + 1) / n), g = new THREE.CylinderGeometry(0.0125, 0.0125, a.distanceTo(b) * 1.1, 7);
+    g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); K.add(g, k % 2 ? 0xffb014 : 0x16141e);
   }
+  return K.done();
+}
+export function handleBoxParts() {   // the box, seen from where the handle hangs: red, with a dark slot the loop comes out of
+  const K = kit(), y = LOOP + BOX / 2;
+  K.pad(0.17, BOX, 0.075, 0.01, 0xa81f26, 0, y, 0); K.pad(0.136, 0.006, 0.04, 0.002, 0x16141e, 0, LOOP, 0);
+  for (const s of [-1, 1]) K.cyl(0.006, 0.006, 0.006, METAL, s * 0.075, LOOP - 0.001, 0);
   return K.done();
 }
 
