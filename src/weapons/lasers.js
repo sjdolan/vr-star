@@ -86,7 +86,7 @@ export function createLasers(ctx0, ship) {
     b.vel.copy(dir).multiplyScalar(W.boltSpeed).add(inherit);
     b.prev.copy(gun);
     b.life = W.boltLife;
-    b.dmg = damage;
+    b.dmg = damage * ctx0.player.guns.damage;
     b.heavy = !!heavy; b.grade = grade || null;
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
     look.launch(b, dir, inherit, grade === 'perfect');

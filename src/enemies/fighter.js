@@ -50,6 +50,7 @@ function tuned(E, u) {
   if (u === NO_TUNE) return E;
   const v = Object.create(E);
   Object.defineProperty(v, 'turnRate', { get: () => E.turnRate * u.turn });
+  for (const k of ['cruiseSpeed', 'maxSpeed']) Object.defineProperty(v, k, { get: () => E[k] * u.speed });
   Object.defineProperty(v, 'boostMultiplier', { get: () => E.boostMultiplier * u.boost });
   Object.defineProperty(v, 'gimbalDeg', { get: () => E.gimbalDeg + u.gimbal });
   return v;
@@ -194,7 +195,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
         m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint });
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, waitReady: isBig(cls) && !CONFIG.classes.list[cls].npcOnly, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg * f.guns; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); if (f.onShot) f.onShot(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
-          fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg * f.guns, f); } });
+          fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg * f.tune.shells * f.guns, f); } });
       }
       if (!m.lod && m.body && CONFIG.lod) { try { m.lod = createShipLod(m, E.hitRadius); } catch (e) { console.warn('ship LOD failed', cls, e); m.lod = null; } }
       m.root.visible = true; body = m.body; hullMats = m.hullMats; f.model = m.root; turretSys = m.turretSys || null; lod = m.lod || null;
@@ -1462,7 +1463,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (rh ? (ctx.rhythm.isBar(f) && Math.random() < B.aiChance) : (bombCool <= 0)) {
         bombCool = B.cooldown; f.stats.bombs = (f.stats.bombs || 0) + 1;
         v2.set(0, -1.2, -5).applyQuaternion(root.quaternion).add(root.position);
-        ctx.turretGuns.fireBomb(v2, onCone ? v1 : fwd, v3, rh ? B.aiDamage * skill().dmg : B.damage, f);
+        ctx.turretGuns.fireBomb(v2, onCone ? v1 : fwd, v3, (rh ? B.aiDamage * skill().dmg : B.damage) * f.tune.shells, f);
       }
     }
     ctx.entities.emit('enemyFire', { position: root.position, distance: root.position.distanceTo(ctx.ship.position), ally: isAlly, note: rh && f.choirNote !== undefined && factionAI() && factionAI().canon ? f.choirNote : undefined });
