@@ -1573,7 +1573,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (defenses.hull < defenses.maxHull * N.repairHull && defenses.shield < defenses.maxShield * N.repairShield) { if (!hunted() && f.flyLane('bay', own)) laneCool = N.repairAgain; return; }
     // (until there are reactors to attack: now and then one pilot of each team runs the enemy's tunnel)
     const due = ctx.carriers.runs || (ctx.carriers.runs = [C.tunnelEvery * 0.5, C.tunnelEvery * 0.5].map((t) => ctx.elapsed + t));
-    if (C.tunnelEvery && ctx.elapsed > due[own] && f.hitAge > 4 && defenses.hull > defenses.maxHull * 0.6 && f.flyLane('tunnel', 1 - own)) due[own] = ctx.elapsed + C.tunnelEvery;
+    if (C.tunnelEvery && !(ctx.battle && ctx.battle.active && ctx.battle.phase < 3) && ctx.elapsed > due[own] && f.hitAge > 4 && defenses.hull > defenses.maxHull * 0.6 && f.flyLane('tunnel', 1 - own)) due[own] = ctx.elapsed + C.tunnelEvery;
   }
   function laneFly(dt) {
     const L = f.lane;
@@ -1761,7 +1761,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (f.dead) {
         if (f.out || f.offstage) return;           // out of lives, or not here yet
         respawnIn -= dt;
-        if (respawnIn <= 0 && (!ctx.player.dead || ctx.player.spectator || ctx.player.adrift)) spawn(true); // (wait while your ship is a wreck)
+        if (respawnIn > 0 || (ctx.player.dead && !ctx.player.spectator && !ctx.player.adrift)) return;   // (wait while your ship is a wreck)
+        const go = ctx.battle && ctx.battle.active ? ctx.battle.takeOff(f) : {};   // (a carrier battle: only if its carrier has a fighter left, and out of a bay)
+        if (go && go.lane) { f.lane = go.lane; launchFromBay(); } else if (go) spawn(true);
         return;
       }
       if (f.jumping > 0) {   // jumping out (a freighter at its jump point): stretch and streak forward, then gone

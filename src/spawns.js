@@ -77,7 +77,7 @@ export function createSpawns(ctx) {
       const height = n > 4 ? (k % 2 ? 1 : -1) * S.ffaHeight : 0;          // lots of groups: alternate them up and down a little
       const anchor = new THREE.Vector3().copy(centre)
         .addScaledVector(ax1, Math.cos(a) * R).addScaledVector(ax2, Math.sin(a) * R).addScaledVector(up, height);
-      const deck = n === 2 && ctx.carriers ? ctx.carriers.list[k] : null;   // (a carrier battle: each team starts above its own carrier)
+      const deck = n === 2 && ctx.carriers ? ctx.carriers.list[team === 'team2' ? 1 : 0] : null;   // (a carrier battle: each team starts above its own carrier)
       if (deck) anchor.copy(deck.center).addScaledVector(up, CONFIG.world.carriers.startAbove);
       lift(anchor);
       // side by side, facing the arena centre: slot 0 in the middle, then right, left, right...
@@ -116,6 +116,7 @@ export function createSpawns(ctx) {
   // --- Coming back on a new life: the clear spot furthest from every living enemy ---
   const best = new THREE.Vector3(), mid = new THREE.Vector3(), nose = new THREE.Vector3();
   function respawnFor(ship, pos, quat) {
+    if (ship === ctx.player && ctx.battle && ctx.battle.active && ctx.battle.launch(pos, quat)) return true;   // (a carrier battle: out of a launch bay)
     const others = living(ship);
     const foes = others.filter((s) => s.team !== ship.team);
     // around the fight: the middle of the living ships (or the arena centre when nobody is about)

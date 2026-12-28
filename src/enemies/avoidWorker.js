@@ -30,10 +30,11 @@ function build(snap) {
   if (snap.type === 'hulk') {
     const hulks = snap.items.map((h) => {
       const quat = new THREE.Quaternion().fromArray(h.quat);
-      return { center: V(h.center), quat, invQuat: quat.clone().invert(), boundR: h.boundR,
+      const center = V(h.center);
+      return { center, pos: center, quat, invQuat: quat.clone().invert(), boundR: h.boundR,
         parts: h.parts.map((p) => ({ half: V(p.half), rot: new THREE.Quaternion().fromArray(p.rot), inv: new THREE.Matrix4().fromArray(p.inv), c: V(p.c), r: p.r })) };
     });
-    return hulkSegments(hulks, snap.field);
+    return { list: hulks, ...hulkSegments(hulks, snap.field) };
   }
   throw new Error('avoid worker: unknown solid ' + snap.type);
 }

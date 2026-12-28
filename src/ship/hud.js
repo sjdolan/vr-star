@@ -11,7 +11,7 @@ import { CONFIG } from '../config.js';
 
 const DEG = Math.PI / 180;
 
-export function createHud(view, entities) {
+export function createHud(view, entities, ctx) {
   const dist = CONFIG.weapons.convergence;
   const base = { depthTest: false, depthWrite: false, toneMapped: false, fog: false, transparent: true };
   const hud = new THREE.Group();
@@ -188,9 +188,10 @@ export function createHud(view, entities) {
   entities.on('playerReturned', (e) => {
     if (e.pickup) { showMessage(`PICKED UP: ${e.pickup.label}`, '#7dff9a', 3.5); return; }   // (ship/eject.js)
     if (e.teleport) { showMessage(`TELEPORTED: ${e.teleport.label}${e.lives === 1 ? '  (LAST SHIP)' : ''}`, '#9d8bff', 3.5); return; }   // (campaign fleet: run/fleet.js)
+    if (ctx.battle && ctx.battle.active) { showMessage(`LAUNCH!  ${e.lives - 1} FIGHTERS LEFT`, '#ffd34a', 3); return; }   // (world/carrierBattle.js)
     showMessage(e.lives === 1 ? 'LAST LIFE' : `${e.lives} LIVES LEFT`, '#ffd34a', 3);
   });
-  entities.on('spectate', () => showMessage('OUT OF LIVES - SPECTATING', '#9fd8ee', 5));
+  entities.on('spectate', () => showMessage(ctx.battle && ctx.battle.active ? 'NO FIGHTERS LEFT - WAIT FOR THE NEXT' : 'OUT OF LIVES - SPECTATING', '#9fd8ee', 5));
   entities.on('shipOut', (e) => { showMessage(`${e.ship.name} ELIMINATED`, '#7dff6b', 2.5); });
   entities.on('matchOver', (r) => { if (r.outcome === 'win') showMessage('VICTORY', '#5dff8a', 0); else if (r.outcome === 'lose') showMessage('DEFEATED', '#ff6a5a', 0); else showMessage('DRAW', '#ffd34a', 0); });
   entities.on('allyDestroyed', (e) => (e.limped ? showMessage(`${e.enemy.name} LIMPS HOME`, '#7dff9a', 3) : showMessage('Wingman Down', '#ffb13a', 2.2)));

@@ -71,6 +71,7 @@ import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
 import { createRelics } from './run/relics.js';
 import { createBossTricks } from './run/bossTricks.js';
+import { createCarrierBattle } from './world/carrierBattle.js';
 import { createObjectives } from './run/objectives.js';
 import { createXRInput } from './input/xrInput.js';
 import { createDesktopInput } from './input/desktopInput.js';
@@ -225,7 +226,7 @@ entities.add(createCanopyDamage(ctx, { ship, cockpit }));   // cracks in the gla
 entities.add(createComfort(camera, entities));  // crash comfort vignette (narrows the view during an impact)
 entities.add(createCollisions(ctx));            // solid asteroids
 entities.add(world.planetEntity);               // the big planet (or ice giant, or neutron disk): its danger zone and the burn damage
-entities.add(createHud(view, entities));
+entities.add(createHud(view, entities, ctx));
 entities.add(createStatusArcs(view));           // your shield and hull beside the crosshair
 entities.add(createThrottleArc(view));          // where the throttle is set, outside the shield arc
 entities.add(createSpeedArc(view));             // your real speed, outside the hull arc, with arrows where full turning starts
@@ -349,6 +350,11 @@ entities.on('singerDown', ({ left }) => { audio.choirNote(1, 7); setTimeout(() =
 // The Precentor takes the music, or it comes back: with a brass hit if you kept the beat (run/bossTricks.js)
 entities.on('silence', ({ on, won }) => { if (on) audio.steal(); else if (won) { audio.slam(2); xrInput.pulse('right', 1, 200); xrInput.pulse('left', 1, 200); desktopInput.rumble(1, 0.7, 200); } });
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
+entities.on('salvo', ({ distance, impacts }) => {   // the carriers' big guns (world/carrierBattle.js)
+  const k = Math.max(0.15, 1 - distance / 600); audio.slam(0); audio.from(placeOf(impacts[0]), () => audio.explosion());
+  xrInput.pulse('right', k, 140); xrInput.pulse('left', k, 140); desktopInput.rumble(k, k / 2, 160);
+});
+entities.on('playerRepaired', () => audio.select());
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {
   audio.slam(step);
@@ -381,6 +387,7 @@ entities.add(createBossTricks(ctx, { scene }));   // campaign: what is special a
 entities.add(createRelics(ctx));      // campaign: the relics that work while you fly (run/relics.js)
 entities.add(createFormation(ctx));   // campaign: your fleet on your wing until the fight starts (run/formation.js)
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
+entities.add(createCarrierBattle(ctx, { scene }));   // stock, big guns and phases of a carrier battle: ctx.battle
 createDeparture(ctx, { scene, ship });          // ...and the jump gate you leave a won one through: ctx.departure
 const hyper = createHyperspace(ctx, { ship, fade: match.fade, audio });   // the tunnel between two missions: ctx.hyper
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission

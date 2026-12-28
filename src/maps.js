@@ -275,7 +275,7 @@ export const MAPS = {
     },
   },
 
-  // The carrier battle so far: two carriers side by side, and hardly anything else (the Quest's frame rate).
+  // The carrier battle (world/carrierBattle.js): two carriers, and hardly anything else (the Quest's frame rate).
   carriers: {
     label: 'CARRIERS (TEST)',
     blurb: 'two 2 km carriers, open space',
@@ -283,7 +283,7 @@ export const MAPS = {
       world: {
         asteroidCount: 8, asteroidFieldSize: 6000,   // (a long period, so nothing repeats inside the battle)
         arenaCentre: [0, 100, -1000],
-        carriers: { at: [[0, -260, 0], [0, -260, -2000]], yawDeg: [90, -90], size: [1160, 1040, 2700], keepOut: 60, startAbove: 640, tunnelEvery: 40, factions: ['collective', 'authority'] },   // (tunnelEvery: seconds between an AI team's runs through the enemy's tunnel, 0 = never; factions: when the lobby doesn't say)
+        carriers: { from: [[500, -160, 500], [-500, -260, -2500]], at: [[0, -260, -150], [0, -260, -1850]], yawDeg: [90, -90], size: [1160, 1040, 2700], keepOut: 60, startAbove: 640, tunnelEvery: 40, factions: ['collective', 'authority'] },   // (from -> at: they close in along a straight line in phase 2; tunnelEvery: seconds between an AI team's runs through the enemy's tunnel, 0 = never; factions: when the lobby doesn't say)
         sunDir: [0.6, 0.45, -0.66],
         light: { sun: 0xfff0d8, sunIntensity: 2.7, sky: 0x9a7a66, ground: 0x4a2a18, hemi: 0.85, glow: 0xffe8c0, glowSize: 1000 },
         sky: [{ kind: 'moon', dir: [-0.55, 0.3, -0.8], size: 17, color: '#d9d2c4', dark: '#6f6a70' }],

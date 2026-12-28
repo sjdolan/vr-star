@@ -27,7 +27,7 @@ const PI = Math.PI, B = 45, CHAMBER = [130, 90, 130], C = (c) => new THREE.Color
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 function kit(paint, team) {
-  const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
+  const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], guns = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, c = new Float32Array(p.count * 3);
     const flat = colour === 'team' ? T : typeof colour === 'number' ? C(colour) : colour;
@@ -54,9 +54,9 @@ function kit(paint, team) {
     }
     const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true;
     root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
-    return { root, parts: boxes, bays, tunnel };
+    return { root, parts: boxes, bays, guns, tunnel };
   }
-  return { b: { ...b, add }, add, deco: b.add, solid, bays, tunnel, neon, finish };
+  return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, tunnel, neon, finish };
 }
 
 // ---- shapes ----
@@ -115,6 +115,7 @@ function bay(K, s, x, y, z, len, h, depth, key, dark, light, floor) {
 }
 // a big gun on the side that faces the enemy (+x): a stepped turret and two very long barrels
 function bigGun(K, x, y, z, k, key, dark, light) {
+  K.guns.push({ x, y, z, k });   // (its barrels: from x + 62k to x + 202k)
   K.add(dark, new THREE.CylinderGeometry(40 * k, 48 * k, 22 * k, 12).rotateZ(-PI / 2), x + 8 * k, y, z);
   K.add(key, loft([sec(-40 * k, 26 * k, 26 * k), sec(-18 * k, 36 * k, 34 * k), sec(30 * k, 30 * k, 30 * k)]).rotateY(-PI / 2 + PI), x + 40 * k, y, z);
   for (const s of [-1, 1]) { K.add(dark, turned([[8, 0], [8, 40], [6, 42], [6, 118], [9, 120], [9, 140], [0, 140]].map(([r, d]) => [r * k, d * k]), 10).rotateY(PI / 2), x + 62 * k, y, z + s * 15 * k); K.neon(torusZ(7.4 * k, 1.8 * k, 4, 10).rotateY(PI / 2), light, x + 122 * k, y, z + s * 15 * k); }
