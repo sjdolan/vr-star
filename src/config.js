@@ -1091,14 +1091,15 @@ export const CONFIG = {
   launch: {
     title: 'PULSAR SUPERSTAR',    // on the title screen (also in index.html)
     armDelay: 0.6,          // seconds before the screen accepts a launch press (stops an accidental one)
-    panelDistance: 2.2,     // metres in front of your eyes
-    panelWidthDeg: 56,      // how wide the panel looks inside the headset (a PC window fits it to the screen)
-    // The title screen hangs out in space, seen through the canopy: the cockpit covers it where they overlap.
-    titleSpace: {
+    panelWidthDeg: 56,      // how wide a menu looks (the pause menu: ui/pauseMenu.js)
+    // The menus hang out in space, seen through the canopy: the cockpit covers them where they overlap (src/ui/menuPanel.js).
+    space: {
       distance: 40,         // metres away
-      upDeg: 15,            // its middle is this far above straight ahead: you look up a little to see all of it, and the dashboard stays below its buttons
-      desktopFov: 60,       // on a PC the view tilts up to it by itself, and closes in to this many degrees so that it can be read
-      behind: 6,            // it hides behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
+      upDeg: 15,            // their middle is this far above straight ahead: you look up a little to see all of them, and the dashboard stays below their buttons
+      desktopFov: 50,       // on a PC the view tilts up to them by itself, and closes in to this many degrees so that they can be read
+      titleFov: 60,         // ...for the title screen, which has less small print
+      gunnerDistance: 2,    // the pause menu in a turret stays inside, this close (m): bars and barrels would cross it out there
+      behind: 6,            // they hide behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
     },
   },
 

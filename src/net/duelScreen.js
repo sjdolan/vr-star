@@ -38,7 +38,7 @@ export function createDuelScreen({ ship, camera, element, ctx, audio }) {
   const items = () => PAGES[where() === 'host' && co(D.setup) ? 'coop' : where()];
   const hit = (p) => items().findIndex((e) => P.inR(e.r, p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg, isOpen: () => game.state === 'duel',
+    ship, camera, element, W, H, isOpen: () => game.state === 'duel',
     onClick: (p) => { if (where() === 'wing' && P.inR(PIC, p) && D.campaign.seen) { audio.select(); D.campaign.point((p.x - PIC.x) / PIC.w, (p.y - PIC.y) / PIC.h); return; } const i = hit(p); if (i >= 0) { sel = i; choose(); } },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
   });

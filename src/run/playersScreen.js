@@ -87,7 +87,7 @@ export function createPlayersScreen({ ship, camera, element, ctx, audio }) {
 
   const hit = (p) => items().findIndex((b) => P.inR(b.r, p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg, isOpen: () => game.state === 'players',
+    ship, camera, element, W, H, isOpen: () => game.state === 'players',
     onClick: (p) => { const i = hit(p); if (i >= 0) press(i); },
     onHover: (p) => { const i = hit(p); if (i >= 0) choose(i); },
   });

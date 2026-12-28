@@ -45,7 +45,7 @@ export function createControlsScreen({ ship, camera, element, ctx, audio }) {
   }
   const hit = (p) => items().findIndex((b) => P.inR(b.r, p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: CONFIG.launch.panelDistance * 0.9, widthDeg: CONFIG.launch.panelWidthDeg, order: 5010,
+    ship, camera, element, W, H, order: 5010,
     isOpen: () => open && !(picking && vr && live()),   // (waiting for a button in the headset: the trigger is one of them, not a click)
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; press(); } },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },
