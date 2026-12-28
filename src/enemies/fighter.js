@@ -27,6 +27,7 @@ import { BRAINS } from './brains.js';
 import { aiTune, NO_TUNE } from '../run/items.js';
 import { probeAvoid } from './avoidProbe.js';
 import { createShipLod } from '../effects/shipLod.js';
+import { startLane, stepLane, launchLane } from './lanes.js';
 import { findHide, findArch, findTunnel, inStationVoid, stationExit, stationWay, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
@@ -154,7 +155,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.guns = (slot && slot.guns) || 1; f.volley = null; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.guns = (slot && slot.guns) || 1; f.volley = null; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.lane = null; f.inBay = 0; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.sideColor = null; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -286,14 +287,14 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     else if (wide) placeSafe();                                         // coming back after a kill: well away from the fighting
     else if (isAlly) place(CONFIG.ally.spawnMin, CONFIG.ally.spawnMax); else place(E.spawnMin, E.spawnMax);
     defenses.reset();
-    resetMotion();
+    resetMotion(); f.lane = null; f.inBay = 0;
     f.dmgBy = new Map();
     f.dead = false;
     root.visible = true;
     lasers.clear();
   }
   function destroy(killer) {
-    f.dead = true;
+    f.dead = true; f.lane = null;
     f.setSelected(false);
     root.visible = false;
     respawnIn = CONFIG.duel.enemyRespawnDelay;
@@ -307,11 +308,12 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     ctx.entities.emit(isAlly ? 'allyDestroyed' : 'enemyDestroyed', { enemy: f, killer, byPlayer, limped, distance: root.position.distanceTo(ctx.ship.position) });
   }
   // After the player respawns, the fight restarts with a fresh enemy.
-  ctx.entities.on('matchStart', () => { if (f.active && !possess) spawn(false, true); });
+  ctx.entities.on('matchStart', () => { if (ctx.carriers) ctx.carriers.runs = null; if (f.active && !possess) spawn(false, true); });
   // The launch screen is up: stand everyone down until the next launch.
   ctx.entities.on('menuOpen', () => {
     if (possess) return;
-    f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
+    if (f.inBay > 0) { f.inBay = 0; f.offstage = false; }
+    f.lane = null; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
   });
 
   // Pick who to attack: the nearest ship that is not on my team. Sticks with the current target
@@ -1392,6 +1394,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       return Math.min(go * facing, Math.max(turn, 5));
     }
     if (gotoNow) return E.maxSpeed * AI.goto.speed * (f.gotoMul || 1);
+    if (f.lane) return Math.min(f.lane.speed, E.maxSpeed * E.boostMultiplier);
     if (!tgt) return f.idleSpeed || E.cruiseSpeed;
     if (swOn) return E.minSpeed * CONFIG.swivel.speed;
     if (speedMode === 'burst') return E.maxSpeed * E.boostMultiplier;
@@ -1540,6 +1543,56 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     desired.copy(f.goto).sub(root.position).normalize();
     return true;
   }
+  // LANE mode (lanes.js): a run through the enemy carrier's tunnel, or home into a bay of its own carrier, where it is repaired and launched again.
+  let laneCool = 0;
+  f.flyLane = (kind, carrier) => {   // (also used by tests)
+    if (!f.smart || isBig(f.cls) || E.hitRadius > 10 || f.lane) return false;
+    const L = startLane(ctx, f, kind, carrier, E.hitRadius);
+    if (!L) return false;
+    if (f.drift) relight();
+    f.lane = L; f.ctl.thrustX = f.ctl.thrustY = 0; f.stats['lane_' + kind] = (f.stats['lane_' + kind] || 0) + 1;
+    return true;
+  };
+  // Somebody close behind with his nose on me: running in a straight line is suicide, so turn and fight.
+  function hunted() {
+    for (const s of ctx.ships) {
+      if (s === f || s.dead || s.team === f.team) continue;
+      v1.copy(root.position).sub(s.position); const m = v1.length();
+      if (m < AI.lanes.chaseRange && tf.set(0, 0, -1).applyQuaternion(s.quaternion).dot(v1) > m * 0.9) return true;
+    }
+    return false;
+  }
+  function laneWanted(dt) {
+    const N = AI.lanes, C = CONFIG.world.carriers;
+    laneCool -= dt;
+    if (laneCool > 0 || f.lane || possess || !ctx.carriers || !C || confined || f.goto || f.route || f.guard) return;
+    laneCool = rand(0.8, 1.2);
+    const own = f.team === 'team1' ? 0 : f.team === 'team2' ? 1 : -1;
+    if (!ctx.carriers.list[own]) return;
+    if (defenses.hull < defenses.maxHull * N.repairHull && defenses.shield < defenses.maxShield * N.repairShield) { if (!hunted() && f.flyLane('bay', own)) laneCool = N.repairAgain; return; }
+    // (until there are reactors to attack: now and then one pilot of each team runs the enemy's tunnel)
+    const due = ctx.carriers.runs || (ctx.carriers.runs = [C.tunnelEvery * 0.5, C.tunnelEvery * 0.5].map((t) => ctx.elapsed + t));
+    if (C.tunnelEvery && ctx.elapsed > due[own] && f.hitAge > 4 && defenses.hull > defenses.maxHull * 0.6 && f.flyLane('tunnel', 1 - own)) due[own] = ctx.elapsed + C.tunnelEvery;
+  }
+  function laneFly(dt) {
+    const L = f.lane;
+    f.state = 'lane'; f.drift = false; f.realigning = false; confined = false; tgt = null; f.target = null; skipAvoid = false; speedMode = 'lane'; avoidWidth = 1;
+    if (f.lane.phase === 'go' && f.lane.kind === 'bay' && f.hitAge < 4) jink(dt, 1); else if (wallK <= 0) f.ctl.thrustX = f.ctl.thrustY = 0;
+    const said = stepLane(ctx, L, f, dt);
+    if (said === 'dock') { dock(); return; }
+    if (said || (L.phase === 'go' && f.hitAge < 0.3 && (L.kind === 'tunnel' || (root.position.distanceTo(L.door) > AI.lanes.nearlyHome && hunted())))) {   // (shot at on the way: fight back, unless it is nearly home)
+      const k = 'lane_' + (said || 'dropped'); f.stats[k] = (f.stats[k] || 0) + 1; f.lane = null; speedMode = null; if (!said) laneCool = 6; endManoeuvre(1); return;
+    }
+    skipAvoid = L.free; desired.copy(L.to).sub(root.position).normalize();
+  }
+  function dock() {   // in the bay: out of the world (nobody can see or hit it) while it is repaired
+    f.stats.lane_dock = (f.stats.lane_dock || 0) + 1; f.inBay = AI.lanes.repairSeconds; f.stayAway(); f.target = null; tgt = null;
+  }
+  function launchFromBay() {
+    const L = f.lane; f.inBay = 0; f.offstage = false; f.dead = false; root.visible = true;
+    launchLane(L); root.position.copy(L.door).addScaledVector(L.dir, 20); v2.copy(L.dir).negate(); m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
+    defenses.reset(); f.speed = AI.lanes.lineSpeed; resetMotion(); f.state = 'lane'; lasers.clear(); f.dmgBy = new Map(); laneCool = AI.lanes.repairAgain;
+  }
   // A part of a station (run/assault.js): f.mount(f) pins it to its place, and only its turret moves.
   function mounted(dt) {
     defenses.update(dt);
@@ -1556,7 +1609,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     onWing = !f.route && !f.goto && !!ctx.formation && !possess && ctx.formation.holding(f);
     if (f.route) routeFly(dt); else if (!onWing) chooseTarget(dt);
     let dist = 0;
+    laneWanted(dt);
     if (f.route) { /* a freighter on its route: no dogfighting */ }
+    else if (f.lane) { laneFly(dt); if (f.inBay > 0) return; }
     else if (onWing) wingFly(dt);
     else if (f.goto && gotoFly(tgt ? tgt.position.distanceTo(root.position) : 1e9)) dist = tgt ? tgt.position.distanceTo(root.position) : 0;
     else if (tgt) {
@@ -1572,10 +1627,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (!swOn && !onWing) holdPost();
       const fetching = gotoNow && (f.rescue || f.leaving) && isBig(f.cls);   // (a big ship on its way to an ejector seat, or out through the jump gate (run/departure.js): no wide berths and no swerving for fighters, or it never gets there; rocks and big ships it still avoids)
       if (!skipAvoid && !fetching && (CONFIG.classes.list[f.cls] || {}).capital) keepClear(dt);   // destroyers: give the station and every obstacle a wide berth
-      if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && f.state === 'leave' && f.speed < 25) wallGuard(dt); else wallK = 0; }
+      if (!skipAvoid) { if (f.smart) avoidSmart(dt); else { f.avoidUrgency = 0; avoidObstacles(); } } else { f.avoidUrgency = 0; if (f.smart && (f.lane || (f.state === 'leave' && f.speed < 25))) wallGuard(dt); else wallK = 0; }
       avoidShips(f, desired, fetching ? { ships: ctx.ships.filter((s) => isBig(s.cls)), player: ctx.player, shipClass: ctx.shipClass } : ctx);   // and do not ram other ships (they are solid now)
-      if (!(confined || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
-      if (!onWing) separate();
+      if (!(confined || (f.lane && skipAvoid) || f.state === 'leave' || (f.state === 'siege' && siegeIn) || (f.state === 'thread' && archInfo.scale === 0))) avoidPlanet();   // (inside the station, or running its tunnels, the planet is not the worry: the lower tunnel dips a little into the thin air)
+      if (!onWing && !(f.lane && skipAvoid)) separate();
       if (f.daze > 0) {   // thrown off course (knock): the nose is dragged aside, unless it has to dodge something
         f.daze -= dt; dazeWant.copy(desired);
         if (!(f.avoidUrgency > 0.3)) desired.addScaledVector(dazeDir, 1.2).normalize();
@@ -1603,7 +1658,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // You flew far away: bring this ship back near you (keeps its health).
     // (two players side by side: far from both of you)
     const mate = ctx.duel && ctx.duel.mate, away = Math.min(ctx.player.dead ? Infinity : pd, mate && !mate.dead ? root.position.distanceTo(mate.position) : Infinity);
-    if (away < Infinity && away > E.leaveDistance && !f.noRecall) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+    if (away < Infinity && away > E.leaveDistance && !f.noRecall && !f.lane) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
   }
   // Hit effects: hull flashes white, shield bubble flashes blue. Also the bracket and the far copy. Returns how far you are.
   function hitEffects(dt) {
@@ -1701,6 +1756,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (ctx.match && ctx.match.over) return;   // the mission / match is decided: everyone stops (no more shooting at the end)
       if (!f.active) return;
       if (f.arriving > 0) { arrive(dt); return; }
+      if (f.inBay > 0) { f.inBay -= dt; if (f.inBay <= 0) launchFromBay(); return; }
       if (f.dead) {
         if (f.out || f.offstage) return;           // out of lives, or not here yet
         respawnIn -= dt;
