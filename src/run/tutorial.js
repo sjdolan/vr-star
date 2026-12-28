@@ -57,7 +57,7 @@ export function createTutorial(ctx, ship, kit) {
     }
     const id = bindings.vr, say = (a) => bindings.say(id, a), swap = bindings.option(id, 'swap');
     const w = { fire: pressWords(id, 'fire'), boost: `Hold the ${say('boost')}`.replace(/the ([ABXY])$/, '$1'), target: `${pressWords(id, 'target')} for a target.`, drift: say('drift'),
-      eject: ['Reach for the striped handle between your knees,', 'squeeze the grip and pull it up.'] };
+      eject: ['Reach up for the striped handle over your head,', 'squeeze the grip and pull it down.'] };
     if (id === 'hands') {
       const S = swap ? 'Right' : 'Left';
       return { ...w, steer: 'Hold the triggers to grip the stick and the throttle.', side: `${S} thumbstick: right or left.`, lift: `${S} thumbstick: forward is up, back is down.`, back: 'Pull the throttle back past the click' };

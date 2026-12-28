@@ -37,8 +37,8 @@ if (!process.env.SHIPS) {
   await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.game && window.__vrstar.eject); await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; }); await p.waitForTimeout(500);
   await p.evaluate(() => { const c = window.__vrstar; c.loadMission(c.CONFIG.tutorial.mission); }); await p.waitForFunction(() => window.__vrstar.game.state === 'playing' && window.__seen.at(-1)[0] === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(400);
   await p.evaluate(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(400);
-  const r = await p.evaluate(() => { const bad = window.__seen.filter((x) => x[1] > -0.5); return { frames: window.__seen.length, states: [...new Set(window.__seen.map((x) => x[0]))].join(), bad: bad.length, first: bad[0] }; });
-  ok(!r.bad && r.frames > 20 && r.states.includes('title') && r.states.includes('playing'), 'the handle is never anywhere but between your knees', JSON.stringify(r)); await p.close();
+  const r = await p.evaluate(() => { const bad = window.__seen.filter((x) => Math.abs(x[1] - 0.35) > 0.2 || Math.abs(x[2] + 0.36) > 0.1); return { frames: window.__seen.length, states: [...new Set(window.__seen.map((x) => x[0]))].join(), bad: bad.length, first: bad[0] }; });
+  ok(!r.bad && r.frames > 20 && r.states.includes('title') && r.states.includes('playing'), 'the handle is never anywhere but overhead', JSON.stringify(r)); await p.close();
 }
 
 // ---------------- a skirmish: two of us, two of them ----------------

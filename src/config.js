@@ -426,8 +426,8 @@ export const CONFIG = {
     enabled: true,
     lastChance: 2,            // the hull is at zero: this many seconds of explosions in which you can still get out (0 = none)
     bangEvery: 0.28,          // ...with an explosion about this often (s)
-    reach: 0.11, reachDying: 0.18,   // Quest: squeeze the grip within this far (m) of the striped handle...
-    pull: 0.16,               // ...and pull it up this far (m)
+    reach: 0.13, reachDying: 0.2,   // Quest: squeeze the grip within this far (m) of the striped handle...
+    pull: 0.16,               // ...and pull it down this far (m)
     hold: 1, holdDying: 0.5,  // Xbox LB + RB, or Backspace: held this long (s)
     warnHull: 0.3,            // the handle glows below this much hull
     oxygen: 90, lowAir: 20,   // seconds of air; it turns red and ticks below lowAir
