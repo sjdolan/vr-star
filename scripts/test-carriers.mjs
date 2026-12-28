@@ -17,7 +17,8 @@ await pick(); check(await p.evaluate(() => window.__vrstar.game.map) === 'carrie
 await p.keyboard.press('Digit1'); check(await p.evaluate(() => window.__vrstar.game.map) === before, 'the next preset puts the old map back');
 await pick(); await p.waitForFunction(() => window.__vrstar.map === 'carriers', null, { timeout: 60000 }); await p.waitForTimeout(500);
 await p.screenshot({ path: `${out}/lobby.png` });
-await p.keyboard.press('Space'); await p.waitForFunction(() => window.__vrstar.game.state === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(600);
+for (let i = 0; i < 20 && await p.evaluate(() => window.__vrstar.game.state === 'menu'); i++) { await p.keyboard.press('Space'); await p.waitForTimeout(500); }   // (a slow computer: the lobby may not listen yet)
+await p.waitForFunction(() => window.__vrstar.game.state === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(600);
 await p.screenshot({ path: `${out}/start.png` });
 
 const r = await p.evaluate(() => {
