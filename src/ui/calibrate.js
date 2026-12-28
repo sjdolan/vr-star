@@ -33,7 +33,7 @@ export function createCalibrate({ ship, camera, element, ctx, audio }) {
   const rect = (i) => ({ x: 200, y: 372 + i * 98, w: 600, h: 84 });
   const hit = (p) => items().findIndex((_, i) => P.inR(rect(i), p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: CONFIG.launch.panelDistance * 0.85, widthDeg: 50, fill: 0.76, order: 5010,
+    ship, camera, element, W, H, widthDeg: 50, order: 5010,
     isOpen: () => phase !== 'closed' && !listening(),   // (while you tap, the trigger is a tap wherever the laser points)
     onClick: (p) => { const i = hit(p); if (i < 0) return; sel = i; const [id] = items()[i]; if (id === 'adjust') nudge(p.x < W / 2 ? -1 : 1); else choose(id); },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },

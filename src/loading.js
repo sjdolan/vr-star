@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { drain } from './steps.js';
+import { outsideMaterial } from './ui/menuPanel.js';
 import { LETTERS } from './ui/comic.js';
 
 const AT_ONCE = /[?&]once\b/.test(location.search);   // ?once: launch in one go, as the test scripts expect (test-loading.mjs tests the real thing)
@@ -33,8 +34,8 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
   const sign = new THREE.Group(), words = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), flat({ map: tex }));
   const back = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.018), flat({ color: 0x2a2440 })), bar = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.018).translate(0.35, 0, 0), flat({ color: 0xffd34a }));
   back.position.y = -0.13; bar.position.set(-0.35, -0.13, 0.001);
-  [words, back, bar].forEach((m, i) => { m.renderOrder = 5000 + i; m.frustumCulled = false; sign.add(m); });
-  const dist = CONFIG.launch.panelDistance; sign.position.set(0, 0, -dist); sign.scale.setScalar(2 * dist * Math.tan(L.signDeg / 2 * Math.PI / 180)); sign.visible = false; ship.add(sign);
+  [words, back, bar].forEach((m, i) => { outsideMaterial(m.material); m.renderOrder = 5000 + i; m.frustumCulled = false; sign.add(m); });
+  const dist = CONFIG.launch.space.distance; sign.position.set(0, 0, -dist); sign.scale.setScalar(2 * dist * Math.tan(L.signDeg / 2 * Math.PI / 180)); sign.visible = false; ship.add(sign);
   function write(label) {
     g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#0d0716';
     const line = (text, y, px, color) => { do g.font = `${px}px ${LETTERS}`; while (g.measureText(text).width > W - 40 && (px -= 4) > 20); g.lineWidth = px / 5; g.strokeText(text, W / 2, y); g.fillStyle = color; g.fillText(text, W / 2, y); };

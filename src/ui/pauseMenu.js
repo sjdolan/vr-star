@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createComicMenu } from './comicMenu.js';
 import { fontsReady } from './comic.js';
-import { placePanel } from './menuPanel.js';
+import { hangOutside, placeOutside } from './menuPanel.js';
 import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
@@ -25,18 +25,14 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
-  panel.position.set(0, 0, -L.panelDistance * 0.9); panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
-  ship.add(panel);
+  panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
+  ship.add(panel); hangOutside(panel);
 
   const rects = ITEMS.map((_, i) => ({ x: 120, y: 160 + i * 75, w: 560, h: 63 }));
   let shared = false;   // (this pause holds up the other player too)
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
-  function size(inVR) {
-    let w = 2 * L.panelDistance * 0.9 * Math.tan((inVR ? 40 : 40) * DEG / 2);
-    if (!inVR) { const visH = 2 * L.panelDistance * 0.9 * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * 0.6, visH * 0.7 * (W / H)); }
-    panel.scale.set(w, w, 1); placePanel(panel, L.panelDistance * 0.9, camera, inVR);
-  }
+  const size = (inVR) => placeOutside(panel, { H, W, widthDeg: 38, camera, inVR });
   const S = createComicMenu(g, W, H);
   let drawn = '';
   const face = (label) => (label === 'LOOK' ? `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`

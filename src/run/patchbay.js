@@ -131,7 +131,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
 
   const at = (p) => all().find((b) => P.inR(b.rect, p));
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: L.panelDistance, widthDeg: L.panelWidthDeg,
+    ship, camera, element, W, H, 
     isOpen: () => game.state === 'patchbay',
     onClick: (p) => { const b = at(p); if (b) press(b); },
     onHover: (p) => { const b = at(p); if (b) choose(b.id); },
