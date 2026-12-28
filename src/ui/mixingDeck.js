@@ -59,7 +59,7 @@ export function createMixingDeck({ ship, camera, element, ctx, audio }) {
   }
   let held = -1;
   const P = createMenuPanel({
-    ship, camera, element, W, H, distance: CONFIG.launch.panelDistance * 0.85, widthDeg: CONFIG.launch.panelWidthDeg, order: 5010,
+    ship, camera, element, W, H, order: 5010,
     isOpen: () => mode !== null,
     onClick: (p) => { const i = at(p); if (i < 0) return; sel = i; if (i > N) { choose(); return; } if (p.y > TOP - 30 && p.y < BOTTOM + 30) { held = i; slideTo(i, p); } },
     onHover: (p) => { const i = at(p); if (i >= 0) sel = i; },

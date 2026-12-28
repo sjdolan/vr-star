@@ -24,6 +24,7 @@ import { CONFIG, factionOf, baseClass } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
 import { MAPS, MAP_KEYS } from '../maps.js';
 import { INK, LETTERS, fontsReady } from './comic.js';
+import { hangOutside, placeOutside } from './menuPanel.js';
 import { createComicMenu } from './comicMenu.js';
 import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
 
@@ -88,7 +89,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   ctx.lobby = () => lobby;
   ctx.pickPreset = (key) => setPreset(presetKeys.indexOf(key));   // (test scripts)
 
-  // --- The panel: a canvas texture on a plane, always drawn on top ---
+  // --- The panel: a canvas texture on a plane, out in space (menuPanel.js) ---
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
@@ -97,22 +98,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   tex.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
-  panel.position.set(0, 0, -L.panelDistance);
   panel.renderOrder = 5000;
   panel.frustumCulled = false;
-  ship.add(panel);
+  ship.add(panel); hangOutside(panel);
 
-  // Size: a fixed visual angle in the headset; fitted to the window on a PC monitor.
-  function size(inVR) {
-    let w = L.panelWidthDeg * DEG;
-    w = 2 * L.panelDistance * Math.tan(w / 2);
-    if (!inVR) {
-      const visH = 2 * L.panelDistance * Math.tan(camera.fov * DEG / 2);
-      const visW = visH * camera.aspect;
-      w = Math.min(visW * 0.88, (visH * 0.88) * (W / H));
-    }
-    panel.scale.set(w, w, 1); // geometry is 1 wide, H/W tall, so uniform scale keeps the shape
-  }
+  const size = (inVR) => placeOutside(panel, { H, W, camera, inVR });
 
   // --- Drawing ---
   const S = createComicMenu(g, W, H), { font, rrect, text } = S;   // (the comic look: comicMenu.js)
