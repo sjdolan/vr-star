@@ -37,6 +37,7 @@ import { createHangar } from './hangar.js';
 import { createStoryPage } from './storyPage.js';
 import { createMissionCover, coverCast, COVER_BLURB } from './missionCover.js';
 import { INK, LETTERS, SPEECH, fontsReady } from '../ui/comic.js';
+import { hangOutside, placeOutside } from '../ui/menuPanel.js';
 import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
@@ -52,8 +53,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
-  panel.position.set(0, 0, -L.panelDistance); panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
-  ship.add(panel);
+  panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
+  ship.add(panel); hangOutside(panel);
 
   let ask = null, taking = [];   // a follow-up question on the card screens; the stored ships picked for a new run
   let hint = null;   // the HANGAR reminder over the map: { sel: 0 = open the hangar, 1 = later }. Once a run, the first time you have more ships than places
@@ -61,12 +62,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   let lastNav = 0, lastNavY = 0, lastA = true, lastBack = true, lastB = true, lastShip = true, lastMix = true;
   const tick = () => audio.select();
 
-  function size(inVR) {
-    let w = L.panelWidthDeg * DEG;
-    w = 2 * L.panelDistance * Math.tan(w / 2);
-    if (!inVR) { const visH = 2 * L.panelDistance * Math.tan(camera.fov * DEG / 2); w = Math.min(visH * camera.aspect * 0.88, visH * 0.88 * (W / H)); }
-    panel.scale.set(w, w, 1);
-  }
+  const size = (inVR) => placeOutside(panel, { H, W, camera, inVR });
   const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: ui/comicMenu.js)
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const button = (r, label, color, on) => S.button(r, label, { on, tint: color });

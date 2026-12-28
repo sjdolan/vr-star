@@ -423,7 +423,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   // ---------------- what you see out there ----------------
   const panel = createMenuPanel({
-    ship, camera, element, W, H, distance: 1.5, widthDeg: E.panelDeg, order: 5000, isOpen: () => phase === 'out' && !ctx.match.over && !ctx.paused,
+    ship, camera, element, W, H, widthDeg: E.panelDeg, near: true, isOpen: () => phase === 'out' && !ctx.match.over && !ctx.paused,
     onClick: (p) => { const i = at(p); if (i >= 0) { sel = i; choose(choices()[i].id); } }, onHover: (p) => { const i = at(p); if (i >= 0) sel = i; },
   });
   function choices() {
