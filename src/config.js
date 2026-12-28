@@ -1006,6 +1006,18 @@ export const CONFIG = {
     // Going into the station after someone who hides in there (fighter.js siege): start after this many seconds without a view of them;
     // line up `start` metres out from the middle (the mouth is at 446) within `lined` metres of the tunnel's axis, then creep in; `middle` metres from the middle it stops aiming and runs on out of the far side.
     siege: { after: 8, start: 640, mouth: 500, lined: 26, middle: 70, speed: 55, maxTime: 45 },
+    // Fixed routes round, through and into the carriers (src/enemies/lanes.js). Metres, seconds, metres per second.
+    lanes: {
+      berth: 120,             // how wide it goes round a hull
+      gather: 320,            // where it lines up: this far outside the opening
+      near: 90,               // a point on the way counts as reached this close
+      spare: 5, funnel: 0.4,  // room it wants beside its wings in the opening, and how much more it may still be off per metre before it
+      lineSpeed: 80, baySpeed: 50, clear: 220,
+      tries: 3, maxTime: 90,  // misses before it gives up (a bay then takes it in anyway), and the longest a route may take
+      repairHull: 0.6, repairShield: 0.5,   // home to a bay when hull AND shields are below these...
+      chaseRange: 500, nearlyHome: 700,     // ...but not with an enemy this close behind (it fights back), unless the bay is nearer than this
+      repairSeconds: 4, repairAgain: 30,
+    },
     fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
     fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
     fleeChaseRange: 600,    // ...but not while someone is on its tail closer than this (it turns and fights instead); corvettes never run

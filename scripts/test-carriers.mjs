@@ -66,12 +66,12 @@ if (SECS) {
     c.renderer.setAnimationLoop(null);
     const F = c.fighters.all.filter((x) => x.active); for (const x of F) { for (const k of Object.keys(x.stats)) x.stats[k] = 0; x.lives = 99; x.out = false; }
     c.player.dead = true; c.player.spectator = true;
-    const kills = { n: 0 }; c.entities.on('enemyDestroyed', () => kills.n++);
+    const kills = { n: 0 }; for (const e of ['enemyDestroyed', 'allyDestroyed']) c.entities.on(e, () => kills.n++);
     let inHull = 0, inTunnel = 0, flown = 0, t0 = Date.now(); const was = F.map((x) => x.position.clone());
     for (let i = 0; i < secs * 60; i++) { T += 1 / 60; c.elapsed += 1 / 60; c.entities.update(1 / 60, c); if (i % 30 === 0) F.forEach((x, k) => { const d = x.position.distanceTo(was[k]); if (d < 400) flown += d; was[k].copy(x.position); }); if (i % 30 === 0) for (const x of F) if (!x.dead) {
       for (const h of c.carriers.list) { const q = x.position.clone().sub(h.center).applyQuaternion(h.invQuat); if (Math.abs(q.x) < 45 && Math.abs(q.y) < 45 && Math.abs(q.z) < 900) inTunnel += 0.5; } 
       if (c.carriers.solid.blocked(x.position)) inHull += 0.5; } }
-    const st = {}; for (const x of F) for (const [k, v] of Object.entries(x.stats)) if (/crash|^hit_/.test(k) && v) st[k] = Math.round(((st[k] || 0) + v) * 10) / 10;
+    const st = {}; for (const x of F) for (const [k, v] of Object.entries(x.stats)) if (/crash|^hit_|^lane_/.test(k) && v) st[k] = Math.round(((st[k] || 0) + v) * 10) / 10;
     return { pilots: F.length, state: c.game.state, over: c.match.over, metresPerSecond: Math.round(flown / F.length / secs), kills: kills.n, secondsInsideHulls: inHull, secondsInTunnels: inTunnel, st, msPerTick: ((Date.now() - t0) / (secs * 60)).toFixed(2) };
   }, SECS);
   console.log('battle', JSON.stringify(f)); const perMin = (f.st.crashes || 0) / (f.pilots * SECS / 60);
