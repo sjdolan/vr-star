@@ -1496,6 +1496,7 @@ export const CONFIG = {
                   foes: [['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }], ['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }], ['kestrel', 'hunter', null, { speed: 1.2, minLevel: 2 }],
                          ['talon', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b1', minLevel: 2 }], ['talon', 'hunter', null, { hold: 'b2', minLevel: 2 }], ['kestrel', 'hunter', null, { hold: 'b2', minLevel: 2 }]],
                   script: { type: 'run', beacons: 3, legLater: 1500, distance: 3200, pastFoes: 900, rocks: 170, beltStart: 350, beltEnd: 300, beltRadius: 300, rockMin: 18, rockMax: 48, gap: 80, goalRadius: 70,
+                            exitRocks: 40, exitPast: 120,   // the belt goes on to the jump gate behind the last beacon: rocks per km there, and how far past the gate it runs (m)
                             waves: [{ group: 'b1', beacon: 1, msg: 'AMBUSH AHEAD' }, { group: 'b2', beacon: 2, msg: 'AMBUSH AHEAD' }] } },   // beacon = arrives across your way once you have passed this many
       timetrial: { danger: 2, solo: true, label: 'RING TRIAL', blurb: 'fly the rings before time runs out; fire ON the beat just after each ring for a speed boost', info: 'no enemies. Rings pulse on the beat', bonus: 40, allies: [], foes: [],
                   // countBySector = how many rings in sector 1, 2, 3, 4 (each course shrinks from radiusStart to radiusEnd); count = anywhere else

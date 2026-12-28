@@ -244,7 +244,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       line = new THREE.InstancedMesh(og, outlineMat, mesh.instanceMatrix.count);
       line.instanceMatrix = mesh.instanceMatrix;
       line.onBeforeRender = () => { line.count = mesh.count; };
-      line.frustumCulled = false;
+      line.frustumCulled = !!mesh.userData.inkCull;   // (inkCull: its parts never move, so it can be skipped when it is out of view)
     } else {
       line = new THREE.Mesh(og, outlineMat);
     }
