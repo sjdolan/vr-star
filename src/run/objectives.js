@@ -520,6 +520,7 @@ export function createObjectives(ctx, { scene, ship }) {
     releaseGroup('chase', 'chase', pick.length === 1 ? 'A HUNTER CUTS YOU OFF' : 'HUNTERS CUT YOU OFF', Infinity, pick);
     for (const f of pick) { f.noPay = f.noRecall = true; f.guard = null; f.focus = ctx.player; f.focusMul = CONFIG.ai.escort.orderFocusMul; }
   };
+  api.exit = () => (cur && cur.exit) || null;   // where the jump gate should open, if the mission has a place for it (the asteroid run)
   const chaseAt = new THREE.Vector3(), chaseOff = new THREE.Vector3();
   function updateWaves(dt, s) {
     for (const w of cur.waves) {
@@ -588,31 +589,46 @@ export function createObjectives(ctx, { scene, ship }) {
       dirs.push(nd); pts.push(from.clone().addScaledVector(nd, s.legLater));
     }
     cur.start = start; cur.beacons = []; cur.nextB = 0;
+    // The way out: the jump gate opens past the last beacon, more or less straight on (departure.js asks exit()), so the belt can run right up to it.
+    // No room there? Then it opens ahead of you as in any other mission, and the belt ends at the beacon.
+    const last = pts[pts.length - 1], out = ctx.departure && ctx.departure.size();
+    let outDir = null;
+    for (let k = 0; out && k < 40 && !outDir; k++) {
+      const d = dirs[dirs.length - 1].clone().add(tmp.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).multiplyScalar(0.25 + 0.02 * k)).normalize();
+      if (okLeg(last, d, out.distance)) outDir = d;
+    }
+    cur.exit = outDir && last.clone().addScaledVector(outDir, out.distance);
     // the belt: solid rocks scattered along every leg, never closer to each other than a ship can slip through
     const segs = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const dv = pts[i + 1].clone().sub(pts[i]), len = dv.length(), dn = dv.clone().normalize();
+    const stops = cur.exit ? [...pts, cur.exit] : pts;
+    for (let i = 0; i < stops.length - 1; i++) {
+      const dv = stops[i + 1].clone().sub(stops[i]), len = dv.length(), dn = dv.clone().normalize();
       const a1 = new THREE.Vector3().crossVectors(dn, new THREE.Vector3(0, 1, 0)); if (a1.lengthSq() < 0.01) a1.set(1, 0, 0); a1.normalize();
       segs.push({ from: pts[i], dn, len, a1, a2: new THREE.Vector3().crossVectors(dn, a1).normalize() });
     }
-    const total = segs.reduce((a, x) => a + x.len, 0), rocks = [];
-    for (let tries = 0; tries < s.rocks * 40 && rocks.length < s.rocks; tries++) {
-      let pick = Math.random() * total, sg = segs[0];
-      for (const x of segs) { if (pick < x.len) { sg = x; break; } pick -= x.len; }
-      const u = rand(i0(sg, s.beltStart), sg.len - s.beltEnd), rr = Math.sqrt(Math.random()) * s.beltRadius, ang = rand(0, 6.283);
+    const legs = segs.slice(0, pts.length - 1), wayOut = segs[pts.length - 1], total = legs.reduce((a, x) => a + x.len, 0), rocks = [];
+    const outRocks = wayOut ? Math.round(s.exitRocks * wayOut.len / 1000) : 0, all = s.rocks + outRocks;
+    for (let tries = 0; tries < all * 40 && rocks.length < all; tries++) {
+      let pick = Math.random() * total, sg = rocks.length < outRocks ? wayOut : legs[0];   // (the way out first: it has to have its cover)
+      if (sg !== wayOut) for (const x of legs) { if (pick < x.len) { sg = x; break; } pick -= x.len; }
+      const u = sg === wayOut ? rand(120, sg.len + s.exitPast) : rand(i0(sg, s.beltStart), sg.len - s.beltEnd), rr = Math.sqrt(Math.random()) * s.beltRadius, ang = rand(0, 6.283);
       const pos = sg.from.clone().addScaledVector(sg.dn, u).addScaledVector(sg.a1, Math.cos(ang) * rr).addScaledVector(sg.a2, Math.sin(ang) * rr);
       const scale = rand(s.rockMin, s.rockMax), radius = scale * CONFIG.asteroids.solidRadius;
       if (!clearSpot(pos, radius + 25) || !altOk(pos) || foes.some((f) => f.distanceTo(pos) < radius + 160) || pts.slice(1).some((q) => q.distanceTo(pos) < radius + s.goalRadius * 3)) continue;   // never on a hunter's start or a beacon
+      if (cur.exit && cur.exit.distanceTo(pos) < radius + out.radius * 1.4 + 30) continue;   // (the gate itself stays free)
       if (rocks.some((r) => r.pos.distanceTo(pos) < r.radius + radius + s.gap)) continue;
-      rocks.push({ pos, scale, radius, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))) });
+      rocks.push({ leg: segs.indexOf(sg), pos, scale, radius, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))) });
     }
     const ice = CONFIG.asteroids.style === 'ice';
     const geo = rockGeometry(ice);
     const mat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 70, specular: 0x8fb4d0, emissive: 0x15304a }) : new THREE.MeshLambertMaterial({ vertexColors: true });
-    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, rocks.length)); mesh.frustumCulled = false;
     const dummy = new THREE.Object3D(), col = new THREE.Color(), A = CONFIG.asteroids;
-    rocks.forEach((r, i) => { dummy.position.copy(r.pos); dummy.quaternion.copy(r.quat); dummy.scale.setScalar(r.scale); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, col.setHSL(A.color[0], A.color[1], A.color[2] + Math.random() * A.color[3])); });
-    group.add(mesh);
+    segs.forEach((sg, leg) => {   // one mesh a leg, so that the legs behind you are not drawn
+      const own = rocks.filter((r) => r.leg === leg); if (!own.length) return;
+      const mesh = new THREE.InstancedMesh(geo, mat, own.length); mesh.userData.inkCull = true;
+      own.forEach((r, i) => { dummy.position.copy(r.pos); dummy.quaternion.copy(r.quat); dummy.scale.setScalar(r.scale); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, col.setHSL(A.color[0], A.color[1], A.color[2] + Math.random() * A.color[3])); });
+      mesh.computeBoundingSphere(); group.add(mesh);
+    });
     ownSolids = createSphereField(rocks, 1e8, CONFIG.asteroids.damageScale);
     ctx.solids.providers.push(ownSolids);
     cur.rockCount = rocks.length;

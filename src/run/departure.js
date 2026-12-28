@@ -44,10 +44,11 @@ export function createDeparture(ctx, { scene, ship }) {
   const was = new THREE.Vector3(), now = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   const base = new THREE.Color(), white = new THREE.Color(0xffffff);
 
-  // ---- where it opens: as straight ahead as there is room, with a clear way to it ----
+  // ---- where it opens: where the mission wants it (objective.exit), or as straight ahead as there is room, with a clear way to it ----
   const highEnough = (v) => !ctx.planet || ctx.planet.altitude(v) >= ctx.planet.entryAlt + CONFIG.planet.aiMargin;
   function place(size) {
-    const from = ship.position, free = (v, r) => !(ctx.solids && ctx.solids.blocked(v, r));
+    const from = ship.position, free = (v, r) => !(ctx.solids && ctx.solids.blocked(v, r)), set = ctx.objective && ctx.objective.exit();
+    if (set && highEnough(set) && free(set, size.radius * 1.4)) { gate.position.copy(set); gate.lookAt(from); return true; }   // (the mission has a place for it, with cover on the way)
     for (const lane of [true, false]) for (const off of G.offAxis) for (const far of [1, 0.7, 1.3, 0.5]) for (let i = 0; i < (off ? 8 : 1); i++) {
       const a = i * Math.PI / 4;
       dir.set(Math.sin(off * DEG) * Math.cos(a), Math.sin(off * DEG) * Math.sin(a), -Math.cos(off * DEG)).applyQuaternion(ship.quaternion);
@@ -97,7 +98,7 @@ export function createDeparture(ctx, { scene, ship }) {
   }
 
   const api = {
-    gate, foes,
+    gate, foes, size: () => sizeOf(),
     get on() { return on; },
     get radius() { return radius; },
     get told() { return t > G.tellAfter; },   // time for the panel's words (the big message has had its moment)
