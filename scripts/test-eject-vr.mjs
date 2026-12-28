@@ -21,17 +21,17 @@ await p.evaluate(() => { const xr = window.__vrstar.renderer.xr; window.__space 
 // a hand this far from the handle (metres, seen from the seat)
 const hand = async (h, off) => { for (let i = 0; i < 3; i++) { await p.evaluate(([h, off]) => {
   const c = window.__vrstar, d = window.__iwer.controllers[h], V = c.ship.position.constructor, S = c.CONFIG.seat, s = window.__space(h).position;
-  const want = new V(0, -0.655, -0.097).add(new V(...off)); if (S.q) want.applyQuaternion(S.q); want.add(new V(S.x, S.y, S.z)).sub(c.rig.position).applyQuaternion(c.rig.quaternion.clone().invert());
+  const want = new V(0, 0.35, -0.36).add(new V(...off)); if (S.q) want.applyQuaternion(S.q); want.add(new V(S.x, S.y, S.z)).sub(c.rig.position).applyQuaternion(c.rig.quaternion.clone().invert());
   d.position.set(d.position.x + want.x - s.x, d.position.y + want.y - s.y, d.position.z + want.z - s.z);
 }, [h, off]); await frames(3); } };
 const fresh = async () => { await p.evaluate(() => { const c = window.__vrstar; c.launchMission(null); c.CONFIG.enemy.fireRange = 0; for (const f of c.fighters.all) f.hit = () => {}; }); await frames(20); };
 await fresh(); let s = await st(); ok(s.state === 'playing', 'flying');
-await hand('left', [-0.25, 0.1, 0]); await btn('left', 'squeeze', 1); s = await st(); ok(s.x < -0.5, 'the left grip slides, as ever'); await hand('left', [0, 0, 0]); await hand('left', [0, 0.25, 0]); s = await st(); ok(!s.pull && !s.adrift, 'a hand already closed that passes the handle does nothing'); await btn('left', 'squeeze', 0);
+await hand('left', [-0.25, 0.1, 0]); await btn('left', 'squeeze', 1); s = await st(); ok(s.x < -0.5, 'the left grip slides, as ever'); await hand('left', [0, 0, 0]); await hand('left', [0, -0.25, 0]); s = await st(); ok(!s.pull && !s.adrift, 'a hand already closed that passes the handle does nothing'); await btn('left', 'squeeze', 0);
 await hand('right', [0.03, 0.02, 0]);
-await p.evaluate(() => { const d = window.__iwer, a = -0.9 / 2; d.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(); await shot('handle');
-await hand('right', [0.03, 0.02, 0]); await btn('right', 'squeeze', 1); await hand('right', [0.03, 0.1, 0]); s = await st(); ok(s.pull > 0.4 && s.pull < 0.6 && !s.x && !s.adrift, `half way: ${s.pull.toFixed(2)}, and the ship does not slide`); await shot('pulling');
+await p.evaluate(() => { const d = window.__iwer, a = 0.6 / 2; d.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(); await shot('handle');
+await hand('right', [0.03, 0.02, 0]); await btn('right', 'squeeze', 1); await hand('right', [0.03, -0.06, 0]); s = await st(); ok(s.pull > 0.4 && s.pull < 0.6 && !s.x && !s.adrift, `half way: ${s.pull.toFixed(2)}, and the ship does not slide`); await shot('pulling');
 await btn('right', 'squeeze', 0); s = await st(); ok(!s.pull && !s.adrift, 'let go: it drops back');
-await hand('right', [0, 0, 0]); await btn('right', 'squeeze', 1); await hand('right', [0, 0.2, 0]); await btn('right', 'squeeze', 0); s = await st(); ok(s.adrift, 'all the way: out');
+await hand('right', [0, 0, 0]); await btn('right', 'squeeze', 1); await hand('right', [0, -0.2, 0]); await btn('right', 'squeeze', 0); s = await st(); ok(s.adrift, 'all the way: out');
 await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); await p.waitForFunction(() => window.__vrstar.eject.phase === 'out'); await p.waitForTimeout(1200); await shot('adrift');
 await p.evaluate(() => { const a = -0.85 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(); await shot('adrift-down');
 await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1));
@@ -43,11 +43,21 @@ await p.evaluate(() => { const c = window.__vrstar, f = c.eject.helper; f.positi
 await frames(5); s = await p.evaluate(() => ({ cls: window.__vrstar.shipClass, dead: window.__vrstar.player.dead })); ok(s.cls === 'kestrel' && !s.dead, 'fetched'); await p.waitForTimeout(1200); await shot('fetched');
 // the turret seat of a corvette has the handle too
 await p.evaluate(() => { const c = window.__vrstar; c.classes.apply('corvette'); c.seats.go('dorsal'); }); await p.waitForFunction(() => window.__vrstar.seats.current === 'dorsal'); await p.waitForTimeout(700);
-await p.evaluate(() => { const a = -0.9 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(30); await shot('turret-handle'); await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); await frames();
-await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, 0.2, 0]); s = await st(); ok(s.adrift, 'and it works there');
+await p.evaluate(() => { const a = 0.6 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(30); await shot('turret-handle'); await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); await frames();
+await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, -0.2, 0]); s = await st(); ok(s.adrift, 'and it works there');
+// what it hangs from reaches the roof in every ship and seat
+const posts = await p.evaluate(async () => {
+  const c = window.__vrstar, out = [], wait = (n) => new Promise((r) => { const to = window.__frames + n, t = setInterval(() => { if (window.__frames >= to) { clearInterval(t); r(); } }, 5); });
+  c.launchMission(null); await wait(20);
+  for (const [cls, fac, seats] of [['talon'], ['kestrel'], ['bassdrop'], ['talon', 'choir'], ['kestrel', 'syndicate'], ['bassdrop', 'authority'], ['corvette', null, ['dorsal', 'ventral']], ['corvette', 'choir', ['dorsal']], ['lance', null, [1]], ['lance', 'choir', [1]], ['bastion', null, [1, 4]]]) {
+    c.seats.reset(); c.classes.apply(cls, fac || null); await wait(4); out.push([cls, fac, 'pilot', c.eject.post.visible ? +c.eject.post.scale.y.toFixed(3) : 0, +(c.eject.post.rotation.x * -57.3).toFixed(0)]);
+    for (const s of seats || []) { const id = typeof s === 'string' ? s : c.turrets.turrets[s - 1].id; c.seats.go(id); for (let k = 0; k < 60 && c.seats.current !== id; k++) await wait(2); await wait(4); out.push([cls, fac, c.seats.current, c.eject.post.visible ? +c.eject.post.scale.y.toFixed(3) : 0, +(c.eject.post.rotation.x * -57.3).toFixed(0)]); }
+  } return out; });
+ok(posts.length === 18 && posts.every((x) => x[3] !== 0.132 && x[3] < 1.7), 'it hangs from the roof in every ship and seat: ' + posts.map((x) => x.filter((y) => y !== null && y !== undefined).join(' ')).join(', '));
+if (out) { await p.evaluate(() => { const a = 0.6 / 2; window.__iwer.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }); await frames(); await shot('flank'); await p.evaluate(() => { const c = window.__vrstar; c.seats.reset(); c.classes.apply('corvette'); }); await frames(4); await p.evaluate(() => window.__vrstar.seats.go('ventral')); await p.waitForFunction(() => window.__vrstar.seats.current === 'ventral'); await p.waitForTimeout(900); await shot('ventral'); await p.evaluate(() => window.__iwer.quaternion.set(0, 0, 0, 1)); }
 // the last step of the tutorial
 await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.tutorial.fetchedReadSeconds = 3; c.launchMission(c.CONFIG.tutorial.mission); }); await frames(20);
-const pullOut = async () => { await btn('left', 'squeeze', 0); await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, 0.2, 0]); await btn('left', 'squeeze', 0); };
+const pullOut = async () => { await btn('left', 'squeeze', 0); await hand('left', [0, 0, 0]); await btn('left', 'squeeze', 1); await hand('left', [0, -0.2, 0]); await btn('left', 'squeeze', 0); };
 await pullOut(); s = await st(); ok(!s.adrift, 'tutorial: the handle does nothing in the other steps');
 await p.evaluate(() => { const c = window.__vrstar; for (const f of c.fighters.all) if (f.team !== c.player.team) f.held = null; c.objective.tutorial.goTo('eject'); }); await frames(20); await shot('lesson-1');
 await pullOut(); s = await st(); ok(s.adrift, 'tutorial: the handle gets you out'); await p.waitForFunction(() => window.__vrstar.eject.phase === 'out'); await p.waitForTimeout(1200); await shot('lesson-2');
