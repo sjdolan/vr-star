@@ -1272,14 +1272,16 @@ export function createObjectives(ctx, { scene, ship }) {
 
   // ---------------- per frame ----------------
   const missionOn = () => (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
+  const battleOn = () => !cur && !!ctx.battle && ctx.battle.active && ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over;   // (a carrier battle: world/carrierBattle.js)
   function update(dt) {
     direct(dt);
-    arrows.show(leaving() ? api.marks() : missionOn() ? aims() : null);
+    arrows.show(leaving() ? api.marks() : battleOn() ? ctx.battle.aims() : missionOn() ? aims() : null);
     if (leaving() && ctx.departure.told && ctx.game.state === 'playing') { toastT = Math.max(0, toastT - dt); panel.visible = true; drawPanel(...ctx.departure.lines()); }
   }
   function direct(dt) {
     hail.update(dt);
     if (ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over) { plan(dt); applyOrders(dt); if (customs) customsArrive(dt); }
+    if (battleOn()) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; } panel.visible = true; const [a, b, c] = ctx.battle.lines(); drawPanel(ctx.battle.title(), [a, b], c); return; }
     if (!cur || !ctx.game || ctx.game.state !== 'playing' || !ctx.match || !ctx.match.active) { panel.visible = false; return; }
     if (cur.over || ctx.match.leaving) { panel.visible = false; return; }   // (its objective is done; what is left is the way out, departure.js)
     if (hail.active) { panel.visible = false; return; }   // (a boss fight that has not begun yet: its clock stands still)

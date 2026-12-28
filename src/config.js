@@ -894,9 +894,9 @@ export const CONFIG = {
       fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
       // just you, no AI: for flying around and checking the frame rate (key 0). The sortie never ends: pause > quit to leave.
       solo: { label: 'SOLO FLIGHT', ffa: false, pilots: [['talon', 1]] },
-      // the carrier battle so far: ten fighters round two carriers. `map`: choosing it also chooses that map. The first pilot of each team decides its carrier.
-      carriers: { label: 'CARRIER TEST', ffa: false, map: 'carriers', pilots: [['talon', 1], ['talon', 1], ['kestrel', 1], ['talon', 1], ['bassdrop', 1], ['allegro', 2], ['allegro', 2], ['staccato', 2], ['allegro', 2], ['sforzando', 2]] },
-      carriers2: { label: 'CARRIER TEST 2', ffa: false, map: 'carriers', pilots: [['shuffle', 1], ['shuffle', 1], ['scat', 1], ['shuffle', 1], ['lowdown', 1], ['chorister', 2], ['chorister', 2], ['cantor', 2], ['chorister', 2], ['requiem', 2]] },
+      // the carrier battle: five fighters a side and their carriers. `map`: choosing it also chooses that map. The first pilot of each team decides its carrier.
+      carriers: { label: 'CARRIER BATTLE', ffa: false, map: 'carriers', pilots: [['talon', 1], ['talon', 1], ['kestrel', 1], ['talon', 1], ['bassdrop', 1], ['allegro', 2], ['allegro', 2], ['staccato', 2], ['allegro', 2], ['sforzando', 2]] },
+      carriers2: { label: 'CARRIER BATTLE 2', ffa: false, map: 'carriers', pilots: [['shuffle', 1], ['shuffle', 1], ['scat', 1], ['shuffle', 1], ['lowdown', 1], ['chorister', 2], ['chorister', 2], ['cantor', 2], ['chorister', 2], ['requiem', 2]] },
     },
     // team colours (the AI's lights and bolts; your own team always shows in friendly green)
     teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],
@@ -1044,6 +1044,21 @@ export const CONFIG = {
   },
 
   // --- Match structure: lives, the death fade, spectating (lives are chosen on the launch screen) ---
+  // The carrier battle (src/world/carrierBattle.js; where the carriers lie: maps.js). First guesses, to be tuned by flying it.
+  carrierBattle: {
+    scrapSeconds: 180,      // phase 1
+    stock: 12, refill: 45,  // fighters in each hangar (the most it holds, too), and seconds until a lost one is replaced
+    salvos: 8, salvoBeats: 16,   // phase 2: this many salvos, one every 16 beats (4 bars); the carriers arrive with the last, and the shields fall
+    hullMinutes: 5, salvoSeconds: 11,   // after that a hull lasts this long against all four enemy guns (salvoSeconds: 16 beats, roughly). To be 10 once phases 3 and 4 can win it
+    guns: {
+      health: 150, radius: 50, lockRange: 1100,   // damage it takes, size of the target (m, times the gun's own size), from how far you can lock it
+      warnBeats: 1, width: 25, damage: 45,        // the line of fire: lit this many beats before, deadly this close to it (m)
+      thick: 13, glow: 0.7,                       // looks: radius (m), seconds
+      dodge: 0.85, dodgePush: 45,                 // share of the AI pilots that get out of the way, and how hard (m/s)
+    },
+    repair: { fade: 0.4, rearm: 150, hint: 0.6 }, // seconds to black; how far off (m) you must have been before a bay takes you in again; hull share below which an arrow shows the way
+  },
+
   match: {
     livesDefault: 3, livesMin: 1, livesMax: 9,
     // Big ships get fewer lives: a share of the LIVES setting (rounded, at least 1). Any card's lives can also be

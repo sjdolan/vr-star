@@ -299,6 +299,7 @@ export function boxSolid(hulks, field) {
     },
     focus: seg.focus,
     segmentHit: seg.segmentHit,
+    positions: () => hulks.flatMap((h) => h.center.toArray()),   // (for wrecks that move: carriers.js sets solid.dynamic)
     // the data the AI's avoid worker needs to rebuild this solid on another core (avoidWorker.js)
     snapshot: () => ({ type: 'hulk', field, items: hulks.map((h) => ({ center: h.center.toArray(), quat: h.quat.toArray(), boundR: h.boundR,
       parts: h.parts.map((pt) => ({ half: pt.half.toArray(), rot: pt.rot.toArray(), inv: pt.inv.toArray(), c: pt.c.toArray(), r: pt.r })) })) }),

@@ -254,7 +254,7 @@ export function createInstruments(ship) {
       if (r.locked) { g.strokeStyle = '#ffd34a'; g.lineWidth = 2; g.strokeRect(14, y - rowH / 2 + 1, 356, rowH - 2); }
       if (r.onMe) text(g, '!', 24, y, px, '#ffd34a', 'center');
       g.globalAlpha = r.up ? 1 : 0.5;
-      const lives = f.lives > 1 && !f.out;
+      const lives = f.lives > 1 && f.lives < 50 && !f.out;
       text(g, f.name, 34, y, px, f.sideColor || col, 'left', 'bold', lives ? 178 : 208);
       if (lives) text(g, `x${f.lives}`, 246, y, Math.min(18, px), COL.main, 'right');
       if (!r.up) text(g, f.jumped ? 'JUMPED' : f.out ? 'OUT' : 'DOWN', 362, y, px, col, 'right');
@@ -269,7 +269,7 @@ export function createInstruments(ship) {
 
   // ---------- RIGHT: shield, hull, lives, opponents ----------
   let rKey = '';
-  function drawRight(def, t, lives, out, foes) {
+  function drawRight(def, t, lives, out, foes, word) {
     const shDown = def.shield <= 0, blink = shDown && Math.sin(t * 10) > 0;
     const sp = def.shield / def.maxShield, hp = def.hull / def.maxHull;
     const key = `${lives}|${out}|${Math.ceil(sp * 100)}|${Math.ceil(hp * 100)}|${blink}|${foes.key}`;
@@ -280,8 +280,8 @@ export function createInstruments(ship) {
     if (lives !== undefined) { // LIVES in the header row: one pip per life, the current one included
       text(g, 'DEFENCES', 18, 26, 20, COL.main);
       if (out) text(g, 'OUT', 362, 26, 20, COL.warn, 'right');
-      else if (lives <= 5) { text(g, 'LIVES', 344 - lives * 24, 26, 18, COL.main, 'right'); g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(352 - i * 24, 26, 8, 0, 7); g.fill(); } }
-      else text(g, `LIVES x${lives}`, 362, 26, 20, COL.main, 'right');
+      else if (lives <= 5) { text(g, word, 344 - lives * 24, 26, 18, COL.main, 'right'); g.fillStyle = COL.main; for (let i = 0; i < lives; i++) { g.beginPath(); g.arc(352 - i * 24, 26, 8, 0, 7); g.fill(); } }
+      else text(g, `${word} x${lives}`, 362, 26, 20, COL.main, 'right');
     }
     const row = (y, label, f, col, dim, value) => {
       text(g, label, 22, y, 22, col); segBar(g, 112, y - 12, 180, 24, f, col, 15, dim);
@@ -444,7 +444,7 @@ export function createInstruments(ship) {
       const mine = (s) => !!me.team && s.team === me.team;
       if (me && panelTurn === 0 && rightClock <= 0) {
         rightClock = 1 / C.wingFps;
-        drawRight(me.defenses, ctx.elapsed, matchOn ? me.lives : undefined, me.out, listOf((ctx.ships || []).filter((s) => s !== me && !mine(s) && !s.offstage && !(s.arriving > 0)), false, sel));
+        drawRight(me.defenses, ctx.elapsed, matchOn ? me.lives : undefined, me.out, listOf((ctx.ships || []).filter((s) => s !== me && !mine(s) && !s.offstage && !(s.arriving > 0)), false, sel), ctx.battle && ctx.battle.active ? 'SHIPS' : 'LIVES');
       }
 
       // ---- left panel ----

@@ -34,11 +34,12 @@ function crosses(a, b, box) {
 const tooLow = (ctx, p) => !!ctx.planet && ctx.planet.altitude(p) < ctx.planet.entryAlt + CONFIG.planet.aiMargin;
 
 function netOf(ctx) {
-  let net = nets.get(ctx.carriers); if (net) return net;
+  const list = ctx.carriers.list;
+  let net = nets.get(ctx.carriers); if (net && net.at.every((p, i) => p.distanceTo(list[i].center) < 60)) return net;   // (the carriers move in phase 2 of a battle: a fresh one now and then)
   const N = CONFIG.ai.lanes, walls = [], points = [];
-  for (const h of ctx.carriers.list) {
-    h.mesh.updateMatrixWorld(true);
-    const hull = new THREE.Box3().setFromObject(h.mesh), far = hull.clone().expandByScalar(N.berth), mid = far.getCenter(new THREE.Vector3());
+  for (const h of list) {
+    if (!h.box) { h.mesh.updateMatrixWorld(true); h.box = new THREE.Box3().setFromObject(h.mesh).translate(v.copy(h.center).negate()); }
+    const hull = h.box.clone().translate(h.center), far = hull.clone().expandByScalar(N.berth), mid = far.getCenter(new THREE.Vector3());
     h.hull = hull; walls.push(hull.clone().expandByScalar(N.berth * 0.6));
     // the corners of a box round the carrier, and the middles of its edges
     for (const x of [far.min.x, mid.x, far.max.x]) for (const y of [far.min.y, mid.y, far.max.y]) for (const z of [far.min.z, mid.z, far.max.z]) {
@@ -48,7 +49,7 @@ function netOf(ctx) {
   }
   const clear = (a, b) => walls.every((w) => !crosses(a, b, w)), n = points.length, links = points.map(() => []);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (clear(points[i], points[j])) { const m = points[i].distanceTo(points[j]); links[i].push([j, m]); links[j].push([i, m]); }
-  net = { walls, points, links, clear }; nets.set(ctx.carriers, net); return net;
+  net = { walls, points, links, clear, at: list.map((h) => h.center.clone()) }; nets.set(ctx.carriers, net); return net;
 }
 
 // The shortest way from a to b round the hulls: { path: [points, b last], length }, or null.
@@ -95,13 +96,26 @@ export function startLane(ctx, f, kind, carrier, radius) {
     const way = wayRound(ctx, f.position, gather);
     if (way && (!best || way.length < best.length)) best = { ...o, kind, carrier, fit: o.half - radius - N.spare, gather, from: m, path: way.path, length: way.length };
   }
-  return best && Object.assign(best, { phase: 'go', step: 0, tries: 0, time: 0, to: best.path[0].clone(), speed: Infinity, free: false, off: 0 });
+  return best && Object.assign(best, { net: netOf(ctx), at: h.center.clone(), phase: 'go', step: 0, tries: 0, time: 0, to: best.path[0].clone(), speed: Infinity, free: false, off: 0 });
+}
+// A lane out of a bay of its own carrier that nobody is using, for a ship fresh from the hangar (world/carrierBattle.js): null = all busy, false = this ship is too big for a bay.
+export function homeLane(ctx, f, carrier) {
+  if (f.radius > 10) return false;
+  const h = ctx.carriers.list[carrier], free = openings(h, 'bay').filter((o) => !ctx.fighters.all.some((s) => s !== f && s.active && s.lane && s.lane.carrier === carrier && s.lane.key === o.key));
+  if (!free.length) return null;
+  const o = free[Math.floor(Math.random() * free.length)];
+  return { ...o, kind: 'bay', carrier, fit: o.half, gather: o.door.clone(), from: 0, path: [o.door.clone()], at: h.center.clone(), step: 0, tries: 0, time: 0, to: o.door.clone(), speed: Infinity, free: false, off: 0 };
 }
 export function launchLane(L) { L.phase = 'launch'; L.time = 0; }
 
 export function stepLane(ctx, L, f, dt) {
   const N = CONFIG.ai.lanes, p = f.position;
   L.time += dt; L.free = false;
+  const c = ctx.carriers.list[L.carrier].center;
+  if (!c.equals(L.at)) {   // the carrier has moved: the whole lane with it
+    d.copy(c).sub(L.at); L.at.copy(c); for (const x of [L.door, L.gather, ...L.path]) x.add(d);
+    const net = netOf(ctx); if (L.phase === 'go' && L.net && L.net !== net) { L.net = net; const way = wayRound(ctx, p, L.gather); if (way) { L.path = way.path; L.step = 0; } }
+  }
   if (L.time > N.maxTime) return 'failed';
   if (L.phase === 'go') {
     const at = L.path[L.step], last = L.step === L.path.length - 1, m = p.distanceTo(at);

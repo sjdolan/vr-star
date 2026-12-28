@@ -1,4 +1,4 @@
-// The carrier battle so far: picks CARRIER TEST in the lobby (PRESET=carriers2: the other two factions), checks what is solid and what is open (tunnel, bays), where the teams
+// The carriers: picks CARRIER BATTLE in the lobby (PRESET=carriers2: the other two factions), checks what is solid and what is open (tunnel, bays), where the teams
 // start, what a view costs, and lets the ten fighters fight on a fast clock to count crashes. Needs vite dev on :5199 and PW_PATH.
 //   node scripts/test-carriers.mjs [outdir] [seconds of battle, 0 = none]     BATTLE=1: only the battle (run a few side by side for more minutes)
 const PWM = await import(process.env.PW_PATH); const { chromium } = PWM.default || PWM;
