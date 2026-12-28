@@ -216,49 +216,70 @@ export function jukebox(team = 0xffc23a) {
   return K.finish();
 }
 
-// ======== ORATORIO: Pulsar Choir. A flying cathedral; the tunnel is its nave and you enter through the rose window ========
+// ======== ORATORIO: Pulsar Choir. A gothic warship: a split ram of a bow, gun decks between buttresses, a castle at the stern ========
 export function oratorio(team = 0xb06aff) {
   current = 'oratorio'; BAYS.length = 0;
-  const K = kit({ stone: 0xe9e2d0, slate: 0x5a4478, gold: 0xd4a838, dark: 0x2e2540 }, team), { add, neon } = K, V = C(0xb06aff), GL = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0].map(C);
-  const arch = (w, h, y) => { if (h < w) { y *= w / h; h = w; } const R = (w * w + h * h) / (2 * w); return Math.max(0, w - R + Math.sqrt(Math.max(0, R * R - y * y))); };
-  const U = [1, 0.92, 0.8, 0.64, 0.46, 0.26, 0.1, 0], body = (z, w, h, y0, k) => [z, [...U.map((t) => [t === 1 ? 0 : arch(w, h, t * h), y0 + t * h]), [w * 1.05, y0 - 12], [w * 0.92, y0 - k * 0.45], [w * 0.55, y0 - k * 0.85], [0, y0 - k]]];
-  const Y0 = -30, prof = [[-760, 128, 250, 100], [-400, 150, 262, 120], [0, 158, 266, 128], [420, 150, 256, 122], [760, 120, 206, 100], [900, 92, 130, 78]], at = (z, i) => { let j = 0; while (j < prof.length - 2 && z > prof[j + 1][0]) j++; const t = (z - prof[j][0]) / (prof[j + 1][0] - prof[j][0]); return prof[j][i] + t * (prof[j + 1][i] - prof[j][i]); };
-  // stone below, slate roof above: two skins, one just inside the other
-  add('stone', hollow(prof.map(([z, w, h, k]) => body(z, w, h, Y0, k))));
-  for (const s of [-1, 1]) for (let i = 0; i < prof.length - 2; i++) { const pos = [], P = (z, t) => [s * (arch(at(z, 1), at(z, 2), t * at(z, 2)) + 3), Y0 + t * at(z, 2) + 2, z], ts = [0.64, 0.8, 0.92, 1], a = prof[i][0], c = prof[i + 1][0]; for (let k = 0; k < 3; k++) { const q = [P(a, ts[k]), P(c, ts[k]), P(a, ts[k + 1]), P(c, ts[k + 1])]; pos.push(...(s > 0 ? [q[0], q[2], q[1], q[1], q[2], q[3]] : [q[0], q[1], q[2], q[1], q[3], q[2]]).flat()); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2)); g.computeVertexNormals(); add('slate', g); }
-  inside(K, -790, 905, 'dark', V, C(0xffe9a0)); mouth(K, 905, 'gold', 16, 30, V);
-  const lancet = (w, h) => { const s = new THREE.Shape(), a = w / 2, sp = h - w * 0.9; s.moveTo(-a, 0); s.lineTo(a, 0); s.lineTo(a, sp); s.quadraticCurveTo(a, h - w * 0.25, 0, h); s.quadraticCurveTo(-a, h - w * 0.25, -a, sp); return s; };
-  // the west front: the way in is the eye of a rose window
-  const Z = -775; add('stone', new THREE.ExtrudeGeometry((() => { const s = lancet(330, 400); const o = new THREE.Path(); o.absarc(0, 150, 62, 0, PI * 2, true); s.holes.push(o); return s; })(), { depth: 50, bevelEnabled: false, curveSegments: 8 }), 0, -150, Z - 25);
-  for (let k = 0; k < 16; k++) for (const [r0, r1, o] of [[72, 100, 0], [104, 134, 2]]) neon(new THREE.RingGeometry(r0, r1, 2, 1, k / 16 * PI * 2 + 0.03, PI / 8 - 0.06), GL[(k + o) % 5], 0, 0, Z - 27);
-  for (const r of [66, 102, 138]) add('gold', torusZ(r, 5, 4, 32), 0, 0, Z - 27); for (let k = 0; k < 16; k++) add('gold', box(72, 4, 5).translate(102, 0, 0), 0, 0, Z - 28, 0, 0, k / 16 * PI * 2);
-  neon(torusZ(60, 3, 4, 32), V, 0, 0, Z - 30);
-  const spire = (x, y, z, r, h, n = 8) => { add('gold', new THREE.CylinderGeometry(r * 1.12, r * 0.98, r * 0.24, n), x, y, z); add('slate', new THREE.ConeGeometry(r * 0.94, h, n), x, y + h / 2, z); add('gold', new THREE.ConeGeometry(r * 0.16, h * 0.16, 6), x, y + h * 0.99, z); neon(new THREE.OctahedronGeometry(r * 0.22), V, x, y + h * 1.1, z); };
-  const glass = (w, h, colour, x, y, z, ry) => { const f = 0.5, dx = Math.sin(ry), dz = Math.cos(ry); add('gold', new THREE.ExtrudeGeometry(lancet(w * 1.22, h * 1.07), { depth: 5, bevelEnabled: false, curveSegments: 4 }), x, y - h * 0.03, z, 0, ry, 0); neon(new THREE.ShapeGeometry(lancet(w, h), 4), GL[colour % 5], x + dx * 6, y, z + dz * 6, 0, ry, 0); add('gold', box(2.5, h * 0.9, 2.5), x + dx * 7, y + h * 0.45, z + dz * 7, 0, ry, 0); };
-  for (const s of [-1, 1]) {
-    // the two west towers
-    add('stone', new THREE.CylinderGeometry(58, 74, 470, 8), s * 205, 90, Z + 30); add('gold', new THREE.CylinderGeometry(70, 70, 10, 8), s * 205, 130, Z + 30); spire(s * 205, 330, Z + 30, 60, 360); glass(44, 150, s > 0 ? 0 : 1, s * 205, -60, Z - 38, PI); glass(34, 110, s > 0 ? 3 : 4, s * 205, 170, Z - 30, PI); add('stone', new THREE.ConeGeometry(74, 150, 8), s * 205, -218, Z + 30, PI);
-    // the wing decks, drawn out into crescent tips at the stern
-    add('stone', plate([[120, -700], [215, -560], [262, -300], [280, 200], [330, 540], [470, 900], [480, 1040], [330, 900], [110, 860]], 26, 5), 0, -44, 0, 0, 0, 0, s, 1, 1); add('slate', plate([[200, -420], [240, -300], [258, 200], [305, 540], [420, 850], [330, 840], [180, 780]], 6, 1), 0, -28, 0, 0, 0, 0, s, 1, 1);
-    neon(box(4, 6, 480), V, s * 272, -44, -50, 0, s * 0.036, 0); spire(s * 462, -26, 960, 26, 210); neon(box(12, 12, 110), 'team', s * 478, -44, 985);
-    // flying buttresses and the great windows between them
-    for (let k = 0; k < 9; k++) {
-      const z = -640 + k * 160, w = at(z, 1), h = at(z, 2); if (Math.abs(z) > 90) { const y = h * 0.62, c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(arch(w, h, y), y + Y0, z), new THREE.Vector3(w + 62, y + Y0 - 6, z), new THREE.Vector3(w + 74, -40, z)); add('gold', new THREE.TubeGeometry(c, 8, 8, 5), 0, 0, 0, 0, 0, 0, s, 1, 1); add('stone', box(20, 90, 34), s * (w + 74), -4, z); add('slate', new THREE.ConeGeometry(16, 62, 4), s * (w + 74), 72, z, 0, PI / 4); }
-      const zz = z + 80; if (k < 8 && Math.abs(zz) > 130) { const ww = at(zz, 1), hh = at(zz, 2), lean = 0.25; add('gold', new THREE.ExtrudeGeometry(lancet(70, 150), { depth: 6, bevelEnabled: false, curveSegments: 4 }).rotateX(-lean).rotateY(s * PI / 2), s * (arch(ww, hh, 30) + 2), 0, zz); for (let j = 0; j < 2; j++) neon(new THREE.ShapeGeometry(lancet(25, 126), 4).rotateX(-lean).rotateY(s * PI / 2), GL[(k + j) % 5], s * (arch(ww, hh, 30) + 10), 7, zz + (j ? 15 : -15)); }
-    }
-    // transepts either side of the reactor
-    add('stone', loft([[132, [[0, 205], [50, 130], [66, 60], [66, -80], [40, -120], [0, -128]]], [255, [[0, 205], [50, 130], [66, 60], [66, -80], [40, -120], [0, -128]]]]).rotateY(s * PI / 2), 0, 0, 0); add('slate', loft([[120, [[0, 214], [56, 130], [58, 122], [0, 122]]], [262, [[0, 214], [56, 130], [58, 122], [0, 122]]]]).rotateY(s * PI / 2)); glass(60, 170, 3, s * 256, -40, 0, s * PI / 2); for (const z of [-58, 58]) { add('stone', new THREE.CylinderGeometry(18, 18, 250, 6), s * 246, 43, z); spire(s * 246, 168, z, 18, 120, 6); }
-  }
-  // the crossing: a great spire over the reactor
-  add('stone', new THREE.CylinderGeometry(62, 86, 150, 8), 0, 280, 0); for (let k = 0; k < 8; k++) neon(new THREE.ShapeGeometry(lancet(26, 84), 4), GL[k % 5], Math.sin(k * PI / 4) * 70, 250, Math.cos(k * PI / 4) * 70, 0, k * PI / 4, 0); spire(0, 356, 0, 66, 560); for (const x of [-1, 1]) for (const z of [-1, 1]) { add('stone', new THREE.CylinderGeometry(15, 15, 130, 6), x * 66, 265, z * 66); spire(x * 66, 330, z * 66, 15, 130, 6); }
-  spire(0, 226, 420, 28, 240); add('gold', box(9, 12, 1080), 0, 232, -200);
-  // the prow: a long blade of a keel reaching out under the way in
-  add('stone', loft([[-1330, [[0, -74], [2, -76], [3, -80], [0, -84]]], [-1060, [[0, -70], [70, -74], [78, -84], [0, -130]]], [-740, [[0, -66], [170, -72], [180, -90], [0, -160]]], [-560, [[0, -66], [130, -72], [140, -100], [0, -150]]]])); add('slate', plate([[0, -1250], [52, -1050], [112, -830], [0, -830]], 4, 1), 0, -68, 0); add('slate', plate([[0, -1250], [52, -1050], [112, -830], [0, -830]], 4, 1), 0, -68, 0, 0, 0, 0, -1, 1, 1); for (const s of [-1, 1]) neon(box(4, 4, 330), V, s * 104, -72, -930, 0, s * 0.3, 0);
-  for (let k = 0; k < 7; k++) add('gold', box(230, 8, 12), 0, Y0 - at(-420 + k * 160, 3) + 3, -420 + k * 160); neon(box(8, 4, 900), V, 0, Y0 - 132, 60);
-  // the organ: ranks of pipes round the way out
-  for (let k = 0; k < 14; k++) { const a = (k + 0.5) / 14 * PI * 2, x = Math.cos(a) * 108, y = Math.sin(a) * 96 - 4, L = 170 + 90 * Math.abs(Math.cos(a * 1)) + (k % 2) * 40; add('stone', turned([[19, 0], [19, L], [23, L + 14], [14, L + 14]], 8), x, y, 830); add('gold', torusZ(22, 4, 4, 10), x, y, 830 + L); neon(new THREE.SphereGeometry(15, 8, 6), (p, q) => (Math.hypot(p, q) < 7 ? C(0xf4e0ff) : V), x, y, 836 + L); }
-  bay(K, -1, 330, -103, -300, 190, 74, 160, 'stone', 'dark', C(0xffe0a0), V); bay(K, -1, 340, -103, 250, 130, 74, 160, 'stone', 'dark', C(0xffe0a0), V); bay(K, -1, 380, -103, 500, 190, 74, 190, 'stone', 'dark', C(0xffe0a0), V);
-  for (const [z, x] of [[-420, 236], [-170, 262], [180, 272], [440, 300]]) bigGun(K, x, -80, z, 1.1, 'stone', 'gold', V);
-  dome(K, 0, -158, -560, 40, 'gold', V, -1); dome(K, 0, -156, 300, 40, 'gold', V, -1); dome(K, 0, 214, 640, 28, 'gold', V);
+  const K = kit({ stone: 0xe9e2d0, shade: 0xb9ae9c, slate: 0x5a4478, gold: 0xd4a838, dark: 0x2e2540 }, team), { add, neon } = K, V = C(0xb06aff), CANDLE = C(0xffc86a), GL = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0].map(C);
+  const lancet = (w, h) => { const q = new THREE.Shape(), a = w / 2, sp = h - w * 0.9; q.moveTo(-a, 0); q.lineTo(a, 0); q.lineTo(a, sp); q.quadraticCurveTo(a, h - w * 0.25, 0, h); q.quadraticCurveTo(-a, h - w * 0.25, -a, sp); return q; };
+  const pane = (w, h, colour, x, y, z, ry, frame = true) => { const dx = Math.sin(ry), dz = Math.cos(ry); if (frame) add('gold', new THREE.ExtrudeGeometry(lancet(w * 1.3, h * 1.08), { depth: 4, bevelEnabled: false, curveSegments: 3 }), x, y - h * 0.03, z, 0, ry, 0); neon(new THREE.ShapeGeometry(lancet(w, h), 3), colour, x + dx * 5, y, z + dz * 5, 0, ry, 0); };
+  const rib = (pts, d) => { const q = new THREE.Shape(); pts.forEach(([x, y], k) => (k ? q.lineTo(x, y) : q.moveTo(x, y))); return new THREE.ExtrudeGeometry(q, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); };
+  const both = (f) => { for (const e of [-1, 1]) f(e); };
+  const spike = (x, y, z, r, h, lean = 0) => { add('gold', new THREE.CylinderGeometry(r * 1.15, r, r * 0.5, 6), x, y, z); add('slate', new THREE.ConeGeometry(r * 0.95, h, 6).translate(0, h / 2, 0), x, y, z, lean, 0, 0); neon(new THREE.OctahedronGeometry(r * 0.3).translate(0, h * 1.03, 0), V, x, y, z, lean, 0, 0); };
+  // the hull: a long armoured slab that swells into the engine block
+  add('slate', hollow([sec(-820, 118, 122, 0.6, 0.45), sec(-700, 150, 128, 0.62, 0.5), sec(420, 156, 132, 0.62, 0.5), sec(560, 205, 150, 0.7, 0.55), sec(840, 205, 150, 0.7, 0.55), sec(900, 170, 124, 0.7, 0.55)]));
+  inside(K, -935, 905, 'dark', V, C(0xffe9a0)); mouth(K, 905, 'gold', 14, 26, V);
+  // the bow: a tall armoured cowl with a pointed arch for a mouth, split by a ram above and below it
+  add('stone', hollow([sec(-930, 78, 150, 0.42, 0.3), sec(-860, 116, 158, 0.5, 0.4), sec(-690, 160, 150, 0.6, 0.45), sec(-600, 162, 142, 0.6, 0.45)]));
+  for (const z of [-800, -660]) add('gold', hollow([sec(z, z < -700 ? 134 : 165, z < -700 ? 159 : 151, 0.54, 0.42), sec(z + 22, z < -700 ? 141 : 166, z < -700 ? 158 : 149, 0.55, 0.42)]));
+  const blade = (rows) => loft(rows.map(([z, w, y0, y1]) => [z, [[0, y1], [w * 0.5, y1 - 4], [w, (y0 + y1) / 2], [w * 0.5, y0 + 4], [0, y0]]]));
+  const RAM = [[-1350, 2, -214, -168], [-1290, 9, -212, -104], [-1160, 24, -206, -62], [-930, 74, -196, -50], [-760, 96, -176, -60], [-520, 40, -150, -100]], CREST = [[-1180, 2, 116, 134], [-1125, 8, 78, 143], [-1040, 20, 60, 162], [-920, 58, 52, 196], [-740, 70, 90, 196], [-480, 30, 110, 160]];
+  const on = (R, z) => { let i = 0; while (i < R.length - 2 && z > R[i + 1][0]) i++; const t = (z - R[i][0]) / (R[i + 1][0] - R[i][0]); return R[i].map((v, k) => v + t * (R[i + 1][k] - v)); };
+  add('stone', blade(RAM)); add('stone', blade(CREST));   // the ram, and the crest over the mouth
+  for (const [R, zs] of [[RAM, [-1270, -1190, -1110, -1030, -950]], [CREST, [-1110, -1030, -950]]]) for (const z of zs) add('gold', blade([z, z + 11].map((q) => { const [, w, y0, y1] = on(R, q); return [q, w + 3, y0 - 3, y1 + 3]; })));   // gold bands round both
+  const seam = (put, a, c, w) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...c).sub(A), L = D.length(); put(box(w, w, L + w).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), D.normalize())).translate(...A.add(new THREE.Vector3(...c)).multiplyScalar(0.5).toArray())); };
+  for (let i = 0; i < 4; i++) { const [a, c] = [CREST[i], CREST[i + 1]]; seam((g) => add('gold', g), [0, a[3] + 1, a[0]], [0, c[3] + 1, c[0]], 6); }
+  both((e) => {
+    for (let i = 0; i < 3; i++) { const [a, c] = [RAM[i], RAM[i + 1]]; seam((g) => neon(g, V), [e * a[1] * 0.5, a[3] - 3, a[0]], [e * c[1] * 0.5, c[3] - 3, c[0]], 4); }
+    pane(20, 92, GL[e > 0 ? 0 : 1], e * 70, -20, -934, PI);   // glass either side of the mouth
+  });
+  for (let k = 0; k < 12; k++) neon(new THREE.RingGeometry(66, 74, 3, 1, k / 12 * PI * 2 + 0.05, PI / 6 - 0.1), GL[k % 5], 0, 0, -932);
+  add('gold', torusZ(64.5, 3.5, 4, 28), 0, 0, -932); add('gold', torusZ(77, 3.5, 4, 28), 0, 0, -932);
+  // the gun decks: buttresses down both flanks, lit galleries of tall windows between them
+  const HW = 152, flank = [[HW - 62, 128], [HW - 22, 126], [HW + 20, 78], [HW + 26, -40], [HW + 48, -84], [HW + 40, -104], [HW - 10, -112], [HW - 40, -60], [HW - 40, 70]];
+  const BAY = [[-420, 190], [30, 130], [300, 190]], GUN = [-470, -230, 10, 250], ribs = []; for (let z = -590; z <= 415; z += 120) ribs.push(z);
+  both((e) => {
+    for (const z of ribs) if (e > 0 || !BAY.some(([c, L]) => Math.abs(z - c) < L / 2 + 30)) { add('stone', rib(flank, 26), 0, 0, z, 0, 0, 0, e, 1, 1); add('gold', box(10, 8, 32), e * (HW + 24), 70, z); spike(e * (HW + 6), 100, z, 11, 62); }
+    for (let k = 0; k < ribs.length - 1; k++) { const zc = ribs[k] + 60; if (e < 0 && BAY.some(([c, L]) => Math.abs(zc - c) < L / 2 + 52)) continue; if (e > 0 && GUN.includes(zc)) continue; for (let j = -1; j <= 1; j++) pane(17, 74, j ? CANDLE : GL[(k + 4) % 5], e * (HW + 5), -28, zc + j * 27, e * PI / 2); }
+    add('shade', box(26, 12, 1040), e * (HW + 2), 62, -90); add('stone', box(34, 16, 1060), e * (HW + 14), -96, -90); neon(box(3, 4, 1040), V, e * (HW + 32), -92, -90);
+    add('shade', loft([sec(-600, 22, 14), sec(420, 22, 14)]), e * 96, 134, 0);   // parapets along the deck
+  });
+  // the castle: it climbs in steps towards the stern
+  const tier = (z0, z1, w, y0, y1, n, h) => { const t = 0.86; add('stone', loft([[y0, [[0, -z0], [w * 0.6, -z0], [w, -z0 - w * 0.5], [w, -z1], [0, -z1]]], [y1, [[0, -z0 - (y1 - y0) * 0.5], [w * 0.6 * t, -z0 - (y1 - y0) * 0.5], [w * t, -z0 - w * 0.5 - (y1 - y0) * 0.4], [w * t, -z1], [0, -z1]]]]).rotateX(-PI / 2)); add('slate', box(w * 1.8, 9, z1 - z0 - w * 0.55), 0, y1 + 2, (z0 + z1) / 2 + w * 0.28);
+    const a = z0 + w * 0.5 + (y1 - y0) * 0.4 + 18, st = (z1 - a - 8) / n; both((e) => { for (let k = 0; k < n; k++) { const z = a + (k + 0.5) * st; pane(st * 0.34, h, k % 3 === 1 ? GL[(k + n) % 5] : CANDLE, e * (w * 0.95 + 2), y0 + (y1 - y0) * 0.16, z, e * PI / 2); if (k) add('gold', box(9, (y1 - y0) * 0.96, 9), e * (w * 0.93 + 3), (y0 + y1) / 2, z - st / 2, 0, 0, e * 0.06); } }); };
+  tier(110, 860, 122, 122, 200, 9, 50); tier(270, 830, 96, 200, 274, 7, 46); tier(430, 780, 70, 274, 356, 5, 52);
+  // the command tower: a raked front of stained glass under an armoured brow
+  add('stone', loft([[350, [[0, -520], [46, -520], [54, -550], [54, -700], [0, -700]]], [470, [[0, -566], [38, -566], [46, -592], [46, -690], [0, -690]]]]).rotateX(-PI / 2)); add('dark', loft([[-10, [[0, 8], [44, 8], [56, -6], [0, -6]]], [130, [[0, 8], [44, 8], [56, -6], [0, -6]]]]), 0, 478, 556);
+  for (let k = -2; k <= 2; k++) neon(new THREE.ShapeGeometry(lancet(13, 74 - Math.abs(k) * 10), 3).rotateY(PI).rotateX(0.366), GL[(k + 7) % 5], k * 16, 378, 528); for (let k = -3; k <= 2; k++) add('gold', box(2.6, 84, 3).rotateX(0.366), k * 16 + 8, 414, 541);
+  both((e) => { pane(16, 60, CANDLE, e * 53, 372, 620, e * PI / 2); pane(16, 60, CANDLE, e * 53, 372, 655, e * PI / 2); });
+  // spires, swept back like fins
+  spike(0, 484, 640, 24, 230, 0.32); both((e) => { spike(e * 58, 358, 740, 17, 180, 0.32); spike(e * 84, 276, 800, 16, 150, 0.32); spike(e * 60, 276, 330, 11, 80, 0.2); spike(e * 92, 202, 180, 12, 74, 0.2); add('stone', new THREE.CylinderGeometry(24, 30, 175, 6), e * 58, 280, 742); add('stone', new THREE.CylinderGeometry(22, 28, 170, 6), e * 84, 195, 800); });
+  // flying buttresses from the castle down to the engine block
+  both((e) => { for (const z of [560, 660, 760]) add('gold', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(84, 262, z), new THREE.Vector3(172, 252, z + 10), new THREE.Vector3(190, 128, z + 20)), 8, 8, 5), 0, 0, 0, 0, 0, 0, e, 1, 1); });
+  // a spine of fins along the foredeck
+  for (let k = 0; k < 6; k++) add(k % 2 ? 'gold' : 'stone', plate([[0, 0], [34 + k * 4, 30], [34 + k * 4, 52], [0, 74]], 12, 2), 0, 126, -440 + k * 92, 0, 0, PI / 2);
+  // the engine block: armoured cowls, four great engines round the way out and one more on each side
+  const jet = (x, y, z, r, L) => { add('stone', turned([[r * 0.9, -L], [r * 1.16, -L * 0.8], [r * 1.2, -L * 0.3], [r * 1.08, 0]], 8), x, y, z); add('gold', torusZ(r * 1.08, r * 0.1, 4, 16), x, y, z); add('dark', turned([[r * 1.04, -4], [r * 0.95, 26], [r * 0.8, 26], [r * 0.7, -4]], 16), x, y, z); neon(new THREE.CircleGeometry(r * 0.82, 20), V, x, y, z + 5); neon(new THREE.CircleGeometry(r * 0.52, 16), C(0xd9b4ff), x, y, z + 7); neon(new THREE.CircleGeometry(r * 0.24, 12), C(0xffffff), x, y, z + 9); };
+  both((e) => {
+    for (const y of [-1, 1]) jet(e * 122, y * 74, 930, 50, 170); jet(e * 252, 0, 960, 74, 420);
+    add('stone', loft([sec(470, 14, 40), sec(590, 62, 96, 0.6, 0.5), sec(820, 66, 100, 0.6, 0.5)]), e * 246, 0, 0); for (const z of [610, 770]) add('gold', loft([sec(z, 68, 102, 0.6, 0.5), sec(z + 18, 68, 102, 0.6, 0.5)]), e * 246, 0, 0); for (const z of [660, 700, 740]) pane(15, 66, GL[(z / 40 | 0) % 5], e * 313, -34, z, e * PI / 2);
+    add('slate', plate([[0, 560], [150, 800], [190, 1010], [150, 980], [0, 850]], 16, 3), e * 290, -30, 0, 0, 0, e > 0 ? -0.22 : 0.22, e, 1, 1); neon(box(12, 12, 170), 'team', e * 458, -66, 900, 0, e * 0.19, 0);
+    add('stone', plate([[0, 620], [120, 800], [130, 920], [0, 850]], 14, 3), e * 250, -90, 0, 0, 0, e > 0 ? -PI / 2 + 0.25 : -PI / 2 - 0.25);
+  });
+  // the keel: armour in plates, a violet line
+  for (let k = 0; k < 7; k++) add('stone', loft([[-560 + k * 150, [[0, 10], [70, 10], [92, 0], [0, 0]]], [-430 + k * 150, [[0, 10], [70, 10], [92, 0], [0, 0]]]]), 0, -134, 0, 0, 0, PI); neon(box(8, 3, 1000), V, 0, -145, -60);
+  bay(K, -1, 262, -6, -420, 190, 80, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 30, 130, 80, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 300, 190, 80, 100, 'stone', 'dark', CANDLE, V);
+  both((v) => { for (const [z, L] of BAY) for (const e of [-1, 1]) if (v > 0) spike(-250, 48, z + e * (L / 2 + 6), 10, 56); });
+  for (const z of GUN) bigGun(K, 158, -4, z, 1.15, 'stone', 'gold', V);
+  dome(K, 0, 134, -520, 34, 'gold', V); dome(K, 0, 134, 60, 34, 'gold', V); dome(K, 0, -146, 120, 40, 'gold', V, -1);
   return K.finish();
 }
