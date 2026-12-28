@@ -894,8 +894,9 @@ export const CONFIG = {
       fleet5: { label: 'FLEET 5v5', ffa: false, pilots: [['talon', 1], ['lance', 1], ['corvette', 1], ['talon', 1], ['kestrel', 1], ['bastion', 2], ['corvette', 2], ['talon', 2], ['talon', 2], ['kestrel', 2]] },
       // just you, no AI: for flying around and checking the frame rate (key 0). The sortie never ends: pause > quit to leave.
       solo: { label: 'SOLO FLIGHT', ffa: false, pilots: [['talon', 1]] },
-      // step 1 of the carrier battle: ten fighters round two rough carriers. `map`: choosing it also chooses that map.
-      carriers: { label: 'CARRIER TEST', ffa: false, map: 'carriers', pilots: [['talon', 1], ['talon', 1], ['kestrel', 1], ['talon', 1], ['bassdrop', 1], ['talon', 2], ['talon', 2], ['kestrel', 2], ['talon', 2], ['bassdrop', 2]] },
+      // the carrier battle so far: ten fighters round two carriers. `map`: choosing it also chooses that map. The first pilot of each team decides its carrier.
+      carriers: { label: 'CARRIER TEST', ffa: false, map: 'carriers', pilots: [['talon', 1], ['talon', 1], ['kestrel', 1], ['talon', 1], ['bassdrop', 1], ['allegro', 2], ['allegro', 2], ['staccato', 2], ['allegro', 2], ['sforzando', 2]] },
+      carriers2: { label: 'CARRIER TEST 2', ffa: false, map: 'carriers', pilots: [['shuffle', 1], ['shuffle', 1], ['scat', 1], ['shuffle', 1], ['lowdown', 1], ['chorister', 2], ['chorister', 2], ['cantor', 2], ['chorister', 2], ['requiem', 2]] },
     },
     // team colours (the AI's lights and bolts; your own team always shows in friendly green)
     teamColors: [0x3a8bff, 0xff4a3a, 0xc24bff, 0xffb02a],

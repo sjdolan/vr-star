@@ -22,7 +22,7 @@ import { createSpace } from './space.js';
 import { hulkSteps } from './hulks.js';
 import { drain } from '../steps.js';
 import { seedRandom } from './random.js';
-import { carrierSteps } from './carriers.js';
+import { carrierSteps, carrierKey } from './carriers.js';
 import { createDebris } from './debris.js';
 import { createArches } from './arches.js';
 import { createShapes } from './shapes.js';
@@ -81,7 +81,7 @@ export function createWorld(scene, ctx) {
     group.visible = false; scene.add(group);
     if (seed !== null) seedRandom(seed);
     const space = createSpace(group), hulks = yield* hulkSteps(group); yield;
-    const carriers = CONFIG.world.carriers ? yield* carrierSteps(group) : null; yield;
+    const carriers = CONFIG.world.carriers ? yield* carrierSteps(group, ctx) : null; yield;
     const debris = createDebris(group); yield;
     const arches = createArches(group); yield;
     ctx.asteroids = space.asteroids;
@@ -114,7 +114,7 @@ export function createWorld(scene, ctx) {
   return {
     load, steps,
     get group() { return group; },
-    get current() { return current; },
+    get current() { return ctx.carriers && ctx.carriers.key !== carrierKey(ctx) ? null : current; },   // (null: the teams have changed sides, so other carriers are wanted)
     reseed(n) { seed = n; if (n !== null) current = null; },
     entity: { update(dt, c) { for (const p of parts) p.update(dt, c); } },
     planetEntity: { update(dt, c) { if (planetSys) planetSys.update(dt, c); } },

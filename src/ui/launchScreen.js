@@ -261,16 +261,18 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // spec = a campaign mission (run/missions.js): its own lobby, map and rules, flown in Rhythm mode. No spec = the lobby as set up.
   const songOf = (spec, mixMode) => [spec && Number.isInteger(spec.track) ? spec.track : game.track, ((spec && spec.tempo) || 1) * (mixMode ? ctx.mix.value(mixMode, 'tempo') : 1)];   // [track, speed] (a campaign sector has its own track)
   const mixModeOf = (spec) => (!spec ? 'skirmish' : spec.kind === 'tutorial' || spec.kind === 'duel' ? null : 'campaign');   // the mixing deck's faders (the lesson and duels are always flown as tuned)
+  // whose carriers fly in a carrier battle (world/carriers.js): the first pilot of each team brings his faction's
+  const takeSides = (spec) => { const lb = spec ? spec.lobby : lobby; ctx.sides = [1, 2].map((t) => { const sl = lb.slots.find((x) => x.on && x.team === t); return sl ? facOf(sl) : null; }); };
   // The way in for a player: load in small steps with the cockpit live round you (loading.js), then launch. go = the launch, if there is more to it.
   function loadThenLaunch(spec, go = () => launch(spec)) {
-    audio.start(); panel.visible = false; mapTimer = 0;
+    audio.start(); panel.visible = false; mapTimer = 0; takeSides(spec);
     ctx.loading.start({ map: spec ? spec.map : game.map, lobby: spec ? spec.lobby : lobby, label: spec ? spec.label : 'SKIRMISH', music: spec || game.rhythm ? songOf(spec, mixModeOf(spec)) : null, hyper: mixModeOf(spec) === 'campaign' }, go);
   }
   ctx.loadMission = loadThenLaunch;
   function launch(spec) {
     audio.start(); // a click / key press is the browser's cue that sound is allowed
     const lb = spec ? spec.lobby : lobby, map = spec ? spec.map : game.map, rhythmOn = spec ? true : game.rhythm;
-    if (ctx.setMap) ctx.setMap(map); mapTimer = 0;   // (a map change still waiting to be built)
+    takeSides(spec); if (ctx.setMap) ctx.setMap(map); mapTimer = 0;   // (a map change still waiting to be built)
     game.state = 'playing';
     lesson = game.lesson = !!(spec && spec.kind === 'tutorial');
     game.kills = 0; game.sortieTime = 0; game.result = null; game.livesLost = 0;

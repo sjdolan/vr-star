@@ -225,6 +225,7 @@ export function* hulkModel(design, scale) {
 const _cl = new THREE.Vector3(), _ps = new THREE.Vector3();
 function nearParts(h, lp, margin) {
   for (const p of h.parts) {
+    if (p.c.distanceToSquared(lp) > (p.r + margin) * (p.r + margin)) continue;
     _ps.copy(lp).applyMatrix4(p.inv);
     _cl.set(Math.max(-p.half.x, Math.min(p.half.x, _ps.x)), Math.max(-p.half.y, Math.min(p.half.y, _ps.y)), Math.max(-p.half.z, Math.min(p.half.z, _ps.z)));
     if (_cl.distanceToSquared(_ps) < margin * margin || _cl.equals(_ps)) return true;
@@ -271,6 +272,7 @@ export function boxSolid(hulks, field) {
         if (c.distanceToSquared(pos) > (h.boundR + radius) * (h.boundR + radius)) continue;
         lp.copy(pos).sub(c).applyQuaternion(h.invQuat);
         for (const p of h.parts) {
+          if (p.c.distanceToSquared(lp) > (p.r + radius) * (p.r + radius)) continue;   // (a carrier has 500 boxes)
           ps.copy(lp).applyMatrix4(p.inv);
           cl.set(Math.max(-p.half.x, Math.min(p.half.x, ps.x)), Math.max(-p.half.y, Math.min(p.half.y, ps.y)), Math.max(-p.half.z, Math.min(p.half.z, ps.z)));
           dd.copy(ps).sub(cl);

@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0b0f1c;color:#eee;font:600 24px sans-serif"><div id="o"></div>
+<script type="module">
+import * as THREE from 'three';
+import { carrierModel } from '/src/world/carrierModels.js';
+import { hulkShape, boxSolid } from '/src/world/hulks.js';
+import { drain } from '/src/steps.js';
+import { buildSawtooth } from '/src/enemies/collectiveModels.js';
+import { createInkStyle } from '/src/effects/inkStyle.js';
+const N = { loopStation: 'LOOP STATION · Synthwave Collective', symphony: 'SYMPHONY · Metronome Authority', jukebox: 'JUKEBOX · Off-Beat Syndicate', oratorio: 'ORATORIO · Pulsar Choir' };
+const F = { loopStation: ['collective', 0x35e0ff], symphony: ['authority', 0xff4a3a], jukebox: ['syndicate', 0xffc23a], oratorio: ['choir', 0xb06aff] }, made = (k) => drain(carrierModel(...F[k]));
+const V = { front: [0.62, 0.34, -0.8], frontL: [-0.62, 0.34, -0.8], rear: [-0.62, 0.34, 0.8], side: [1, 0.08, 0], top: [-0.01, 1, 0.02], below: [0.6, -0.6, -0.7], nose: [0.05, 0.12, -1] };
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+function stage(k, d) {
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1b2440); sc.add(new THREE.HemisphereLight(0x9fb4ff, 0x201830, 1.4));
+  const sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.copy(d).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.7).setY(0.8); sc.add(sun);
+  sc.add(made(k).root); sc.updateMatrixWorld(true); return sc;
+}
+const tile = (o, w, h, label) => { const e = document.createElement('div'); e.style.position = 'relative'; const im = new Image(w, h); im.src = r.domElement.toDataURL('image/jpeg', 0.95); im.style.display = 'block'; e.append(im); const t = document.createElement('div'); t.textContent = label; t.style.cssText = 'position:absolute;left:14px;top:10px'; e.append(t); o.append(e); };
+const grid = (cols, w) => { const o = document.getElementById('o'); o.innerHTML = ''; o.style.cssText = `display:grid;grid-template-columns:repeat(${cols},${w}px);gap:6px;width:max-content`; return o; };
+window.sheet = (keys, views, w, h, cols, S = 1) => {
+  const o = grid(cols, w), info = {}; r.setSize(w * S, h * S, false);
+  for (const k of keys) for (const v of views) {
+    const d = new THREE.Vector3(...V[v]).normalize(), sc = stage(k, d), cam = new THREE.PerspectiveCamera(30, w / h, 5, 40000), pts = [];
+    sc.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 7) pts.push(new THREE.Vector3().fromBufferAttribute(p, i)); } });
+    const box = new THREE.Box3().setFromPoints(pts), c = box.getCenter(new THREE.Vector3()); let D = 6000;
+    for (let i = 0; i < 6; i++) { cam.position.copy(c).addScaledVector(d, D); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const q = new THREE.Vector3(); for (const p of pts) { q.copy(p).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      const R = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), Up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), hh = D * Math.tan(15 * Math.PI / 180);
+      c.addScaledVector(R, (x0 + x1) / 2 * hh * w / h).addScaledVector(Up, (y0 + y1) / 2 * hh); D *= Math.max(x1 - x0, y1 - y0) / 2 / 0.9; }
+    cam.position.copy(c).addScaledVector(d, D); cam.lookAt(c); createInkStyle(sc, r).set(true); r.render(sc, cam);
+    info[k] = { calls: r.info.render.calls, tris: r.info.render.triangles, size: box.getSize(new THREE.Vector3()).toArray().map(Math.round) }; tile(o, w, h, N[k]);
+  }
+  return info;
+};
+// a fighter on its way in, for scale. shots = [[key, eye, look at, fighter], ...]
+window.near = (shots, w, h, cols, S = 1) => {
+  const o = grid(cols, w); r.setSize(w * S, h * S, false);
+  for (const [k, eye, to, ship, label] of shots) {
+    const e = new THREE.Vector3(...eye), t = new THREE.Vector3(...to), sc = stage(k, e.clone().sub(t).normalize()), cam = new THREE.PerspectiveCamera(62, w / h, 1, 40000); cam.position.copy(e); cam.lookAt(t);
+    if (ship) { const f = buildSawtooth(0x35e0ff).root; f.position.set(...ship); f.lookAt(ship[0] * 2 - to[0], ship[1] * 2 - to[1], ship[2] * 2 - to[2]); sc.add(f); }
+    sc.updateMatrixWorld(true); createInkStyle(sc, r).set(true); r.render(sc, cam); tile(o, w, h, label || N[k]);
+  }
+};
+// How well do the boxes you can hit (solidify.js) fit what you see? Rays from all round, first at the mesh, then at the boxes.
+window.fit = (k, N = 900) => {
+  const t0 = performance.now(), m = made(k), ms = Math.round(performance.now() - t0), shape = hulkShape({ parts: m.parts }, 1), I = new THREE.Quaternion();
+  const solid = boxSolid([{ center: new THREE.Vector3(), quat: I, invQuat: I, parts: shape.parts, boundR: shape.boundR }], 1e7);
+  const paint = m.root.children[0]; m.root.updateMatrixWorld(true); const ray = new THREE.Raycaster(), a = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(); let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const off = [], ghost = []; let hits = 0, missed = 0, phantom = 0;
+  for (let i = 0; i < N; i++) {
+    const u = rnd() * 2 - 1, f = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u); a.set(r * Math.cos(f), u, r * Math.sin(f)).multiplyScalar(2600); c.set((rnd() - 0.5) * 700, (rnd() - 0.4) * 450, (rnd() - 0.5) * 2200); d.subVectors(c, a).normalize(); c.copy(a).addScaledVector(d, 5200);
+    ray.set(a, d); const q = ray.intersectObject(paint, false)[0], g = q ? q.distance : -1, w = solid.segmentHit(a, c, null) * 5200;
+    if (g >= 0) { hits++; if (w < 0) missed++; else { off.push(w - g); if (Math.abs(w - g) > 60) ghost.push([Math.round(w - g), ...a.clone().addScaledVector(d, Math.min(w, g)).toArray().map(Math.round)].join()); } } else if (w >= 0) { phantom++; ghost.push(['phantom', ...a.clone().addScaledVector(d, w).toArray().map(Math.round)].join()); }
+  }
+  const S = off.map(Math.abs).sort((x, y) => x - y), at = (p) => Math.round(S[Math.floor(S.length * p)]);
+  return { ms, boxes: m.parts.length, hits, missed, phantom, offBy: { half: at(0.5), p80: at(0.8), p95: at(0.95) }, where: ghost.slice(0, 14), bays: m.bays.map((b) => [b.x, b.y, b.z].join()) };
+};
+window.ready = true;
+</script>
