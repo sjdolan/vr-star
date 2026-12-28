@@ -64,6 +64,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
 
   const size = (inVR) => placeOutside(panel, { H, W, camera, inVR });
   const S = createComicMenu(g, W, H), { rrect, text } = S;   // (the comic look: ui/comicMenu.js)
+  const plainSpeed = CONFIG.flight.maxSpeed;   // (as built: Rhythm mode and your class change it while you fly)
   const inR = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const button = (r, label, color, on) => S.button(r, label, { on, tint: color });
 
@@ -497,10 +498,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       ['Hull', d.maxHull * m(C.defenses, 'maxHull'), '', 0],
       ['Shield recharge', CONFIG.defenses.rechargeRate * d.rateMul, ' /s', 1],
       ['Recharge starts after', CONFIG.defenses.rechargeDelay * d.delayMul, ' s', 1],
+      ['Top speed', CONFIG.flight.maxSpeed * (CONFIG.rhythm.overrides['flight.maxSpeed'] / plainSpeed) * m(C.flight, 'maxSpeed'), ' m/s', 0],
       ['Turn rate (pitch)', CONFIG.flight.maxPitchRate * m(C.flight, 'maxPitchRate'), ' deg/s', 0],
       ['Afterburner boost', CONFIG.flight.boostMultiplier * m(C.flight, 'boostMultiplier'), 'x', 2],
       ['Thruster power', CONFIG.thrusters.accel * ctx.flight.state.thrusterMul.accel * m(C.thrusters, 'accel'), '', 1],
-      ['On-beat shot damage', CONFIG.weapons.damage * CONFIG.rhythm.damageMult * m(C.weapons, 'damage'), '', 1],
+      ['On-beat shot damage', CONFIG.weapons.damage * CONFIG.rhythm.damageMult * ctx.player.guns.damage * m(C.weapons, 'damage'), '', 1],
       ['Cannon auto-aim cone', CONFIG.weapons.gimbal.coneDeg, ' deg', 0],
       ['Beat window (+/-)', CONFIG.rhythm.window * 1000, ' ms', 0],
       ['PERFECT window (+/-)', CONFIG.rhythm.perfect * 1000, ' ms', 0],
@@ -528,7 +530,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     S.panel(40, 150, 600, 680, '#35e0ff');
     text('base  \u2192  now', 70 + S.title('STATS', 70, 182, 34, '#35e0ff') + 18, 183, 19, '#bcd6ea', 'left', 'normal');
     const fmt = (v, dp) => (dp ? v.toFixed(dp) : String(Math.round(v)));
-    const found = run.relics(), gap = found.length ? 34 : 44;   // (relics: a list under the stats)
+    const found = run.relics(), gap = found.length ? 32 : 42;   // (relics: a list under the stats)
     if (found.length) S.title('RELICS', 70, 690, 28, '#ffffff');
     found.forEach((id, i) => text(`${RELICS[id].name}: ${RELICS[id].blurb}`, 70, 718 + i * 19, 15, '#cfe8ff', 'left', 'normal', 550));
     shipStats().forEach((s, i) => {
@@ -545,13 +547,15 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const known = ITEM_IDS.filter((id) => items[id] || run.career.has('item:' + id)), fitted = known.filter((id) => items[id]).length;
     const thin = 24, tall = Math.min(41, (612 - thin * (known.length - fitted)) / Math.max(1, fitted));
     let top = 208;
+    const k2 = Math.min(1, tall / 36);   // (nearly everything fitted: smaller letters, so the lines do not run into each other)
     known.forEach((id) => {
       const l = items[id] || 0, it = ITEMS[id], y = top + (l ? 14 : 18);
       top += l ? tall : thin;
       g.globalAlpha = l ? 1 : 0.45;
-      text(it.name, 690, y - 6, 18, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
-      for (let k = 0; k < maxLevel(id); k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * 52, y - 15, 46, 16, 7); g.fill(); }
-      if (l) text(`${levelName(l)}: ${it.blurb(l)}`, 690, y + 13, 15, '#cfe8ff', 'left', 'normal');
+      text(it.name, 690, y - 6, l ? Math.round(18 * k2) : 18, l ? CAT_COL[it.cat] : '#8aa8b8', 'left');
+      const n = maxLevel(id), wide = n > 2 ? 104 / n : 52;
+      for (let k = 0; k < n; k++) { g.fillStyle = k < l ? CAT_COL[it.cat] : 'rgba(159,220,255,0.2)'; rrect(1130 + k * wide, y - 15, wide - 6, 16, 7); g.fill(); }
+      if (l) text(`${levelName(l)}: ${it.blurb(l)}`, 690, y - 6 + 19 * k2 * k2, Math.round(15 * k2), '#cfe8ff', 'left', 'normal');
       g.globalAlpha = 1;
     });
     button(backBtn, 'BACK TO HANGAR', '#35e0ff', false, 30);

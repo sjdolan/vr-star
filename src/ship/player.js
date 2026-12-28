@@ -18,6 +18,7 @@ export function createPlayer(ship, ctx) {
     get speed() { return ctx.flight.state.speed; },
     radius: 5,
     defenses,
+    guns: { damage: 1 },   // your weapon upgrades (run/items.js): multiplies every bolt, shell and bomb of yours as it leaves the ship
     dead: false,
     spectator: false, // out of lives but the match goes on: you can fly, not shoot; nobody can hit or target you (dead stays true)
     untouchable: 0,   // seconds left of the Sidestep relic (run/relics.js)

@@ -17,7 +17,7 @@ export const levelName = (l) => `Mk ${roman[l] || l}`;
 
 const TR = CONFIG.rhythm.tricks;
 
-// fx(level, t): t.mul(obj, key, factor), t.add(obj, key, amount), t.cfg = CONFIG, t.def = the player's defenses, t.thr = the player's thruster multipliers
+// fx(level, t): t.mul(obj, key, factor), t.add(obj, key, amount), t.cfg = CONFIG, t.def = the player's defenses, t.thr = the player's thruster multipliers, t.guns = the player's weapon multiplier
 // An upgrade belongs to ONE ship. fx is for the ship you fly; CONFIG.defenses and CONFIG.thrusters are read by the AI ships too, so
 // never change those there. ai(level, u) is the same upgrade on a ship of yours that the AI flies: it changes that ship's own numbers
 // (NO_TUNE below; enemies/fighter.js f.tune). An upgrade without `ai` is about your timing or your credits: it only works while you fly the ship.
@@ -27,9 +27,11 @@ export const ITEMS = {
   armour: { name: 'ARMOUR PLATING', cat: 'HULL', price: 100, blurb: (l) => `+${25 * l}% max hull`, ai: (l, u) => { u.maxHull *= 1 + 0.25 * l; }, fx: (l, t) => t.mul(t.def, 'maxHull', 1 + 0.25 * l) },
   salvage: { name: 'HULL SALVAGE', cat: 'HULL', price: 85, blurb: (l) => `each kill repairs +${4 * l} more hull`, fx: (l, t) => t.add(t.cfg.duel.killRepair, 'hull', 4 * l) },
   nozzles: { name: 'VECTORED NOZZLES', cat: 'HANDLING', price: 95, blurb: (l) => `turn rates +${12 * l}%`, ai: (l, u) => { u.turn *= 1 + 0.12 * l; }, fx: (l, t) => { for (const k of ['maxPitchRate', 'maxYawRate', 'maxRollRate']) t.mul(t.cfg.flight, k, 1 + 0.12 * l); } },
+  engines: { name: 'UPTEMPO ENGINES', cat: 'HANDLING', price: 85, blurb: (l) => `top speed +${8 * l}%`, ai: (l, u) => { u.speed *= 1 + 0.08 * l; }, fx: (l, t) => t.mul(t.cfg.flight, 'maxSpeed', 1 + 0.08 * l) },
   afterburner: { name: 'AFTERBURNER', cat: 'HANDLING', price: 75, blurb: (l) => `boost +${20 * l}% stronger`, ai: (l, u) => { u.boost *= 1 + 0.2 * l; }, fx: (l, t) => t.mul(t.cfg.flight, 'boostMultiplier', 1 + 0.2 * l) },
   rcs: { name: 'THRUSTER TUNING', cat: 'HANDLING', price: 70, blurb: (l) => `thrusters +${30 * l}% (and drift nudges)`, ai: (l, u) => { u.accel *= 1 + 0.3 * l; u.maxNudge *= 1 + 0.3 * l; }, fx: (l, t) => { t.mul(t.thr, 'accel', 1 + 0.3 * l); t.mul(t.thr, 'maxNudge', 1 + 0.3 * l); } },
   heavycells: { name: 'HEAVY CELLS', cat: 'WEAPONS', price: 110, blurb: (l) => `on-beat shots hit +${20 * l}% harder`, ai: (l, u) => { u.dmg *= 1 + 0.2 * l; }, fx: (l, t) => t.mul(t.cfg.rhythm, 'damageMult', 1 + 0.2 * l) },
+  poweramp: { name: 'POWER AMPLIFIER', cat: 'WEAPONS', price: 125, blurb: (l) => `every weapon hits +${15 * l}% harder: guns, turrets, bombs`, ai: (l, u) => { u.dmg *= 1 + 0.15 * l; u.shells *= 1 + 0.15 * l; }, fx: (l, t) => t.mul(t.guns, 'damage', 1 + 0.15 * l) },
   lens: { name: 'FOCUSING LENS', cat: 'WEAPONS', guns: true, price: 80, blurb: (l) => `cannon auto-aim cone +${3 * l} degrees`, ai: (l, u) => { u.gimbal += 3 * l; }, fx: (l, t) => t.add(t.cfg.weapons.gimbal, 'coneDeg', 3 * l) },
   metronome: { name: 'PRECISION METRONOME', cat: 'WEAPONS', price: 90, blurb: (l) => `more forgiving beat window (+${20 * l} ms, GOOD +${20 * l} ms, PERFECT +${10 * l} ms)`, fx: (l, t) => { t.add(t.cfg.rhythm, 'window', 0.02 * l); t.add(t.cfg.rhythm, 'good', 0.02 * l); t.add(t.cfg.rhythm, 'perfect', 0.01 * l); } },
   // These four change how you play (levels go into CONFIG.rhythm.tricks; the shots are in rhythm/rhythm.js, the shove in enemies/fighter.js)
@@ -59,8 +61,8 @@ export const upgradable = (levels) => ITEM_IDS.filter((id) => (levels[id] || 0) 
 // can this class use the upgrade at all? (`guns`: it needs forward cannons, and a destroyer has none)
 export const fits = (id, ship) => !(ITEMS[id].guns && (CONFIG.classes.list[ship] || {}).noGuns);
 export const cleanItems = (levels) => Object.fromEntries(Object.entries(levels || {}).filter(([id, l]) => ITEMS[id] && l > 0));
-// what a ship's upgrades do to it while the AI flies it: multipliers on its own numbers (gimbal: degrees added)
-export const NO_TUNE = Object.freeze({ maxShield: 1, maxHull: 1, delayMul: 1, rateMul: 1, turn: 1, boost: 1, accel: 1, maxNudge: 1, dmg: 1, gimbal: 0 });
+// what a ship's upgrades do to it while the AI flies it: multipliers on its own numbers (gimbal: degrees added; dmg = its bolts, shells = its bombs and flak)
+export const NO_TUNE = Object.freeze({ maxShield: 1, maxHull: 1, delayMul: 1, rateMul: 1, turn: 1, speed: 1, boost: 1, accel: 1, maxNudge: 1, dmg: 1, shells: 1, gimbal: 0 });
 export function aiTune(levels) {
   const u = { ...NO_TUNE };
   for (const [id, l] of Object.entries(levels || {})) if (ITEMS[id] && ITEMS[id].ai && l > 0) ITEMS[id].ai(l, u);
@@ -72,6 +74,7 @@ export function createItems(ctx) {
   const t = {
     cfg: CONFIG,
     get def() { return ctx.player.defenses; },
+    get guns() { return ctx.player.guns; },
     get thr() { return ctx.flight.state.thrusterMul; },
     mul(o, k, f) { saved.push([o, k, o[k]]); o[k] = o[k] * f; },
     add(o, k, v) { saved.push([o, k, o[k]]); o[k] = o[k] + v; },

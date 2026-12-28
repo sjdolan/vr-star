@@ -60,6 +60,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   }
   // owner: null = yours; else the AI ship that fired it (its team is spared, everyone else, you included, can be hit)
   function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity, shown = false) {
+    if (!owner && !shown) dmg *= ctx.player.guns.damage;
     if (api.onShell && !shown) api.onShell(kind, pos, dir, inherit, dmg, owner);
     const s = free[kind].pop() || make(kind), C = spec(kind);
     s.mesh.position.copy(pos); s.prev.copy(pos);
