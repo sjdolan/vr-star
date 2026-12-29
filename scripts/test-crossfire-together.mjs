@@ -25,7 +25,7 @@ await fly(); await wait(2500); let l = await look();
 ok(same(l, (x) => x.one === 5 && x.two === 5 && x.unseen && x.team === x.foe && !x.side), 'both neutral, on one team, between the same two fleets ' + JSON.stringify(l));
 await hit(A, 'team1'); await wait(700); await hit(B, 'team1'); await wait(1200); l = await look();
 ok(same(l, (x) => x.side === 2 && x.team === 'team2' && x.foe === 'team2' && !x.unseen), 'one hit each: both are with the Syndicate ' + JSON.stringify(l));
-await wait(5000); l = await look(); ok(same(l, (x) => x.one === 9 && x.two === 5), `four more come in against two players (three against one), on both machines: ${l[0].one} and ${l[1].one}`);
+await wait(5000); l = await look(); ok(same(l, (x) => x.one === 8 && x.two === 5), `three more come in against two players (two against one), on both machines: ${l[0].one} and ${l[1].one}`);
 await B.shot('crossfire-owner'); await A.shot('crossfire-wing');
 const m0 = await B.ev(() => window.__vrstar.run.data.money);
 await wipe('team1'); await wait(600); l = await look(); ok(same(l, (x) => x.out === 'win'), 'the Authority is gone: won on both ' + JSON.stringify(l.map((x) => x.out)));

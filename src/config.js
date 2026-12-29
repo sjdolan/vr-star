@@ -1514,7 +1514,7 @@ export const CONFIG = {
       // script.quiet = { seconds, from, msg }: nobody to fight at the start. The first enemies arrive after that long, as a wave of their own (Hold the Line's clock waits for them)
       // roles = what the AI does about the objective (run/objectives.js applyRoles, tuning CONFIG.ai.escort): escort side guards its ward, focus side goes for the other ward
       // --- CROSSFIRE (run/crossfire.js): the Authority and the Syndicate at war, and you alone in the middle. side 1 / 2 = which fleet; hold: r1 / r2 =
-      //   its reserve (one for every ship it loses), x1 / x2 = the extra fighters it calls in if you turn on it (three, and a fourth against two players: duo). The two fleets must stay equally strong:
+      //   its reserve (one for every ship it loses), x1 / x2 = the extra fighters it calls in if you turn on it (two, and a third against two players: duo). The two fleets must stay equally strong:
       //   one to one a SHUFFLE beats an ALLEGRO, so the Authority's pilots are a level better, and scaleBySector (their shields + hull) does the rest
       //   (AI only: each side wins about half; scripts/eval-crossfire.mjs).
       //   callAt = seconds until each leader calls you; hitsToJoin = hits on one side that make you join the other, sameShot = hits this close together count
@@ -1525,7 +1525,7 @@ export const CONFIG = {
                   foes: [['tamburo', 'ace', 1, { side: 1, level: 1, strike: true }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true }], ['allegro', 'hunter', null, { side: 1, level: 1, strike: true }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true }],
                          ['hihat', 'ace', 1, { side: 2 }], ['shuffle', 'ace', null, { side: 2 }], ['shuffle', 'ace', null, { side: 2 }], ['shuffle', 'hunter', null, { side: 2 }], ['scat', 'ace', null, { side: 2 }],
                          ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'r1' }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true, hold: 'r1' }], ['shuffle', 'ace', null, { side: 2, hold: 'r2' }], ['scat', 'ace', null, { side: 2, hold: 'r2' }],
-                         ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['shuffle', 'ace', null, { side: 2, hold: 'x2' }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['scat', 'ace', null, { side: 2, hold: 'x2' }], ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['shuffle', 'ace', null, { side: 2, hold: 'x2' }],
+                         ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['shuffle', 'ace', null, { side: 2, hold: 'x2' }], ['staccato', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1' }], ['scat', 'ace', null, { side: 2, hold: 'x2' }],
                          ['allegro', 'ace', null, { side: 1, level: 1, strike: true, hold: 'x1', duo: true }], ['shuffle', 'ace', null, { side: 2, hold: 'x2', duo: true }]],
                   script: { type: 'crossfire', sides: ['authority', 'syndicate'], callAt: [3, 10], hitsToJoin: 2, sameShot: 0.25, forget: 12, extraAfter: 2, mostOnYou: 2, roomForTwo: 2, behindAt: 0.8, behindPay: 1.4, pay: 260, basePay: 0.15, fullShare: [0.3, 0.45], aloneAgainst: 1 } },
       ambush:   { danger: 2, label: 'AMBUSH', blurb: 'a quiet patrol, until reinforcements jump in behind you', info: '2 SAWTOOTH + 2 more arriving (~25 s, or after the first kill)', bonus: 210, allies: [['talon', 'ace']],
