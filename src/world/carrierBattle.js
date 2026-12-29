@@ -153,7 +153,7 @@ export function createCarrierBattle(ctx, { scene }) {
   }
   const WHITE = new THREE.Color(0xffffff), SHIELD = new THREE.Color(0x66ccff), TEAM = CONFIG.lobby.teamColors.slice(0, 2).map((c) => new THREE.Color(c));
   function shieldsDown() {
-    api.phase = 3; parts.awake = true; say('PHASE 3: BREAK THEIR SHIELD DOMES', '#ff8a5a', 5);
+    api.phase = 3; parts.awake = true; say('PHASE 3: HIT THE DOMES', '#ff8a5a', 5);
     for (const s of api.sides) for (let k = 0; k < 4; k++) ctx.explosions.spawn(world(s.h, v, 0, 150, -600 + 400 * k), 5);
   }
   function drawShots(x01) {
@@ -176,13 +176,13 @@ export function createCarrierBattle(ctx, { scene }) {
     ctx.entities.emit('carrierPart', { part: x, ours: us });
     if (x.kind === 'dome') {
       s.hull = Math.max(0.01, s.hull - B.domes.hull); const left = s.domes.filter((d) => !d.dead).length;
-      if (left) say(us ? `WE LOST A SHIELD DOME: ${left} LEFT` : `DOME DESTROYED: ${left} LEFT`, good, 3);
-      else { parts.openUp(s); ctx.entities.emit('reactorOpen', { ours: us }); say(us ? 'OUR REACTOR IS OPEN: DEFEND IT!' : 'PHASE 4: FLY IN, HIT THE REACTOR', us ? '#ff6a5a' : '#ffd34a', 5); }
+      if (left) say(us ? `WE LOST A DOME: ${left} LEFT` : `DOME DESTROYED: ${left} LEFT`, good, 3);
+      else { parts.openUp(s); ctx.entities.emit('reactorOpen', { ours: us }); say(us ? 'DEFEND OUR REACTOR!' : 'PHASE 4: THE REACTOR', us ? '#ff6a5a' : '#ffd34a', 5); }
     } else if (x.kind === 'bay') { s.stock = Math.min(s.stock, cap(s)); say(us ? 'WE LOST A LAUNCH BAY' : 'LAUNCH BAY DESTROYED', good, 3); }
     else if (x.kind === 'reactor') {
       parts.blow(s); for (let i = 0; i < 4; i++) ctx.explosions.spawn(v.copy(x.position).add(w.set((Math.random() - 0.5) * 80, -Math.random() * 60, (Math.random() - 0.5) * 80)).clone(), 6);
       sinking = [s]; escape = { t: 0, s, in: !us && inTunnel(s) }; shots.length = 0; ctx.entities.emit('reactorBlown', { ours: us });
-      say(us ? 'OUR REACTOR IS GONE' : escape.in ? 'REACTOR DESTROYED! GET OUT!' : 'REACTOR DESTROYED!', good, 5);
+      say(us ? 'OUR REACTOR IS GONE' : escape.in ? 'GET OUT OF THERE!' : 'REACTOR DESTROYED!', good, 5);
     }
   }
   function inTunnel(s) { const P = ctx.player; if (P.dead || P.adrift) return false; v.copy(ctx.ship.position).sub(s.h.center).applyQuaternion(s.h.invQuat); return v.z > s.h.tunnel[0] && v.z < s.h.tunnel[1] && Math.abs(v.x) < 130 && Math.abs(v.y) < 90; }
@@ -275,7 +275,7 @@ export function createCarrierBattle(ctx, { scene }) {
     if (step > 0 && step < 4) { beats += step; sinceSalvo += step; }   // (another song: the count starts somewhere else)
     lastBeat = b;
     const range = CONFIG.world.carriers.gunRange || 0;   // (how far along their way they are when the guns open fire)
-    if (api.phase === 1) { moved = range * Math.min(1, t / B.scrapSeconds); ctx.carriers.moveTo(moved); if (block !== before && t >= B.scrapSeconds) { api.phase = 2; beats = sinceSalvo = 0; say('PHASE 2: THE CARRIERS CLOSE IN', '#ff8a5a', 5); } return; }
+    if (api.phase === 1) { moved = range * Math.min(1, t / B.scrapSeconds); ctx.carriers.moveTo(moved); if (block !== before && t >= B.scrapSeconds) { api.phase = 2; beats = sinceSalvo = 0; say('PHASE 2: BIG GUNS', '#ff8a5a', 5); } return; }
     if (api.phase === 2 || moved < 1) { moved = Math.min(1, range + (1 - range) * beats / (B.salvos * N)); ctx.carriers.moveTo(moved); }
     const warn = N * (1 - x);
     if (warn <= G.warnBeats && sinceSalvo > N / 2 && !shots.length) { aim(); dodge(shots); }
