@@ -34,7 +34,7 @@ const stop = (p) => p.evaluate(() => { clearInterval(__auto); });
 if (!process.env.SHIPS) {
   const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.on('pageerror', (e) => errs.push(String(e.stack || e)));
   await p.addInitScript(() => { window.__seen = []; const look = () => { const c = window.__vrstar; if (c && c.eject && c.game) { const h = c.eject.handle; h.updateWorldMatrix(true, false); const at = c.ship.worldToLocal(h.getWorldPosition(new h.position.constructor())); window.__seen.push([c.loading.busy ? 'loading' : c.game.state, +at.y.toFixed(2), +at.z.toFixed(2)]); } requestAnimationFrame(look); }; requestAnimationFrame(look); });
-  await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.game && window.__vrstar.eject); await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; }); await p.waitForTimeout(500);
+  await p.goto('http://127.0.0.1:5199/?once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.game && window.__vrstar.eject); await p.evaluate(() => { const c = window.__vrstar; c.CONFIG.audio.enabled = false; }); await p.waitForFunction(() => window.__seen.length > 20);
   await p.evaluate(() => { const c = window.__vrstar; c.loadMission(c.CONFIG.tutorial.mission); }); await p.waitForFunction(() => window.__vrstar.game.state === 'playing' && window.__seen.at(-1)[0] === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(400);
   await p.evaluate(() => window.__vrstar.openMenu(null)); await p.waitForTimeout(400);
   const r = await p.evaluate(() => { const bad = window.__seen.filter((x) => Math.abs(x[1] - 0.35) > 0.2 || Math.abs(x[2] + 0.36) > 0.1); return { frames: window.__seen.length, states: [...new Set(window.__seen.map((x) => x[0]))].join(), bad: bad.length, first: bad[0] }; });
@@ -114,13 +114,31 @@ await Promise.all((process.env.SHIPS ? process.env.SHIPS.split(',').map((x) => x
     const pts = [], inv = root.matrixWorld.clone(), x = new V(); root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert(); root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.name !== 'jets' && o.material.side !== 1) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) pts.push(x.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).clone()); } });
     const own = c.solids.blocked; c.solids.blocked = () => false; c.eject.go(); c.solids.blocked = own; if (!c.eject.leaving) return { cut: true };   // (whatever rock may happen to lie that way: not the point here)
     for (let i = 0; i < 300 && c.eject.phase !== 'out'; i++) { __step(1); if (c.eject.phase === 'drop') { me.push(c.ship.position.clone()); if (root.visible && root.position.lengthSq() > 0) { at.push(c.ship.localToWorld(root.position.clone())); if (at.length > 14) { root.updateMatrix(); for (const p of pts) near = Math.min(near, x.copy(p).applyMatrix4(root.matrix).length()); } } } }
-    const home = me[0], falls = at.map((x) => -x.clone().sub(home).dot(up0)), boom = booms.filter((x) => x[1] >= 2)[0], d = boom && boom[0].clone().sub(home);
+    const home = me[0], falls = at.map((x, i) => -x.clone().sub(me[Math.min(i, me.length - 1)]).dot(up0)), boom = booms.filter((x) => x[1] >= 2)[0], d = boom && boom[0].clone().sub(me[Math.min(at.length, me.length - 1)]);   // (seen from you, as you drift)
     c.explosions.spawn = spawn;
-    return { phase: c.eject.phase, seat: c.seats.current, drops: falls.every((x, i) => !i || x > falls[i - 1]), last: Math.round(falls.at(-1)), still: +home.distanceTo(me.at(-1)).toFixed(1), boom: d && Math.round(d.length()), low: d && Math.round(90 - d.angleTo(up0.clone().negate()) * 57.3), near: +near.toFixed(1), secs: +(me.length / 30).toFixed(1), back: root.visible === was[0] && root.position.length() === was[1], air: c.eject.air };
+    return { phase: c.eject.phase, seat: c.seats.current, drops: falls.every((x, i) => !i || x > falls[i - 1]), last: Math.round(falls.at(-1)), moved: +home.distanceTo(me.at(-1)).toFixed(1), boom: d && Math.round(d.length()), low: d && Math.round(90 - d.angleTo(up0.clone().negate()) * 57.3), near: +near.toFixed(1), secs: +(me.length / 30).toFixed(1), back: root.visible === was[0] && root.position.length() === was[1], air: c.eject.air };
   }, seat);
-  ok(r.phase === 'out' && r.seat === 'pilot' && r.drops && r.still < 6 && r.boom > 60 && r.low > 10 && r.low < 32 && r.near > 0.9 && r.back && r.secs < 7, `a ${kind}${seat ? `'s ${seat} turret` : ''}: it drops away and blows up ${r.boom} m ahead, ${r.low} degrees below your nose, never touching you (${r.near} m)`, JSON.stringify(r)); await p.close();
+  ok(r.phase === 'out' && r.seat === 'pilot' && r.drops && r.moved > 3 && r.moved < 110 && r.boom > 60 && r.low > 10 && r.low < 34 && r.near > 0.9 && r.back && r.secs < 7, `a ${kind}${seat ? `'s ${seat} turret` : ''}: it drops away and blows up ${r.boom} m ahead, ${r.low} degrees below your nose, never touching you (${r.near} m)`, JSON.stringify(r)); await p.close();
 }));
 if (process.env.SHIPS) { console.log(errs.slice(0, 6).join('\n')); await b.close(); process.exit(fails ? 1 : 0); }
+// ---------------- you drift on slowly, the way your ship was going ----------------
+{
+  const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
+  await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(1500); await stop(p);
+  const r = await p.evaluate(() => {
+    const c = __vrstar, P = c.player, V = c.ship.position.constructor, own = [c.solids.blocked, c.solids.contact]; __calm(); P.protect = 0; __step(5);
+    const v0 = c.flight.state.velocity; v0.set(0, 0, -250).applyQuaternion(c.ship.quaternion); const dir = v0.clone().normalize(), up = new V(0, 1, 0).applyQuaternion(c.ship.quaternion);
+    c.solids.blocked = () => false; c.solids.contact = () => false; c.eject.go(); const at = []; let was = null;
+    const speed = () => { const a = c.ship.position.clone(); __step(1); return c.ship.position.clone().sub(a).multiplyScalar(1 / 0.033); };
+    __until(() => c.eject.phase === 'drop', 2); const first = speed(); __until(() => c.eject.phase === 'out', 9); const from = c.ship.position.clone(); __step(150); const late = speed(); __step(600); const last = speed();
+    // a wall right ahead: along it, not into it
+    const wall = c.ship.position.clone().addScaledVector(dir, 40); c.solids.contact = (q, rad, o) => { const d = wall.clone().sub(q).dot(dir); if (d > rad) return false; o.normal.copy(dir).negate(); o.depth = rad - d; return true; };
+    __step(1); __step(600); const gap = wall.clone().sub(c.ship.position).dot(dir), after = speed(); [c.solids.blocked, c.solids.contact] = own;
+    return { leaving: c.eject.phase, first: +first.length().toFixed(1), late: +late.length().toFixed(1), last: +last.length().toFixed(1), ahead: +(last.dot(dir)).toFixed(1), up: +last.dot(up).toFixed(1), gap: +gap.toFixed(1), after: +after.length().toFixed(1), into: +after.dot(dir).toFixed(2) };
+  });
+  ok(r.first > 25 && r.first < 55 && r.late < 13 && r.last > 5 && r.last < 12 && r.ahead > 3 && r.up > 0.6, `you drift on at ${r.first} m/s, soon ${r.last} m/s, the way you were going`, JSON.stringify(r));
+  ok(r.gap > 5 && r.into < 0.1 && r.after < 9, 'and along a rock, not into it', ''); await p.close();
+}
 {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot('kestrel', 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(1500); await stop(p);

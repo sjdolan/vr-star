@@ -432,7 +432,7 @@ export const CONFIG = {
     warnHull: 0.3,            // the handle glows below this much hull
     oxygen: 90, lowAir: 20,   // seconds of air; it turns red and ticks below lowAir
     // Out: a short flash as the charge under your seat goes off, then your ship sinks away below you, boosts ahead and blows up in front of you.
-    flashSeconds: 0.09, clearSeconds: 0.55, flashColor: 0xffb060, flashAlpha: 0.96,   // (the flash hides the stop: no slowing down to feel in VR)
+    flashSeconds: 0.09, clearSeconds: 0.55, flashColor: 0xffb060, flashAlpha: 0.96,   // (the flash hides how much slower you are all at once)
     drop: {
       kick: 5, accel: 3,        // how fast (m/s) the ship leaves, and how hard its jets push it down (m/s2)
       boostAfter: 0.7, boost: 28,   // then its engines light: after this long (s), and how hard they push it ahead (m/s2)
@@ -443,7 +443,11 @@ export const CONFIG = {
     },
     darkSeconds: 0.25, lightSeconds: 0.9,   // out of the cockpit through a short moment of black (no rush of speed: VR comfort)
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
-    driftSpeed: 0.8,          // and how fast (m/s) you drift on
+    drift: {                  // you never hang quite still: you keep a little of your ship's motion, plus the push of the seat
+      keep: 0.04, keepMin: 5, keepMax: 10,   // you drift on with this share of the ship's speed, but between these (m/s): slow, so that others can find you...
+      start: 0.15, startMax: 40, ease: 1.6,   // ...and begin with this much more of it (m/s at most), which fades within a few times this long (s)
+      push: 1,                // away from your ship, out of the seat's rockets (m/s)
+    },
     lookRate: 75, snapDeg: 30,   // turning the seat: degrees a second on a PC, steps in VR
     rescueDamage: 0.5,        // the ship that fetches you takes this much of every hit on its way; its shields are full again when you take over
     pickupRange: 90, bigRange: 6,   // the ship that fetches you has to come this close (m; a big, slow-turning one: + bigRange x its radius)...
