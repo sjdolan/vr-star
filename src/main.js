@@ -40,6 +40,7 @@ import { createExplosions } from './effects/explosions.js';
 import { createComicHits } from './effects/comicHits.js';
 import { createSparks } from './effects/sparks.js';
 import { createBeams } from './effects/beams.js';
+import { createDropBeam } from './effects/dropBeam.js';
 import { createComfort } from './effects/comfort.js';
 import { createInkStyle } from './effects/inkStyle.js';
 import { createAudio } from './audio.js';
@@ -201,6 +202,7 @@ entities.add(ctx.rhythm);
 ctx.warmMeshes = [];                            // meshes to pre-compile at start-up
 const lasers = createLasers(ctx, ship);
 entities.add(lasers);
+ctx.dropBeam = createDropBeam(scene, ship); entities.add(ctx.dropBeam);   // THE DROP, a relic
 entities.add(createDrones(scene, ctx));
 ctx.backingDrones = createBackingDrones(ship, ctx, lasers, audio); entities.add(ctx.backingDrones);   // the Backing Vocals upgrade
 entities.add(createPlayer(ship, ctx));          // makes ctx.player (shields + hull)
@@ -235,8 +237,8 @@ ctx.targeting = targeting;
 entities.add(targeting);
 entities.on('fire', (e) => {
   if (e && e.heavy) { // rhythm mode's heavy shot
-    audio.heavyLaser(e.grade);
-    const B = CONFIG.rhythm.shotBuzz, b = e.perfect ? B.perfect : B[e.grade] || B.good;
+    if (e.drop) audio.drop(); else { audio.heavyLaser(e.grade); if (e.bolts > 2) audio.chord(e.bolts); }
+    const B = CONFIG.rhythm.shotBuzz, b = e.drop ? B.drop : e.perfect ? B.perfect : B[e.grade] || B.good;
     xrInput.pulse('right', ...b.quest);
     desktopInput.rumble(...b.pad);
     return;
@@ -252,7 +254,7 @@ entities.on('targetSelected', () => {
 });
 entities.on('hit', (e) => {
   const T = CONFIG.rhythm.tricks;   // CROWD SURFING: a PERFECT hit refills some boost
-  if (T.surf && e.perfect) flight.state.boostCharge = Math.min(1, flight.state.boostCharge + T.surfBoost[T.surf - 1]);
+  if (T.surf && e.perfect && !e.chord) flight.state.boostCharge = Math.min(1, flight.state.boostCharge + T.surfBoost[T.surf - 1]);
   reticle.hitFlash();
   audio.hit();
   xrInput.pulse('right', 0.5, 40);

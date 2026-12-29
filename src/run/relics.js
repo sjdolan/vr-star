@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // relics.js - RELICS: rare finds that change a rule of the game. One of each per run; they belong to YOU, whichever ship you fly.
 //
-//   RELICS[id] = { name, blurb, fx(t)? }      fx: numbers laid on top of the upgrades (run/items.js apply)
+//   RELICS[id] = { name, blurb, fx(t)?, guns? }   fx: numbers laid on top of the upgrades (run/items.js apply); guns: it needs forward cannons (not offered while you fly a destroyer)
 //   Saved in the run: data.relics = { id: true } (the trader's TELEPORTER is kept there too, but it is not one of these)
 //   run.hasRelic(id)       run.relics() -> ids you have
 //   run.rollRelic(rnd)     a random one you do not have (rnd() -> 0..1), WITHOUT giving it. Null = you have them all
@@ -20,6 +20,8 @@ export const RELICS = {
   slipstream: { name: 'SLIPSTREAM', blurb: 'flying fast and close past a rock or a wreck refills your boost' },
   laststand: { name: 'LAST STAND', blurb: 'the first of your ships shot down in each mission limps home instead of being lost (not the one you fly)' },
   overdrive: { name: 'OVERDRIVE', blurb: `missions pay ${pct(N.overdrive.pay - 1)}% more credits, but no free hull repair after a win` },
+  powerchord: { name: 'POWER CHORD', guns: true, blurb: `every ${N.chord.every} PERFECTs add a bolt to your cannons, up to ${N.chord.max}; a miss drops you back to two`, fx: (t) => t.add(t.cfg.rhythm.tricks, 'chord', 1) },
+  thedrop: { name: 'THE DROP', guns: true, blurb: 'fire, keep the trigger held to charge, let go on beat 1: a huge beam goes through every ship in its path', fx: (t) => t.add(t.cfg.rhythm.tricks, 'drop', 1) },
   syncopation: { name: 'SYNCOPATION', blurb: `fire on the half beats too, but you must be ${pct(1 - N.syncopation.window)}% closer to the beat`,
     fx: (t) => { t.add(t.cfg.rhythm.tricks, 'sync', 1); for (const k of ['perfect', 'good', 'window']) t.mul(t.cfg.rhythm, k, N.syncopation.window); } },
 };
@@ -30,7 +32,8 @@ export function addRelics(run) {
   const own = () => (run.data && run.data.relics) || {};
   run.hasRelic = (id) => !!own()[id];
   run.relics = () => RELIC_IDS.filter((id) => own()[id]);
-  const free = () => RELIC_IDS.filter((id) => !own()[id] && !(id === 'overdrive' && run.rules.noRepair));   // (a loud run has no free repair to give up)
+  const noGuns = () => !!(CONFIG.classes.list[run.data && run.data.ship] || {}).noGuns;
+  const free = () => RELIC_IDS.filter((id) => !own()[id] && !(RELICS[id].guns && noGuns()) && !(id === 'overdrive' && run.rules.noRepair));   // (a loud run has no free repair to give up)
   run.relicsLeft = () => free().length;
   run.rollRelics = (rnd, n) => { const l = free(), out = []; while (l.length && out.length < n) out.push(l.splice(Math.floor(rnd() * l.length), 1)[0]); return out; };
   run.rollRelic = (rnd = Math.random) => run.rollRelics(rnd, 1)[0] || null;

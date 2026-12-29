@@ -532,7 +532,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const fmt = (v, dp) => (dp ? v.toFixed(dp) : String(Math.round(v)));
     const found = run.relics(), gap = found.length ? 32 : 42;   // (relics: a list under the stats)
     if (found.length) S.title('RELICS', 70, 690, 28, '#ffffff');
-    found.forEach((id, i) => text(`${RELICS[id].name}: ${RELICS[id].blurb}`, 70, 718 + i * 19, 15, '#cfe8ff', 'left', 'normal', 550));
+    const line = Math.min(19, 116 / found.length);   // (many of them: smaller lines)
+    found.forEach((id, i) => text(`${RELICS[id].name}: ${RELICS[id].blurb}`, 70, 716 + i * line, line < 17 ? 13 : 15, '#cfe8ff', 'left', 'normal', 550));
     shipStats().forEach((s, i) => {
       const y = 232 + i * gap, up = Math.abs(s.now - s.base) > 1e-6, better = s.label === 'Recharge starts after' ? s.now < s.base : s.now > s.base;
       text(s.label, 70, y, 22, '#d6ecfa', 'left', 'normal');

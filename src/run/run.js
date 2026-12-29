@@ -156,15 +156,16 @@ export function createRun(ctx) {
   };   // credits from a mission script (run/objectives.js: rings, ore)
   ctx.entities.on('hit', (e) => {
     if (!run.inMission || !mission || (e.target && e.target.ore)) return;
+    if (e.chord) return;   // (an added bolt of the Power Chord: more damage, not more credits)
     mission.hits++;
     if (e.perfect) mission.perfect++;
     if (e.perfect || e.grade === 'fair' || e.heavy) mission.onBeat++;
     if (e.target && e.target.noPay) return;   // (a fighter the boss launched again: run/objectives.js bossLaunches)
-    pay(hitPay(e) * share());
+    pay(hitPay(e) * (e.pays || 1) * share());   // (pays: THE DROP stands for several shots)
   });
   const hitPay = (e) => (e.perfect ? R.money.perfect : e.grade === 'fair' ? R.money.fair : e.heavy ? R.money.onBeat : R.money.hit);
   const share = () => (mission.two ? CONFIG.net.campaign.pay : 1);   // (two players: both earn, half as much each)
-  run.mateHit = (e, items) => { if (run.inMission && mission && mission.two) pay(hitPay(e) * share(), items); };
+  run.mateHit = (e, items) => { if (run.inMission && mission && mission.two) pay(hitPay(e) * (e.pays || 1) * share(), items); };
   // your timing, for the XP: every trigger press counts (a miss while jammed too)
   ctx.entities.on('rhythmShot', (e) => { if (run.inMission && mission) mission.shots[e.grade]++; });
   for (const miss of ['rhythmMiss', 'rhythmJammed']) ctx.entities.on(miss, () => { if (run.inMission && mission) mission.misses++; });

@@ -47,6 +47,7 @@ export function createAudio() {
   // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
   // all through a low-pass filter. update() raises pitch, brightness and volume with speed.
   let engine = null, engineT = -1, engineKey = '';
+  let hum = null;   // THE DROP charging: { g, os, ac }
   function buildEngine() {
     const out = ac.createGain(); out.gain.value = 0;
     const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = 2;
@@ -186,6 +187,39 @@ export function createAudio() {
         og.gain.setValueAtTime(0.0001, s); og.gain.exponentialRampToValueAtTime(vol, s + 0.01); og.gain.exponentialRampToValueAtTime(0.001, s + len);
         o.connect(og).connect(master); o.start(s); o.stop(s + len + 0.02);
       }
+    },
+    // POWER CHORD (a relic): a distorted guitar chord on top of the shot, one more string for every bolt over two.
+    chord(bolts = 3) {
+      if (!ready()) return;
+      const t = ac.currentTime, sh = ac.createWaveShaper(), f = ac.createBiquadFilter(), g = ac.createGain(), pre = ac.createGain();
+      const curve = new Float32Array(257); for (let i = 0; i < 257; i++) curve[i] = Math.tanh((i / 128 - 1) * 4); sh.curve = curve;
+      f.type = 'lowpass'; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(700, t + 0.5);
+      pre.gain.value = 0.3; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 + 0.05 * bolts, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3 + 0.07 * bolts);
+      pre.connect(sh).connect(f).connect(g).connect(master);
+      for (const hz of [110, 164.8, 220, 329.6, 440].slice(0, bolts - 1)) for (const d of [0.997, 1.003]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz * d; o.connect(pre); o.start(t); o.stop(t + 0.75); }
+    },
+    // THE DROP (a relic) goes off: a sub-bass slide, a wide saw chord and a blast of noise.
+    drop() {
+      if (!ready()) return;
+      const t = ac.currentTime, tone = (type, f0, f1, vol, len, to) => {
+        const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(to); o.start(t); o.stop(t + len + 0.02);
+      };
+      tone('sine', 190, 32, 1, 1.3, master); tone('triangle', 95, 28, 0.5, 1.1, master);
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.9); f.connect(master);
+      for (const hz of [109.4, 110.7, 164.8, 219.2, 221, 329.6]) tone('sawtooth', hz, hz * 0.98, 0.13, 0.95, f);
+      const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = noise; n.loop = true;
+      g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.7); n.connect(g).connect(f); n.start(t); n.stop(t + 0.72);
+    },
+    // ...and the sound of it charging: a hum that climbs for `secs` and then holds, until charge(0).
+    charge(secs) {
+      if (hum) { const h = hum, t = h.ac.currentTime; hum = null; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0, t, 0.02); for (const o of h.os) o.stop(t + 0.15); }
+      if (!secs || !ready()) return;
+      const t = ac.currentTime, f = ac.createBiquadFilter(), g = ac.createGain(), up = Math.max(0.05, secs), os = [];
+      f.type = 'lowpass'; f.Q.value = 5; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(3400, t + up);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.17, t + up);
+      for (const [type, k] of [['sawtooth', 1], ['sawtooth', 1.008], ['square', 0.5]]) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(110 * k, t); o.frequency.exponentialRampToValueAtTime(440 * k, t + up); o.connect(f); o.start(t); os.push(o); }
+      f.connect(g).connect(master); hum = { g, os, ac };
     },
     // SOUNDCHECK's three sounds (run/soundcheck.js), now or at an exact moment of the audio clock: 'fire' a sharp zap, 'boost' a deep whoosh, 'target' a bright two-note blip.
     // And its metronome: 'tick', a dry wooden click, and 'tock', a higher one for the first beat of the bar.
@@ -594,6 +628,8 @@ export function createAudio() {
   // name: [length (s), key(args), gain(args), unit args for the bake, cap [kind, max per 100 ms], quietest gain]
   const PRE = {
     heavyLaser: [0.6, (g = 'good') => 'heavy:' + g, () => 1, (g = 'good') => [g]],
+    chord: [0.8, (n = 3) => 'chord:' + n, () => 1, (n = 3) => [n]],
+    drop: [1.4, () => 'drop', () => 1, () => []],
     laser: [0.25, () => 'laser', () => 1, () => []],
     misfire: [0.2, () => 'misfire', () => 1, () => []],
     hit: [0.15, () => 'hit', () => 1, () => [], ['hit', 2]],
@@ -619,8 +655,8 @@ export function createAudio() {
   // Record every sound effect as soon as sound starts (the lobby), so in a match none of them is built live.
   // (Choir notes depend on the melody; those are recorded the first time each pitch plays.)
   function prebake() {
-    const calls = [['slam', 0], ['slam', 1], ['slam', 2], ['volley', 0], ['volley', 1], ['volley', 2], ['volley', 3], ['volley', 4], ['hail', true], ['hail', false], ['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
-    for (const name of Object.keys(PRE)) if (!['heavyLaser', 'drift', 'choirNote', 'slam', 'volley', 'hail'].includes(name)) calls.push([name]);
+    const calls = [['chord', 3], ['chord', 4], ['chord', 5], ['chord', 6], ['slam', 0], ['slam', 1], ['slam', 2], ['volley', 0], ['volley', 1], ['volley', 2], ['volley', 3], ['volley', 4], ['hail', true], ['hail', false], ['heavyLaser', 'perfect'], ['heavyLaser', 'good'], ['heavyLaser', 'fair'], ['drift', true], ['drift', false]];
+    for (const name of Object.keys(PRE)) if (!['chord', 'heavyLaser', 'drift', 'choirNote', 'slam', 'volley', 'hail'].includes(name)) calls.push([name]);
     for (const [name, ...args] of calls) {
       const [secs, keyOf, , unitArgs] = PRE[name], key = keyOf(...args);
       if (!bakes[key]) bake(key, secs, () => live[name](...unitArgs(...args)));

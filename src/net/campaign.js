@@ -59,7 +59,7 @@ export function createCampaign(ctx, { link, remote, puppet, begin }) {
         case 'pic': { const im = new Image(); im.onload = () => { api.seen = im; }; im.src = m.d; return true; }
         case 'at': api.at = m; return true;
         case 'point': if (game.state === 'run') { api.marker = { x: m.x, y: m.y }; markerAt = performance.now(); } return true;
-        case 'hp': ctx.run.mateHit({ perfect: m.g === 'perfect', grade: m.g, heavy: m.g !== 'plain' }, (ctx.duel.foe && ctx.duel.foe.slot.items) || {}); return true;
+        case 'hp': ctx.run.mateHit({ perfect: m.g === 'perfect', grade: m.g, heavy: m.g !== 'plain', pays: Math.min(CONFIG.run.relics.drop.pays, +m.n || 1) }, (ctx.duel.foe && ctx.duel.foe.slot.items) || {}); return true;
         default: return false;
       }
     },
