@@ -40,7 +40,7 @@ if (part('endings')) {
   const goes = async (name, kind, outcome, o, gate, then = null) => { await start('talon', kind, o); await playing(); await wait(300); if (then) await ev(then); await decide(outcome); const ph = await ev(() => (window.__vrstar.match.leaving ? 'gate' : window.__vrstar.match.phase)); ok((ph === 'gate') === gate, `${name}: ${ph}`); };
   await goes('a boss', 'boss', 'win', {}, true); await wait(2500); await shot('boss');
   await ev(() => window.__vrstar.openMenu(null)); ok(await ev(() => window.__vrstar.run.last.outcome === 'retreat' && !window.__vrstar.departure.on), 'quitting on the way to the gate: not won');
-  await goes('the last boss', 'boss', 'win', { sector: 3 }, false);
+  await goes('the last boss (the Oratorio comes first: test-oratorio.mjs)', 'boss', 'win', { sector: 3 }, true); ok(await ev(() => !window.__vrstar.departure.gate.visible), 'its gate is not open yet'); await ev(() => window.__vrstar.openMenu(null));
   await goes('failed', 'skirmish', 'fail', {}, false); ok(await until(() => window.__vrstar.game.state === 'run'), 'then the results'); await wait(300);
   await goes('beaten', 'skirmish', 'lose', {}, false); await until(() => window.__vrstar.game.state === 'run'); await wait(300); ok(!(await ev(() => window.__vrstar.hyper.on)), 'a run that is over does not travel on');
   await ev(() => window.__vrstar.openTitle()); await wait(300); ok(!(await ev(() => window.__vrstar.hyper.on)), 'no tunnel on the title screen');

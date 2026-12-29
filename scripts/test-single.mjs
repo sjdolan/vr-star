@@ -39,7 +39,7 @@ if (on('screen')) {
   s = await press('Enter'); ok(s.id === 'launch' && s.state === 'single', 'Enter once more jumps to LAUNCH');
   s = await press('ArrowUp'); ok(s.id === 'ship', 'up: the fleet');
   s = await press('ArrowUp'); ok(['sector', 'place', 'upgrades'].includes(s.id), 'up: sector / place / upgrades');
-  const reach = await ev(() => { const S = window.__vrstar.singleScreen; const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); }; const seen = new Set(); for (let n = 0; n < 12; n++) go('ArrowUp'); for (let r = 0; r < 12; r++) { for (let n = 0; n < 6; n++) go('ArrowLeft'); for (let n = 0; n < 7; n++) { seen.add(S.sel.id + S.sel.i); go('ArrowRight'); } go('ArrowDown'); } return [seen.size, S.items.length]; });
+  const reach = await ev(() => { const S = window.__vrstar.singleScreen; const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); }; const seen = new Set(); for (let n = 0; n < 14; n++) go('ArrowUp'); for (let r = 0; r < 14; r++) { for (let n = 0; n < 6; n++) go('ArrowLeft'); for (let n = 0; n < 7; n++) { seen.add(S.sel.id + S.sel.i); go('ArrowRight'); } go('ArrowDown'); } return [seen.size, S.items.length]; });
   ok(reach[0] === reach[1], 'every button can be reached with the arrows ' + reach);
   s = await click('kind', 9); ok(s.setup.kind === 'hardpoints', 'mouse: HARDPOINTS');
   s = await click('sector', 0); ok(s.setup.sector === 1, 'mouse: sector 2');
@@ -53,7 +53,7 @@ if (on('screen')) {
   ok(fly.map === 'orbit' && fly.team === 3 && fly.items.armour === 1, 'the place, the fleet and the upgrades fly ' + JSON.stringify(fly));
   s = await press('Escape'); s = await press('ArrowUp', 'ArrowUp', 'Enter'); ok(s.state === 'single' && s.last.outcome === 'quit' && s.id === 'launch', 'quitting comes back here ' + JSON.stringify([s.state, s.last]));
 }
-if (on('missions')) {
+if (on('missions')) {   // (the Oratorio alone wins by itself here: ?once has no gate)
   const kinds = await ev(async () => (await import('/src/run/single.js')).KINDS);
   for (const [i, kind] of kinds.entries()) {
     const sector = i % 4, how = ['win', 'lose', 'fail'][i % 3];
@@ -64,7 +64,7 @@ if (on('missions')) {
       for (let n = 0; n < 1500 && c.game.state === 'playing'; n++) window.__step(1);
       return { ...out, after: c.game.state, got: c.singleScreen.last && c.singleScreen.last.outcome, data: c.run.data, held: c.fighters.all.filter((f) => f.mount).length };
     }, [kind, sector, how]);
-    ok(r.state === 'playing' && r.after === 'single' && r.got === how && r.data === null, `${kind} in sector ${sector + 1}: ${JSON.stringify(r)}`);
+    ok(r.state === 'playing' && r.after === 'single' && r.got === (/^oratorio/.test(kind) ? 'win' : how) && r.data === null, `${kind} in sector ${sector + 1}: ${JSON.stringify(r)}`);
   }
 }
 if (on('screen') || on('missions')) {

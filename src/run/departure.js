@@ -6,6 +6,7 @@
 //   with a fade to black: a second player along, the last boss of the run, or no room for a gate.
 //   Until you are through the fight goes on. Enemies who are left fight on, the nearest few go for you, and you can be shot down and lose. Everybody dead? Then a few of them
 //   come back and cut you off (CONFIG.hyperspace.gate.chase; they pay nothing). Not in a mission that had no enemies.
+//   After the last boss of a campaign the Oratorio jumps in first (oratorio.js): `on` from the start, but the gate only opens once that says so.
 //   Your side leaves ONE AT A TIME: first whoever you were protecting, then the ships nearest to the gate. It turns that way and jumps from where it is, while the others go on fighting. The last one
 //   waits until you are close to the gate. Nobody leaves while you hang in your ejector seat. From a turret the autopilot takes the ship through.
 //   The HUD arrow, the radar mark and the panel come from objectives.js, which asks aim() and lines().
@@ -40,6 +41,7 @@ export function createDeparture(ctx, { scene, ship }) {
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false })); pool.userData.noInk = true;
   gate.add(frame, glow, pool);
 
+  let last = false, shut = false, tryT = 0;   // last = the Oratorio's gate (oratorio.js); shut = it has not opened yet
   let on = false, t = 0, radius = 1, boss = false, through = false, next = null, nextT = 0, gapT = 0, turnT = 0, chaseT = 0;
   const was = new THREE.Vector3(), now = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   const base = new THREE.Color(), white = new THREE.Color(0xffffff);
@@ -49,10 +51,13 @@ export function createDeparture(ctx, { scene, ship }) {
   function place(size) {
     const from = ship.position, free = (v, r) => !(ctx.solids && ctx.solids.blocked(v, r)), set = ctx.objective && ctx.objective.exit();
     if (set && highEnough(set) && free(set, size.radius * 1.4)) { gate.position.copy(set); gate.lookAt(from); return true; }   // (the mission has a place for it, with cover on the way)
-    for (const lane of [true, false]) for (const off of G.offAxis) for (const far of [1, 0.7, 1.3, 0.5]) for (let i = 0; i < (off ? 8 : 1); i++) {
+    // (to be scanned first: the gate opens well to the side of the carrier, or you would leave on your way to it)
+    const side = last && ctx.oratorio.hold ? [true, false] : [false];
+    for (const apart of side) for (const lane of [true, false]) for (const off of [...G.offAxis, ...(apart ? [90, 135] : [])]) for (const far of [1, 0.7, 1.3, 0.5]) for (let i = 0; i < (off ? 8 : 1); i++) {
       const a = i * Math.PI / 4;
       dir.set(Math.sin(off * DEG) * Math.cos(a), Math.sin(off * DEG) * Math.sin(a), -Math.cos(off * DEG)).applyQuaternion(ship.quaternion);
       p.copy(from).addScaledVector(dir, size.distance * far);
+      if (apart && !ctx.oratorio.apart(p)) continue;
       if (!highEnough(p) || !free(p, size.radius * 1.4)) continue;
       let clear = true;
       if (lane) for (let d = 60; clear && d < size.distance * far; d += 60) clear = free(q.copy(from).addScaledVector(dir, d), size.lane);
@@ -66,7 +71,8 @@ export function createDeparture(ctx, { scene, ship }) {
   const mine = (f) => f.active && !f.dead && !f.held && !f.mount && !f.remote && !f.rescue && !(f.jumping > 0) && f.team === ctx.player.team;
   function close() {
     if (!on) return;
-    on = false; gate.visible = false; next = null;
+    const E = ctx.seats.proxy.enemy; if (last && E.goto) { E.goto = null; E.gotoMul = 0; E.leaving = E.noRecall = false; }
+    on = last = shut = false; gate.visible = false; next = null;
     for (const f of [...ctx.fighters.all, ctx.seats.proxy.enemy]) if (f.goto === gate.position) { f.goto = null; f.gotoMul = 0; f.leaving = f.noRecall = false; }
   }
   ctx.entities.on('menuOpen', close);
@@ -107,15 +113,17 @@ export function createDeparture(ctx, { scene, ship }) {
       const run = ctx.run, m = run && run.inMission && run.mission;
       if (SKIP || !C.enabled || !m || m.two) return false;
       boss = m.node.kind === 'boss';
-      return !(boss && !run.data.trial && run.data.sectorIdx + 1 >= CONFIG.run.sectors.length);   // (the end of the road)
+      last = !!ctx.oratorio && ctx.oratorio.due();   // (the end of the campaign: the Oratorio first, then the gate)
+      return last || !(boss && !run.data.trial && run.data.sectorIdx + 1 >= CONFIG.run.sectors.length);
     },
     open() {
       const size = sizeOf();
+      if (last && !shut && !on) { on = shut = true; through = false; t = tryT = 0; afterYou = []; lookT = 0; chaseT = 0; radius = size.radius; ctx.oratorio.begin(); return true; }
       if (!place(size)) return false;
-      on = true; through = false; t = 0; next = null; nextT = G.wingAfter; gapT = 0; radius = size.radius; base.set(boss ? G.bossColor : G.color);
+      on = true; shut = false; through = false; t = 0; next = null; nextT = G.wingAfter; gapT = 0; radius = size.radius; base.set(boss ? G.bossColor : G.color);
       gate.scale.setScalar(0.01); gate.visible = true; gate.updateMatrixWorld(true);
       for (const f of ctx.fighters.all) if (f.active && f.team !== ctx.player.team) { f.goto = null; f.gotoMul = 0; }   // (whatever they were fetching: now they are after you)
-      chaseT = foes().length ? 0 : G.chase.after; afterYou = []; lookT = 0;
+      chaseT = last || foes().length ? 0 : G.chase.after; afterYou = []; lookT = 0;
       was.copy(ship.position);
       ctx.audio.gateOpen(); ctx.entities.emit('gateOpen', { boss });
       return true;
@@ -124,21 +132,25 @@ export function createDeparture(ctx, { scene, ship }) {
     update(dt) {
       if (!on) return true;
       if (through) return true;
-      t += dt; Object.assign(ctx.seats.proxy.enemy, { goto: gate.position, leaving: true });
+      t += dt;
+      if (shut) { hunt(dt); if (!ctx.oratorio.gateDue || (tryT -= dt) > 0) return false; tryT = 0.5; if (!api.open()) return false; }
+      const to = last ? ctx.oratorio.approach(gate.position) : gate.position; Object.assign(ctx.seats.proxy.enemy, { goto: to, leaving: to === gate.position });
       if (chaseT > 0 && (chaseT -= dt) <= 0 && ctx.objective) ctx.objective.chase(G.chase, gate.position);
       const k = Math.min(1, t / G.openSeconds), beat = ctx.objective ? ctx.objective.pulse() : 0;
       gate.scale.setScalar(radius * Math.max(0.01, k * k * (3 - 2 * k))); pool.rotation.z -= dt * 0.5;
       glowMat.color.copy(base).lerp(white, beat * 0.6);
       const d = ship.position.distanceTo(gate.position);
-      hunt(dt); sendNext(dt, d);
+      hunt(dt); if (!(last && ctx.oratorio.hold)) sendNext(dt, d);
       // through the ring, from either side: where did this step cross its plane?
       gate.updateMatrixWorld(true);
       p.copy(was); gate.worldToLocal(p); now.copy(ship.position); gate.worldToLocal(now); was.copy(ship.position);
-      if (k >= 1 && p.z * now.z <= 0 && p.z !== now.z) { p.lerp(now, p.z / (p.z - now.z)); if (Math.hypot(p.x, p.y) < 1.1) through = true; }
+      if (k >= 1 && p.z * now.z <= 0 && p.z !== now.z) { p.lerp(now, p.z / (p.z - now.z)); if (Math.hypot(p.x, p.y) < 1.1) { through = true; if (last) ctx.oratorio.out(); } }
       return through;
     },
     aim: () => ({ pos: gate.position, label: 'GATE', color: boss ? '#ffd34a' : '#b98cff' }),
+    aims: () => [...(last ? ctx.oratorio.aims() : []), ...(shut ? [] : [api.aim()])],   // for the arrows and the radar
     lines() {
+      if (last) return ctx.oratorio.lines(shut ? null : gate.position);
       const n = foes().length;
       return [boss ? 'BOSS DOWN' : 'OBJECTIVE DONE', ['FLY THROUGH THE GATE', `${Math.round(ship.position.distanceTo(gate.position) / 20) * 20} m`], ctx.seats.gunner ? `the autopilot takes you there${n ? `  |  ${n} hostile${n === 1 ? '' : 's'}` : ''}` : n ? `${n} hostile${n === 1 ? '' : 's'} left` : 'not over until you are through'];
     },

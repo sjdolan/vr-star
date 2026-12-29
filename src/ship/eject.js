@@ -421,7 +421,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   }
   // The end of the fight, for somebody without a ship. (A skirmish: your side won or lost, that is all.)
   function verdict(r) {
-    if (!r || !P.adrift || !inRun() || run().data.trial) return;
+    if (!r || r.core || !P.adrift || !inRun() || run().data.trial) return;
     const home = !!run().survivor();
     if (r.outcome === 'win') { if (!home) Object.assign(r, { outcome: 'lose', stranded: true }); }
     else if (home) Object.assign(r, { outcome: 'fail', rescued: true, names: r.names || 'The fight was lost' });

@@ -53,7 +53,7 @@ export function createObjectives(ctx, { scene, ship }) {
   const O = CONFIG.run.objectives;
   const api = { active: false, get state() { return cur; }, begin, end, update, finishBegin };   // finishBegin(): the slow rest of begin(), in steps (loading.js)
   // the objectives the arrows point at right now (the cockpit radar shows them too)
-  api.marks = () => (leaving() ? [ctx.departure.aim()] : missionOn() ? aims() : []);
+  api.marks = () => (leaving() ? ctx.departure.aims() : missionOn() ? aims() : []);
   const leaving = () => !!ctx.departure && ctx.departure.on;   // (the objective is done: a jump gate waits, departure.js)
   api.ward = () => { const w = missionWard(); return w && w.quaternion ? w : null; };   // the ship you are here to protect, if any
   ctx.objective = api;
@@ -277,7 +277,7 @@ export function createObjectives(ctx, { scene, ship }) {
     group = new THREE.Group(); scene.add(group);
     api.active = true;
     if (ctx.match) ctx.match.scripted = !['duel', 'strike'].includes(s.type);   // (a duel or a strike is a plain last-one-standing fight)
-    ({ duel: startDuel, strike: startStrike, boss: startBoss, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), trench: () => trench.start(cur, s), crossfire: () => crossfire.start(cur, s), sound: () => sound.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
+    ({ duel: startDuel, strike: startStrike, boss: startBoss, oratorio: startOratorio, waves: startWaves, run: startRun, rings: startRings, mine: startMine, escort: startEscort, raid: startRaid, salvage: startSalvage, rescue: startRescue, dive: () => dive.start(cur, s), assault: () => assault.start(cur, s), trench: () => trench.start(cur, s), crossfire: () => crossfire.start(cur, s), sound: () => sound.start(cur, s), tutorial: () => tutorial.start(cur) })[s.type](s);
   }
   function end() { customs = null; cleanup(false); }
   function dropSolids() { const i = ownSolids ? ctx.solids.providers.indexOf(ownSolids) : -1; if (i >= 0) ctx.solids.providers.splice(i, 1); ownSolids = null; }
@@ -319,6 +319,10 @@ export function createObjectives(ctx, { scene, ship }) {
   // The ships with role 'boss' must all go down to win (the rest then break off). Waves come in from the far side (from: 'boss', see arrivalSpot).
   // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
   const HELP_CALL = { collective: 'You did not think we would leave you alone with that thing?', syndicate: 'The Fat Cat sent us. Which one do we shoot?', authority: 'Authority patrol, on your wing. Hold your formation.' };
+  // The Oratorio alone (SINGLE MISSION): the boss before it counts as beaten. It is built while the mission loads, here and in the last boss fight.
+  function startOratorio() { later = ctx.oratorio.steps(); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); }
+  function updateOratorio() { drawPanel('THE CORE', ['', ''], ''); if (cur.t > 1.5) finish('win'); }
+  function* inTurn(...jobs) { for (const j of jobs) yield* j; }
   function startBoss(s) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
@@ -327,7 +331,8 @@ export function createObjectives(ctx, { scene, ship }) {
     cur.bench = ((cur.spec && cur.spec.bench) || []).length; cur.called = 0; cur.toCome = CONFIG.run.bossLaunch.total + cur.bench;
     const hailed = hail.begin(cur.bosses, bossFight);   // (they jump in after you, and talk first: bossFight() when they are done)
     const b = cur.bosses[0]; cur.side = (b ? ctx.ship.position.clone().sub(b.position) : new THREE.Vector3(0, 0, 1)).normalize();   // (from the boss to where you came from)
-    if (hailed) { later = hail.steps(); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); } else bossFight();
+    later = inTurn(...(hailed ? [hail.steps()] : []), ctx.oratorio.steps()); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin());
+    if (!hailed) bossFight();
   }
   function bossFight() {
     const s = cur.script; say(s.intro || 'DESTROY THE BOSS', '#ff4ad8', 4);
@@ -490,6 +495,7 @@ export function createObjectives(ctx, { scene, ship }) {
         else if (joins) arrivalSpot(h.slot.cls, h.slot.team === playerTeam(), pos, k, fs);
         else if (from === 'home') arrivalSpot(h.slot.cls, true, pos, k, fs, cur.arrive.dir);   // (crossfire: from its own side of the battle)
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
+        else if (from === 'deck') pos.copy(deck[i % deck.length].pos).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(20 + k * 8));
         else if (from === 'chase') pos.copy(chaseAt).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(80 + k * 40));
         else if (from === 'wreck' && cur.hulk) pos.copy(cur.hulk).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(80, 130)));
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
@@ -498,14 +504,14 @@ export function createObjectives(ctx, { scene, ship }) {
         if (clearSpot(pos, 60)) break;
       }
       if (!ctx.ships.includes(f)) ctx.ships.push(f);
-      f.deployAt(pos, cen);
+      f.deployAt(pos, from === 'deck' ? tmp2.copy(pos).add(deck[i % deck.length].dir) : cen);
       assignRole(f);
     });
     const turned = from === 'boss' ? fs.filter((f) => f.team === playerTeam()).length : 0;   // (defectors in the boss's wave)
     if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
     const foes = fs.filter((f) => f.team !== playerTeam());
     if (joins) cur.toCome -= foes.length;
-    if (foes.length && from !== 'home') ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
+    if (foes.length && from !== 'home' && from !== 'deck') ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)
     if (fs.length && ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('', '#ff5a4a');
   }
   // You are on your way to the jump gate and nobody is left (departure.js): up to n fighters cut you off, ones you shot down before or who never got to join in:
@@ -519,6 +525,19 @@ export function createObjectives(ctx, { scene, ship }) {
     chaseAt.copy(P).lerp(gate, along).add(chaseOff);
     releaseGroup('chase', 'chase', pick.length === 1 ? 'A HUNTER CUTS YOU OFF' : 'HUNTERS CUT YOU OFF', Infinity, pick);
     for (const f of pick) { f.noPay = f.noRecall = true; f.guard = null; f.focus = ctx.player; f.focusMul = CONFIG.ai.escort.orderFocusMul; }
+  };
+  // Fighters out of the Oratorio's bays (run/oratorio.js): up to n of the mission's own, ones you shot down a while ago or who never got to join in. spots = [{ pos, dir }]
+  let deck = [];
+  const downTime = new WeakMap(); ctx.entities.on('shipOut', ({ ship: s }) => downTime.set(s, ctx.elapsed));
+  api.sendOut = (spots, n) => {
+    const slotOf = (f) => (f.held ? f.held.slot : f.slot), ready = (f) => f.held || (f.active && f.out && !f.jumped && !f.mount && !f.aceId && f.slot && ctx.elapsed - (downTime.get(f) ?? -99) > CONFIG.run.oratorio.launch.rest);
+    const pick = ctx.fighters.all.filter((f) => { const s = ready(f) && slotOf(f); return !!s && s.team !== playerTeam() && !s.role && !s.ace && shipCount(s.cls) === 1; }).sort((a, b) => !!b.held - !!a.held).slice(0, n);
+    if (!pick.length) return 0;
+    for (const f of pick) f.held = { slot: slotOf(f), group: 'deck', lives: 1, scale: 0 };
+    deck = spots.slice().sort(() => Math.random() - 0.5);
+    releaseGroup('deck', 'deck', '', Infinity, pick);
+    for (const f of pick) f.noPay = f.noRecall = true;
+    return pick.length;
   };
   api.exit = () => (cur && cur.exit) || null;   // where the jump gate should open, if the mission has a place for it (the asteroid run)
   const chaseAt = new THREE.Vector3(), chaseOff = new THREE.Vector3();
@@ -1289,7 +1308,7 @@ export function createObjectives(ctx, { scene, ship }) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) panelKey = ''; }
     panel.visible = !['tutorial', 'sound'].includes(cur.script.type);   // (these have a bigger card of their own)
     const s = cur.script;
-    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, dive: dive.update, assault: assault.update, trench: trench.update, crossfire: crossfire.update, sound: sound.update, tutorial: tutorial.update })[s.type](dt, s);
+    ({ duel: updateDuel, strike: updateStrike, boss: updateBoss, oratorio: updateOratorio, waves: updateWaves, run: updateRun, rings: updateRings, mine: updateMine, escort: updateEscort, raid: updateRaid, salvage: updateSalvage, rescue: updateRescue, dive: dive.update, assault: assault.update, trench: trench.update, crossfire: crossfire.update, sound: sound.update, tutorial: tutorial.update })[s.type](dt, s);
   }
   function updateDuel() {
     const n = enemies().length;

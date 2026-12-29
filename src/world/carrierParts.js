@@ -10,7 +10,7 @@
 // All drawn with a few instanced meshes for both carriers together.
 //
 //   const parts = createParts(ctx, { scene, onDown })    onDown(part, source)
-//   parts.start(sides)    parts.stop()    parts.awake = true: the turrets fire
+//   parts.start(sides)    parts.stop()    parts.awake = true: the turrets fire    parts.sealed = true: nothing here can be hit or locked on to (run/oratorio.js)
 //   parts.update(dt, beat, mine)    beat = the beat we are in, with its fraction; mine = your side
 //   sides[i].domes, .bays, .turrets, .reactor, .open (its tunnel is open)     parts.openUp(side)
 //   a part = { kind: 'dome' | 'bay' | 'turret' | 'reactor', name, side, team, position, normal, radius, health, maxHealth, dead, hit(dmg, point, extra) }
@@ -28,7 +28,7 @@ export function createParts(ctx, { scene, onDown }) {
   const B = CONFIG.carrierBattle, T = B.turrets;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color(), HOT = new THREE.Color(T.color), WHITE = new THREE.Color(1, 1, 1);
   const TEAM = CONFIG.lobby.teamColors.slice(0, 2).map((c) => new THREE.Color(c));
-  const list = ctx.parts = [], api = { list, awake: false, start, stop, update, openUp, blow, lasers: null };
+  const list = ctx.parts = [], api = { list, awake: false, sealed: false, start, stop, update, openUp, blow, lasers: null };
   let sides = [], turrets = [], lastBeat = null, age = 0;
   const lasers = api.lasers = createEnemyLasers(ctx, { boltColor: T.color, boltSpeed: T.boltSpeed, boltLife: T.boltLife, damage: 1 });
 
@@ -52,7 +52,7 @@ export function createParts(ctx, { scene, onDown }) {
     const x = { kind, name, side, team: side.team, at: at.clone(), up: normal.clone(), position: new THREE.Vector3(), normal: normal.clone().applyQuaternion(side.h.quat), velocity: new THREE.Vector3(), radius, health, maxHealth: health, dead: false, open: false, hurt: 0,
       setSelected() {},
       hit(dmg, point, extra = {}) {
-        if (x.dead || !api.awake || (extra.source && extra.source.team === x.team) || (x.kind === 'reactor' && !side.open)) return;
+        if (x.dead || api.sealed || !api.awake || (extra.source && extra.source.team === x.team) || (x.kind === 'reactor' && !side.open)) return;
         if (x.kind === 'reactor' && extra.source !== ctx.player) dmg *= B.reactor.ai;
         x.health -= dmg; x.hurt = 1; if (x.health > 0) return;
         x.dead = true; show(x, false); down(x, extra.source || null);
@@ -72,7 +72,7 @@ export function createParts(ctx, { scene, onDown }) {
 
   // The turrets stand where a straight line from outside first meets the hull: the same way for all four carriers, whatever their shape.
   function stand(h, from, dir, reach = 330) {
-    const a = world(h, new THREE.Vector3(), from), b = world(h, new THREE.Vector3(), v.copy(from).addScaledVector(dir, reach)), u = ctx.carriers.solid.segmentHit(a, b, null);
+    const a = world(h, new THREE.Vector3(), from), b = world(h, new THREE.Vector3(), v.copy(from).addScaledVector(dir, reach)), u = (h.solid || ctx.carriers.solid).segmentHit(a, b, null);
     return u > 0.02 ? from.clone().addScaledVector(dir, reach * u) : null;
   }
   function busy(side, at, size) {
@@ -138,7 +138,7 @@ export function createParts(ctx, { scene, onDown }) {
     let n = 0, k = 0; const pulse = 1 - (beat - Math.floor(beat));
     for (const [i, s] of sides.entries()) for (const [e, z] of s.h.tunnel.entries()) {
       const out = e ? 1 : -1;
-      if (!s.open) { walls.setMatrixAt(n, m.compose(world(s.h, v, p.set(0, 0, z - out * 22)), s.h.quat, sc.setScalar(1))); walls.setColorAt(n++, col.copy(TEAM[i]).multiplyScalar(0.5 + 0.35 * pulse)); }
+      if (!s.open) { walls.setMatrixAt(n, m.compose(world(s.h, v, p.set(0, 0, z - out * 22)), s.h.quat, sc.setScalar(1))); walls.setColorAt(n++, (s.color ? col.set(s.color) : col.copy(TEAM[i])).multiplyScalar(0.5 + 0.35 * pulse)); }
       else if (s !== mine && !s.reactor.dead) for (const [j, off] of RINGS.entries()) { rings.setMatrixAt(k, m.compose(world(s.h, v, p.set(0, 0, z + out * off)), s.h.quat, sc.setScalar(1 + j * 0.15))); rings.setColorAt(k++, col.setRGB(0.3, 1, 0.55).multiplyScalar(((Math.floor(beat) + j) % 3 + 3) % 3 === 0 ? 1.2 : 0.4)); }
     }
     walls.count = n; rings.count = k; if (n) redraw(walls); if (k) redraw(rings);
@@ -155,7 +155,7 @@ export function createParts(ctx, { scene, onDown }) {
     for (const x of list) {
       world(x.side.h, v, x.at); if (!v.equals(x.position)) { x.position.copy(v); moved = true; }
       x.hurt = Math.max(0, x.hurt - dt * 5);
-      show(x, !x.dead && api.awake && x.side !== mine && (x.kind !== 'reactor' || x.side.open) && x.position.distanceTo(ctx.ship.position) < (x.kind === 'turret' ? T[x.type].range : B.lockRange));
+      show(x, !x.dead && api.awake && !api.sealed && x.side !== mine && (x.kind !== 'reactor' || x.side.open) && x.position.distanceTo(ctx.ship.position) < (x.kind === 'turret' ? T[x.type].range : B.lockRange));
     }
     for (const g of turrets) { const tiny = g.position.distanceTo(ctx.ship.position) > (g.tiny ? 2300 : 2500); if (tiny !== !!g.tiny) { g.tiny = tiny; moved = true; } }   // (a few pixels big: it would only flicker)
     if (moved) { stands(); shut(); }

@@ -310,7 +310,8 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (o.outcome === 'win' && !o.victory) text(`${o.repaired > 0.005 ? `Hull repaired +${Math.round(o.repaired * 100)}%  -  ` : 'Hull '}now ${Math.round(o.hullFrac * 100)}%`, W / 2, 640, 26, '#7dff6b', 'center', 'normal');
       if (o.outcome === 'lose') text(o.stranded ? 'You ejected, but none of your ships was left to bring you home. The run is over.' : run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run. Next time, EJECT: with a 2nd ship you can fly on.', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 160);
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}${o.rescued ? 'One of your ships collected you' : 'You got away'}: no bonus or upgrade, but the run goes on.${o.stays ? ' The boss is still waiting for you.' : ''}`, W / 2, 640, 26, '#ffc08a', 'center', 'normal', W - 160);
-      if (o.victory) text(o.louder ? `You set the beat free. VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : 'You reached the core and set the beat free.', W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
+      const how = !o.encore ? 'You reached the core and set the beat free.' : o.encore.scanned ? 'The Precentor is beaten, and the Oratorio is scanned.' : o.encore.fell ? 'The Precentor is beaten. The Oratorio got you on the way out.' : 'You beat the Precentor and got away from the Oratorio.';
+      if (o.victory) text(o.louder ? `${how} VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : how, W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
