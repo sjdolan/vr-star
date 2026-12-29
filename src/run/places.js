@@ -12,6 +12,7 @@ export function placeFor(node, sectorDef, seed = 0) {
   if (node.kind === 'trench') return 'fortress_' + sectorDef.faction;   // (its own map: a giant fortress station)
   const PL = CONFIG.run.places, rows = PL[sectorDef.id];
   if (!rows) return sectorDef.map;
+  if (/^oratorio/.test(node.kind)) return 'core';   // (the only map with room for it: run/oratorio.js)
   let list = rows[Math.min(node.row || 0, rows.length - 1)].filter((id) => MAPS[id]);
   if (PL.planet.includes(node.kind)) { const over = (id) => ({ ...CONFIG.planet, ...MAPS[id].config.planet }).kind === 'planet'; list = list.filter(over); if (!list.length) list = PL.worlds; }
   if (PL.stations.kinds.includes(node.kind)) list = PL.stations[sectorDef.id] || PL.stations.choir;   // (only where there is a station)

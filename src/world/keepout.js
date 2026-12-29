@@ -14,9 +14,12 @@ export function nearStation(pos, r, field = CONFIG.world.asteroidFieldSize) {
   return dx * dx + dy * dy + dz * dz < lim * lim;
 }
 
-// ...or to one of the two carriers (carriers.js)? A box round each hull, turned with it, all along the way it moves.
+// ...or to one of the two carriers (carriers.js), or to where one may jump in later (world.visitor, run/oratorio.js)? A box round each hull, turned with it, all along the way it moves.
 export function nearCarrier(pos, r, field = CONFIG.world.asteroidFieldSize) {
-  const C = CONFIG.world.carriers; if (!C) return false;
+  return nearHull(CONFIG.world.carriers, pos, r, field) || nearHull(CONFIG.world.visitor, pos, r, field);
+}
+function nearHull(C, pos, r, field) {
+  if (!C) return false;
   const w = (v) => ((((v + field / 2) % field) + field) % field) - field / 2, lim = C.keepOut + r;
   for (const [i, end] of C.at.entries()) for (const k of C.from ? [0, 0.33, 0.67, 1] : [1]) {
     const from = C.from ? C.from[i] : end, p = end.map((e, n) => from[n] + (e - from[n]) * k), a = C.yawDeg[i] * Math.PI / 180, dx = w(pos.x - p[0]), dy = w(pos.y - p[1]), dz = w(pos.z - p[2]);
