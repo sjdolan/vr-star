@@ -7,7 +7,7 @@
 //     of(data) (optional) parts of the card that depend on the run (the distress call: whose ship it is)
 //     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
 //              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
-//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the boss's hail), beaten_<sector>, ending.
+//   Ids the run uses: intro, arrive_<sector>, offer_syndicate, offer_overlook, boss_<sector> (the boss's hail), beaten_<sector>, ending, core_<chapter> (what happened with the Oratorio: run/oratorio.js, data.encore).
 //   A line that opens with somebody else's name ("SYNDICATE WING: ...") is spoken by them (lineVoice below).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
@@ -79,9 +79,10 @@ export const STORY = {
     '...The blockade is broken. The core is open.',
     'Go, then. Before the Choir sings it shut.',
   ] },
-  arrive_core: { speaker: 'PATCHBAY', faction: 'collective', lines: [
+  arrive_core: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     'That is the core. A black hole, its jet swinging like a giant metronome.',
     'The Precentor\'s flagship got there first. Beat them to the jet.',
+    ...(d && d.oratorio === 1 ? [d.volume >= CONFIG.run.oratorio.scanVolume ? `The Oratorio will come again. We fitted a scanner this time: stay within ${CONFIG.run.oratorio.scan.range} metres of it for ${CONFIG.run.oratorio.scan.seconds} seconds.` : 'And watch out for the Oratorio. If you see it, run.'] : []),
   ] },
   boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'CHOIR FLAGSHIP', tag: 'One last hymn!' }, lines: (d) => [
     'You followed me to the end of the song, little noise-maker. Listen. This is the last hymn.',
@@ -91,6 +92,24 @@ export const STORY = {
   ] },
   beaten_core: { speaker: 'THE PRECENTOR', faction: 'choir', lines: [
     'The hymn... is out of time...',
+  ] },
+  // After the Oratorio (run/oratorio.js). d.encore = { chapter, escaped, scanned, fell }
+  core_escape: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
+    d && d.encore && d.encore.fell ? 'We pulled you out of the wreckage just in time. The Precentor is gone. You did it.' : 'You are out. The Precentor is gone. You did it.',
+    'But that carrier, the Oratorio, sits at the core now, and the beat still is not free.',
+    'Nothing we fired left a mark. Turn it up to volume 7 and go back. Next time we bring a scanner.',
+  ] },
+  core_scan: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => (d && d.encore && d.encore.scanned ? [
+    'The scan came through. Three shield domes, and behind them a reactor, deep inside the hull.',
+    'A fighter cannot do this alone. To crack a carrier, you need a carrier.',
+    'We do not have one. Yet.',
+  ] : [
+    d && d.encore && d.encore.fell ? 'We got you out, but the scan was not finished.' : 'You are out, but the scan was not finished.',
+    `We need ${CONFIG.run.oratorio.scan.seconds} seconds close to its hull. Go back and get them.`,
+  ]) },
+  core_again: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
+    d && d.encore && d.encore.fell ? 'We got you out. The Precentor is beaten once more, and the Oratorio still holds the core.' : 'Out in one piece. The Precentor is beaten once more, and the Oratorio still holds the core.',
+    d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
   ] },
   ending: { speaker: 'PATCHBAY', faction: 'collective', lines: [
     'The beat is reset. And it is free. Nobody owns it now.',

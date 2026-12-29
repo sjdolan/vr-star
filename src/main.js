@@ -68,6 +68,7 @@ import { createPlayersScreen } from './run/playersScreen.js';
 import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
 import { createDeparture } from './run/departure.js';
+import { createOratorio } from './run/oratorio.js';
 import { createHyperspace } from './effects/hyperspace.js';
 import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
@@ -366,6 +367,9 @@ entities.on('playerRepaired', () => audio.select());
 entities.on('carrierPart', ({ part }) => { if (part.kind === 'turret') return; const k = Math.max(0.15, 1 - part.position.distanceTo(ship.position) / 900); audio.from(placeOf(part.position), () => audio.explosion()); xrInput.pulse('right', k, 160); xrInput.pulse('left', k, 160); desktopInput.rumble(k, k / 2, 180); });
 entities.on('reactorOpen', () => audio.shieldDown());
 entities.on('reactorBlown', () => { audio.slam(2); xrInput.pulse('right', 1, 300); xrInput.pulse('left', 1, 300); desktopInput.rumble(1, 0.8, 300); });
+// The scan of the Oratorio (run/oratorio.js): a tick a second, and a chord when it is done
+entities.on('scanTick', ({ k }) => { audio.choirNote(0.35, Math.round(k * 12)); xrInput.pulse('left', 0.25, 50); });
+entities.on('scanned', () => { audio.slam(2); xrInput.pulse('right', 0.7, 200); xrInput.pulse('left', 0.7, 200); desktopInput.rumble(0.6, 0.4, 200); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {
   audio.slam(step);
@@ -400,6 +404,7 @@ entities.add(createFormation(ctx));   // campaign: your fleet on your wing until
 entities.add(createObjectives(ctx, { scene, ship }));   // mission scripts: ambush, hold the line, rings, mining ... (run/objectives.js)
 entities.add(createCarrierBattle(ctx, { scene }));   // stock, big guns and phases of a carrier battle: ctx.battle
 createDeparture(ctx, { scene, ship });          // ...and the jump gate you leave a won one through: ctx.departure
+entities.add(createOratorio(ctx, { scene }));     // the end of the campaign: the Choir's carrier jumps in: ctx.oratorio
 const hyper = createHyperspace(ctx, { ship, fade: match.fade, audio });   // the tunnel between two missions: ctx.hyper
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
@@ -551,7 +556,7 @@ renderer.setAnimationLoop(() => {
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
   if (!ctx.player.adrift) turretCams.render(dt);
-  ink.update(dt, camera); if (ctx.carriers) ctx.carriers.view(camera);
+  ink.update(dt, camera); if (ctx.carriers) ctx.carriers.view(camera); if (ctx.oratorio) ctx.oratorio.view(camera);
   if (MULTIVIEW && (mvScan -= dt) <= 0) { mvScan = 0.5; standIns(scene); }   // (trial) plain stand-ins for shaders it can't draw
   // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
   // at once, behind the launch fade, rather than one by one the first time each thing shows up mid-fight.

@@ -66,7 +66,11 @@ export function createMatch(ctx, camera) {
     won = false;
     if (ctx.departure.open()) match.leaving = true; else end();
   }
+  // The last boss is down and the Oratorio has come, or is about to (run/oratorio.js): from here on the run is won, whatever happens to you.
+  const core = () => (won || match.leaving) && !!ctx.oratorio && ctx.oratorio.due();
+  const lost = () => (core() ? ctx.oratorio.fell() : { outcome: 'lose', names: '' });
   function end() {
+    if (match.result.outcome === 'win' && ctx.player.adrift && core()) match.result = ctx.oratorio.fell();
     match.over = true; match.leaving = won = false;
     if (ctx.eject) ctx.eject.verdict(match.result);
     ctx.entities.emit('matchOver', match.result);
@@ -103,7 +107,7 @@ export function createMatch(ctx, camera) {
     match.phase = 'dying'; t = 0; step = 0;
     if (e.adrift) { t = M.deathGlowSeconds; step = 1; }   // (you gave up in your ejector seat: no fire round you, straight to black)
     if (match.endOnPlayerOut && p.out && !match.over) {   // a campaign run: when you are out the mission is lost, no spectating
-      match.over = true; match.leaving = won = false; match.result = { outcome: 'lose', names: '' }; finishAfterDeath = true;
+      match.result = lost(); match.over = true; match.leaving = won = false; finishAfterDeath = true;
       ctx.entities.emit('matchOver', match.result);
     }
   });
@@ -157,7 +161,7 @@ export function createMatch(ctx, camera) {
     // Has the match been decided? (not while the ending is already under way)
     if (won) wayOut();
     else if (match.leaving) {
-      if (p.adrift) { if (!ctx.departure.foes().length) end(); }   // (nobody left to fight: your side picks you up)
+      if (p.adrift) { if (ctx.oratorio && ctx.oratorio.on ? ctx.oratorio.adrift(dt) : !ctx.departure.foes().length) end(); }   // (nobody left to fight: your side picks you up)
       else if (match.phase === 'alive' && ctx.departure.update(dt)) {   // through the gate: that is the end of it
         match.over = true; match.leaving = false; match.phase = 'jump'; t = 0;
         ctx.entities.emit('matchOver', match.result);
@@ -173,7 +177,7 @@ export function createMatch(ctx, camera) {
         if (finishAfterDeath) { finish(); return; }
         if (p.lives > 0 && ctx.teleport && ctx.teleport.active() && !ctx.teleport.canJump()) {   // every ship you own is gone
           p.lives = 0; p.out = true;
-          if (match.endOnPlayerOut && !match.over) { match.over = true; match.leaving = won = false; match.result = { outcome: 'lose', names: '' }; ctx.entities.emit('matchOver', match.result); finish(); return; }
+          if (match.endOnPlayerOut && !match.over) { match.result = lost(); match.over = true; match.leaving = won = false; ctx.entities.emit('matchOver', match.result); finish(); return; }
         }
         if (p.lives > 0) {
           respawnPlayer();

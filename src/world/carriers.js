@@ -40,7 +40,7 @@ export function* carrierSteps(scene, ctx) {
 // Guns, domes and all are part of the hull's one mesh: what is shot to pieces is folded into a point, looks and collision both.
 //   h.fold(key, gone)     gone = { hit(x, y, z): is this corner a part of it?, to: [x, y, z] }, or null: whole again
 //   h.block(key, boxes)   more solid boxes, { x, y, z, w, h, d } (the shields over the tunnel mouths, a shut bay), or null: gone again
-function foldable(h) {
+export function foldable(h) {
   const all = h.parts, folds = new Map(), blocks = new Map(), kept = new Map();   // kept: position attribute -> its numbers as built
   const solid = () => { const gone = [...folds.values()]; h.parts = [...(gone.length ? all.filter((p) => !gone.some((g) => g.hit(p.c.x, p.c.y, p.c.z))) : all), ...[...blocks.values()].flat()]; };
   h.block = (key, boxes) => { if (boxes) blocks.set(key, hulkShape({ parts: boxes.map((b) => ({ rx: 0, ry: 0, rz: 0, ...b })) }, 1).parts); else blocks.delete(key); solid(); };

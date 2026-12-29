@@ -22,6 +22,8 @@ const ARRIVE = ['Heads up! # @!', 'Contacts! # @!', 'Here they come! # @!'];
 const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 const URGENT = ['tail', 'you', 'down'];
 
+export const callSign = (s) => s.name.replace(/^[A-Z]{1,2}\d /, '').replace(/^YOUR ([A-Z]{1,2}\d )?/, '');
+
 export function createChatter(ctx) {
   const C = CONFIG.radio.chatter, v = new THREE.Vector3(), said = {};
   let coming = null, quiet = 0, clock = 0, hello = 0, most = 0, waits = {}, hurt = new Set(), mine = false;
@@ -29,7 +31,6 @@ export function createChatter(ctx) {
   // who can speak: a pilot of yours who is flying (not a freighter, and not part of a station)
   const canTalk = (s) => s && s !== ctx.player && s.team === ctx.player.team && s.active && !s.held && !(s.remote && !s.remote.ai) && !s.route && !s.mount && s.cls !== 'freighter';
   const mates = () => ctx.ships.filter((s) => canTalk(s) && !s.dead && !s.out);
-  const callSign = (s) => s.name.replace(/^[A-Z]{1,2}\d /, '').replace(/^YOUR ([A-Z]{1,2}\d )?/, '');
   const playing = () => C.on && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over && !ctx.player.dead && !(ctx.bossHail && ctx.bossHail.active);
 
   function say(kind, who) {

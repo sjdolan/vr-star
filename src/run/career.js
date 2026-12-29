@@ -6,10 +6,11 @@
 //     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'wingman:1', 'offers')
 //     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
 //     volume, volumeOpen   how hard the next run is, and the hardest you may choose (run/volume.js); setVolume(v); openVolume(v) -> was it new?
+//     oratorio             how far you are with the Choir's carrier: 0 = never met it, 1 = met it, 2 = scanned it (run/oratorio.js); meet(n)
 //     earn(outcome, kind, last, mission, share) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
 //   }
 //   Ranks only ADD things: whatever is not named in a rank's `unlocks` was always there.
-//   Saved in localStorage 'vrstar.career': { v, xp, starter, volume, volumeOpen }. Fields it does not know are kept; migrate, never wipe.
+//   Saved in localStorage 'vrstar.career': { v, xp, starter, volume, volumeOpen, oratorio }. Fields it does not know are kept; migrate, never wipe.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { VOLUME_MAX } from './volume.js';
@@ -21,6 +22,7 @@ const KEY = 'vrstar.career';
 // share = how much of it this difficulty mix earns (src/mix.js: under 1 only when the game was made easier).
 export function missionXp(outcome, kind, last, m, C = CONFIG.run.career.xp, share = 1) {
   const parts = [];
+  const e = m.encore; if (e && e.escaped) parts.push(['escape', C.escape]); if (e && e.scanned) parts.push(['scan', C.scan]);   // (run/oratorio.js)
   if (outcome === 'win') parts.push(kind !== 'boss' ? ['mission', C.mission] : last ? ['the Core', C.core] : ['sector boss', C.boss]);
   const s = m.shots, pressed = s.perfect + s.good + s.fair + m.misses;
   const quality = pressed ? (s.perfect + s.good * C.good + s.fair * C.fair) / pressed : 0;
@@ -54,6 +56,8 @@ export function createCareer() {
     get volume() { return level(data.volume, career.volumeOpen); },
     setVolume(v) { data.volume = level(v, career.volumeOpen); save(); },
     openVolume(v) { if (level(v, VOLUME_MAX) <= career.volumeOpen) return false; data.volumeOpen = level(v, VOLUME_MAX); save(); return true; },
+    get oratorio() { return data.oratorio === 1 || data.oratorio === 2 ? data.oratorio : 0; },
+    meet(n) { if (n > career.oratorio) { data.oratorio = n; save(); } },
     earn(outcome, kind, last, m, share = 1) {
       const out = missionXp(outcome, kind, last, m, C.xp, share), from = data.xp, r0 = career.rank;
       if (out.total) { data.xp += out.total; save(); }

@@ -70,7 +70,7 @@ export function createFleet(ctx, run) {
   };
   const enlist = (e) => { if (run.squadFull()) e.rest = true; return e; };   // (a newcomer flies with you if there is a place)
   const newId = (p) => `${p}${D().nextId++}`;
-  const syncFlag = () => { const d = D(), f = run.flagship(); f.hull = d.hullFrac; d.ship = f.ship; };   // (data.hullFrac is the flagship's hull)
+  const syncFlag = () => { const d = D(), f = run.flagship(); if (f) { f.hull = d.hullFrac; d.ship = f.ship; } };   // (data.hullFrac is the flagship's hull. No ship left: the run was won, but you went down on the way out, run/oratorio.js)
 
   // swap the ship you fly (hangar)
   run.setFlag = (id) => {

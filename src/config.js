@@ -1229,7 +1229,7 @@ export const CONFIG = {
     // XP is kept however a run ends. Ranks only add things: 'item:' joins the upgrade cards, 'ship:' is a free ship to start in,
     // 'offers' = more cards for the free starting upgrade, 'paint:' = a cockpit colour in the hangar, 'wingman:' = start with one from your roster.
     career: {
-      xp: { mission: 10, boss: 50, core: 150,   // a won mission; a sector boss; the last boss
+      xp: { mission: 10, boss: 50, core: 150, escape: 30, scan: 40,   // a won mission; a sector boss; the last boss; out through the gate after it, and the Oratorio scanned
         timing: 10, good: 0.7, fair: 0.4, timingShots: 12 },   // up to `timing` per mission for being on the beat: PERFECT counts 1, a miss 0; in full from this many trigger presses
       starters: ['talon', 'kestrel', 'bassdrop'],
       rankOffers: 5,
@@ -1458,6 +1458,18 @@ export const CONFIG = {
     // Where ships that join a boss fight appear: yours on the side you came from, theirs on the far side, within `spreadDeg` of that line, and so
     // far from every ship in the fight that even at full boost they need `seconds` to get within firing range of anybody.
     bossArrive: { seconds: 6, spreadDeg: 35 },   // (6 on paper: the fight often moves towards them, so in practice it is 5 or a little more)
+    // The end of the campaign: the Choir's carrier jumps in after the last boss (run/oratorio.js). Seconds, metres.
+    oratorio: {
+      on: true, scanVolume: 7,       // from this volume on you can scan it, once you have met it
+      lastWords: 1.2, calm: 6,       // the Precentor's last words, and the quiet before it comes
+      jumpTime: 1.4, jumpFrom: 14000,
+      arriveAt: 2400, leastAt: 1300, perKm: 25,   // how far away it should be, and at least is; a km more or less counts as much as this many degrees off your nose
+      warnAt: 1.6, gateAfter: 6, gateClear: 500, saySeconds: 5,   // after it has arrived: the warning, and the gate (that far from the hull while there is something to scan)
+      launch: { first: 0.6, every: 9, atOnce: 3, most: 5, off: 150, rest: 6 },   // fighters out of its bays: up to `atOnce` every so often, never more than `most` enemies in the air (the Quest's frame rate). rest = a fighter you shot down needs this long
+      scan: { range: 800, seconds: 15, showSeconds: 8 },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
+      adriftSeconds: 6,              // you ejected on the way out: picked up after this long
+      track: 5,                      // its music: Neutron Vespers
+    },
     // How a boss fight opens (run/bossHail.js): the boss jumps in after you, hails you on a big screen, and then the fight begins. Seconds, metres, degrees.
     bossHail: {
       on: true,
@@ -1666,6 +1678,11 @@ export const CONFIG = {
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'MAESTOSO', mark: 'B1', scale: 1.1, faction: 'authority', guns: 0.6 }], ['allegro', 'ace', null, { name: 'A BATTUTA 1' }], ['allegro', 'ace', null, { name: 'A BATTUTA 2' }], ['allegro', 'hunter', null, { name: 'A BATTUTA 3' }], ['staccato', 'hunter', null, { name: 'A BATTUTA 4' }],
                          ['sforzando', 'ace', null, { hold: 'a' }], ['sforzando', 'ace', null, { hold: 'a' }]],
                   script: { type: 'boss', trick: 'volley', title: 'IL MAESTRO', intro: 'BREAK THE BLOCKADE', waves: [{ group: 'a', at: 100, from: 'boss', msg: 'SFORZANDO STRIKE' }] } },
+      // The Oratorio's two chapters without the boss before them (SINGLE MISSION only)
+      oratorio1: { danger: 5, label: 'THE ORATORIO: ESCAPE', blurb: 'the end of the campaign, without the boss: a Choir carrier jumps in, and nothing you have can hurt it. Get out through the ring', info: 'Choir CARRIER + its fighters', bonus: 0,
+                  allies: [], foes: [['chorister', 'ace', null, { hold: 'a' }], ['chorister', 'hunter', null, { hold: 'a' }], ['cantor', 'hunter', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }], ['cantor', 'ace', null, { hold: 'a' }]], script: { type: 'oratorio', chapter: 'escape' } },
+      oratorio2: { danger: 5, label: 'THE ORATORIO: SCAN', blurb: 'the end of a volume 7 campaign, without the boss: stay close to the Choir carrier for 15 seconds to find its weak points, then get out through the ring', info: 'Choir CARRIER + its fighters', bonus: 0,
+                  allies: [], foes: [['chorister', 'ace', null, { hold: 'a' }], ['chorister', 'hunter', null, { hold: 'a' }], ['cantor', 'hunter', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }], ['cantor', 'ace', null, { hold: 'a' }]], script: { type: 'oratorio', chapter: 'scan' } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Choir flagship has reached the core first. The Precentor can steal your music: keep the beat, and destroy them both', info: 'Choir FLAGSHIP + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'CHOIR FLAGSHIP', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
@@ -1712,6 +1729,7 @@ export const CONFIG = {
     sunDistance: 4300,
     sunDir: [-0.5, 0.35, -0.75],   // where the sun (or the neutron star) is
     light: { sun: 0xfff2dd, sunIntensity: 2.6, sky: 0x6677aa, ground: 0x151018, hemi: 0.7, glow: 0xffffff, glowSize: 1100 },
+    visitor: null,           // room kept free of rocks for a carrier that jumps in later (run/oratorio.js): { at, yawDeg, size, keepOut }, as for `carriers`. Only the Core has it
     carriers: null,          // two 2 km carriers (src/world/carriers.js); only the carrier battle map has them
     sky: [],                 // things hanging in the sky: moons, suns, a nebula (src/world/sky.js; see src/maps.js)
     arenaCentre: [-450, 330, -850], // with no station: where the opposing teams gather round at the start
