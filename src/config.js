@@ -199,6 +199,12 @@ export const CONFIG = {
       hitFlash: 5, hitRing: 7, hitStreaks: 9, hitSparks: 14, hitSize: 2,   // a hit on a ship: flash and ring (m), streaks, sparks and their size (m)
       rockStreaks: 5, rockChips: 7,          // a splat on rock: streaks and glowing chips
     },
+    drop: {                   // THE DROP's beam (src/effects/dropBeam.js)
+      color: 0xff3fc8, life: 0.55, radius: 1.5,             // seconds it burns; m, the white core
+      layers: [[1, 1, 0.9], [1.7, 0.45, 0.35], [2.7, 0.22, 0.05], [4, 0.1, 0]],   // tubes inside each other: [radius x the core's, brightness, how white]
+      start: { y: -1.1, z: -5 },                            // where it comes out, from the cannons' place on the ship (m)
+      rings: 5, ringSize: 26, hitFlash: 24, hitRing: 34,    // shock rings along the first part of it; the burst on each ship it goes through (m)
+    },
     plasma: { look: 2.0, trailRate: 45, trailLife: 0.55, hitSparks: 30 },   // look = drawn size x the hit size
     flak: {
       flashTime: 0.7,       // the burst's fireball (was 0.25 s)
@@ -1307,6 +1313,13 @@ export const CONFIG = {
       slipstream: { reach: 45, speed: 0.6, fill: 2.5 },  // reach: metres from the rock's surface; speed: share of top speed you must fly; fill: seconds for a full boost
       laststand: { hull: 0.1 },                          // what is left of the ship's hull
       overdrive: { pay: 1.5 },
+      // POWER CHORD: every `every` PERFECTs add a bolt to each shot, up to `max` (a shot is 2). An added bolt does `share` of a normal one's damage (all 6 = twice the damage).
+      // layout = where the bolts leave, for 2, 3, ... bolts: [times the cannon's distance from the middle, metres up]
+      chord: { every: 2, max: 6, share: 0.5, layout: [[[-1, 0], [1, 0]], [[-1, 0], [1, 0], [0, -0.9]], [[-1, 0], [1, 0], [-3, -0.3], [3, -0.3]], [[-1, 0], [1, 0], [-3, -0.3], [3, -0.3], [0, -0.9]], [[-1, 0], [1, 0], [-3, -0.3], [3, -0.3], [-5, -0.6], [5, -0.6]]] },
+      // THE DROP: fire, keep the trigger held, let go on beat 1. full = beats held for a full charge, min = the fewest that work, show = when the gauge appears;
+      // power = a full one's damage, in GOOD shots (x1.5 for a PERFECT release); reach = metres; wide = how far beside the beam it still hits; pays = credits, in bolt hits, per ship;
+      // auto = with AUTO-TUNE (which keeps firing while you hold) each beat 1 is a Drop this much as strong
+      drop: { full: 3, min: 2, show: 0.75, power: 7, reach: 1000, wide: 3, pays: 6, auto: 0.5 },
       syncopation: { window: 0.8 },                      // every timing window is this much of what it was
     },
     // --- Phase 6: fleet and allies (run/fleet.js) ---
@@ -1804,6 +1817,7 @@ export const CONFIG = {
       sidechain: 0, sidechainRest: [4, 2], sidechainTime: 0.7, sidechainPush: 32,   // SIDECHAIN: a PERFECT hit throws a fighter off course for this many seconds (push in m/s); beats before the same ship can be thrown again
       stabiliser: 0,                                                            // LASER STABILISER: the first miss in each bar does not jam the guns
       sync: 0,                                                                  // SYNCOPATION (a relic, run/relics.js): you may fire on the half beats too
+      chord: 0, drop: 0,                                                        // POWER CHORD and THE DROP (relics; numbers: CONFIG.run.relics)
       reverb: 0, reverbShare: [1 / 3, 1 / 2],                                   // REVERB: every shot fires again one beat later, doing this share of the damage
       encore: 0, encoreShots: [4, 6],                                           // ENCORE: after a kill this many of your shots count as PERFECT
       backing: 0,                                                               // BACKING VOCALS: how many drones fly round you (CONFIG.backing)
@@ -1819,7 +1833,7 @@ export const CONFIG = {
     barBuzz: { quest: [1, 70], pad: [1, 1, 130] },
     beatBuzzLevels: [0, 20, 40, 60, 80, 100], beatBuzzLevel: 80,   // the choices in percent (0 = off), and the one to start with
     // Your own shot, by timing grade: longer than a beat tick, so it still stands out (Quest: right hand).
-    shotBuzz: { perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
+    shotBuzz: { drop: { quest: [1, 380], pad: [1, 1, 420] }, perfect: { quest: [1, 130], pad: [1, 0.8, 170] }, good: { quest: [0.85, 100], pad: [0.7, 0.6, 130] }, fair: { quest: [0.7, 80], pad: [0.5, 0.5, 110] } },
     // Easier pacing while rhythm mode is on: these CONFIG values (dotted paths) are swapped in at launch and
     // put back afterwards, so the normal game is untouched. Slower ships and a wider gimbal give you time to
     // line up and fire on the pulse instead of chasing.

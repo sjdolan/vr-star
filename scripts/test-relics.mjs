@@ -90,7 +90,7 @@ r = await ev(() => {
   window.__begin([], 'elite'); c.match.conclude('win'); for (let i = 0; i < 1500 && c.run.inMission; i++) window.__step(1);
   const q = c.run.data.pending, [a] = q.offers, saved = JSON.parse(localStorage.getItem('vrstar.run')); c.run.data.story = []; res.saved = saved.pending.type;
   res.bad = c.run.takeRelic('nonsense'); res.took = c.run.takeRelic(a); res.has = c.run.hasRelic(a); res.next = c.run.data.pending.type;
-  for (const id of ['slingshot', 'sidestep', 'slipstream', 'laststand', 'overdrive', 'syncopation']) c.run.giveRelic(id); res.none = c.run.rollRelic(() => 0.5); res.twice = c.run.giveRelic('slingshot'); return res;
+  for (const id of ['slingshot', 'sidestep', 'slipstream', 'laststand', 'overdrive', 'syncopation', 'powerchord', 'thedrop']) c.run.giveRelic(id); res.none = c.run.rollRelic(() => 0.5); res.twice = c.run.giveRelic('slingshot'); return res;
 });
 ok(r.elite === 'relic2reward' && r.aceduel === 'relic2reward' && r.strike === 'relic2reward' && r.patrol === 'reward' && r.hardpoints === 'reward' && r.trench === 'reward', 'only the three hard missions give a relic ' + JSON.stringify(r));
 ok(r.saved === 'relic' && !r.bad && r.took && r.has && r.next === 'reward' && r.none === null && !r.twice, '...saved, taken once, the upgrade comes next, none left when you have them all');
@@ -104,6 +104,6 @@ ok(await ev(() => window.__vrstar.runScreen.mode === 'relic' && window.__vrstar.
 r = await ev(() => { const c = window.__vrstar; window.__step(60); const k = (t) => window.dispatchEvent(new KeyboardEvent(t, { code: 'Enter', key: 'Enter' })); k('keydown'); window.__step(3); k('keyup'); window.__step(60); return [c.runScreen.mode, c.run.relics()]; });
 ok(r[0] === 'reward' && r[1].join() === 'slingshot', 'Enter picks the relic, then the upgrade screen opens ' + JSON.stringify(r));
 await shot('relic-map', () => { const c = window.__vrstar; c.run.data.pending = null; for (const id of ['slingshot', 'overdrive', 'syncopation']) c.run.giveRelic(id); c.run.data.sector.rows[0][0].kind = 'elite'; c.runScreen.show('map'); });
-await shot('relic-overview', () => { const c = window.__vrstar; for (const id of ['sidestep', 'slipstream', 'laststand']) c.run.giveRelic(id); c.runScreen.show('ship'); });
+await shot('relic-overview', () => { const c = window.__vrstar; for (const id of ['sidestep', 'slipstream', 'laststand', 'powerchord', 'thedrop']) c.run.giveRelic(id); c.runScreen.show('ship'); });
 ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
