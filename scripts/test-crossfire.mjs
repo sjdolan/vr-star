@@ -21,7 +21,8 @@ await p.evaluate(() => {
   window.tap = (n, dmg = 1) => { const f = side(n).find((x) => !x.dead); f.hit(dmg, f.position.clone(), { source: c.player }); c.entities.emit('hit', { target: f, point: f.position.clone() }); };
   window.kill = (n, by = c.player) => { const f = side(n).find((x) => !x.dead); if (f) f.hit(99999, f.position.clone(), { source: by }); };
   window.begin = () => { if (c.run.inMission) { for (let i = 0; i < 60 && c.run.inMission; i++) go(1); } c.run.newRun(); const d = c.run.data; d.sectorIdx = 1; d.story = []; d.standing.authority = d.standing.syndicate = 0; c.controls.throttle = 0; c.run.startMission({ id: 't', kind: 'crossfire', row: 2, col: 0, next: [] }); go(1); };
-  window.land = () => { for (let i = 0; i < 90 && c.run.inMission; i++) go(1); };
+  // To the end of the mission: a win counts only once we are through the jump gate, so fly there
+  window.land = () => { for (let i = 0; i < 900 && c.run.inMission; i++) { if (c.departure.on) { c.ship.lookAt(c.departure.gate.position); c.ship.rotateY(Math.PI); c.controls.throttle = 1; } go(0.1); } c.controls.throttle = 0; };
   window.look = () => { const o = c.objective.state, r = c.match.result, d = c.run.data; return { side: o && o.side, team: c.player.team, unseen: !!c.player.unseen, one: side(1).length, two: side(2).length, r1: held('r1'), r2: held('r2'), x1: held('x1'), x2: held('x2'),
     hunters: c.fighters.all.filter((f) => f.active && !f.dead && f.target === c.player).length, over: c.match.over, out: r && r.outcome, detail: r && r.detail, sided: r && r.sided, money: d.money, standing: { ...d.standing } }; };
 });
@@ -34,8 +35,7 @@ ok(a.unseen && !a.side && !a.hunters, 'neutral: nobody is after you'); await sho
 a = await run(() => { tap(1); go(1); return look(); }); ok(!a.side && a.unseen, 'one stray hit is forgiven');
 a = await run(() => { go(14); tap(1); go(1); return look(); }); ok(!a.side, 'and forgotten after a while');
 a = await run(() => { tap(1); go(0.1); tap(1); return look(); }); ok(a.side === 2 && a.team === 'team2' && !a.unseen, 'hit the Authority twice: you are with the Syndicate');
-a = await run(() => { go(6); return look(); }); ok(a.one === 8 && !a.x1 && !a.x2 && a.two === 5, `the Authority calls three more: ${a.one} v ${a.two}`); await shot('joined');
-a = await run(() => { kill(1); go(6); return look(); }); ok(a.one === 8 && a.r1 < 2, 'a lost ship brings one from the reserve ' + JSON.stringify([a.one, a.r1, a.two, a.r2]));
+a = await run(() => { go(6); return look(); }); ok(a.one === 7 && !a.x1 && !a.x2 && a.two === 5, `the Authority calls two more: ${a.one} v ${a.two}`); await shot('joined');
 m0 = await run(() => window.__vrstar.run.data.money);
 a = await run(() => { for (let i = 0; i < 40 && !window.__vrstar.match.over; i++) { kill(1); go(1); } const l = look(); land(); return { ...l, standing: { ...window.__vrstar.run.data.standing }, purse: window.__vrstar.run.data.money }; });
 ok(a.out === 'win' && /Pay \d+/.test(a.detail || ''), `the Authority is gone: won. ${a.detail}`); ok(a.purse > m0, `credits ${m0} -> ${a.purse}`);
@@ -47,5 +47,7 @@ ok(a.standing.authority === 1 && a.standing.syndicate === -1, 'standing: Authori
 
 a = await run(() => { begin(); go(2); for (let i = 0; i < 40 && !window.__vrstar.match.over; i++) { kill(1, side(2)[0]); go(1); } const l = look(); land(); return { ...l, standing: { ...window.__vrstar.run.data.standing } }; });
 ok(a.out === 'fail' && !a.sided && !a.standing.authority && !a.standing.syndicate, 'never chose: no win, and nobody holds it against you');
+a = await run(() => { begin(); const before = look(); kill(1, side(2)[0]); go(4); return { before, now: look() }; });
+ok(a.before.one === 5 && a.before.r1 === 2 && a.now.one === 5 && a.now.r1 === 1, 'a lost ship brings one from the reserve ' + JSON.stringify([a.before.one, a.before.r1, a.now.one, a.now.r1]));
 ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'all ok'); await b.close(); process.exit(fails ? 1 : 0);

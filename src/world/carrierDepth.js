@@ -18,6 +18,7 @@ import { drawFrom } from './carrierDetail.js';
 // From afar small parts are left out (carrierDetail.js). PIXEL = how big one is, as an angle; parts smaller than this many are not drawn: the hull, its lights, its ink line, its depth
 const PIXEL = 0.0009, LEAST = [1.5, 1, 5], LEAST_DEPTH = 4;
 const OWN = 40, SHARE = 0.35, FIRST = -7.9;   // SHARE of the way to the hull (the depth is measured along your nose, so at the edge of the view it is a lot less than the distance). FIRST: after the sky and the planet
+export const depthFix = { on: true };   // off (pause menu, FLICKER FIX): the carriers are drawn with all the rest, no wipes, no second copy
 export const OWN_DEPTH = 'if ( uOwnNear > 0.0 ) gl_Position.z = gl_Position.w - 2.0 * uOwnNear';
 export function ownDepth(sh, near, layer, step, pars = '') {
   sh.uniforms.uOwnNear = near;
@@ -39,7 +40,7 @@ export function carrierDepth(scene, list) {
   return (camera) => {
     camera.getWorldPosition(eye);
     const far = []; for (const h of list) h.away = h.around.distanceToPoint(eye.clone().sub(h.center).applyQuaternion(h.invQuat));
-    for (const h of list) { thin(h); if (h.away > OWN) far.push(h); else dress(h, 0, 0); }
+    for (const h of list) { thin(h); if (h.away > OWN && depthFix.on) far.push(h); else dress(h, 0, 0); }
     far.sort((a, b) => b.away - a.away).forEach((h, i) => { dress(h, h.away * SHARE, FIRST + i * 0.1); wipes[i].renderOrder = FIRST + i * 0.1 + 0.05; });
     wipes.forEach((w, i) => { w.visible = i < far.length; });
   };
