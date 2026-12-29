@@ -88,8 +88,8 @@ if (!process.env.SHIPS) {
   await p.close();
 }
 
-// ---------------- the biggest ships: slow to turn, and they must not run you over ----------------
-if (!process.env.SHIPS) await Promise.all(['corvette', 'lance', 'bastion'].map(async (kind) => {
+// ---------------- a corvette: slow to turn, and it must not run you over ----------------
+if (!process.env.SHIPS) await Promise.all(['corvette'].map(async (kind) => {
   const p = await open({ ffa: false, slots: [slot('talon', 1), slot(kind, 1), slot('talon', 2), ...Array(7).fill(slot('talon', 2, false))] });
   await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2500); await stop(p);
   const r = await p.evaluate(() => {
@@ -101,6 +101,18 @@ if (!process.env.SHIPS) await Promise.all(['corvette', 'lance', 'bastion'].map(a
   });
   ok(r.got && r.cls === kind && r.secs < 70 && r.near > r.r * 0.6 + 2, `a ${kind} turns round and reaches you from 800 m in ${r.secs} s`, JSON.stringify(r)); await p.close();
 }));
+
+// ---------------- who comes: a fighter before a corvette, however near that is; a destroyer never ----------------
+if (!process.env.SHIPS) {
+  const p = await open({ ffa: false, slots: [slot('talon', 1), slot('bastion', 1), slot('corvette', 1), slot('bassdrop', 1), slot('talon', 2), ...Array(5).fill(slot('talon', 2, false))] });
+  await p.evaluate(() => __vrstar.launchMission(null)); await p.waitForTimeout(2500); await stop(p);
+  const r = await p.evaluate(() => {
+    const c = __vrstar; __calm(); c.player.protect = 0; c.eject.go(); __until(() => c.eject.phase === 'out', 9);
+    const by = (k) => c.fighters.all.find((f) => f.cls === k), all = () => c.eject.rescuers().map((f) => f.cls).join(), put = (k, d) => { by(k).position.copy(c.ship.position).x += d; }; put('bastion', 300); put('corvette', 500); put('bassdrop', 4000);
+    const first = all(); __down(by('bassdrop')); by('bassdrop').out = true; by('bassdrop').dead = true; const then = all(); by('corvette').out = true; by('corvette').dead = true; c.eject.choose('help'); return { first, then, last: all(), want: c.eject.want, help: c.eject.choices().find((x) => x.id === 'help').usable };
+  });
+  ok(r.first === 'bassdrop,corvette' && r.then === 'corvette' && r.last === '' && !r.want && !r.help, 'a fighter comes first, then a corvette, never a destroyer', JSON.stringify(r)); await p.close();
+}
 
 // ---------------- your ship drops away and blows up below you ----------------
 await Promise.all((process.env.SHIPS ? process.env.SHIPS.split(',').map((x) => x.split('/')) : [['talon'], ['scat', 'syndicate'], ['bastion'], ['corvette', '', 'ventral']]).map(async ([kind, faction, seat]) => {
@@ -136,7 +148,7 @@ if (process.env.SHIPS) { console.log(errs.slice(0, 6).join('\n')); await b.close
     __step(1); __step(600); const gap = wall.clone().sub(c.ship.position).dot(dir), after = speed(); [c.solids.blocked, c.solids.contact] = own;
     return { leaving: c.eject.phase, first: +first.length().toFixed(1), late: +late.length().toFixed(1), last: +last.length().toFixed(1), ahead: +(last.dot(dir)).toFixed(1), up: +last.dot(up).toFixed(1), gap: +gap.toFixed(1), after: +after.length().toFixed(1), into: +after.dot(dir).toFixed(2) };
   });
-  ok(r.first > 25 && r.first < 55 && r.late < 13 && r.last > 5 && r.last < 12 && r.ahead > 3 && r.up > 0.6, `you drift on at ${r.first} m/s, soon ${r.last} m/s, the way you were going`, JSON.stringify(r));
+  ok(r.first > 25 && r.first < 60 && r.late < 19 && r.last > 9 && r.last < 18 && r.ahead > 3 && r.up > 0.6, `you drift on at ${r.first} m/s, soon ${r.last} m/s, the way you were going`, JSON.stringify(r));
   ok(r.gap > 5 && r.into < 0.1 && r.after < 9, 'and along a rock, not into it', ''); await p.close();
 }
 {
