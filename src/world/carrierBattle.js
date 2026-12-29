@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
 // carrierBattle.js - the rules of the carrier battle: ctx.battle. It runs whenever two teams meet on a map with carriers (world/carriers.js).
 //
-//   PHASE 1  the carriers lie far apart, and the fighters scrap between them. It is about stock: each carrier holds `stock` fighters and gets a new one
+//   PHASE 1  the carriers start far apart and close in until their guns are in range, and the fighters scrap between them. It is about stock: each carrier holds `stock` fighters and gets a new one
 //            every `refill` seconds. Whoever is shot down comes back out of a launch bay, and that costs one. None left: wait for the next.
-//   PHASE 2  the carriers close in along a straight line, and their big guns fire on the beat: a salvo every `salvoBeats` beats, on beat 1 of a bar. The
-//            line of fire lights up a beat before. After `salvos` of them both shields are down, and the carriers stop.
+//   PHASE 2  the carriers close in further, and their big guns fire on the beat: a salvo every `salvoBeats` beats, on beat 1 of a bar. The
+//            line of fire lights up a beat before; then a heavy shell flies along it, `flight` beats long. After `salvos` of them both shields are down, and the carriers stop.
 //   PHASE 3  so far only this: the guns go on, and now they wear down the hulls. The first hull at zero loses.
 //            (Still to come: the hardpoints, the reactor, the hull turrets.)
 //   Fly into a bay of your own carrier: repaired, and out again. (The AI pilots do the same: enemies/lanes.js.)
@@ -20,17 +20,33 @@ import { homeLane } from '../enemies/lanes.js';
 const Y = new THREE.Vector3(0, 1, 0), MANY = 99;
 const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+// A shell, 1 long and 1 in radius, nose up (+y): white-hot nose, dark steel body, glowing bands and tail
+function shellGeometry() {
+  const rows = [[0.62, -0.5, 0xffd27a], [0.7, -0.44, 0xff7a2a], [0.95, -0.4, 0x3a3440], [1, -0.12, 0x4a4452], [1.08, -0.11, 0xffa040], [1.08, -0.04, 0xffa040], [1, -0.03, 0x4a4452], [0.96, 0.14, 0x5a5262], [0.86, 0.15, 0xff8a3a], [0.62, 0.34, 0xffd890], [0.01, 0.5, 0xffffff]];
+  const g = new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), 10), c = new Float32Array(g.attributes.position.count * 3), k = new THREE.Color();
+  for (let i = 0; i < c.length / 3; i++) k.set(rows[i % rows.length][2]).toArray(c, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
+function trailGeometry() {   // bright at the shell, nothing at the far end
+  const g = new THREE.CylinderGeometry(1, 0.15, 1, 8, 1, true), y = g.attributes.position, c = new Float32Array(y.count * 3);
+  for (let i = 0; i < y.count; i++) c.fill(y.getY(i) > 0 ? 1 : 0, i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
+
 export function createCarrierBattle(ctx, { scene }) {
   const B = CONFIG.carrierBattle, G = B.guns;
   const v = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), sc = new THREE.Vector3(), col = new THREE.Color();
   const api = { active: false, phase: 0, sides: [], salvos: 0, title, lines, aims, launch, takeOff, sideOf };
   ctx.battle = api;
-  let t = 0, beats = 0, lastBeat = 0, sinceSalvo = 0, moved = 0, waiting = false, repair = null, wasOut = true, sinking = null, boom = 0, shown = 0;
+  let t = 0, beats = 0, lastBeat = 0, sinceSalvo = 0, moved = 0, waiting = false, repair = null, wasOut = true, sinking = null, boom = 0, landed = 0;
 
-  // Every line of fire of a salvo: one instanced mesh, thin while it warns, thick when the gun fires.
+  // The lines of fire of the next salvo, that warn you; the shells of the last one, and the glow behind each: one instanced mesh each.
   const beamMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
   const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), beamMat, 8), shots = [];
   beams.setColorAt(0, col); beams.count = 0; beams.visible = false; beams.frustumCulled = false; beams.renderOrder = 4; beams.userData.noInk = true; scene.add(beams);
+  const shells = new THREE.InstancedMesh(shellGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), 8), flying = [];
+  const trails = new THREE.InstancedMesh(trailGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide }), 8);
+  for (const o of [shells, trails]) { o.setColorAt(0, col); o.count = 0; o.visible = false; o.frustumCulled = false; o.userData.noInk = true; scene.add(o); } trails.renderOrder = 4;
 
   const mine = () => sideOf(ctx.player), other = (s) => api.sides[s === api.sides[0] ? 1 : 0];
   function sideOf(ship) { return api.sides.find((s) => s.team === ship.team) || null; }
@@ -47,7 +63,7 @@ export function createCarrierBattle(ctx, { scene }) {
   }
   function begin() {
     if (!wanted()) return;
-    api.active = true; api.phase = 1; api.salvos = 0; t = beats = moved = 0; sinceSalvo = 0; lastBeat = beatNow(); waiting = false; repair = null; wasOut = true; sinking = null;
+    api.active = true; api.phase = 1; api.salvos = 0; t = beats = moved = 0; landed = 0; shots.length = flying.length = 0; sinceSalvo = 0; lastBeat = beatNow(); waiting = false; repair = null; wasOut = true; sinking = null;
     api.sides = ctx.carriers.list.map((h, i) => ({ team: 'team' + (i + 1), h, stock: B.stock, refill: B.refill, shield: 1, hull: 1, lost: 0, guns: [] }));
     for (const s of api.sides) s.h.guns.forEach((g, k) => s.guns.push(makeGun(s, g, k)));
     for (const s of ctx.ships) s.lives = MANY;   // (nobody is ever out: the stock decides who comes back, and when)
@@ -55,7 +71,7 @@ export function createCarrierBattle(ctx, { scene }) {
   }
   function stop() {
     if (!api.active) return;
-    api.active = false; api.phase = 0; shots.length = 0; beams.visible = false;
+    api.active = false; api.phase = 0; shots.length = flying.length = 0; beams.visible = shells.visible = trails.visible = false;
     for (const s of api.sides) for (const g of s.guns) { show(g, false); if (g.dead) s.h.setGun(g.k, true); }
     api.sides = [];
     if (ctx.carriers) ctx.carriers.moveTo(0);
@@ -88,51 +104,64 @@ export function createCarrierBattle(ctx, { scene }) {
       const foe = other(s).h, from = world(s.h, new THREE.Vector3(), g.at.x + 204 * g.at.k, g.at.y, g.at.z);
       const at = world(foe, new THREE.Vector3(), 0, (Math.random() - 0.5) * 100, -g.at.z + (Math.random() - 0.5) * 240);
       const u = ctx.carriers.solid.segmentHit(from, at, null); if (u >= 0) at.lerpVectors(from, at.clone(), u);
-      shots.push({ s, from, to: at, fired: false, age: 0 });
+      shots.push({ s, from, to: at, hit: at.clone().sub(foe.center) });   // (hit: where on the enemy, who moves on while the shell flies)
     }
   }
   function near(shot, pos) { v.copy(shot.to).sub(shot.from); const len = v.lengthSq(), u = len ? THREE.MathUtils.clamp(w.copy(pos).sub(shot.from).dot(v) / len, 0, 1) : 0; return p.copy(shot.from).addScaledVector(v, u).distanceTo(pos); }   // (p = the nearest spot on the line)
-  function dodge() {   // the AI pilots see the line light up too, and most get out of the way in time
+  function dodge(list) {   // the AI pilots see the line light up too, and most get out of the way in time
     for (const f of ctx.fighters.all) {
       if (!f.active || f.dead || f.inBay > 0 || f.lane || Math.random() > G.dodge) continue;
-      for (const x of shots) { const d = near(x, f.position); if (d < G.width * 2.2 && d > 0.1) { f.nudge.addScaledVector(w.copy(f.position).sub(p).normalize(), G.dodgePush); break; } }
+      for (const x of list) { const d = near(x, f.position); if (d < G.width * 2.2 && d > 0.1) { f.nudge.addScaledVector(w.copy(f.position).sub(p).normalize(), G.dodgePush); break; } }
     }
   }
   function fire() {
     api.salvos++; sinceSalvo = 0;
-    let closest = Infinity;
-    for (const x of shots) {
-      x.fired = true; x.age = 0;
-      const foe = other(x.s), source = { team: x.s.team, name: 'BIG GUN', position: x.from, dead: true };
+    for (const x of shots) { ctx.beams.flash(x.from, w.set(0, 0, 0), TEAM[api.sides.indexOf(x.s)], 160, 0.5, 1.6); flying.push(Object.assign(x, { gone: 0, at: x.from.clone(), last: x.from.clone(), met: new Set() })); }
+    ctx.entities.emit('salvoFired', { from: flying.map((x) => x.from) });
+    shots.length = 0; dodge(flying);
+  }
+  // The shells on their way: whoever is in front of one gets hurt, once
+  function fly(step) {
+    if (!flying.length) return;
+    for (const x of flying) {
+      x.gone = Math.min(1, x.gone + step / G.flight); x.to.copy(other(x.s).h.center).add(x.hit); x.last.copy(x.at); x.at.lerpVectors(x.from, x.to, x.gone);
+      const source = { team: x.s.team, name: 'BIG GUN', position: x.from, dead: true };
+      for (const s of ctx.ships) {
+        if (s.dead || s.inBay > 0 || s.offstage || x.met.has(s) || near({ from: x.last, to: x.at }, s.position) >= G.width) continue;
+        x.met.add(s); s.hit(G.damage, p.clone(), { source });
+      }
+    }
+    if (flying[0].gone >= 1) land();
+  }
+  function land() {
+    landed++;
+    for (const x of flying) {
+      const foe = other(x.s);
       if (api.phase >= 3) foe.hull = Math.max(0, foe.hull - B.salvoSeconds / (B.hullMinutes * 60) / 4);
       ctx.explosions.spawn(x.to, foe.shield > 0 ? 3 : 7);
       if (foe.shield > 0) ctx.beams.ring(x.to, w.set(0, 0, 0), SHIELD, 130, 0.7, 1.6);
-      ctx.beams.flash(x.from, w.set(0, 0, 0), TEAM[api.sides.indexOf(x.s)], 90, 0.35, 1.5);
-      for (const s of ctx.ships) {
-        if (s.dead || s.inBay > 0 || s.offstage) continue;
-        const d = near(x, s.position); if (s === ctx.player) closest = Math.min(closest, d);
-        if (d < G.width) s.hit(G.damage, p.clone(), { source });
-      }
     }
-    if (api.phase === 2) { for (const s of api.sides) s.shield = Math.max(0, 1 - api.salvos / B.salvos); if (api.salvos >= B.salvos) shieldsDown(); }
-    ctx.entities.emit('salvo', { distance: closest, impacts: shots.map((x) => x.to) });
+    if (api.phase === 2) { for (const s of api.sides) s.shield = Math.max(0, 1 - landed / B.salvos); if (landed >= B.salvos) shieldsDown(); }
+    ctx.entities.emit('salvo', { distance: Math.min(...flying.map((x) => x.to.distanceTo(ctx.ship.position))), impacts: flying.map((x) => x.to) });
+    flying.length = 0;
   }
-  const SHIELD = new THREE.Color(0x66ccff), TEAM = CONFIG.lobby.teamColors.slice(0, 2).map((c) => new THREE.Color(c));
+  const WHITE = new THREE.Color(0xffffff), SHIELD = new THREE.Color(0x66ccff), TEAM = CONFIG.lobby.teamColors.slice(0, 2).map((c) => new THREE.Color(c));
   function shieldsDown() {
     api.phase = 3; say('PHASE 3: SHIELDS DOWN', '#ff8a5a', 5);
     for (const s of api.sides) for (let k = 0; k < 4; k++) ctx.explosions.spawn(world(s.h, v, 0, 150, -600 + 400 * k), 5);
   }
-  function drawShots(dt, x01) {
-    let n = 0;
-    for (const x of shots) {
-      x.age += dt; const k = x.fired ? 1 - x.age / G.glow : 0; if (x.fired && k <= 0) continue;
-      const r = x.fired ? G.thick * k : 1.2 + 1.8 * x01, len = x.from.distanceTo(x.to);
-      q.setFromUnitVectors(Y, v.copy(x.to).sub(x.from).divideScalar(len || 1));
-      beams.setMatrixAt(n, m.compose(p.copy(x.from).add(x.to).multiplyScalar(0.5), q, sc.set(r, len, r)));
-      beams.setColorAt(n++, col.copy(TEAM[api.sides.indexOf(x.s)]).multiplyScalar(x.fired ? 0.6 + 1.4 * k : 0.25 + 0.5 * x01));
-    }
-    beams.count = n; beams.visible = n > 0;
-    if (n) { beams.instanceMatrix.needsUpdate = true; beams.instanceColor.needsUpdate = true; }
+  function drawShots(x01) {
+    const put = (mesh, n, from, to, r, c, k) => {   // (from its tail to its nose)
+      const len = from.distanceTo(to); q.setFromUnitVectors(Y, v.copy(to).sub(from).divideScalar(len || 1));
+      mesh.setMatrixAt(n, m.compose(p.copy(from).add(to).multiplyScalar(0.5), q, sc.set(r, len, r))); mesh.setColorAt(n, col.copy(c).multiplyScalar(k));
+    };
+    shots.forEach((x, n) => put(beams, n, x.from, x.to, 1.2 + 1.8 * x01, TEAM[api.sides.indexOf(x.s)], 0.25 + 0.5 * x01));
+    const a = new THREE.Vector3(), z = new THREE.Vector3(), dir = new THREE.Vector3();
+    flying.forEach((x, n) => {
+      dir.copy(x.to).sub(x.from).normalize(); const c = TEAM[api.sides.indexOf(x.s)], behind = Math.min(G.trail, x.at.distanceTo(x.from) + 1);
+      put(shells, n, z.copy(x.at).addScaledVector(dir, -G.size * 4), x.at, G.size, WHITE, 1); put(trails, n, a.copy(x.at).addScaledVector(dir, -G.size * 3 - behind), z.copy(x.at).addScaledVector(dir, -G.size * 3), G.size * 0.85, c, 1.1);
+    });
+    for (const [mesh, n] of [[beams, shots.length], [shells, flying.length], [trails, flying.length]]) { mesh.count = n; mesh.visible = n > 0; if (n) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; } }
   }
 
   // ---------------- fighters: stock, launching, repairs ----------------
@@ -143,13 +172,13 @@ export function createCarrierBattle(ctx, { scene }) {
     const lane = homeLane(ctx, f, api.sides.indexOf(s)); if (lane === null) return null;
     use(s); return { lane: lane || null };
   }
-  // Your way back in: out of a bay of your carrier, facing the open. (The fighter was taken from the stock when you were shot down.)
+  // Your way back in: out of the main deck of your carrier, facing the enemy's (out of another bay while an AI ship is in that one). (The fighter was taken from the stock when you were shot down.)
   function launch(pos, quat) {
     const s = mine(); if (!s) return false;
     const big = ctx.classes.big(), h = s.h, free = h.bays.filter((_, i) => !ctx.fighters.all.some((f) => f.active && f.lane && f.lane.carrier === api.sides.indexOf(s) && f.lane.key === 'bay' + i)), list = free.length ? free : h.bays;
-    const y = list[Math.floor(Math.random() * list.length)];
-    world(h, pos, big ? -y.x - 320 : -y.x + 20, y.y, y.z);
-    m.lookAt(w.set(0, 0, 0), v.set(-1, 0, 0).applyQuaternion(h.quat), Y); quat.setFromRotationMatrix(m);
+    const y = list[0];
+    world(h, pos, y.s * (y.x + (big ? 320 : -20)), y.y, y.z);
+    m.lookAt(w.set(0, 0, 0), v.set(y.s, 0, 0).applyQuaternion(h.quat), Y); quat.setFromRotationMatrix(m);
     wasOut = false; return true;
   }
   ctx.entities.on('playerDestroyed', () => {
@@ -181,8 +210,8 @@ export function createCarrierBattle(ctx, { scene }) {
     }
     if (ctx.match.phase !== 'alive' || P.dead || P.adrift || P.critical > 0) return;
     v.copy(ctx.ship.position).sub(h.center).applyQuaternion(h.invQuat);
-    const inside = h.bays.some((y) => v.x > -y.x + 8 && v.x < -y.x + y.depth && Math.abs(v.y - y.y) < y.h / 2 && Math.abs(v.z - y.z) < y.len / 2);
-    if (!inside) { if (!wasOut && h.bays.every((y) => Math.hypot(v.x + y.x, v.y - y.y, v.z - y.z) > B.repair.rearm)) wasOut = true; return; }
+    const inside = h.bays.some((y) => v.x * y.s < y.x - 8 && v.x * y.s > y.x - y.depth && Math.abs(v.y - y.y) < y.h / 2 && Math.abs(v.z - y.z) < y.len / 2);
+    if (!inside) { if (!wasOut && h.bays.every((y) => Math.hypot(v.x - y.s * y.x, v.y - y.y, v.z - y.z) > B.repair.rearm)) wasOut = true; return; }
     if (!wasOut || (d.hull >= d.maxHull && d.shield >= d.maxShield)) return;
     repair = { t: 0, done: false }; ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: B.repair.fade });
   }
@@ -194,12 +223,13 @@ export function createCarrierBattle(ctx, { scene }) {
     const b = beatNow(), N = B.salvoBeats, step = b - lastBeat, block = Math.floor(b / N), before = Math.floor(lastBeat / N), x = b / N - block;
     if (step > 0 && step < 4) { beats += step; sinceSalvo += step; }   // (another song: the count starts somewhere else)
     lastBeat = b;
-    if (api.phase === 1) { if (block !== before && t >= B.scrapSeconds) { api.phase = 2; beats = sinceSalvo = 0; say('PHASE 2: THE CARRIERS CLOSE IN', '#ff8a5a', 5); } return; }
-    if (api.phase === 2 || moved < 1) { moved = Math.min(1, beats / (B.salvos * N)); ctx.carriers.moveTo(moved); }
+    const range = CONFIG.world.carriers.gunRange || 0;   // (how far along their way they are when the guns open fire)
+    if (api.phase === 1) { moved = range * Math.min(1, t / B.scrapSeconds); ctx.carriers.moveTo(moved); if (block !== before && t >= B.scrapSeconds) { api.phase = 2; beats = sinceSalvo = 0; say('PHASE 2: THE CARRIERS CLOSE IN', '#ff8a5a', 5); } return; }
+    if (api.phase === 2 || moved < 1) { moved = Math.min(1, range + (1 - range) * beats / (B.salvos * N)); ctx.carriers.moveTo(moved); }
     const warn = N * (1 - x);
-    if (warn <= G.warnBeats && sinceSalvo > N / 2 && (!shots.length || shots[0].fired)) { aim(); dodge(); }
-    if (block !== before && shots.length && !shots[0].fired) fire();
-    drawShots(dt, Math.max(0, 1 - warn / G.warnBeats));
+    if (warn <= G.warnBeats && sinceSalvo > N / 2 && !shots.length) { aim(); dodge(shots); }
+    if (block !== before && shots.length) fire();
+    fly(step > 0 && step < 4 ? step : 0); drawShots(Math.max(0, 1 - warn / G.warnBeats));
   }
   function decide() {
     const [a, b] = api.sides; if (a.hull > 0 && b.hull > 0) return;
@@ -213,7 +243,7 @@ export function createCarrierBattle(ctx, { scene }) {
     update(dt) {
       if (!api.active || !ctx.game || ctx.game.state !== 'playing') return;
       if (!ctx.match.active) { stop(); return; }
-      if (sinking) { sink(dt); drawShots(dt, 0); return; }
+      if (sinking) { sink(dt); drawShots(0); return; }
       if (ctx.match.over) return;
       ctx.match.scripted = true; t += dt;
       stocks(dt); guns(dt); repairs(dt); decide();
@@ -235,7 +265,7 @@ export function createCarrierBattle(ctx, { scene }) {
   function aims() {
     const a = mine(), P = ctx.player, d = P.defenses; if (!a || P.dead || P.spectator) return [];
     const out = [];
-    if (d.hull < d.maxHull * B.repair.hint && !ctx.classes.big()) out.push(nearest(a.h.bays.map((y) => ({ pos: world(a.h, new THREE.Vector3(), -y.x, y.y, y.z), label: 'REPAIR', color: '#5dff8a' }))));
+    if (d.hull < d.maxHull * B.repair.hint && !ctx.classes.big()) out.push(nearest(a.h.bays.map((y) => ({ pos: world(a.h, new THREE.Vector3(), y.s * y.x, y.y, y.z), label: 'REPAIR', color: '#5dff8a' }))));
     if (api.phase >= 2 && alive(other(a)).length > 1) out.push(nearest(alive(other(a)).map((g) => ({ pos: g.position, label: 'BIG GUN', color: '#ff8a5a', ship: g }))));
     return out;
   }

@@ -283,13 +283,13 @@ export const MAPS = {
       world: {
         asteroidCount: 8, asteroidFieldSize: 6000,   // (a long period, so nothing repeats inside the battle)
         arenaCentre: [0, 100, -1000],
-        carriers: { from: [[500, -160, 500], [-500, -260, -2500]], at: [[0, -260, -150], [0, -260, -1850]], yawDeg: [90, -90], size: [1160, 1040, 2700], keepOut: 60, startAbove: 640, tunnelEvery: 40, factions: ['collective', 'authority'] },   // (from -> at: they close in along a straight line in phase 2; tunnelEvery: seconds between an AI team's runs through the enemy's tunnel, 0 = never; factions: when the lobby doesn't say)
+        carriers: { from: [[700, -160, 1400], [-700, -260, -3400]], gunRange: 0.55, at: [[0, -260, -150], [0, -260, -1850]], yawDeg: [90, -90], size: [1160, 1040, 2700], keepOut: 60, startAbove: 640, tunnelEvery: 40, factions: ['collective', 'authority'] },   // (from -> at: they close in along a straight line, 5 km apart to 1.7; gunRange: how far along it the big guns open fire, 3.2 km; tunnelEvery: seconds between an AI team's runs through the enemy's tunnel, 0 = never; factions: when the lobby doesn't say)
         sunDir: [0.6, 0.45, -0.66],
         light: { sun: 0xfff0d8, sunIntensity: 2.7, sky: 0x9a7a66, ground: 0x4a2a18, hemi: 0.85, glow: 0xffe8c0, glowSize: 1000 },
         sky: [{ kind: 'moon', dir: [-0.55, 0.3, -0.8], size: 17, color: '#d9d2c4', dark: '#6f6a70' }],
       },
       planet: {
-        palette: 'gas', radius: 170000, visualScale: 0.04, startAlt: 2000,
+        palette: 'gas', radius: 170000, visualScale: 0.04, startAlt: 2150,
         direction: [0.05, -0.98, 0.18], tilt: 1.0, spin: 2.2,
         atmosphereColor: 0xc87a40, cloudColor: [0.95, 0.86, 0.72], warnText: 'ENTERING THE CLOUD TOPS',
       },

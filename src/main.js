@@ -350,8 +350,9 @@ entities.on('singerDown', ({ left }) => { audio.choirNote(1, 7); setTimeout(() =
 // The Precentor takes the music, or it comes back: with a brass hit if you kept the beat (run/bossTricks.js)
 entities.on('silence', ({ on, won }) => { if (on) audio.steal(); else if (won) { audio.slam(2); xrInput.pulse('right', 1, 200); xrInput.pulse('left', 1, 200); desktopInput.rumble(1, 0.7, 200); } });
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
+entities.on('salvoFired', ({ from }) => { let best = from[0]; for (const x of from) if (x.distanceTo(ship.position) < best.distanceTo(ship.position)) best = x; audio.from(placeOf(best), () => audio.slam(0)); xrInput.pulse('right', 0.3, 120); xrInput.pulse('left', 0.3, 120); desktopInput.rumble(0.3, 0.2, 120); });
 entities.on('salvo', ({ distance, impacts }) => {   // the carriers' big guns (world/carrierBattle.js)
-  const k = Math.max(0.15, 1 - distance / 600); audio.slam(0); audio.from(placeOf(impacts[0]), () => audio.explosion());
+  const k = Math.max(0.15, 1 - distance / 600); audio.from(placeOf(impacts[0]), () => audio.explosion());
   xrInput.pulse('right', k, 140); xrInput.pulse('left', k, 140); desktopInput.rumble(k, k / 2, 160);
 });
 entities.on('playerRepaired', () => audio.select());

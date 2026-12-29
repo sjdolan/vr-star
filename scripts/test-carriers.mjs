@@ -29,8 +29,8 @@ const r = await p.evaluate(() => {
   const fly = (i, a, d, radius = 14) => { const A = w(i, ...a), B = w(i, ...d), n = Math.ceil(A.distanceTo(B) / 5), q = new V(); for (let k = 0; k <= n; k++) { q.lerpVectors(A, B, k / n); if (c.solids.contact(q, radius, o)) return Math.round(A.distanceTo(q)); } return -1; };
   res.tunnel = [0, 1].map((i) => fly(i, [0, 0, -1200], [0, 0, 1200]));
   res.factions = L.map((h) => h.faction); res.boxes = L.map((h) => h.parts.length);
-  res.bay = L.map((h, i) => h.bays.map((b) => fly(i, [-b.x - 300, b.y, b.z], [-b.x + b.depth - 30, b.y, b.z])));
-  res.back = L.map((h, i) => h.bays.map((b) => fly(i, [-b.x - 300, b.y, b.z], [0, b.y, b.z])));   // (and they do have a back wall)
+  res.bay = L.map((h, i) => h.bays.map((b) => fly(i, [b.s * (b.x + 300), b.y, b.z], [b.s * (b.x - b.depth + 30), b.y, b.z])));
+  res.back = L.map((h, i) => h.bays.map((b) => fly(i, [b.s * (b.x + 300), b.y, b.z], [0, b.y, b.z])));   // (and they do have a back wall)
   res.wall = [0, 1].map((i) => fly(i, [900, 0, 300], [0, 0, 300])); res.core = [0, 1].map((i) => fly(i, [0, 62, -120], [0, 62, 0], 5));
   res.shot = c.solids.segmentHit(w(0, 0, 400, 300), w(0, 0, 0, 300), null); res.through = c.solids.segmentHit(w(0, 0, 0, -1200), w(0, 0, 0, 1200), null);
   res.alt = Math.round(c.planet.altitude(w(0, 0, -560, 0))); res.entry = c.planet.entryAlt;

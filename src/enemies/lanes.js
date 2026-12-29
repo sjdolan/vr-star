@@ -35,7 +35,7 @@ const tooLow = (ctx, p) => !!ctx.planet && ctx.planet.altitude(p) < ctx.planet.e
 
 function netOf(ctx) {
   const list = ctx.carriers.list;
-  let net = nets.get(ctx.carriers); if (net && net.at.every((p, i) => p.distanceTo(list[i].center) < 60)) return net;   // (the carriers move in phase 2 of a battle: a fresh one now and then)
+  let net = nets.get(ctx.carriers); if (net && net.at.every((p, i) => p.distanceTo(list[i].center) < 60)) return net;   // (the carriers move: a fresh one now and then)
   const N = CONFIG.ai.lanes, walls = [], points = [];
   for (const h of list) {
     if (!h.box) { h.mesh.updateMatrixWorld(true); h.box = new THREE.Box3().setFromObject(h.mesh).translate(v.copy(h.center).negate()); }
@@ -81,7 +81,7 @@ export function wayRound(ctx, from, b) {
 function openings(h, kind) {
   const world = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(h.quat).add(h.center), way = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(h.quat);
   if (kind === 'tunnel') { const [a, b] = h.tunnel; return [0, 1].map((i) => ({ key: 'tunnel', door: world(0, 0, i ? b : a), dir: way(0, 0, i ? -1 : 1), half: 45, deep: b - a })); }
-  return h.bays.map((y, i) => ({ key: 'bay' + i, door: world(-y.x, y.y, y.z), dir: way(1, 0, 0), half: Math.min(y.h, y.len) / 2, deep: y.depth }));
+  return h.bays.map((y, i) => ({ key: 'bay' + i, door: world(y.s * y.x, y.y, y.z), dir: way(-y.s, 0, 0), half: Math.min(y.h, y.len) / 2, deep: y.depth }));
 }
 
 export function startLane(ctx, f, kind, carrier, radius) {
@@ -103,7 +103,7 @@ export function homeLane(ctx, f, carrier) {
   if (f.radius > 10) return false;
   const h = ctx.carriers.list[carrier], free = openings(h, 'bay').filter((o) => !ctx.fighters.all.some((s) => s !== f && s.active && s.lane && s.lane.carrier === carrier && s.lane.key === o.key));
   if (!free.length) return null;
-  const o = free[Math.floor(Math.random() * free.length)];
+  const o = free[0].key === 'bay0' && Math.random() < 0.6 ? free[0] : free[Math.floor(Math.random() * free.length)];   // (mostly the main deck, that faces the enemy)
   return { ...o, kind: 'bay', carrier, fit: o.half, gather: o.door.clone(), from: 0, path: [o.door.clone()], at: h.center.clone(), step: 0, tries: 0, time: 0, to: o.door.clone(), speed: Infinity, free: false, off: 0 };
 }
 export function launchLane(L) { L.phase = 'launch'; L.time = 0; }

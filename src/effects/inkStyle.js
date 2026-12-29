@@ -175,15 +175,15 @@ export function createInkStyle(scene, renderer, cockpit = null) {
   const outlineMat = new THREE.MeshBasicMaterial({ color: C.outlineColor, side: THREE.BackSide, fog: false, toneMapped: false });
   const uWidth = { value: C.outlineWidth }, uNear = { value: C.outlineFullUntil }, uMin = { value: C.outlineMinScale }, uPush = { value: C.outlineDepthPush };
   outlineMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uInkW: uWidth, uInkNear: uNear, uInkMin: uMin, uInkPush: uPush });
-    sh.vertexShader = 'uniform float uInkW;\nuniform float uInkNear;\nuniform float uInkMin;\nuniform float uInkPush;\nattribute vec3 inkNormal;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    Object.assign(sh.uniforms, { uInkW: uWidth, uInkNear: uNear, uInkMin: uMin, uInkPush: uPush, uInkFar: { value: C.outlineDepthFar } });
+    sh.vertexShader = 'uniform float uInkW;\nuniform float uInkNear;\nuniform float uInkMin;\nuniform float uInkPush;\nuniform float uInkFar;\nattribute vec3 inkNormal;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         vec3 n = inkNormal;
         #ifdef USE_INSTANCING
           n = mat3( instanceMatrix ) * n;
         #endif
         vec3 vn = normalize( normalMatrix * n );
-        mvPosition.xyz *= 1.0 + uInkPush;                         // tuck the hull slightly behind the real surface
+        mvPosition.xyz *= 1.0 + uInkPush + uInkFar * length( mvPosition.xyz );   // tuck the hull slightly behind the real surface; more from afar, where depth is coarse
         gl_Position = projectionMatrix * mvPosition;
         vec2 cn = ( projectionMatrix * vec4( vn, 0.0 ) ).xy;
         float aspect = projectionMatrix[1][1] / projectionMatrix[0][0];

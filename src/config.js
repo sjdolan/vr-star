@@ -18,7 +18,7 @@ export const CONFIG = {
     xrFrameRate: 90,           // ask the headset for this refresh rate (Hz) in VR (Stephen's target: 90 against motion sickness). null = headset default
     desktopFov: 85,            // field of view on a PC monitor (wide enough to see the whole dash)
     desktopEye: [0, 0.02, 0.14], // PC eye position in the seat (a little back from the VR eye point so the dash fits; VR ignores this)
-    near: 0.05,
+    near: 0.1,
     far: 12000,
   },
 
@@ -31,6 +31,7 @@ export const CONFIG = {
     outlineFullUntil: 120,    // full thickness up to this distance (m), then thinner...
     outlineMinScale: 0.45,    // ...down to this fraction far away
     outlineDepthPush: 0.004,  // tucks the outline just behind the surface (fraction of distance)
+    outlineDepthFar: 0.00002, // ...and this much more per metre of distance: from afar only what stands well clear of the hull behind it keeps its line. Fine lines on plates would flicker
     outlineMinPixels: 6,      // skip outlines on things smaller than this on screen (saves triangles)
     dots: {                   // printed dots instead of pen lines on ships, wrecks, rocks and debris (never the sky, stars or planets)
       spacing: [0.32, 0.1, 1], // metres from dot to dot on a fighter; bigger ships and rocks have bigger dots; least and most
@@ -1047,13 +1048,14 @@ export const CONFIG = {
   // The carrier battle (src/world/carrierBattle.js; where the carriers lie: maps.js). First guesses, to be tuned by flying it.
   carrierBattle: {
     scrapSeconds: 180,      // phase 1
-    stock: 12, refill: 45,  // fighters in each hangar (the most it holds, too), and seconds until a lost one is replaced
+    stock: 12, refill: 60,  // fighters in each hangar (the most it holds, too), and seconds until a lost one is replaced
     salvos: 8, salvoBeats: 16,   // phase 2: this many salvos, one every 16 beats (4 bars); the carriers arrive with the last, and the shields fall
     hullMinutes: 5, salvoSeconds: 11,   // after that a hull lasts this long against all four enemy guns (salvoSeconds: 16 beats, roughly). To be 10 once phases 3 and 4 can win it
     guns: {
       health: 150, radius: 50, lockRange: 1100,   // damage it takes, size of the target (m, times the gun's own size), from how far you can lock it
-      warnBeats: 1, width: 25, damage: 45,        // the line of fire: lit this many beats before, deadly this close to it (m)
-      thick: 13, glow: 0.7,                       // looks: radius (m), seconds
+      warnBeats: 1, width: 25, damage: 45,        // the line of fire is lit this many beats before; the shell is deadly this close to it (m)
+      flight: 8,                                  // beats a shell is under way: fired on beat 1, it lands on beat 1 two bars later
+      size: 13, trail: 260,                       // looks: radius of a shell and length of the glow behind it (m)
       dodge: 0.85, dodgePush: 45,                 // share of the AI pilots that get out of the way, and how hard (m/s)
     },
     repair: { fade: 0.4, rearm: 150, hint: 0.6 }, // seconds to black; how far off (m) you must have been before a bay takes you in again; hull share below which an arrow shows the way
