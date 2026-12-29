@@ -451,7 +451,7 @@ export const CONFIG = {
     darkSeconds: 0.25, lightSeconds: 0.9,   // out of the cockpit through a short moment of black (no rush of speed: VR comfort)
     clearOf: 60,              // how far (m) from your exploding ship you come to rest
     drift: {                  // you never hang quite still: you keep a little of your ship's motion, plus the push of the seat
-      keep: 0.04, keepMin: 5, keepMax: 10,   // you drift on with this share of the ship's speed, but between these (m/s): slow, so that others can find you...
+      keep: 0.065, keepMin: 9, keepMax: 16,   // you drift on with this share of the ship's speed, but between these (m/s): slow, so that others can find you...
       start: 0.15, startMax: 40, ease: 1.6,   // ...and begin with this much more of it (m/s at most), which fades within a few times this long (s)
       push: 1,                // away from your ship, out of the seat's rockets (m/s)
     },
