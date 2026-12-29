@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import * as WGPU from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { createLiveScale } from './render/liveScale.js';
 import { MULTIVIEW, noInk, standIns, directOutput } from './render/multiview.js';
 import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
@@ -90,13 +91,14 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxDeskto
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
-// VR detail (pause menu): resolution + foveation, remembered. The resolution only changes between VR sessions.
+// VR detail (pause menu): resolution + foveation, remembered. Both change at once, in VR too (render/liveScale.js).
 const XD = CONFIG.render.xrDetail;
 let vrDetail = XD.default;
+const liveScale = createLiveScale(renderer);
 try { const v = localStorage.getItem('vrstar.vrDetail'); if (v && XD.levels[v]) vrDetail = v; } catch (e) { /* fine */ }
 function applyVrDetail() {
   const L = XD.levels[vrDetail];
-  if (!renderer.xr.isPresenting) renderer.xr.setFramebufferScaleFactor(CONFIG.render.xrFramebufferScale * L.scale);
+  liveScale.set(CONFIG.render.xrFramebufferScale * L.scale);
   renderer.xr.setFoveation(L.foveation);
 }
 applyVrDetail();
@@ -137,7 +139,7 @@ const ctx = { renderer, multiview: MULTIVIEW, WGPU: MULTIVIEW ? WGPU : null, sce
 ctx.vrDetail = {
   get level() { return vrDetail; },
   get label() { return XD.levels[vrDetail].label; },
-  get pending() { return renderer.xr.isPresenting && vrDetail !== vrDetailSession; },   // new resolution waits for the next VR start
+  get pending() { return renderer.xr.isPresenting && !liveScale.works && vrDetail !== vrDetailSession; },   // (only where it can't change in VR: it waits for the next start)
   next() { const ks = Object.keys(XD.levels); vrDetail = ks[(ks.indexOf(vrDetail) + 1) % ks.length]; try { localStorage.setItem('vrstar.vrDetail', vrDetail); } catch (e) { /* fine */ } applyVrDetail(); },
 };
 let vrDetailSession = vrDetail;
@@ -442,6 +444,7 @@ function updateHelp() { overlay.style.display = (helpOpen && ctx.game.state === 
 entities.on('menuOpen', updateHelp);
 updateHelp();
 renderer.xr.addEventListener('sessionstart', () => {
+  if (liveScale.busy) return;   // (only the resolution changes)
   vrDetailSession = vrDetail;
   audio.start(); seat.restart(); updateHelp();
   // The Quest's Menu (and Meta) button never reaches the page: the browser opens its own overlay and the session
