@@ -26,7 +26,10 @@ import { loft, st, sunset, SUNSET, NIGHT, sunEngine } from '../enemies/collectiv
 const PI = Math.PI, B = 45, CHAMBER = [130, 90, 130], C = (c) => new THREE.Color(c);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-function kit(paint, team) {
+// Seen from afar the depth buffer cannot tell a plate from the hull a few metres under it, and the two flicker. So every paint has a layer, and a higher
+// one is drawn that many times STEPS of the buffer's smallest steps nearer: centimetres close by, metres where nobody can tell. The lit parts lie on top of all.
+const STEPS = 2, LAYER = { dark: 1, gold: 2 };   // (any other paint: 0)
+function kit(paint, team, layer = LAYER) {
   const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], guns = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, c = new Float32Array(p.count * 3);
@@ -43,17 +46,19 @@ function kit(paint, team) {
     yield; let boxes = []; for (const [geo, put] of shapes) boxes.push(...place(boxesOf(geo), put));
     yield; const [cx, cy, cz] = CHAMBER;
     boxes = carve(boxes, -B, B, -B, B, tunnel[0] - 80, tunnel[1] + 40); boxes = carve(boxes, -cx, cx, -cy, cy, -cz, cz);
-    for (const y of bays) boxes = carve(boxes, -y.x - 30, -y.x + y.depth - 6, y.y - y.h / 2, y.y + y.h / 2, y.z - y.len / 2, y.z + y.len / 2);
+    for (const y of bays) boxes = carve(boxes, ...[y.s * (y.x + 30), y.s * (y.x - y.depth + 6)].sort((a, c) => a - c), y.y - y.h / 2, y.y + y.h / 2, y.z - y.len / 2, y.z + y.len / 2);
     boxes = prune([...boxes, ...extra]);
     yield; const root = new THREE.Group(), parts = [];
     for (const key of Object.keys(paint)) {
       const mesh = b.build(key, null); if (!mesh) continue;
       yield; const g = mesh.geometry, n = g.attributes.position.count, c = new Float32Array(n * 3), cc = C(paint[key]);
       projectUV(g, 60); for (let i = 0; i < n; i++) cc.toArray(c, i * 3);
+      g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(n).fill(layer[key] || 0), 1));
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
     }
-    const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true;
-    root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
+    const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true; hull.defines = { LAYERS: 1 };   // (the define: a shader of its own)
+    hull.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float layer;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n  gl_Position.z -= layer * ${(STEPS * 2 / 2 ** 24).toExponential(4)} * gl_Position.w;`); };
+    root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3 * STEPS })));
     return { root, parts: boxes, bays, guns, tunnel };
   }
   return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, tunnel, neon, finish };
@@ -103,9 +108,15 @@ function mouth(K, z, key, t, d, colour) {
     for (const f of [-1, 1]) { K.neon(box(2 * B + 6, 5, 1), colour, 0, s * (B + 3), z + f * (d / 2 + 0.6)); K.neon(box(5, 2 * B, 1), colour, s * (B + 3), 0, z + f * (d / 2 + 0.6)); }
   }
 }
-// a launch bay: a deep box open on the side `s`, its inside lit. x = where its mouth is
+// a launch bay: a deep box open on the side `s`, its inside lit. x = where its mouth is. s = 1: the main deck, beside the big guns, open towards the enemy;
+// it comes first (bays[0]), and a lip with guide lights sticks out under its door
 function bay(K, s, x, y, z, len, h, depth, key, dark, light, floor) {
-  K.bays.push({ x, y, z, len, h, depth });
+  K.bays.push({ s, x, y, z, len, h, depth });
+  if (s > 0) {
+    K.add(key, box(70, 12, len + 28), x + 34, y - h / 2 - 8, z);
+    for (let k = 0; k < 3; k++) K.neon(box(60, 2, 6), floor, x + 34, y - h / 2 - 1, z + (k - 1) * len * 0.3);
+    K.neon(box(3, 5, len + 20), 'team', x + 70, y - h / 2 - 7, z);
+  }
   const xm = s * (x - depth / 2);
   for (const v of [-1, 1]) { K.add(key, box(depth, 14, len + 28), xm, y + v * (h / 2 + 7), z); K.add(key, box(depth, h, 14), xm, y, z + v * (len / 2 + 7)); }
   K.add(dark, box(6, h, len), s * (x - depth + 3), y, z);
@@ -140,7 +151,7 @@ function* loopStation(team) {
     for (let k = 0; k < 3; k++) neon(box(7, 2, 190), SUNSET[k], s * (84 + k * 14), 62 - k * 3, -985, -0.2, 0, 0);
   }
   // the deck climbs in lit steps to the bridge
-  [[-820, 92, 78], [-640, 108, 100], [-430, 116, 122], [-190, 116, 144], [70, 112, 166]].forEach(([z, w, y], k) => {
+  [[-820, 92, 78], [-640, 108, 100], [-430, 116, 122], [-190, 111, 144], [70, 105, 166]].forEach(([z, w, y], k) => {
     const zb = 640 - k * 24; add(k % 2 ? 'deep' : 'hull', loft([[z, [[0, y + 34], [w * 0.72, y + 34], [w, y + 20], [w, y - 20], [0, y - 20]]], [zb, [[0, y + 34], [w * 0.72, y + 34], [w, y + 20], [w, y - 20], [0, y - 20]]]]));
     neon(box(w * 1.45, 9, 2), sunset(k / 4), 0, y + 16, z - 1);
   });
@@ -151,7 +162,7 @@ function* loopStation(team) {
   for (let k = 0; k < 28; k++) { const a = (k + 0.5) / 28 * PI * 2; K.solid(Math.cos(a) * 457, Math.sin(a) * 457, LZ, 72, 2 * 492 * Math.tan(PI / 28), 118, 0, 0, a); }
   for (const f of [-1, 1]) for (let k = 0; k < 3; k++) neon(new THREE.RingGeometry(436 + k * 18, 446 + k * 18, 56), SUNSET[k], 0, 0, LZ + f * 61);
   neon(new THREE.CylinderGeometry(503, 503, 10, 56, 1, true).rotateX(PI / 2), 'team', 0, 0, LZ);
-  for (let k = 0; k < 24; k++) { const a = (k + 0.5) / 24 * PI * 2; if (k % 3) K.deco('deep', box(40, 16, 96), Math.cos(a) * 499, Math.sin(a) * 499, LZ, 0, 0, a + PI / 2); }
+  for (let k = 0; k < 24; k++) { const a = (k + 0.5) / 24 * PI * 2; if (k % 3) K.deco('deep', box(40, 30, 96), Math.cos(a) * 503, Math.sin(a) * 499, LZ, 0, 0, a + PI / 2); }
   for (const a of [0.55, PI - 0.55, PI + 0.55, -0.55]) { const u = [Math.cos(a), Math.sin(a)]; strut(K, 'dark', [u[0] * 150, u[1] * 150, LZ + 60], [u[0] * 430, u[1] * 430, LZ], 26, 90); neon(box(5, 230, 3), SUNSET[2], u[0] * 320, u[1] * 320, LZ - 24, 0, 0, a - PI / 2); }
   // bridge
   add('hull', loft([sec(330, 60, 34, 0.75, 0.4, 234), sec(360, 74, 44, 0.75, 0.4, 244), sec(540, 66, 40, 0.75, 0.4, 240)])); neon(box(104, 24, 3), (x, y) => (y > 4 ? sunset(0.95) : sunset(0.6)), 0, 254, 342, -0.42, 0, 0); add('dark', box(120, 9, 170), 0, 292, 440); add('dark', box(8, 90, 24), 0, 340, 480); neon(box(10, 6, 40), 'team', 0, 386, 480);
@@ -165,7 +176,7 @@ function* loopStation(team) {
     const F = [[0, 640], [190, 830], [200, 930], [120, 880], [0, 900]]; add('hull', plate(F, 16, 3), s * 440, 105, 0, 0, 0, s > 0 ? PI / 2 - 0.3 : PI / 2 + 0.3); neon(box(20, 12, 100), 'team', s * 499, 296, 880, 0, 0, -s * 0.3);
     add('deep', plate([[0, 700], [110, 830], [115, 900], [0, 890]], 14, 3), s * 440, -105, 0, 0, 0, s > 0 ? -PI / 2 + 0.3 : -PI / 2 - 0.3);
   }
-  bay(K, -1, 330, 0, -420, 190, 76, 104, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 344, 0, -120, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 348, 0, 300, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]);
+  bay(K, 1, 290, 4, -755, 150, 80, 100, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 344, 0, -120, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 348, 0, 300, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]);
   for (const [z, x] of [[-560, 198], [-300, 228], [-60, 246], [370, 246]]) bigGun(K, x, 0, z, 1.15, 'deep', 'dark', SUNSET[1]);
   dome(K, 0, 112, -735, 30, 'dark', SUNSET[2]); dome(K, 0, 208, 200, 34, 'dark', SUNSET[2]); dome(K, 0, -140, -120, 40, 'dark', SUNSET[2], -1);
   add('deep', loft([st(-640, 20, 44, 20, -90, -104, -122), st(-240, 60, 84, 60, -100, -120, -140), st(700, 60, 84, 60, -100, -120, -140), st(820, 30, 50, 30, -80, -100, -118)])); for (let k = 0; k < 3; k++) for (const s of [-1, 1]) neon(box(9, 3, 560), SUNSET[k], s * (18 + k * 17), -141, 330);
@@ -175,7 +186,7 @@ function* loopStation(team) {
 
 // ======== SYMPHONY: Metronome Authority. Three hulls abreast in perfect order, runways on the outer two ========
 function* symphony(team) {
-  const K = kit({ hull: 0xf6f8ff, navy: 0x3550a8, dark: 0x39415e }, team), { add, neon } = K, AM = C(0xffa21f), HOT = C(0xfff0bf), DEEP = C(0xc9620a);
+  const K = kit({ hull: 0xf6f8ff, navy: 0x3550a8, dark: 0x39415e }, team, { hull: 1, dark: 2 }), { add, neon } = K, AM = C(0xffa21f), HOT = C(0xfff0bf), DEEP = C(0xc9620a);
   const slots = (x, y, z, w, h, n, t) => { neon(new THREE.PlaneGeometry(2 * w, 2 * h, 1, 6), (_, yy) => (Math.abs(yy) < h * 0.4 ? HOT : Math.abs(yy) < h * 0.8 ? AM : DEEP), x, y, z); for (const s of [-1, 1]) { add('dark', box(2 * w + 2 * t, t, t * 3), x, y + s * (h + t / 2), z); add('dark', box(t, 2 * h, t * 3), x + s * (w + t / 2), y, z); } for (let k = 1; k < n; k++) add('dark', box(t * 0.7, 2 * h, t * 2.4), x - w + 2 * w * k / n, y, z); };
   add('navy', hollow([sec(-820, 112, 98), sec(-760, 146, 118), sec(780, 146, 118), sec(860, 116, 100)]));
   inside(K, -845, 885, 'dark', AM, HOT); mouth(K, -830, 'hull', 34, 60, AM); mouth(K, 870, 'hull', 34, 60, AM);
@@ -204,7 +215,7 @@ function* symphony(team) {
   tier('hull', 128, 70, 108, 180, 520); tier('navy', 196, 14, 96, 206, 520, 1); tier('hull', 210, 70, 84, 226, 480); tier('dark', 278, 8, 80, 236, 472, 1); neon(loft([[284, [[0, -248], [48, -248], [68, -266], [68, -440], [54, -456], [0, -456]]], [306, [[0, -254], [48, -254], [68, -272], [68, -440], [54, -456], [0, -456]]]]).rotateX(-PI / 2), AM); tier('dark', 304, 8, 78, 238, 470, 1); tier('hull', 311, 36, 62, 262, 440);
   for (const y of [160, 236]) windows(K, y < 200 ? 103 : 78, y, 250, 470, 24, HOT, 9, 1); neon(box(100, 9, 3), HOT, 0, 160, 186); neon(box(80, 9, 3), HOT, 0, 236, 231);
   add('dark', box(9, 130, 14), 0, 405, 380); for (const [y, w] of [[400, 90], [430, 60], [455, 34]]) add('dark', box(w, 6, 9), 0, y, 380); neon(box(18, 10, 26), 'team', 0, 474, 380);
-  bay(K, -1, OX + W + 80, -4, -644, 150, 78, 74, 'navy', 'dark', HOT, AM); bay(K, -1, OX + W + 80, -4, -74, 100, 78, 74, 'navy', 'dark', HOT, AM); bay(K, -1, OX + W + 80, -4, 496, 150, 78, 74, 'navy', 'dark', HOT, AM);
+  bay(K, 1, OX + W + 80, -4, -850, 160, 80, 74, 'navy', 'dark', HOT, AM); bay(K, -1, OX + W + 80, -4, -74, 100, 78, 74, 'navy', 'dark', HOT, AM); bay(K, -1, OX + W + 80, -4, 496, 150, 78, 74, 'navy', 'dark', HOT, AM);
   for (const z of [-645, -265, 115, 495]) bigGun(K, OX + W + 6, 0, z, 1.2, 'hull', 'dark', AM);
   dome(K, 0, 132, -560, 36, 'navy', AM); dome(K, 0, 132, -130, 36, 'navy', AM); dome(K, 0, -132, 200, 40, 'navy', AM, -1);
   return yield* K.finish();
@@ -212,7 +223,7 @@ function* symphony(team) {
 
 // ======== JUKEBOX: Off-Beat Syndicate. Four stolen hulls welded round one tunnel, an engine as big as a ship ========
 function* jukebox(team) {
-  const K = kit({ rust: 0xc06a38, maroon: 0x8e3a30, teal: 0x3f9488, steel: 0x8b98a6, dark: 0x453f42, brass: 0xe0a434, yellow: 0xf0c21c, white: 0xeef0f4, navy: 0x2a3e7a, violet: 0x8f82e6 }, team), { add, neon } = K;
+  const K = kit({ rust: 0xc06a38, maroon: 0x8e3a30, teal: 0x3f9488, steel: 0x8b98a6, dark: 0x453f42, brass: 0xe0a434, yellow: 0xf0c21c, white: 0xeef0f4, navy: 0x2a3e7a, violet: 0x8f82e6 }, team, { navy: 1, teal: 1, rust: 1, maroon: 1, brass: 2, dark: 2, yellow: 3 }), { add, neon } = K;
   const N = C(0x9dff3a), HOTG = C(0xf0ffc0), MID = C(0x4fb026);
   const jet = (x, y, z, R, L, key) => { add(key, turned([[R * 0.7, -L], [R, -L + R * 0.7], [R * 1.05, -L * 0.5], [R, -R * 0.6]], 14), x, y, z); add('dark', turned([[R, -R * 0.62], [R * 1.04, -R * 0.45], [R * 0.84, 0], [R * 0.72, -R * 0.4]], 14), x, y, z); add('brass', torusZ(R * 1.05, R * 0.07, 4, 16), x, y, z - R * 0.62); neon(new THREE.SphereGeometry(R * 0.76, 16, 10).rotateX(PI / 2).scale(1, 1, 0.5), (a, c) => { const d = Math.hypot(a, c) / R; return d < 0.25 ? HOTG : d < 0.55 ? N : MID; }, x, y, z - R * 0.2); add('dark', turned([[0, -L + R * 0.35], [R * 0.7, -L]], 14).scale(1, 1, 1), x, y, z); };
   const band = (key, z, w, h, d, x = 0, y = 0) => { for (const s of [-1, 1]) { add(key, box(2 * w + 16, 10, d), x, y + s * h, z); add(key, box(10, 2 * h, d), x + s * w, y, z); } };
@@ -241,7 +252,7 @@ function* jukebox(team) {
   jet(-190, 40, 1010, 74, 360, 'rust'); jet(-176, -104, 960, 52, 300, 'steel'); jet(110, -124, 990, 46, 240, 'brass');
   add('maroon', plate([[0, 700], [230, 890], [230, 980], [0, 940]], 18, 3), -110, 120, 0, 0, 0, PI / 2 + 0.3); neon(box(22, 12, 90), 'team', -182, 352, 936, 0, 0, 0.3); add('violet', plate([[0, 760], [170, 900], [170, 960], [130, 930], [130, 980], [84, 950], [84, 1000], [0, 960]], 16, 3), 366, 210, 0, 0, 0, PI / 2 - 0.25);
   // the launch bays: no two alike. A scrap flight deck sticks out under the big one
-  bay(K, -1, 300, -30, 400, 200, 90, 98, 'yellow', 'dark', N, N); bay(K, -1, 280, -40, -430, 170, 78, 98, 'rust', 'dark', N, N); bay(K, -1, 284, -46, 604, 80, 70, 86, 'steel', 'dark', N, N);
+  bay(K, 1, 262, 26, -790, 150, 84, 100, 'rust', 'dark', N, N); bay(K, -1, 300, -30, 400, 200, 90, 98, 'yellow', 'dark', N, N); bay(K, -1, 284, -46, 604, 80, 70, 86, 'steel', 'dark', N, N);
   add('steel', box(130, 10, 250), -345, -88, 400, 0, 0, 0.03); for (let k = 0; k < 6; k++) add(k % 2 ? 'dark' : 'yellow', box(16, 4, 41), -404, -83, 298 + k * 41, 0, 0, 0.03);
   bigGun(K, 172, 40, -640, 1.0, 'rust', 'dark', N); bigGun(K, 184, 44, -400, 1.4, 'steel', 'dark', N); bigGun(K, 188, 40, -160, 0.95, 'teal', 'dark', N); bigGun(K, 176, 60, 180, 1.2, 'maroon', 'dark', N);
   dome(K, 0, 104, -720, 32, 'brass', N); dome(K, -104, 128, 215, 30, 'steel', N); dome(K, 0, -120, 380, 44, 'brass', N, -1);
@@ -279,12 +290,12 @@ function* oratorio(team) {
   yield;
   // the gun decks: buttresses down both flanks, lit galleries of tall windows between them
   const HW = 152, flank = [[HW - 62, 128], [HW - 22, 126], [HW + 20, 78], [HW + 26, -40], [HW + 48, -84], [HW + 40, -104], [HW - 10, -112], [HW - 40, -60], [HW - 40, 70]];
-  const BAY = [[-420, 190], [30, 130], [300, 190]], GUN = [-470, -230, 10, 250], ribs = []; for (let z = -590; z <= 415; z += 120) ribs.push(z);
+  const BAY = [[30, 130], [300, 190]], GUN = [-470, -230, 10, 250], ribs = []; for (let z = -590; z <= 415; z += 120) ribs.push(z);
   both((e) => {
     for (const z of ribs) if (e > 0 || !BAY.some(([c, L]) => Math.abs(z - c) < L / 2 + 30)) { add('stone', rib(flank, 26), 0, 0, z, 0, 0, 0, e, 1, 1); add('gold', box(10, 8, 32), e * (HW + 24), 70, z); spike(e * (HW + 6), 100, z, 11, 62); }
     for (let k = 0; k < ribs.length - 1; k++) { const zc = ribs[k] + 60; if (e < 0 && BAY.some(([c, L]) => Math.abs(zc - c) < L / 2 + 52)) continue; if (e > 0 && GUN.includes(zc)) continue; for (let j = -1; j <= 1; j++) pane(17, 74, j ? CANDLE : GL[(k + 4) % 5], e * (HW + 5), -28, zc + j * 27, e * PI / 2); }
     add('shade', box(26, 12, 1040), e * (HW + 2), 62, -90); add('stone', box(34, 16, 1060), e * (HW + 14), -96, -90); neon(box(3, 4, 1040), V, e * (HW + 32), -92, -90);
-    add('shade', loft([sec(-600, 22, 14), sec(420, 22, 14)]), e * 96, 134, 0);   // parapets along the deck
+    add('shade', loft([sec(-600, 22, 14), sec(166, 22, 14)]), e * 96, 134, 0);   // parapets along the deck
   });
   yield;
   // the castle: it climbs in steps towards the stern
@@ -312,7 +323,7 @@ function* oratorio(team) {
   });
   // the keel: armour in plates, a violet line
   for (let k = 0; k < 7; k++) add('stone', loft([[-560 + k * 150, [[0, 10], [70, 10], [92, 0], [0, 0]]], [-430 + k * 150, [[0, 10], [70, 10], [92, 0], [0, 0]]]]), 0, -134, 0, 0, 0, PI); neon(box(8, 3, 1000), V, 0, -145, -60);
-  bay(K, -1, 262, -6, -420, 190, 80, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 30, 130, 80, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 300, 190, 80, 100, 'stone', 'dark', CANDLE, V);
+  bay(K, 1, 262, 0, -712, 160, 84, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 30, 130, 80, 100, 'stone', 'dark', CANDLE, V); bay(K, -1, 262, -6, 300, 190, 80, 100, 'stone', 'dark', CANDLE, V);
   both((v) => { for (const [z, L] of BAY) for (const e of [-1, 1]) if (v > 0) spike(-250, 48, z + e * (L / 2 + 6), 10, 56); });
   for (const z of GUN) bigGun(K, 158, -4, z, 1.15, 'stone', 'gold', V);
   dome(K, 0, 134, -520, 34, 'gold', V); dome(K, 0, 134, 60, 34, 'gold', V); dome(K, 0, -146, 120, 40, 'gold', V, -1);

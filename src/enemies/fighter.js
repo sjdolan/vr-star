@@ -1659,7 +1659,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // You flew far away: bring this ship back near you (keeps its health).
     // (two players side by side: far from both of you)
     const mate = ctx.duel && ctx.duel.mate, away = Math.min(ctx.player.dead ? Infinity : pd, mate && !mate.dead ? root.position.distanceTo(mate.position) : Infinity);
-    if (away < Infinity && away > E.leaveDistance && !f.noRecall && !f.lane) { placeSafe(); resetMotion(); }   // (mission ships with a job of their own stay put)
+    if (away < Infinity && away > E.leaveDistance && !f.noRecall && !(ctx.battle && ctx.battle.active) && !f.lane) { placeSafe(); resetMotion(); }   // (in a carrier battle the two teams start 5 km apart; mission ships with a job of their own stay put)
   }
   // Hit effects: hull flashes white, shield bubble flashes blue. Also the bracket and the far copy. Returns how far you are.
   function hitEffects(dt) {

@@ -311,7 +311,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     ctx.audio.glassCrack();
   });
   ctx.entities.on('playerReturned', whole); ctx.entities.on('playerEjected', whole);
-  ctx.entities.on('playerRespawn', whole);
+  ctx.entities.on('playerRespawn', whole); ctx.entities.on('playerRepaired', whole);
 
   return {
     update(dt) {
