@@ -1,5 +1,0 @@
-import fs from 'node:fs';
-const pw = await import(process.env.PW_PATH); const chromium = pw.chromium || pw.default.chromium;
-const b = await chromium.launch(); const p = await b.newPage(); await p.route('**/carrierModels.js*', async (r) => { const x = await r.fetch(); let s = await x.text(); s = s.replace(/const add = \(key, geo, \.\.\.put\) => \{/, "const add = (key, geo, ...put) => { { const L=(new Error().stack.split('\\n').slice(2,4).map(q=>q.match(/at (?:Object\\.)?(\\S+) .*?:(\\d+):\\d+/)).map(q=>q?q[1]+':'+q[2]:'').join('<')); const n=(geo.index?geo.index.count:geo.attributes.position.count)/3; (globalThis.TRI=globalThis.TRI||{})[L]=(TRI[L]||0)+n; }"); await r.fulfill({ response: x, body: s }); });
-await p.goto('http://127.0.0.1:5199/scripts/lineup/carriers.html').catch(()=>{}); 
-console.log(await p.evaluate(async () => { const m = await import('/src/world/carrierModels.js'); const o=[]; for (const f of ['syndicate','choir']) { globalThis.TRI={}; for (const _ of m.carrierModel(f,0xffffff)); o.push(f, ...Object.entries(TRI).sort((a,b)=>b[1]-a[1]).slice(0,16).map(x=>x[1]+' '+x[0])); } return o.join('\n'); })); await b.close();
