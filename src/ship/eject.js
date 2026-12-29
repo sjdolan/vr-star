@@ -7,7 +7,7 @@
 //   YOUR SHIP     a flash as the charge under your seat goes off; then its jets push it down and away from you, its engines light, and it blows up ahead of you, a little below (CONFIG.eject.drop).
 //                 "Below" = away from the seat you sat in: out of a belly turret the ship leaves the other way. No room for it (a tunnel, a rock,
 //                 the air of a planet)? Then a moment of black, and you hang in the clear beside the explosion.
-//   ADRIFT        you hang in space in your seat, with CONFIG.eject.oxygen seconds of air, and the fight goes on. Nobody shoots at you. You can:
+//   ADRIFT        you drift slowly the way your ship was going, and away from it (CONFIG.eject.drift), in your seat, with CONFIG.eject.oxygen seconds of air, and the fight goes on. Nobody shoots at you. You can:
 //                   give up      the same as being shot down (a campaign mission: the TELEPORTER still works, otherwise the run is over)
 //                   wait         your side fights on; what happens after the fight is below (campaign only)
 //                   help me      the AI ship of yours that can be here first drops everything and comes. It pulls up in front of you, then a fade to black, and you
@@ -164,7 +164,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     killer = P.critical > 0 ? killer : P.hitAge < 4 ? P.lastHitBy : null;
     phase = 'bang'; t = 0; air = E.oxygen; want = null; helper = null; sure = 0; aloneT = 0; toast = ''; toastT = 0; pull = holding = 0; hands.left.held = hands.right.held = false; beepAt = E.lowAir;
     wreck.copy(ship.position);
-    leaving = canDrop(); if (!leaving) ctx.seats.reset();
+    inherit(); leaving = canDrop(); if (!leaving) ctx.seats.reset();
     P.critical = 0; P.dead = true; P.adrift = true; P.shake = 0; ctx.match.phase = 'ejected';
     if (leaving) { ctx.match.fade.set(ctx.match.fade.alpha, E.flashColor); ctx.match.fade.go({ alpha: E.flashAlpha, color: E.flashColor, seconds: E.flashSeconds }); } else ctx.match.fade.go({ alpha: 1, color: 0x000000, seconds: E.darkSeconds });
     audio.glassBreak(); audio.explosion(); xrInput.pulse('left', 1, 300); xrInput.pulse('right', 1, 300); desktopInput.rumble(1, 1, 400);
@@ -191,11 +191,38 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     }
     W0.down.set(0, -1, 0).applyQuaternion(eyeQ); W0.ahead.set(0, 0, -1).applyQuaternion(eyeQ);
   }
+  // ---------------- how you drift: a little of your ship's motion, a bit more of it at first, and the push of the seat ----------------
+  const keep = new THREE.Vector3(), goal = new THREE.Vector3(), extra = new THREE.Vector3(), push = new THREE.Vector3(), c0 = new THREE.Vector3(), c1 = new THREE.Vector3(); let driftT = 0;
+  const carried = (s, out) => out.copy(keep).multiplyScalar(s).addScaledVector(extra, E.drift.ease * (1 - Math.exp(-s / E.drift.ease)));   // how far your ship's motion has taken you after s seconds (the ship itself goes along with it too)
+  const pace = () => away.copy(keep).addScaledVector(extra, Math.exp(-driftT / E.drift.ease)).add(push);
+  function inherit() {
+    const V = ctx.flight.state.velocity, s = V.length(), K = E.drift; keep.copy(V).setLength(s > 1 ? clamp(s * K.keep, K.keepMin, K.keepMax) : 0); goal.copy(keep); extra.copy(V).setLength(s > 1 ? Math.min(K.startMax, s * K.start) : 0); driftT = 0;
+  }
+  // Something in the way: you slide along it instead of into it.
+  const turnFrom = (n) => { for (const d of [keep, goal, extra, push]) { const into = d.dot(n); if (into < 0) d.addScaledVector(n, -into); } };
+  const lowOver = (at) => (ctx.planet ? ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60 - ctx.planet.altitude(at) : -1e9);   // above zero: too deep for your ships to reach you
+  function drifting(dt) {
+    if (phase !== 'drop') keep.lerp(goal, 1 - Math.exp(-dt));   // (it had to wait: see canDrop)
+    carried(driftT, c0); driftT += dt; ship.position.add(carried(driftT, c1).sub(c0)).addScaledVector(push, dt);
+    if ((pushT -= dt) <= 0) {
+      pushT = 0.2;
+      if (ctx.solids && ctx.solids.contact(ship.position, 10, contact)) { ship.position.addScaledVector(contact.normal, Math.min(contact.depth, 1)); if (phase !== 'drop') { turnFrom(contact.normal); push.addScaledVector(contact.normal, Math.max(0, 1 - push.dot(contact.normal))); } }
+      if (phase !== 'drop' && lowOver(ship.position) > -40) turnFrom(ctx.planet.up(ship.position, c0));
+    }
+    pace();
+  }
   function canDrop() {
     if (!D || !ctx.classes.wreck()) return false;
     seatNow(); power = 1 + size() * D.bigScale; blowAt = D.seconds + size() * D.bigSeconds;
     if (nearStation(eye, 20) || (ctx.solids && ctx.solids.blocked(eye, 6))) return false;
-    if (ctx.planet && ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60 - ctx.planet.altitude(eye) > 0) return false;   // (too low: your ships could not reach you there)
+    if (lowOver(eye) > 0) return false;   // (too low: your ships could not reach you there)
+    push.copy(W0.down).multiplyScalar(-E.drift.push);
+    for (let k = 0; k < 3; k++) {   // (a rock ahead of you: less speed to begin with, or none until your ship is gone)
+      let free = true;
+      for (let s = 0.3; s <= blowAt && free; s += 0.3) { carried(s, w).add(eye).addScaledVector(push, s); free = !nearStation(w, 15) && !(ctx.solids && ctx.solids.blocked(w, 6)) && lowOver(w) < 0; }
+      if (free) break;
+      extra.multiplyScalar(k ? 0 : 0.4); if (k === 2) keep.set(0, 0, 0);
+    }
     const need = D.room + (P.radius || 5); let last = 0;
     for (let s = 0.3; s <= blowAt; s += 0.3) {   // (something in the way further down: it blows up as it gets there)
       wreckAt(s, w); if (nearStation(w, 10) || (ctx.solids && ctx.solids.blocked(w, Math.min(8, P.radius || 5)))) break;
@@ -204,14 +231,14 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (last < blowAt - 0.31) { if (Math.hypot(fallen(last), flown(last)) < need) return false; blowAt = last; }
     return true;
   }
-  const wreckAt = (s, out) => out.copy(ship.position).addScaledVector(W0.down, fallen(s)).addScaledVector(W0.ahead, flown(s));
-  // Behind the flash: out of the cockpit, and everything stands still.
+  const wreckAt = (s, out) => carried(s, out).add(ship.position).addScaledVector(W0.down, fallen(s)).addScaledVector(W0.ahead, flown(s));
+  // Behind the flash: out of the cockpit, and nearly all of your speed is gone.
   function release() {
     seatNow(); W0.pos.copy(ship.position); W0.q.copy(ship.quaternion);
     ctx.seats.reset();
     hull = ctx.classes.wreck().root; hull.userData.was = [hull.position.clone(), hull.quaternion.clone(), hull.visible];
     ship.position.copy(eye); base.copy(eyeQ); up.set(0, 1, 0).applyQuaternion(base); yaw = pitch = 0; face(); stop();
-    away.copy(up).multiplyScalar(E.driftSpeed);
+    driftT = 0; pace();
     jets.fit(hull, W0.down, W0.q); hull.add(jets.mesh); hull.visible = jets.mesh.visible = true; gone = false; puffT = 0.3; lookT = 0;
     mine.add(hull); snapped = true;
     ctx.match.fade.go({ alpha: 0, color: E.flashColor, seconds: E.clearSeconds });
@@ -219,7 +246,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   function poseHull() {   // (it hangs in your own frame, which turns as you look round: so work out its place from the world's)
     if (!hull || gone) return;
     const s = Math.min(t, blowAt), on = clamp((s - lit()) * 4, 0, 1);
-    wp.copy(W0.pos).addScaledVector(W0.down, fallen(s)).addScaledVector(W0.ahead, flown(s));
+    carried(s, wp).add(W0.pos).addScaledVector(W0.down, fallen(s)).addScaledVector(W0.ahead, flown(s));
     wq.copy(W0.q).multiply(q.setFromEuler(euler.set(-0.012 * s * s, 0, 0.035 * s * s)));   // (nobody is flying it)
     inv.copy(ship.quaternion).invert();
     hull.position.copy(wp).sub(ship.position).applyQuaternion(inv); hull.quaternion.copy(inv).multiply(wq);
@@ -268,7 +295,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (ctx.planet) { const low = ctx.planet.entryAlt + CONFIG.planet.aiMargin + 60 - ctx.planet.altitude(v); if (low > 0) v.addScaledVector(ctx.planet.up(v, w), low); }   // (thrown clear of the air, where your ships can reach you)
     base.identity(); up.set(0, 1, 0);
     ship.position.copy(v); pitch = clamp(Math.atan2(wreck.y - v.y, Math.hypot(wreck.x - v.x, wreck.z - v.z)), -0.5, 0.5) * (ctx.renderer.xr.isPresenting ? 0 : 1);
-    away.copy(v).sub(wreck).normalize().multiplyScalar(E.driftSpeed); face(); stop();
+    extra.set(0, 0, 0); push.copy(v).sub(wreck).normalize(); turnFrom(push); push.multiplyScalar(E.drift.push); driftT = 0; pace(); face(); stop();
     const s = ctx.classes.big() ? 4 : 2;
     ctx.explosions.spawn(wreck, s); ctx.explosions.spawn(w.copy(wreck).add(v.set(6, 4, -5)), s * 0.6);
     arrive();
@@ -323,7 +350,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   function planPickup(f) {
     const K = E.pickup, r = f.radius, gap = K.gap + K.perRadius * r, speed = Math.max(18, f.velocity.length());
     camera.getWorldDirection(ahead).applyQuaternion(inv.copy(base).invert()); const down = clamp(ahead.y, -0.15, 0.4), az = Math.atan2(-ahead.x, -ahead.z);
-    dock.from.copy(f.position); dock.v0.copy(f.velocity); dock.seat.copy(ship.position);
+    dock.from.copy(f.position); dock.v0.copy(f.velocity).sub(away); dock.seat.copy(ship.position);
     const big = r > 12, half = r * (big ? 2.4 : 1.4), wide = r * 0.6;   // (half its length, half its width)
     // (where you can see it first, even if that is further off; to the side only when nothing in front is free)
     for (const turns of [[0, 15, -15], [35, -35], [60, -60, 80, -80]]) for (const far of [1, 1.5, 2.1]) for (const turn of turns) {
@@ -338,6 +365,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
         for (let i = 1; i <= 24 && clear; i++) {
           curve(i / 24);
           v.copy(cp).sub(ship.position); w.copy(cv).normalize(); v.addScaledVector(w, clamp(-v.dot(w), -half, half));   // (the part of it that is nearest to you)
+          cp.addScaledVector(away, dock.T * i / 24);   // (you both drift on meanwhile)
           clear = v.length() > wide + K.keepOff && !(ctx.solids && ctx.solids.blocked(cp, r)) && !nearStation(cp, r);
         }
         if (clear) { f.docked = true; f.relight(); dock.roll = 0; return true; }
@@ -350,7 +378,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (phase === 'boarding') dock.off += dt; else dock.off = Math.max(0, t - dock.T);
     curve(u); if (dock.off > 0) { cp.addScaledVector(dock.v1, dock.off); cv.copy(dock.v1); }
     f.position.copy(cp).add(v.copy(ship.position).sub(dock.seat));   // (you both drift)
-    f.velocity.copy(cv); f.vel.copy(cv); f.nudge.set(0, 0, 0); f.speed = cv.length();
+    f.velocity.copy(cv).add(away); f.vel.copy(f.velocity); f.nudge.set(0, 0, 0); f.speed = cv.length();
     // nose along the curve; it leans into the turn, and in the end a little towards you, so that you look into the cockpit
     const rise = cv.dot(up); side.copy(cv).addScaledVector(up, -rise); const level = side.length() * 0.5; side.addScaledVector(up, clamp(rise, -level, level));   // (no steep dives in your face)
     m4.lookAt(v.set(0, 0, 0), side, up); qt.setFromRotationMatrix(m4);
@@ -546,9 +574,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     },
     drift(dt) {
       if (phase === 'bang') return;
-      ship.position.addScaledVector(away, dt);
-      if ((pushT -= dt) <= 0) { pushT = 0.2; if (ctx.solids && ctx.solids.contact(ship.position, 10, contact)) ship.position.addScaledVector(contact.normal, Math.min(contact.depth, 1)); }
-      face(); if (phase === 'drop') poseHull();
+      drifting(dt); face(); if (phase === 'drop') poseHull();
     },
     draw(fn) {
       if (!phase || phase === 'bang') { fn(); return; }
