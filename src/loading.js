@@ -114,7 +114,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
     if (some.length) yield* send();
   }
 
-  function* steps({ lobby, music }, go) {
+  function* steps({ lobby, music, songs }, go) {
     // your own cockpit first: you sit in it from now on
     const me = lobby.slots[0];
     yield* ctx.classes.build(me.ship, me.faction);
@@ -136,6 +136,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
     yield* ctx.lobbyShips(lobby);
     fill = 0.7; yield* ctx.ink.scanSteps(scene);
     if (music) yield* ctx.rhythm.prepareSteps(...music);
+    if (songs) for (const s of songs.slice(1)) yield* ctx.rhythm.prepareSteps(...s, true);   // (a battle with a song for every phase)
     yield* shaders([scene], scene);
     fill = 0.8; yield 'frame';
     go();

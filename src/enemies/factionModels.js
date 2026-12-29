@@ -13,6 +13,7 @@
 // dressCapital() adds the Choir's touches to the plain freighter.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { makeBuilder, lathe, plate, rbox, cylZ, torusZ, tex } from './shipModels.js';
 import { mountTurrets, LANCE_EYE, BASTION_EYE } from './destroyerModels.js';
@@ -38,12 +39,21 @@ export function factionMats(fk, accent) {
 }
 function finishF(b, M) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const list = [['hull', M.hull], ['dark', M.dark], ['trim', M.trim], ['glow', M.glow, false], ['fire', M.fire, false], ['accent', M.acc, false]];
-  M.glass.forEach((m, i) => list.push(['g' + i, m, false]));
-  for (const [k, m, proj] of list) { const mesh = b.build(k, m, proj !== false); if (mesh) body.add(mesh); }
+  // Two pieces, each part's colour in its corners: the painted ones and the lit ones. (Eleven, one for each colour, made a Choir ship the dearest to draw: a Quest counts the pieces.)
+  const F = CONFIG.factions.choir, paint = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: F.emi });
+  const join = (list, mat, proj) => {
+    const parts = []; for (const [k, m] of list) {
+      const mesh = b.build(k, null, proj); if (!mesh) continue;
+      const g = mesh.geometry, n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) m.color.toArray(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
+    }
+    if (parts.length) body.add(new THREE.Mesh(mergeGeometries(parts), mat));
+  };
+  join([['hull', M.hull], ['dark', M.dark], ['trim', M.trim]], paint, true);
+  join([['glow', M.glow], ['fire', M.fire], ['accent', M.acc], ...M.glass.map((m, i) => ['g' + i, m])], new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
   // shells you sit inside (your own Dies Irae): you see out through their culled inner faces, so they get no ink outline
   for (const [k, m] of [['shellDark', M.dark], ['shellHull', M.hull], ['shellTrim', M.trim]]) { const mesh = b.build(k, m); if (mesh) { mesh.userData.inkNoOutline = true; body.add(mesh); } }
-  return { root, body, hullMats: [M.hull, M.dark, M.trim] };
+  return { root, body, hullMats: [paint, M.hull, M.dark, M.trim] };
 }
 // a pointed (gothic) arch outline w wide, h tall, standing on y = 0, extruded t thick along z
 function lancetShape(w, h) {
@@ -519,5 +529,5 @@ export function dressCapital(out, fk, size, accent) {
   }
   const extra = finishF(b, M);
   for (const m of [...extra.body.children]) out.body.add(m);
-  out.hullMats.push(M.hull, M.trim);
+  out.hullMats.push(...extra.hullMats);
 }

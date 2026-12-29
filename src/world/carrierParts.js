@@ -33,14 +33,14 @@ export function createParts(ctx, { scene, onDown }) {
   const lasers = api.lasers = createEnemyLasers(ctx, { boltColor: T.color, boltSpeed: T.boltSpeed, boltLife: T.boltLife, damage: 1 });
 
   // ---------------- looks ----------------
-  const tex = metalTexture('ship'), lit = (color) => new THREE.MeshLambertMaterial({ map: tex, color, emissive: 0x303038 }), cyl = (a, b, h, y) => new THREE.CylinderGeometry(a, b, h, 12).translate(0, y, 0);
+  const tex = metalTexture('ship'), lit = (color) => new THREE.MeshLambertMaterial({ map: tex, color, emissive: 0x303038 }), cyl = (a, b, h, y) => new THREE.CylinderGeometry(a, b, h, 8).translate(0, y, 0);
   const glow = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide, ...o });
-  const barrel = (x) => new THREE.CylinderGeometry(1.1, 1.5, 17, 8).rotateX(Math.PI / 2).translate(x, 0, 11), snout = (x) => new THREE.CylinderGeometry(1.9, 1.9, 3.5, 8).rotateX(Math.PI / 2).translate(x, 0, 18);
+  const barrel = (x) => new THREE.CylinderGeometry(1.1, 1.5, 17, 5, 1, true).rotateX(Math.PI / 2).translate(x, 0, 11), snout = (x) => new THREE.CylinderGeometry(1.9, 1.9, 3.5, 6).rotateX(Math.PI / 2).translate(x, 0, 18);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const inst = (geo, mat, n, bare = false) => { const x = new THREE.InstancedMesh(geo, mat, n); x.setColorAt(0, col.set(0xffffff)); x.count = 0; x.frustumCulled = false; if (bare) x.userData.noInk = true; group.add(x); return x; };
   const base = inst(merge([cyl(6, 8, 1, -0.5)], 12), lit(0x3c4250), MAX);   // (one metre tall: stretched down into the hull)
-  const head = inst(merge([new THREE.SphereGeometry(7, 14, 9), barrel(-3), barrel(3), snout(-3), snout(3), new THREE.BoxGeometry(16.5, 4, 6).translate(0, 0, -1)], 12), lit(0xaab2c2), MAX);
-  const eye = inst(new THREE.SphereGeometry(2.3, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), MAX, true);
+  const head = inst(merge([new THREE.SphereGeometry(7, 9, 6), barrel(-3), barrel(3), snout(-3), snout(3), new THREE.BoxGeometry(16.5, 4, 6).translate(0, 0, -1)], 12), lit(0xaab2c2), MAX);
+  const eye = inst(new THREE.IcosahedronGeometry(2.3, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), MAX, true);
   const plates = inst(merge([new THREE.BoxGeometry(1, 1, 1)], 0.2), lit(0x2a2c34), 4);
   const walls = inst(new THREE.PlaneGeometry(90, 90, 6, 6), glow({ opacity: 0.55 }), 4, true); walls.renderOrder = 4;
   const rings = inst(new THREE.TorusGeometry(38, 1.4, 6, 40), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), RINGS.length * 2, true);

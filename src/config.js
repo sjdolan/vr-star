@@ -1059,8 +1059,10 @@ export const CONFIG = {
   // The carrier battle (src/world/carrierBattle.js; where the carriers lie: maps.js). First guesses, to be tuned by flying it.
   carrierBattle: {
     scrapSeconds: 180,      // phase 1
-    salvos: 8, salvoBeats: 16,   // phase 2: this many salvos, one every 16 beats (4 bars); the carriers arrive with the last, and the shields fall
-    hullMinutes: 14, salvoSeconds: 11,  // after that a hull lasts this long against all four enemy guns (salvoSeconds: 16 beats, roughly)
+    salvos: 8, salvoBeats: 16,   // phase 2 lasts this many times 16 beats (4 bars): by then the carriers have arrived, and the shields fall. A big gun fires every half beat, the two sides in turn
+    hullMinutes: 14,        // after that a hull lasts this long against all four enemy guns
+    songs: [[0, 84], [1, 90], [6, 96], [3, 102]],   // the music of the four phases: [index into rhythm/tracks.js, beats a minute]. It takes the place of the song picked in the lobby
+    cards: { distance: 14, widthDeg: 40, upDeg: 13, seconds: 5, least: 2.5 },   // what this phase is about, in big letters (phaseCards.js): how far, wide and high over your crosshair, how long; least = before the next may take its place
     // phase 3: three shield domes keep the reactor shut (hull = the share of the hull that goes with each); two of the three launch bays can be shot to
     // pieces: stock and refill = fighters in the hangar and seconds for a new one with 2, 1 and 0 of them left (the third always works)
     domes: { health: 60, hull: 0.08 },
@@ -1074,9 +1076,9 @@ export const CONFIG = {
       hull: { health: 9, size: 1.5, every: 2, range: 800, loose: 1.4, dmg: 1 }, flak: { health: 15, size: 2, every: 4, range: 520, loose: 1.6, dmg: 1.2 }, tunnel: { health: 7, size: 1, every: 2, range: 520, loose: 1.6, dmg: 0.8 } },
     guns: {
       health: 150, radius: 50, lockRange: 1100,   // damage it takes, size of the target (m, times the gun's own size), from how far you can lock it
-      warnBeats: 1, width: 25, damage: 45,        // the line of fire is lit this many beats before; the shell is deadly this close to it (m)
-      flight: 8,                                  // beats a shell is under way: fired on beat 1, it lands on beat 1 two bars later
-      size: 13, trail: 260,                       // looks: radius of a shell and length of the glow behind it (m)
+      warnBeats: 1, width: 25, damage: 25,        // the line of fire is lit this many beats before; the bolt hurts this close to it (m)
+      flight: 8,                                  // beats a bolt is under way: it lands on a half beat too, two bars later
+      size: 42, length: 230, glow: 1.7,           // looks: how far the glow of a bolt reaches from its middle (m; the white core is a tenth of it), its length with the tail, how bright
       dodge: 0.85, dodgePush: 45,                 // share of the AI pilots that get out of the way, and how hard (m/s)
     },
     repair: { fade: 0.4, rearm: 150, hint: 0.6 }, // seconds to black; how far off (m) you must have been before a bay takes you in again; hull share below which an arrow shows the way

@@ -247,6 +247,7 @@ export function createMusic({ ac, master, noise }) {
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const baked = new Map();
   let bakedBytes = 0;
+  const ROLL = (n) => 52 - n * 2;            // the toms of the drum roll into the next song
   const BAKE_MAX_BYTES = 64e6;
   function voice(name, body, dests, secs) {
     const keyOf = (args) => name + '|' + args.map(String).join('|');
@@ -330,10 +331,11 @@ export function createMusic({ ac, master, noise }) {
   // other tracks' notes are dropped first: hitting BAKE_MAX_BYTES would leave the newest track playing live.
   const prepared = new Set();
   const prepare = (trk) => drain(prepareSteps(trk));
-  function* prepareSteps(trk) {   // (a little at a time: loading.js)
+  function* prepareSteps(trk, also = false) {   // also: keep what is recorded (several songs for one battle)   // (a little at a time: loading.js)
     if (!OAC || !CONFIG.audio.prerender || prepared.has(trk)) return;
-    if (bakedBytes > BAKE_MAX_BYTES * 0.4) { baked.clear(); bakedBytes = 0; prepared.clear(); }
+    if (!also && bakedBytes > BAKE_MAX_BYTES * 0.4) { baked.clear(); bakedBytes = 0; prepared.clear(); }
     prepared.add(trk);
+    if (also) for (let n = 0; n <= 8; n++) V.tom.bake(ROLL(n));
     const keep = [track, sixteenth];
     const dry = { dry: true };
     for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
@@ -345,13 +347,19 @@ export function createMusic({ ac, master, noise }) {
   }
 
   // --- Scheduler ---
-  let t0 = 0, nextStep = 0, timer = null;
+  let t0 = 0, nextStep = 0, timer = null, next = null;   // next = { at, trk }: the song that takes over on that bar line
   function pump() {
     // Schedule 0.6 s ahead: a slow frame or a garbage-collection pause on the main thread then
     // cannot make notes arrive late (they would be skipped, and the music would stumble).
     const horizon = ac.currentTime + 0.6;
     while (t0 + nextStep * sixteenth < horizon) {
       const t = t0 + nextStep * sixteenth;
+      if (next && t > next.at - 0.001) {   // the bar line where the next song takes over
+        track = next.trk; spb = 60 / track.bpm; sixteenth = spb / 4; t0 = next.at; nextStep = 0; next = null;
+        echo.delayTime.setValueAtTime(sixteenth * (track.echo || 3), t0); mix.gain.setTargetAtTime(R.musicVolume * (track.level || 1), t0, 0.1); continue;
+      }
+      const left = next ? Math.round((next.at - t) / sixteenth) : 99;
+      if (left <= 8 && t > ac.currentTime - 0.03) { if (left <= 4 || left % 2 === 0) V.snare(t); V.tom(t, ROLL(8 - left)); }   // (a drum roll into it)
       if (t > ac.currentTime - 0.03) schedule(nextStep, t); // (after a long stall, skip what is already past)
       nextStep++;
     }
@@ -371,7 +379,7 @@ export function createMusic({ ac, master, noise }) {
       prepare(trk);
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
       echo.delayTime.setValueAtTime(sixteenth * (trk.echo || 3), ac.currentTime);
-      t0 = startTime; nextStep = 0;
+      t0 = startTime; nextStep = 0; next = null;
       mix.gain.cancelScheduledValues(ac.currentTime);
       mix.gain.setValueAtTime(mix.gain.value, ac.currentTime);
       mix.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1), ac.currentTime + 0.4);
@@ -379,8 +387,11 @@ export function createMusic({ ac, master, noise }) {
       pump();
     },
     // Move what is still to come by so many seconds (+ = later); the notes of the next half second are already on their way.
-    shift(secs) { t0 += secs; },
+    shift(secs) { t0 += secs; if (next) next.at += secs; },
+    // Another song from audio time `at` on, a bar line of the one that plays now (at least 0.7 s ahead).
+    follow(at, trk) { next = { at, trk }; },
     stop() {
+      next = null;
       if (timer) { clearInterval(timer); timer = null; }
       const now = ac.currentTime;
       mix.gain.cancelScheduledValues(now);

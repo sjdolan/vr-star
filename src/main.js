@@ -352,11 +352,13 @@ entities.on('singerDown', ({ left }) => { audio.choirNote(1, 7); setTimeout(() =
 // The Precentor takes the music, or it comes back: with a brass hit if you kept the beat (run/bossTricks.js)
 entities.on('silence', ({ on, won }) => { if (on) audio.steal(); else if (won) { audio.slam(2); xrInput.pulse('right', 1, 200); xrInput.pulse('left', 1, 200); desktopInput.rumble(1, 0.7, 200); } });
 entities.on('jamPress', () => { audio.misfire(); xrInput.pulse('left', 0.5, 80); desktopInput.rumble(0.2, 0.4, 80); });
-entities.on('salvoFired', ({ from }) => { let best = from[0]; for (const x of from) if (x.distanceTo(ship.position) < best.distanceTo(ship.position)) best = x; audio.from(placeOf(best), () => audio.slam(0)); xrInput.pulse('right', 0.3, 120); xrInput.pulse('left', 0.3, 120); desktopInput.rumble(0.3, 0.2, 120); });
-entities.on('salvo', ({ distance, impacts }) => {   // the carriers' big guns (world/carrierBattle.js)
-  const k = Math.max(0.15, 1 - distance / 600); audio.from(placeOf(impacts[0]), () => audio.explosion());
-  xrInput.pulse('right', k, 140); xrInput.pulse('left', k, 140); desktopInput.rumble(k, k / 2, 160);
+// The carriers' big guns (world/carrierBattle.js), a shot every half beat: loud and in your hands only when they are near
+entities.on('salvoFired', ({ from }) => { const d = from.distanceTo(ship.position), c = 0.12 + 0.55 * Math.max(0, 1 - d / 1600); audio.from(placeOf(from), () => audio.bigGun(c)); if (d < 500) { xrInput.pulse('right', 0.25, 90); xrInput.pulse('left', 0.25, 90); desktopInput.rumble(0.25, 0.2, 90); } });
+entities.on('salvo', ({ distance, at }) => {
+  const k = 1 - distance / 700; if (k <= 0) return; audio.from(placeOf(at), () => audio.explosion());
+  xrInput.pulse('right', k * 0.7, 110); xrInput.pulse('left', k * 0.7, 110); desktopInput.rumble(k * 0.7, k / 2, 120);
 });
+entities.on('phaseCard', () => { audio.slam(2); xrInput.pulse('right', 0.6, 160); xrInput.pulse('left', 0.6, 160); desktopInput.rumble(0.5, 0.4, 160); });   // (world/phaseCards.js)
 entities.on('playerRepaired', () => audio.select());
 // Parts of a carrier (world/carrierParts.js): a dome or a bay goes, the reactor lies open, the reactor blows
 entities.on('carrierPart', ({ part }) => { if (part.kind === 'turret') return; const k = Math.max(0.15, 1 - part.position.distanceTo(ship.position) / 900); audio.from(placeOf(part.position), () => audio.explosion()); xrInput.pulse('right', k, 160); xrInput.pulse('left', k, 160); desktopInput.rumble(k, k / 2, 180); });
