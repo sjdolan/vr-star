@@ -125,9 +125,9 @@ export function createParts(ctx, { scene, onDown }) {
   }
 
   // ---------------- every frame ----------------
-  function stands() { for (const g of turrets) base.setMatrixAt(g.i, m.compose(g.position, q.setFromUnitVectors(Y, g.normal), sc.set(g.size, g.foot, g.size))); redraw(base); }
+  function stands() { for (const g of turrets) base.setMatrixAt(g.i, m.compose(g.position, q.setFromUnitVectors(Y, g.normal), g.tiny ? sc.setScalar(0.001) : sc.set(g.size, g.foot, g.size))); redraw(base); }
   function place(g) {
-    q.setFromUnitVectors(Z, g.aim); const k = g.dead ? 0.001 : g.size;
+    q.setFromUnitVectors(Z, g.aim); const k = g.dead || g.tiny ? 0.001 : g.size;
     head.setMatrixAt(g.i, m.compose(g.position, q, sc.setScalar(k))); eye.setMatrixAt(g.i, m.compose(p.set(0, 5.4 * g.size, 4.6 * g.size).applyQuaternion(q).add(g.position), q, sc.setScalar(k)));
   }
   function shut() {   // the plates over dead bays
@@ -157,6 +157,7 @@ export function createParts(ctx, { scene, onDown }) {
       x.hurt = Math.max(0, x.hurt - dt * 5);
       show(x, !x.dead && api.awake && x.side !== mine && (x.kind !== 'reactor' || x.side.open) && x.position.distanceTo(ctx.ship.position) < (x.kind === 'turret' ? T[x.type].range : B.lockRange));
     }
+    for (const g of turrets) { const tiny = g.position.distanceTo(ctx.ship.position) > (g.tiny ? 2300 : 2500); if (tiny !== !!g.tiny) { g.tiny = tiny; moved = true; } }   // (a few pixels big: it would only flicker)
     if (moved) { stands(); shut(); }
     mouths(beat, mine);
     const foes = api.awake ? ctx.ships.filter((s) => !s.dead && !s.offstage && !(s.inBay > 0) && !(s.protect > 0)) : [];
