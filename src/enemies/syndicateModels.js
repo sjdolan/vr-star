@@ -115,7 +115,9 @@ export function gun(K, x, y, z, r, L) { K.add('dark', cylZ(r, r * 1.15, L, 8), x
 // a neon tube on a bent wire
 export const tube = (K, pts, r = 0.06, colour = NEON) => K.neon(pipe(pts, r, 12, 5), colour);
 // small bolted-on turrets (an AI gunner each; they can't fire forward through the ship's own nose)
-const fighterTurrets = (out, defs) => mountTurrets(out.body, out.M, ZERO, defs.map((d) => ({ dmg: 0.5, rules: { elMin: -8, elMax: 90, cones: [[0, 0, -1, 32]] }, ...d })));
+// (so small that their ink lines are left out: three pieces less to draw for each)
+const fighterTurrets = (out, defs) => { const had = new Set(); out.body.traverse((o) => had.add(o)); const t = turretsOn(out, defs); out.body.traverse((o) => { if (o.isMesh && !had.has(o)) o.userData.inkNoOutline = true; }); return t; };
+const turretsOn = (out, defs) => mountTurrets(out.body, out.M, ZERO, defs.map((d) => ({ dmg: 0.5, rules: { elMin: -8, elMax: 90, cones: [[0, 0, -1, 32]] }, ...d })));
 
 // hot-rod exhausts out of one flank
 export function exhausts(K, s, n, x, y, z, k = 1) {

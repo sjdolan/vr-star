@@ -7,6 +7,7 @@
 //               bolts = how many with the POWER CHORD relic; drop = 0..1, the charge of THE DROP: a beam instead of bolts)
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
 //   begin(on, track, tempo) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle'; tempo 1.08 = 8% faster)
+//   change(track, tempo)   another song from the next bar line on, with a drum roll into it. The beats go on being counted: beat 100 is followed by beat 101
 //   listen(i)   the Patchbay's jukebox: play track i with no game behind it (null = stop); `listening` = the one playing, or null
 //   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
 // }
@@ -49,6 +50,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; }, get buzzLabel() { return buzzLevel ? `${buzzLevel}%` : 'OFF'; } };
   let blind = false;                         // no ring, no pips and no ticks in your hands: only the cockpit lights keep the beat (blindfold)
   let muted = false;                         // the song is off, the beat goes on (mute)
+  let turn = null, wanted = null;            // the change of song under way { at, beat, track }, and the one asked for
   let held = false, startAt = null;          // a duel holds the song until both players are there (hold / startSongAt)
   let pending = false, pendingFor = 0;       // asked to start, waiting for the audio clock to be running
   let ac = null, music = null;
@@ -202,11 +204,13 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       applyPace();
     },
     // Record the sounds of the next sortie's song already, a little at a time (loading.js); choice, speed: as for begin().
-    * prepareSteps(choice = 'shuffle', speed = 1) {
+    * prepareSteps(choice = 'shuffle', speed = 1, also = false) {
       const rig = audio.rig(); if (!rig || rig.ac.state !== 'running') return;
       if (!music) music = createMusic(rig);
-      yield* music.prepareSteps(pickTrack(choice, speed));
+      yield* music.prepareSteps(pickTrack(choice, speed), also);
     },
+    recordedMB() { return music ? music.recordedBytes() / 1e6 : 0; },
+    change(choice, speed = 1) { if (api.enabled) wanted = [choice, speed]; },
     listen(i) {
       if (api.enabled) return;
       if (jukeboxOn && music) music.stop();
@@ -214,7 +218,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     stop() {
       jukebox = null; jukeboxOn = false;
-      api.enabled = false; api.started = false; pending = false; held = false; muted = blind = false; startAt = null; shot = null; extras.length = 0; chordRow = 0; endCharge();
+      api.enabled = false; api.started = false; pending = false; held = false; muted = blind = false; startAt = null; turn = wanted = null; shot = null; extras.length = 0; chordRow = 0; endCharge();
       restorePace();
       if (music) music.stop();
       hud.visible = false;
@@ -224,7 +228,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     hold() { held = true; },
     startSongAt(ms) { held = false; startAt = ms; },
     // After a pause for two: put the song so many seconds later (or, below 0, earlier) to be on the other machine's beat again.
-    shift(secs) { if (!api.started) return; t0 += secs; if (music && ac) music.shift(secs); },
+    shift(secs) { if (!api.started) return; t0 += secs; if (turn) turn.at += secs; if (music && ac) music.shift(secs); },
     // The state of the canopy (src/ship/canopyDamage.js): cracked glass muffles the music but not the beat; with the canopy gone the beat is all there is.
     canopy(level, open) {
       if (level === glass.level && open === glass.open) return;
@@ -236,7 +240,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     mute(on) {
       if (on === muted || !api.started || !music || !ac) return;
       muted = on;
-      if (on) music.stop(); else music.start(t0 + Math.ceil((rawNow() + 0.3 - t0) / (4 * spb)) * 4 * spb, track);
+      if (on) music.stop(); else if (turn) music.start(turn.at, turn.track); else music.start(t0 + Math.ceil((rawNow() + 0.3 - t0) / (4 * spb)) * 4 * spb, track);
     },
     duck(secs, level) { if (music && api.started) music.duck(secs, level); },
     clock() { return { t0, spb, m: modelNow(), started: api.started }; }, // (for tests and debugging)
@@ -291,6 +295,11 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
         else return;
       }
       const m = modelNow();
+      if (wanted && !turn) {
+        const beat = Math.ceil(((rawNow() + 0.75 - t0) / spb + 2) / 4) * 4, trk = pickTrack(...wanted); wanted = null;
+        if (trk !== track) { turn = { beat, at: t0 + beat * spb, track: trk }; if (music && ac && !muted) music.follow(turn.at, trk); }
+      }
+      if (turn && m >= turn.at) { track = turn.track; spb = 60 / track.bpm; t0 = turn.at - turn.beat * spb; turn = null; }
       const { k, p } = beatPhase(m, t0, spb);
       // what you can fire on: the beats, or with the Syncopation relic the half beats too (the ring then closes on each of them)
       const halves = R.tricks.sync > 0, step = halves ? spb / 2 : spb, { k: hk, p: hp } = beatPhase(m, t0, step), between = halves && Math.abs(hk % 2) === 1;

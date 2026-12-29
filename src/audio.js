@@ -453,6 +453,18 @@ export function createAudio() {
       else if (step === 0) { drum(520, 260, 0.25, 0.12); hiss(6000, 0.3, 0.08); }
       else { drum(150 + 45 * step, 80 + 25 * step, 0.55 + 0.1 * step, 0.28); hiss(3000, 0.18, 0.06); }
     },
+    // A carrier's big gun: a deep electric thump that sinks away. c = how loud, 0..1
+    bigGun(c = 1) {
+      if (!ready()) return;
+      const t = ac.currentTime, f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 4;
+      f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(140, t + 0.4);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * c, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      f.connect(g).connect(master);
+      for (const [type, f0, f1, vol] of [['sawtooth', 320, 48, 0.6], ['sine', 130, 36, 1.3]]) {
+        const o = ac.createOscillator(), og = ac.createGain(); o.type = type; og.gain.value = vol;
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.35); o.connect(og).connect(f); o.start(t); o.stop(t + 0.62);
+      }
+    },
     // A title slams in: a drum hit and a low brass chord cut short, then its echoes, each softer and duller. `step` 0, 1, 2 climbs to the last, longest one.
     slam(step = 0) {
       if (!ready()) return;
@@ -640,6 +652,7 @@ export function createAudio() {
     hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
     steal: [1.3, () => 'steal', () => 1, () => []],
     volley: [1.0, (i = 0) => 'volley:' + i, () => 1, (i = 0) => [i]],
+    bigGun: [0.7, () => 'bigGun', (c = 1) => c, () => [1], ['bigGun', 4], 0.02],
     slam: [1.9, (i = 0) => 'slam:' + i, () => 1, (i = 0) => [i]],
     enemyLaser: [0.25, () => 'enemyLaser', (c = 1) => c, () => [1], ['enemyLaser', 3], 0.02],
     choirNote: [0.55, (c, semi = 0) => 'choir:' + semi, (c = 1) => c, (c, semi = 0) => [1, semi], ['choirNote', 4], 0.02],

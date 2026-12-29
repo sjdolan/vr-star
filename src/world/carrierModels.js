@@ -22,6 +22,7 @@ import { makeBuilder, plate, torusZ, tex } from '../enemies/shipModels.js';
 import { projectUV } from '../ship/textures.js';
 import { boxesOf, place, carve, prune } from './solidify.js';
 import { ownDepth } from './carrierDepth.js';
+import { bySize, partSize } from './carrierDetail.js';
 import { loft, st, sunset, SUNSET, NIGHT, sunEngine } from '../enemies/collectiveModels.js';
 
 const PI = Math.PI, B = 45, CHAMBER = [130, 90, 130], C = (c) => new THREE.Color(c);
@@ -31,8 +32,11 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // one is drawn that many times STEPS of the buffer's smallest steps nearer: centimetres close by, metres where nobody can tell. The lit parts lie on top of all.
 const STEPS = 2, LAYER = { dark: 1, gold: 2 };   // (any other paint: 0)
 function kit(paint, team, layer = LAYER) {
-  const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], guns = [], domes = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
+  const b = makeBuilder(), sizes = {}, litSizes = [], put0 = b.add, note = (list, geo, put) => list.push([(geo.index || geo.attributes.position).count / 3, partSize(geo, put)]);   // (how big each part is: carrierDetail.js)
+  b.add = (key, geo, ...put) => { note(sizes[key] || (sizes[key] = []), geo, put); put0(key, geo, ...put); };
+  const lit = [], shapes = [], extra = [], bays = [], guns = [], domes = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    note(litSizes, geo, [x, y, z, rx, ry, rz, sx, sy, sz]);
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, c = new Float32Array(p.count * 3);
     const flat = colour === 'team' ? T : typeof colour === 'number' ? C(colour) : colour;
     for (let i = 0; i < p.count; i++) (typeof flat === 'function' ? flat(p.getX(i), p.getY(i), p.getZ(i)) : flat).toArray(c, i * 3);
@@ -49,13 +53,13 @@ function kit(paint, team, layer = LAYER) {
     boxes = carve(boxes, -B, B, -B, B, tunnel[0] - 80, tunnel[1] + 40); boxes = carve(boxes, -cx, cx, -cy, cy, -cz, cz);
     for (const y of bays) boxes = carve(boxes, ...[y.s * (y.x + 30), y.s * (y.x - y.depth + 6)].sort((a, c) => a - c), y.y - y.h / 2, y.y + y.h / 2, y.z - y.len / 2, y.z + y.len / 2);
     boxes = prune([...boxes, ...extra]);
-    yield; const root = new THREE.Group(), parts = [];
+    yield; const root = new THREE.Group(), parts = [], order = [];
     for (const key of Object.keys(paint)) {
       const mesh = b.build(key, null); if (!mesh) continue;
       yield; const g = mesh.geometry, n = g.attributes.position.count, c = new Float32Array(n * 3), cc = C(paint[key]);
       projectUV(g, 60); for (let i = 0; i < n; i++) cc.toArray(c, i * 3);
       g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(n).fill(layer[key] || 0), 1));
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g); order.push(...sizes[key]);
     }
     const near = { value: 0 };   // (carrierDepth.js)
     const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true; hull.defines = { LAYERS: 1 };   // (the define: a shader of its own)
@@ -63,7 +67,7 @@ function kit(paint, team, layer = LAYER) {
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3 * STEPS });
     glow.onBeforeCompile = (sh) => ownDepth(sh, near, '3.0', 0); glow.customProgramCacheKey = () => 'carrier-lit';
     hull.userData.ownDepth = near;   // (its ink outline too: inkStyle.js)
-    root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), glow));
+    const shape = bySize(mergeGeometries(parts), order); yield; root.add(new THREE.Mesh(shape, hull), new THREE.Mesh(bySize(mergeGeometries(lit), litSizes), glow));
     return { root, near, parts: boxes, bays, guns, domes, tunnel };
   }
   return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, domes, tunnel, neon, finish };
@@ -270,7 +274,7 @@ function* jukebox(team) {
 function* oratorio(team) {
   const K = kit({ stone: 0xe9e2d0, shade: 0xb9ae9c, slate: 0x5a4478, gold: 0xd4a838, dark: 0x2e2540 }, team), { add, neon } = K, V = C(0xb06aff), CANDLE = C(0xffc86a), GL = [0xc8203c, 0x2a48d8, 0x1fae6a, 0xe8a020, 0x8a3ae0].map(C);
   const lancet = (w, h) => { const q = new THREE.Shape(), a = w / 2, sp = h - w * 0.9; q.moveTo(-a, 0); q.lineTo(a, 0); q.lineTo(a, sp); q.quadraticCurveTo(a, h - w * 0.25, 0, h); q.quadraticCurveTo(-a, h - w * 0.25, -a, sp); return q; };
-  const pane = (w, h, colour, x, y, z, ry, frame = true) => { const dx = Math.sin(ry), dz = Math.cos(ry); if (frame) add('gold', new THREE.ExtrudeGeometry(lancet(w * 1.3, h * 1.08), { depth: 4, bevelEnabled: false, curveSegments: 3 }), x, y - h * 0.03, z, 0, ry, 0); neon(new THREE.ShapeGeometry(lancet(w, h), 3), colour, x + dx * 5, y, z + dz * 5, 0, ry, 0); };
+  const pane = (w, h, colour, x, y, z, ry, frame = true) => { const dx = Math.sin(ry), dz = Math.cos(ry); if (frame) K.deco('gold', new THREE.ShapeGeometry(lancet(w * 1.3, h * 1.08), 2), x + dx * 4, y - h * 0.03, z + dz * 4, 0, ry, 0); neon(new THREE.ShapeGeometry(lancet(w, h), 2), colour, x + dx * 5, y, z + dz * 5, 0, ry, 0); };
   const rib = (pts, d) => { const q = new THREE.Shape(); pts.forEach(([x, y], k) => (k ? q.lineTo(x, y) : q.moveTo(x, y))); return new THREE.ExtrudeGeometry(q, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); };
   const both = (f) => { for (const e of [-1, 1]) f(e); };
   const spike = (x, y, z, r, h, lean = 0) => { add('gold', new THREE.CylinderGeometry(r * 1.15, r, r * 0.5, 6), x, y, z); add('slate', new THREE.ConeGeometry(r * 0.95, h, 6).translate(0, h / 2, 0), x, y, z, lean, 0, 0); neon(new THREE.OctahedronGeometry(r * 0.3).translate(0, h * 1.03, 0), V, x, y, z, lean, 0, 0); };
