@@ -15,6 +15,7 @@
 //                 Out of air = the same as being shot down.
 //   WHO CAN COME  the campaign: a ship you OWN that the AI flies. A wingman's or a loaner's fighter has only the one seat, and somebody is in it.
 //                 A skirmish: any AI ship on your side that you could fly. Its pilot loses a life for it, you do not.
+//                 A fighter if there is one, else a corvette; never a destroyer (Stephen, 29 Dec).
 //   THE FIGHT ENDS WHILE YOU ARE OUT (campaign; run/run.js endMission):
 //                   won          you go on in one of your other ships. None left: the run is over.
 //                   lost         a ship of yours that is still in one piece (in the hangar, say) picks you up: the mission is lost, the run is not.
@@ -313,9 +314,10 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   const CL = CONFIG.classes.list;
   // AI ships on your side that fight on (a freighter does not count)
   const mates = () => ctx.fighters.all.filter((f) => f.active && !f.out && !f.held && !f.remote && f.team === P.team && !(CL[f.cls] || {}).npcOnly);
-  function rescuers() {
+  const slow = (f) => f.cls === 'corvette' || CL[f.cls].base === 'corvette';
+  function rescuers() {   // (never a destroyer: too slow and clumsy to pick somebody up)
     const l = inRun() ? run().rescuers() : mates().filter((f) => !f.dead && !CL[f.cls].aiOnly);
-    return l.map((f) => [f, f.position.distanceTo(ship.position) / Math.max(1, f.topSpeed)]).sort((a, b) => a[1] - b[1]).map(([f]) => f);   // (soonest first)
+    return l.filter((f) => !CL[f.cls].capital).map((f) => [f, f.position.distanceTo(ship.position) / Math.max(1, f.topSpeed) + (slow(f) ? 1e6 : 0)]).sort((a, b) => a[1] - b[1]).map(([f]) => f);   // (fighters first, the soonest of them in front; then corvettes)
   }
   function call(f) {
     if (helper === f) return;
