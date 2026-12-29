@@ -358,6 +358,10 @@ entities.on('salvo', ({ distance, impacts }) => {   // the carriers' big guns (w
   xrInput.pulse('right', k, 140); xrInput.pulse('left', k, 140); desktopInput.rumble(k, k / 2, 160);
 });
 entities.on('playerRepaired', () => audio.select());
+// Parts of a carrier (world/carrierParts.js): a dome or a bay goes, the reactor lies open, the reactor blows
+entities.on('carrierPart', ({ part }) => { if (part.kind === 'turret') return; const k = Math.max(0.15, 1 - part.position.distanceTo(ship.position) / 900); audio.from(placeOf(part.position), () => audio.explosion()); xrInput.pulse('right', k, 160); xrInput.pulse('left', k, 160); desktopInput.rumble(k, k / 2, 180); });
+entities.on('reactorOpen', () => audio.shieldDown());
+entities.on('reactorBlown', () => { audio.slam(2); xrInput.pulse('right', 1, 300); xrInput.pulse('left', 1, 300); desktopInput.rumble(1, 0.8, 300); });
 entities.on('bossHail', ({ on }) => audio.hail(on));
 entities.on('bossSlam', ({ step }) => {
   audio.slam(step);

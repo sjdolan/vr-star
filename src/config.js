@@ -1028,6 +1028,7 @@ export const CONFIG = {
       repairHull: 0.6, repairShield: 0.5,   // home to a bay when hull AND shields are below these...
       chaseRange: 500, nearlyHome: 700,     // ...but not with an enemy this close behind (it fights back), unless the bay is nearer than this
       repairSeconds: 4, repairAgain: 30,
+      strike: { from: 620, off: 230, speed: 95 },   // an attack run on a part of a carrier: starts this far out, breaks off this close (m), m/s
     },
     fleeHullFrac: 0.13,     // below this much hull the AI will not fight once its shields are drained...
     fleeBackFrac: 0.8,      // ...it runs (to a station tunnel if one is near) until the shields are back to this much
@@ -1058,9 +1059,19 @@ export const CONFIG = {
   // The carrier battle (src/world/carrierBattle.js; where the carriers lie: maps.js). First guesses, to be tuned by flying it.
   carrierBattle: {
     scrapSeconds: 180,      // phase 1
-    stock: 12, refill: 60,  // fighters in each hangar (the most it holds, too), and seconds until a lost one is replaced
     salvos: 8, salvoBeats: 16,   // phase 2: this many salvos, one every 16 beats (4 bars); the carriers arrive with the last, and the shields fall
-    hullMinutes: 5, salvoSeconds: 11,   // after that a hull lasts this long against all four enemy guns (salvoSeconds: 16 beats, roughly). To be 10 once phases 3 and 4 can win it
+    hullMinutes: 14, salvoSeconds: 11,  // after that a hull lasts this long against all four enemy guns (salvoSeconds: 16 beats, roughly)
+    // phase 3: three shield domes keep the reactor shut (hull = the share of the hull that goes with each); two of the three launch bays can be shot to
+    // pieces: stock and refill = fighters in the hangar and seconds for a new one with 2, 1 and 0 of them left (the third always works)
+    domes: { health: 60, hull: 0.08 },
+    bays: { health: 80, stock: [12, 8, 4], refill: [60, 90, 120] },
+    // phase 4: the reactor hangs over the middle of the tunnel. escape = seconds to get out once it blows; blastLeaves = share of your hull if you don't; ai = how much harder the AI pilots' shots hit it (their passes are quick)
+    reactor: { health: 90, radius: 36, ai: 2.5, escape: 11, blastLeaves: 0.2 },
+    lockRange: 1100,        // from how far you can lock on to all these (m)
+    strikers: 2, defend: 0.6,   // AI pilots of a team on attack runs at the same time; how much rather they go for an enemy who is attacking their carrier (1 = no more than for others)
+    // the turrets, awake from phase 3 on. kinds: every = beats between shots, range (m), loose = degrees of wobble, size x the smallest
+    turrets: { boltSpeed: 430, boltLife: 2.2, damage: 3, color: 0xff7a2a, track: 3,
+      hull: { health: 9, size: 1.5, every: 2, range: 800, loose: 1.4, dmg: 1 }, flak: { health: 15, size: 2, every: 4, range: 520, loose: 1.6, dmg: 1.2 }, tunnel: { health: 7, size: 1, every: 2, range: 520, loose: 1.6, dmg: 0.8 } },
     guns: {
       health: 150, radius: 50, lockRange: 1100,   // damage it takes, size of the target (m, times the gun's own size), from how far you can lock it
       warnBeats: 1, width: 25, damage: 45,        // the line of fire is lit this many beats before; the shell is deadly this close to it (m)

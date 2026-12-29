@@ -30,7 +30,7 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // one is drawn that many times STEPS of the buffer's smallest steps nearer: centimetres close by, metres where nobody can tell. The lit parts lie on top of all.
 const STEPS = 2, LAYER = { dark: 1, gold: 2 };   // (any other paint: 0)
 function kit(paint, team, layer = LAYER) {
-  const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], guns = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
+  const b = makeBuilder(), lit = [], shapes = [], extra = [], bays = [], guns = [], domes = [], tunnel = [0, 0], m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = C(team);
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, c = new Float32Array(p.count * 3);
     const flat = colour === 'team' ? T : typeof colour === 'number' ? C(colour) : colour;
@@ -59,9 +59,9 @@ function kit(paint, team, layer = LAYER) {
     const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true; hull.defines = { LAYERS: 1 };   // (the define: a shader of its own)
     hull.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float layer;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n  gl_Position.z -= layer * ${(STEPS * 2 / 2 ** 24).toExponential(4)} * gl_Position.w;`); };
     root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3 * STEPS })));
-    return { root, parts: boxes, bays, guns, tunnel };
+    return { root, parts: boxes, bays, guns, domes, tunnel };
   }
-  return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, tunnel, neon, finish };
+  return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, domes, tunnel, neon, finish };
 }
 
 // ---- shapes ----
@@ -133,6 +133,7 @@ function bigGun(K, x, y, z, k, key, dark, light) {
 }
 // a shield dome (one of the three hardpoints)
 function dome(K, x, y, z, r, key, light, up = 1) {
+  K.domes.push({ x, y, z, r, up });   // (the dome itself: from y + 0.45 r up)
   K.add(key, new THREE.CylinderGeometry(r * 1.15, r * 1.35, r * 0.5, 12), x, y + up * r * 0.2, z, up < 0 ? PI : 0);
   K.neon(new THREE.CylinderGeometry(r * 1.06, r * 1.06, r * 0.16, 16), light, x, y + up * r * 0.52, z);
   K.add(key, new THREE.SphereGeometry(r, 12, 6, 0, PI * 2, 0, PI / 2), x, y + up * r * 0.58, z, up < 0 ? PI : 0);

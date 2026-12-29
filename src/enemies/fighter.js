@@ -27,7 +27,7 @@ import { BRAINS } from './brains.js';
 import { aiTune, NO_TUNE } from '../run/items.js';
 import { probeAvoid } from './avoidProbe.js';
 import { createShipLod } from '../effects/shipLod.js';
-import { startLane, stepLane, launchLane } from './lanes.js';
+import { startLane, startStrike, stepLane, launchLane, homeLane, exitLane } from './lanes.js';
 import { findHide, findArch, findTunnel, inStationVoid, stationExit, stationWay, arenaNear } from './cover.js';
 
 const E0 = CONFIG.enemy;
@@ -426,6 +426,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       if (s === tgt) score *= AI.stickiness;
       if (ctx.crowd && s !== tgt && isPlayer(s)) { let n = 0; for (const o of ctx.ships) if (o !== f && !o.dead && o.target === s) n++; if (n >= ctx.crowd) score *= 4; }   // (crossfire: a battle, not a hunt for you)
       if (s.target === f) score *= AI.retaliate;
+      if (ctx.battle && ctx.battle.active && ctx.battle.raids(s, f.team)) score *= CONFIG.carrierBattle.defend;   // (it is attacking our carrier)
       if (score < bestScore) { bestScore = score; best = s; }
     }
     tgt = best;
@@ -1546,9 +1547,9 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   }
   // LANE mode (lanes.js): a run through the enemy carrier's tunnel, or home into a bay of its own carrier, where it is repaired and launched again.
   let laneCool = 0;
-  f.flyLane = (kind, carrier) => {   // (also used by tests)
+  f.flyLane = (kind, carrier, part = null) => {   // (also used by tests)
     if (!f.smart || isBig(f.cls) || E.hitRadius > 10 || f.lane) return false;
-    const L = startLane(ctx, f, kind, carrier, E.hitRadius);
+    const L = kind === 'strike' ? startStrike(ctx, f, carrier, part) : startLane(ctx, f, kind, carrier, E.hitRadius);
     if (!L) return false;
     if (f.drift) relight();
     f.lane = L; f.ctl.thrustX = f.ctl.thrustY = 0; f.stats['lane_' + kind] = (f.stats['lane_' + kind] || 0) + 1;
@@ -1570,10 +1571,16 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     laneCool = rand(0.8, 1.2);
     const own = f.team === 'team1' ? 0 : f.team === 'team2' ? 1 : -1;
     if (!ctx.carriers.list[own]) return;
+    const exit = exitLane(ctx, f); if (exit) { f.lane = exit; return; }
     if (defenses.hull < defenses.maxHull * N.repairHull && defenses.shield < defenses.maxShield * N.repairShield) { if (!hunted() && f.flyLane('bay', own)) laneCool = N.repairAgain; return; }
-    // (until there are reactors to attack: now and then one pilot of each team runs the enemy's tunnel)
+    if (ctx.battle && ctx.battle.active) {   // a carrier battle: attack runs on the enemy carrier, and through its tunnel at the reactor
+      const job = f.hitAge > 2 && defenses.hull > defenses.maxHull * 0.45 && ctx.battle.jobFor(f); if (!job) return;
+      if (f.flyLane(job.kind, 1 - own, job.part)) { if (job.mark) f.lane.mark = job.mark; laneCool = rand(5, 9); } else laneCool = 3;
+      return;
+    }
+    // (on this map without a battle: now and then one pilot of each team runs the enemy's tunnel)
     const due = ctx.carriers.runs || (ctx.carriers.runs = [C.tunnelEvery * 0.5, C.tunnelEvery * 0.5].map((t) => ctx.elapsed + t));
-    if (C.tunnelEvery && !(ctx.battle && ctx.battle.active && ctx.battle.phase < 3) && ctx.elapsed > due[own] && f.hitAge > 4 && defenses.hull > defenses.maxHull * 0.6 && f.flyLane('tunnel', 1 - own)) due[own] = ctx.elapsed + C.tunnelEvery;
+    if (C.tunnelEvery && ctx.elapsed > due[own] && f.hitAge > 4 && defenses.hull > defenses.maxHull * 0.6 && f.flyLane('tunnel', 1 - own)) due[own] = ctx.elapsed + C.tunnelEvery;
   }
   function laneFly(dt) {
     const L = f.lane;
@@ -1581,15 +1588,31 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (f.lane.phase === 'go' && f.lane.kind === 'bay' && f.hitAge < 4) jink(dt, 1); else if (wallK <= 0) f.ctl.thrustX = f.ctl.thrustY = 0;
     const said = stepLane(ctx, L, f, dt);
     if (said === 'dock') { dock(); return; }
-    if (said || (L.phase === 'go' && f.hitAge < 0.3 && (L.kind === 'tunnel' || (root.position.distanceTo(L.door) > AI.lanes.nearlyHome && hunted())))) {   // (shot at on the way: fight back, unless it is nearly home)
+    if (said || (L.phase === 'go' && f.hitAge < 0.3 && ((L.kind === 'tunnel' && !L.mark) || (root.position.distanceTo(L.door) > AI.lanes.nearlyHome && hunted())))) {   // (shot at on the way: fight back, unless it is nearly home)
       const k = 'lane_' + (said || 'dropped'); f.stats[k] = (f.stats[k] || 0) + 1; f.lane = null; speedMode = null; if (!said) laneCool = 6; endManoeuvre(1); return;
     }
     skipAvoid = L.free; desired.copy(L.to).sub(root.position).normalize();
+    if (L.mark && !L.mark.dead && (L.phase === 'run' || L.phase === 'in')) strafe(L);
+  }
+  // On an attack run: a shot on the beat at a part of the enemy carrier (in the tunnel its guns swing further: the reactor hangs over its head).
+  function strafe(L) {
+    const at = L.mark.position, dist = at.distanceTo(root.position), rh = ctx.rhythm && ctx.rhythm.enabled; if (dist > 850 || E.noGuns) return;
+    v1.copy(at).sub(root.position).normalize(); fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    if (fwd.angleTo(v1) > (L.kind === 'tunnel' ? 50 : 12) * DEG) return;
+    if (ctx.solids.segmentHit(root.position, v2.copy(at).addScaledVector(v1, -L.mark.radius * 1.1)) >= 0) return;
+    if (rh ? !ctx.rhythm.aiBeatReady(f, Math.min(1, CONFIG.rhythm.aiFireChance * skill().beat)) : (fireCool -= 1 / 72) > 0) return;
+    fireCool = 1 / E.fireRate; const mz = E.muzzle || MUZZLE_TALON, dmg = (rh ? CONFIG.rhythm.aiDamageMult * skill().dmg : 1) * f.tune.dmg;
+    v2.set(gunSide * mz.x, mz.y, mz.z).applyQuaternion(root.quaternion).add(root.position); gunSide = -gunSide;
+    v1.copy(at).sub(v2).normalize(); v3.copy(L.mark.velocity); f.stats.partShots = (f.stats.partShots || 0) + 1;
+    lasers.fire(v2, v1, v3, dmg, rh ? CONFIG.rhythm.boltScale * 0.9 : 1);
+    if ((CONFIG.classes.list[f.cls] || {}).bomb && ctx.turretGuns && L.kind === 'strike' && dist < CONFIG.bomb.aiRange && (!rh || ctx.rhythm.isBar(f))) ctx.turretGuns.fireBomb(v2, v1, v3, (rh ? CONFIG.bomb.aiDamage * skill().dmg : CONFIG.bomb.damage) * f.tune.shells, f);
+    ctx.entities.emit('enemyFire', { position: root.position, distance: root.position.distanceTo(ctx.ship.position), ally: isAlly });
   }
   function dock() {   // in the bay: out of the world (nobody can see or hit it) while it is repaired
     f.stats.lane_dock = (f.stats.lane_dock || 0) + 1; f.inBay = AI.lanes.repairSeconds; f.stayAway(); f.target = null; tgt = null;
   }
   function launchFromBay() {
+    if (f.lane.bay && f.lane.bay.dead) f.lane = homeLane(ctx, f, f.lane.carrier) || f.lane;   // (its bay was shot to pieces while it was in there)
     const L = f.lane; f.inBay = 0; f.offstage = false; f.dead = false; root.visible = true;
     launchLane(L); root.position.copy(L.door).addScaledVector(L.dir, 20); v2.copy(L.dir).negate(); m4.lookAt(ZERO, v2, UP); root.quaternion.setFromRotationMatrix(m4);
     defenses.reset(); f.speed = AI.lanes.lineSpeed; resetMotion(); f.state = 'lane'; lasers.clear(); f.dmgBy = new Map(); laneCool = AI.lanes.repairAgain;

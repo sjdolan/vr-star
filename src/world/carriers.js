@@ -2,9 +2,9 @@
 // carriers.js - puts the two carriers of the carrier battle in the arena, one for each team. What they look like, and the way through
 // them: carrierModels.js. The battle itself (stock, big guns, phases): carrierBattle.js.
 //
-//   ctx.carriers = { list, solid, key }   list = [{ center, quat, invQuat, parts, boundR, samples, mesh, faction, bays, guns, tunnel, setGun }], team 1's first
+//   ctx.carriers = { list, solid, key }   list = [{ center, quat, invQuat, parts, boundR, samples, mesh, faction, bays, guns, domes, tunnel, setGun, setDome, fold, block }], team 1's first
 //   ctx.carriers.moveTo(k)   0 = where the battle starts (C.from), 1 = where they end up side by side (C.at)
-//   list[i].setGun(n, on)    big gun n loses its barrels (looks and collision), or gets them back
+//   list[i].setGun(n, on), setDome(n, on)    big gun n loses its barrels, dome n is gone (looks and collision); on = it is back
 //   carrierKey()   which two are wanted now: ctx.sides = [faction, faction] (the lobby: the first pilot of each team, launchScreen.js),
 //                  or CONFIG.world.carriers.factions. world.js builds the arena again when it no longer matches.
 // Where they lie: CONFIG.world.carriers (src/maps.js).
@@ -22,11 +22,11 @@ export const carrierKey = (ctx) => carrierSides(ctx).join();
 export function* carrierSteps(scene, ctx) {
   const C = CONFIG.world.carriers, sides = carrierSides(ctx), list = [];
   for (const [i, at] of C.at.entries()) {
-    const { root, parts, bays, guns, tunnel } = yield* carrierModel(sides[i], CONFIG.lobby.teamColors[i]); yield;
+    const { root, parts, bays, guns, domes, tunnel } = yield* carrierModel(sides[i], CONFIG.lobby.teamColors[i]); yield;
     const shape = hulkShape({ parts }, 1), quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), C.yawDeg[i] * Math.PI / 180);
     root.position.set(...(C.from || C.at)[i]); root.quaternion.copy(quat); scene.add(root);
-    const h = { center: root.position.clone(), quat, invQuat: quat.clone().invert(), parts: shape.parts, boundR: shape.boundR, samples: shape.samples, mesh: root, faction: sides[i], bays, guns, tunnel };
-    h.setGun = gunSwitch(h); list.push(h);
+    const h = { center: root.position.clone(), quat, invQuat: quat.clone().invert(), parts: shape.parts, boundR: shape.boundR, samples: shape.samples, mesh: root, faction: sides[i], bays, guns, domes, tunnel };
+    foldable(h); list.push(h);
     yield;
   }
   const solid = boxSolid(list, NO_REPEAT); solid.dynamic = true;   // (they move: the AI's avoid worker gets their places every frame)
@@ -35,20 +35,25 @@ export function* carrierSteps(scene, ctx) {
   return { list, solid, moveTo, key: sides.join() };
 }
 
-// The barrels of a big gun are part of the hull's one mesh: folded into the turret when it is shot to pieces.
-function gunSwitch(h) {
-  const all = h.parts, off = new Set(), kept = new Map();   // kept: position attribute -> its numbers as built
-  const inBarrels = (g, x, y, z) => x > g.x + 64 * g.k && x < g.x + 210 * g.k && Math.abs(y - g.y) < 14 * g.k && Math.abs(z - g.z) < 30 * g.k;
-  return (n, on) => {
-    if (on) off.delete(n); else off.add(n);
-    const guns = [...off].map((i) => h.guns[i]);
-    h.parts = guns.length ? all.filter((p) => !guns.some((g) => inBarrels(g, p.c.x, p.c.y, p.c.z))) : all;
+// Guns, domes and all are part of the hull's one mesh: what is shot to pieces is folded into a point, looks and collision both.
+//   h.fold(key, gone)     gone = { hit(x, y, z): is this corner a part of it?, to: [x, y, z] }, or null: whole again
+//   h.block(key, boxes)   more solid boxes, { x, y, z, w, h, d } (the shields over the tunnel mouths, a shut bay), or null: gone again
+function foldable(h) {
+  const all = h.parts, folds = new Map(), blocks = new Map(), kept = new Map();   // kept: position attribute -> its numbers as built
+  const solid = () => { const gone = [...folds.values()]; h.parts = [...(gone.length ? all.filter((p) => !gone.some((g) => g.hit(p.c.x, p.c.y, p.c.z))) : all), ...[...blocks.values()].flat()]; };
+  h.block = (key, boxes) => { if (boxes) blocks.set(key, hulkShape({ parts: boxes.map((b) => ({ rx: 0, ry: 0, rz: 0, ...b })) }, 1).parts); else blocks.delete(key); solid(); };
+  h.fold = (key, what) => {
+    if (what) folds.set(key, what); else if (!folds.delete(key)) return;
+    solid(); const gone = [...folds.values()];
     h.mesh.traverse((o) => {
       const at = o.geometry && o.geometry.attributes.position; if (!at || at.isInterleavedBufferAttribute) return;
       if (!kept.has(at)) kept.set(at, at.array.slice());
       const was = kept.get(at), a = at.array; a.set(was);
-      for (let i = 0; i < a.length; i += 3) for (const g of guns) if (inBarrels(g, a[i], a[i + 1], a[i + 2])) { a[i] = g.x + 60 * g.k; a[i + 1] = g.y; a[i + 2] = g.z; break; }
+      for (let i = 0; i < a.length; i += 3) for (const g of gone) if (g.hit(was[i], was[i + 1], was[i + 2])) { a[i] = g.to[0]; a[i + 1] = g.to[1]; a[i + 2] = g.to[2]; break; }
       at.needsUpdate = true;
     });
   };
+  h.setGun = (n, on) => { const g = h.guns[n], k = g.k; h.fold('gun' + n, on ? null : { hit: (x, y, z) => x > g.x + 64 * k && x < g.x + 210 * k && Math.abs(y - g.y) < 14 * k && Math.abs(z - g.z) < 30 * k, to: [g.x + 60 * k, g.y, g.z] }); };
+  h.setDome = (n, on) => { const g = h.domes[n], r = g.r; h.fold('dome' + n, on ? null : { hit: (x, y, z) => (y - g.y) * g.up > r * 0.44 && Math.hypot(x - g.x, y - g.y - g.up * r * 0.58, z - g.z) < r * 1.12, to: [g.x, g.y + g.up * r * 0.4, g.z] }); };
+  // (its foot stays: a broken stump)
 }

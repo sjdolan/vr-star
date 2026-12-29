@@ -8,7 +8,9 @@
 //   in      down the middle, avoidance off
 //   out     (tunnel) clear of the far end: done     dock (bay) taken in: fighter.js hides the ship, repairs it and launches it again
 //   launch  straight out of the bay
+//   run     (strike) at a part of the enemy carrier, along a clear line slanting down to it     off   over it and away: done
 //
+//   startStrike(ctx, f, carrier, part)         one attack run on a part (carrierBattle.js) -> a lane, or null
 //   startLane(ctx, f, kind, carrier, radius)   kind 'tunnel' | 'bay' -> a lane, or null: no way, or somebody is using them all
 //   stepLane(ctx, L, f, dt)                    fills L.to (fly there), L.speed, L.free (avoidance off) -> null | 'done' | 'dock' | 'failed'
 //   launchLane(L)                              the way out of the bay it docked in
@@ -81,7 +83,7 @@ export function wayRound(ctx, from, b) {
 function openings(h, kind) {
   const world = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(h.quat).add(h.center), way = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(h.quat);
   if (kind === 'tunnel') { const [a, b] = h.tunnel; return [0, 1].map((i) => ({ key: 'tunnel', door: world(0, 0, i ? b : a), dir: way(0, 0, i ? -1 : 1), half: 45, deep: b - a })); }
-  return h.bays.map((y, i) => ({ key: 'bay' + i, door: world(y.s * y.x, y.y, y.z), dir: way(-y.s, 0, 0), half: Math.min(y.h, y.len) / 2, deep: y.depth }));
+  return h.bays.map((y, i) => ({ key: 'bay' + i, bay: y, door: world(y.s * y.x, y.y, y.z), dir: way(-y.s, 0, 0), half: Math.min(y.h, y.len) / 2, deep: y.depth })).filter((o) => !o.bay.dead);   // (dead: shot to pieces)
 }
 
 export function startLane(ctx, f, kind, carrier, radius) {
@@ -106,6 +108,30 @@ export function homeLane(ctx, f, carrier) {
   const o = free[0].key === 'bay0' && Math.random() < 0.6 ? free[0] : free[Math.floor(Math.random() * free.length)];   // (mostly the main deck, that faces the enemy)
   return { ...o, kind: 'bay', carrier, fit: o.half, gather: o.door.clone(), from: 0, path: [o.door.clone()], at: h.center.clone(), step: 0, tries: 0, time: 0, to: o.door.clone(), speed: Infinity, free: false, off: 0 };
 }
+// A ship that has chased somebody into a tunnel: out by the end it is heading for. null = it is not in one.
+export function exitLane(ctx, f) {
+  for (const [carrier, h] of ctx.carriers.list.entries()) {
+    v.copy(f.position).sub(h.center).applyQuaternion(h.invQuat); if (v.z < h.tunnel[0] || v.z > h.tunnel[1] || Math.abs(v.x) > 130 || Math.abs(v.y) > (Math.abs(v.z) < 130 ? 90 : 45) || (Math.abs(v.x) > 45 && Math.abs(v.z) > 130)) continue;
+    const o = openings(h, 'tunnel').sort((a, b) => b.dir.dot(f.velocity) - a.dir.dot(f.velocity))[0];
+    return { ...o, key: 'exit', kind: 'exit', carrier, fit: o.half, gather: o.door.clone(), from: 0, path: [o.door.clone()], at: h.center.clone(), phase: 'in', step: 0, tries: 0, time: 0, to: o.door.clone(), speed: Infinity, free: true, off: 0 };
+  }
+  return null;
+}
+// One run at a part of the enemy carrier: from a point well clear of the hull, along a line that nothing is in the way of, and away over it.
+export function startStrike(ctx, f, carrier, part) {
+  const N = CONFIG.ai.lanes, h = ctx.carriers.list[carrier], p = part.position, n = part.normal, net = netOf(ctx), free = (a, b) => ctx.solids.segmentHit(a, b, null) < 0;
+  for (let k = 0; k < 30; k++) {   // (mostly at 45 degrees; if that is blocked, any way there is)
+    const t = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); t.addScaledVector(n, -t.dot(n)).normalize();
+    const steep = k < 6 ? 0.8 : 0.35 + Math.random() * 1.1, way = n.clone().multiplyScalar(Math.sin(steep)).addScaledVector(t, Math.cos(steep)).normalize(), side = new THREE.Vector3().crossVectors(way, n).normalize();
+    let m = N.strike.from; const gather = p.clone().addScaledVector(way, m); while (h.hull.distanceToPoint(gather) < 60 && (m += 40) < 1400) gather.copy(p).addScaledVector(way, m);
+    if (tooLow(ctx, gather)) continue;
+    const near = p.clone().addScaledVector(way, N.strike.off * 0.8), away = new THREE.Vector3();
+    if (![-22, 0, 22].every((s) => free(d.copy(gather).addScaledVector(side, s), v.copy(near).addScaledVector(side, s))) || ![[0.85, -0.53, 0], [0.85, 0.1, 0.53], [0.85, 0.1, -0.53], [0.4, -0.9, 0], [0.4, 0, 0.9], [0.4, 0, -0.9]].some(([a, b, c]) => free(near, away.copy(p).addScaledVector(n, a * 480).addScaledVector(t, b * 480).addScaledVector(side, c * 480)))) continue;
+    const path = wayRound(ctx, f.position, gather); if (!path) continue;
+    return { kind: 'strike', key: 'strike', carrier, part, mark: part, door: p.clone(), dir: way.negate(), away, gather, path: path.path, net, at: h.center.clone(), phase: 'go', step: 0, tries: 0, time: 0, to: path.path[0].clone(), speed: Infinity, free: false, off: 0 };
+  }
+  return null;
+}
 export function launchLane(L) { L.phase = 'launch'; L.time = 0; }
 
 export function stepLane(ctx, L, f, dt) {
@@ -113,15 +139,22 @@ export function stepLane(ctx, L, f, dt) {
   L.time += dt; L.free = false;
   const c = ctx.carriers.list[L.carrier].center;
   if (!c.equals(L.at)) {   // the carrier has moved: the whole lane with it
-    d.copy(c).sub(L.at); L.at.copy(c); for (const x of [L.door, L.gather, ...L.path]) x.add(d);
+    d.copy(c).sub(L.at); L.at.copy(c); for (const x of [L.door, L.gather, ...(L.away ? [L.away] : []), ...L.path]) x.add(d);
     const net = netOf(ctx); if (L.phase === 'go' && L.net && L.net !== net) { L.net = net; const way = wayRound(ctx, p, L.gather); if (way) { L.path = way.path; L.step = 0; } }
   }
   if (L.time > N.maxTime) return 'failed';
+  if (L.bay && L.bay.dead && L.phase !== 'launch') return 'failed';
+  if (L.kind === 'strike' && L.phase !== 'go' && L.phase !== 'line') {
+    if (L.phase === 'run') { L.to.copy(L.door); L.speed = N.strike.speed; L.free = true; if (p.distanceTo(L.door) < N.strike.off || L.part.dead) { L.phase = 'off'; L.left = 4; } return null; }
+    L.to.copy(L.away); L.speed = Infinity; return p.distanceTo(L.away) < 120 || (L.left -= dt) < 0 ? 'done' : null;
+  }
+  if (L.kind === 'strike' && L.part.dead) return 'done';
   if (L.phase === 'go') {
     const at = L.path[L.step], last = L.step === L.path.length - 1, m = p.distanceTo(at);
     if (m < (last ? N.near : N.near * 1.5)) { if (last) L.phase = 'line'; else L.step++; }
     L.to.copy(L.path[L.step]); L.speed = last && m < 350 ? N.lineSpeed : Infinity;
     if (L.phase === 'go') return null;
+    if (L.kind === 'strike') { L.phase = 'run'; return null; }
   }
   const along = d.copy(p).sub(L.door).dot(L.dir);                              // metres past the door (negative: still outside)
   L.off = v.copy(d).addScaledVector(L.dir, -along).length();                   // metres off the middle line
