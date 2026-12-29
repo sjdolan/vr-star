@@ -21,6 +21,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBuilder, plate, torusZ, tex } from '../enemies/shipModels.js';
 import { projectUV } from '../ship/textures.js';
 import { boxesOf, place, carve, prune } from './solidify.js';
+import { ownDepth } from './carrierDepth.js';
 import { loft, st, sunset, SUNSET, NIGHT, sunEngine } from '../enemies/collectiveModels.js';
 
 const PI = Math.PI, B = 45, CHAMBER = [130, 90, 130], C = (c) => new THREE.Color(c);
@@ -56,10 +57,14 @@ function kit(paint, team, layer = LAYER) {
       g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(n).fill(layer[key] || 0), 1));
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g);
     }
+    const near = { value: 0 };   // (carrierDepth.js)
     const hull = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); hull.userData.paintGlow = true; hull.defines = { LAYERS: 1 };   // (the define: a shader of its own)
-    hull.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float layer;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n  gl_Position.z -= layer * ${(STEPS * 2 / 2 ** 24).toExponential(4)} * gl_Position.w;`); };
-    root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3 * STEPS })));
-    return { root, parts: boxes, bays, guns, domes, tunnel };
+    hull.onBeforeCompile = (sh) => ownDepth(sh, near, 'layer', STEPS * 2 / 2 ** 24, 'attribute float layer;\n');
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3 * STEPS });
+    glow.onBeforeCompile = (sh) => ownDepth(sh, near, '3.0', 0); glow.customProgramCacheKey = () => 'carrier-lit';
+    hull.userData.ownDepth = near;   // (its ink outline too: inkStyle.js)
+    root.add(new THREE.Mesh(mergeGeometries(parts), hull), new THREE.Mesh(mergeGeometries(lit), glow));
+    return { root, near, parts: boxes, bays, guns, domes, tunnel };
   }
   return { b: { ...b, add }, add, deco: b.add, solid, bays, guns, domes, tunnel, neon, finish };
 }

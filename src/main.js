@@ -546,7 +546,7 @@ renderer.setAnimationLoop(() => {
       : `${Math.round(s.velSpeed)} m/s  |  throttle ${Math.round(controls.throttle * 100)}%  |  ${s.boosting ? 'BOOST' : 'boost'} ${Math.round(s.boostCharge * 100)}%${s.realigning ? '  |  realigning' : ''}`;
   }
   if (!ctx.player.adrift) turretCams.render(dt);
-  ink.update(dt, camera);
+  ink.update(dt, camera); if (ctx.carriers) ctx.carriers.view(camera);
   if (MULTIVIEW && (mvScan -= dt) <= 0) { mvScan = 0.5; standIns(scene); }   // (trial) plain stand-ins for shaders it can't draw
   // A sortie has just started (its ships, mission props and map are all in place now): build any shaders still missing
   // at once, behind the launch fade, rather than one by one the first time each thing shows up mid-fight.

@@ -5,6 +5,7 @@
 //   ctx.carriers = { list, solid, key }   list = [{ center, quat, invQuat, parts, boundR, samples, mesh, faction, bays, guns, domes, tunnel, setGun, setDome, fold, block }], team 1's first
 //   ctx.carriers.moveTo(k)   0 = where the battle starts (C.from), 1 = where they end up side by side (C.at)
 //   list[i].setGun(n, on), setDome(n, on)    big gun n loses its barrels, dome n is gone (looks and collision); on = it is back
+//   ctx.carriers.view(camera)   every frame, before drawing: no flicker from afar (carrierDepth.js)
 //   carrierKey()   which two are wanted now: ctx.sides = [faction, faction] (the lobby: the first pilot of each team, launchScreen.js),
 //                  or CONFIG.world.carriers.factions. world.js builds the arena again when it no longer matches.
 // Where they lie: CONFIG.world.carriers (src/maps.js).
@@ -13,6 +14,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { boxSolid, hulkShape } from './hulks.js';
 import { carrierModel } from './carrierModels.js';
+import { carrierDepth } from './carrierDepth.js';
 
 const NO_REPEAT = 1e7;   // the period of the "repeating" field: so long that there is only ever one
 
@@ -22,17 +24,17 @@ export const carrierKey = (ctx) => carrierSides(ctx).join();
 export function* carrierSteps(scene, ctx) {
   const C = CONFIG.world.carriers, sides = carrierSides(ctx), list = [];
   for (const [i, at] of C.at.entries()) {
-    const { root, parts, bays, guns, domes, tunnel } = yield* carrierModel(sides[i], CONFIG.lobby.teamColors[i]); yield;
+    const { root, near, parts, bays, guns, domes, tunnel } = yield* carrierModel(sides[i], CONFIG.lobby.teamColors[i]); yield;
     const shape = hulkShape({ parts }, 1), quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), C.yawDeg[i] * Math.PI / 180);
     root.position.set(...(C.from || C.at)[i]); root.quaternion.copy(quat); scene.add(root);
-    const h = { center: root.position.clone(), quat, invQuat: quat.clone().invert(), parts: shape.parts, boundR: shape.boundR, samples: shape.samples, mesh: root, faction: sides[i], bays, guns, domes, tunnel };
+    const h = { center: root.position.clone(), quat, invQuat: quat.clone().invert(), parts: shape.parts, boundR: shape.boundR, samples: shape.samples, mesh: root, faction: sides[i], bays, guns, domes, tunnel, near };
     foldable(h); list.push(h);
     yield;
   }
   const solid = boxSolid(list, NO_REPEAT); solid.dynamic = true;   // (they move: the AI's avoid worker gets their places every frame)
   const from = (C.from || C.at).map((p) => new THREE.Vector3(...p)), to = C.at.map((p) => new THREE.Vector3(...p));
   const moveTo = (k) => list.forEach((h, i) => { h.center.lerpVectors(from[i], to[i], k); h.mesh.position.copy(h.center); });
-  return { list, solid, moveTo, key: sides.join() };
+  return { list, solid, moveTo, view: ctx.multiview ? () => {} : carrierDepth(scene, list), key: sides.join() };
 }
 
 // Guns, domes and all are part of the hull's one mesh: what is shot to pieces is folded into a point, looks and collision both.
@@ -46,6 +48,7 @@ function foldable(h) {
     if (what) folds.set(key, what); else if (!folds.delete(key)) return;
     solid(); const gone = [...folds.values()];
     h.mesh.traverse((o) => {
+      if (o.userData.ghost) return;   // (shares the hull's corners)
       const at = o.geometry && o.geometry.attributes.position; if (!at || at.isInterleavedBufferAttribute) return;
       if (!kept.has(at)) kept.set(at, at.array.slice());
       const was = kept.get(at), a = at.array; a.set(was);

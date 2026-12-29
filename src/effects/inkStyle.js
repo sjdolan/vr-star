@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { OWN_DEPTH } from '../world/carrierDepth.js';
 import { inkTwin } from '../ship/textures.js';
 import { drain } from '../steps.js';
 
@@ -174,9 +175,10 @@ export function createInkStyle(scene, renderer, cockpit = null) {
   // ---- 2. inverted-hull outlines --------------------------------------------------------
   const outlineMat = new THREE.MeshBasicMaterial({ color: C.outlineColor, side: THREE.BackSide, fog: false, toneMapped: false });
   const uWidth = { value: C.outlineWidth }, uNear = { value: C.outlineFullUntil }, uMin = { value: C.outlineMinScale }, uPush = { value: C.outlineDepthPush };
-  outlineMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uInkW: uWidth, uInkNear: uNear, uInkMin: uMin, uInkPush: uPush, uInkFar: { value: C.outlineDepthFar } });
-    sh.vertexShader = 'uniform float uInkW;\nuniform float uInkNear;\nuniform float uInkMin;\nuniform float uInkPush;\nuniform float uInkFar;\nattribute vec3 inkNormal;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  const NORMAL_DEPTH = { value: 0 }, ownMats = new WeakMap();
+  const drawOutline = (uOwnNear) => (sh) => {
+    Object.assign(sh.uniforms, { uOwnNear, uInkW: uWidth, uInkNear: uNear, uInkMin: uMin, uInkPush: uPush, uInkFar: { value: C.outlineDepthFar } });
+    sh.vertexShader = 'uniform float uOwnNear;\nuniform float uInkW;\nuniform float uInkNear;\nuniform float uInkMin;\nuniform float uInkPush;\nuniform float uInkFar;\nattribute vec3 inkNormal;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         vec3 n = inkNormal;
         #ifdef USE_INSTANCING
@@ -194,9 +196,16 @@ export function createInkStyle(scene, renderer, cockpit = null) {
           float k = clamp( uInkNear / max( gl_Position.w, 0.001 ), uInkMin, 1.0 );   // thinner far away
           gl_Position.xy += d * uInkW * k * gl_Position.w;
         }
+        ${OWN_DEPTH};
       }`);
   };
-  outlineMat.customProgramCacheKey = () => 'ink-outline';
+  outlineMat.onBeforeCompile = drawOutline(NORMAL_DEPTH); outlineMat.customProgramCacheKey = () => 'ink-outline';
+  // (a carrier has a depth of its own (world/carrierDepth.js), so its outline is a material of its own)
+  function matFor(mesh) {
+    const near = mesh.material.userData.ownDepth; if (!near) return outlineMat;
+    if (!ownMats.has(near)) { const m = outlineMat.clone(); m.onBeforeCompile = drawOutline(near); m.customProgramCacheKey = outlineMat.customProgramCacheKey; ownMats.set(near, m); }
+    return ownMats.get(near);
+  }
 
   // Outline geometry shares the mesh's positions/index and adds smoothed normals, so hard
   // corners (boxes) still get an unbroken rim.
@@ -246,7 +255,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       line.onBeforeRender = () => { line.count = mesh.count; };
       line.frustumCulled = !!mesh.userData.inkCull;   // (inkCull: its parts never move, so it can be skipped when it is out of view)
     } else {
-      line = new THREE.Mesh(og, outlineMat);
+      line = new THREE.Mesh(og, matFor(mesh));
     }
     line.name = 'inkOutline'; line.userData.inkOutline = true;
     line.renderOrder = mesh.renderOrder;
