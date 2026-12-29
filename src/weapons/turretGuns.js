@@ -104,7 +104,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   const d = new THREE.Vector3();
   // Who a shell can hurt: yours hit ctx.targets (not your team); an AI ship's hit every ship not on its team (you too).
   const isBigCls = (c) => c === 'corvette' || !!(CONFIG.classes.list[c] || {}).capital;
-  const victims = (owner) => (owner ? ctx.ships : ctx.targets);
+  const victims = (owner) => (owner ? (ctx.parts && ctx.parts.length ? [...ctx.ships, ...ctx.parts] : ctx.ships) : ctx.targets);   // (parts: of a carrier, world/carrierBattle.js)
   const spared = (t, owner) => t.dead || t === owner || (owner ? t.team === owner.team : t.team && t.team === ctx.player.team);
   function explode(pos, dmg, owner = null, bomb = false) {
     const blast = bomb ? B.blast : F.blast;

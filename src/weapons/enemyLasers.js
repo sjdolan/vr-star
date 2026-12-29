@@ -62,6 +62,15 @@ export function createEnemyLasers(ctx0, opts) {
             break;
           }
         }
+        // Parts of a carrier (world/carrierBattle.js): no ships, but to be shot at
+        if (!hit && ctx.parts && ctx.parts.length) for (const p of ctx.parts) {
+          if (p.dead || p.team === owner.team || toC.copy(p.position).sub(b.mesh.position).lengthSq() > (p.radius + 40) ** 2) continue;
+          const u = segmentHitShip(p, prevV.set(prevX, prevY, prevZ), seg);
+          if (u < 0 || (rockU >= 0 && rockU < u)) continue;
+          closest.set(prevX, prevY, prevZ).addScaledVector(seg, u);
+          if (b.dmg) p.hit(b.dmg, closest, { source: owner });
+          look.hit(b, closest, b.vel, p.velocity); hit = true; break;
+        }
         if (!hit && rockU >= 0) {
           closest.set(prevX, prevY, prevZ).addScaledVector(seg.set(b.mesh.position.x - prevX, b.mesh.position.y - prevY, b.mesh.position.z - prevZ), rockU);
           look.splat(b, closest, hitN);

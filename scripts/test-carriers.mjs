@@ -21,7 +21,8 @@ for (let i = 0; i < 20 && await p.evaluate(() => window.__vrstar.game.state === 
 await p.waitForFunction(() => window.__vrstar.game.state === 'playing', null, { timeout: 60000 }); await p.waitForTimeout(600);
 await p.screenshot({ path: `${out}/start.png` });
 
-const r = await p.evaluate(() => {
+const r = await p.evaluate(() => { for (const s of (window.__vrstar.battle.sides || [])) window.__vrstar.battle.parts.openUp(s);   // (phase 4)
+ 
   const c = window.__vrstar, V = c.ship.position.constructor, L = c.carriers.list, res = { ships: c.ships.length, carriers: L.length };
   const w = (i, x, y, z) => new V(x, y, z).applyQuaternion(L[i].quat).add(L[i].center);
   const o = { depth: 0, normal: new V(), damageScale: 1 };

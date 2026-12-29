@@ -8,7 +8,8 @@ const p = await b.newPage({ viewport: { width: 480, height: 300 } }); const errs
 let bad = 0; const check = (ok, what) => { console.log(ok ? 'ok   ' : 'FAIL ', what); if (!ok) bad++; };
 await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.game && window.__vrstar.game.state === 'menu', null, { timeout: 60000 }); await p.waitForTimeout(800);
 const r = await p.evaluate(([secs, preset, knocks]) => {
-  const c = window.__vrstar; c.pickPreset(preset); c.launchMission(); c.renderer.setAnimationLoop(null);
+  const c = window.__vrstar; c.pickPreset(preset); c.launchMission(); for (const s of c.battle.sides) c.battle.parts.openUp(s);   // (their tunnels are open: phase 4)
+  c.renderer.setAnimationLoop(null);
   let T = 1000; performance.now = () => T * 1000; c.rhythm.begin(true); c.player.dead = true; c.player.spectator = true;
   const V = c.ship.position.constructor, L = c.carriers.list, F = c.fighters.all.filter((x) => x.active), rnd = (a, z) => a + Math.random() * (z - a);
   const kinds = []; for (let k = 0; k < F.length; k++) kinds.push([k % 5 < 2 ? 'tunnel' : 'bay', k % 2]);
