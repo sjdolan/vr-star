@@ -1812,7 +1812,8 @@ export const CONFIG = {
     radarMines: 700,         // mines closer than this show on it as small dots
     wingFps: 10,             // most redraws per second of each wing panel (flight + allies, defences + opponents)
     listMinRow: 20, listMaxRow: 30,   // row height (pixels of a 384 px panel) of the ship lists: rows shrink to fit, then the rest is "+3 MORE"
-    radarFps: 20,            // radar redraws per second (everything else only redraws when its numbers change)
+    radarFps: 15,            // radar redraws per second (everything else only redraws when its numbers change)
+    targetFps: 8,            // most redraws per second of the target's numbers, on its panel and under the crosshair. In a fight they change every frame, and sending a new picture of them is slow on the Quest
     stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
     throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)
     throttleFull: -0.6,      // ...and at full throttle (leaning away from you)
