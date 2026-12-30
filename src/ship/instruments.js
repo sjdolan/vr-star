@@ -333,11 +333,13 @@ export function createInstruments(ship) {
     if (p === ctx.player) return { name: 'YOU', col: COL.warn };
     return { name: p.name || '?', col: ctx.player.team && p.team === ctx.player.team ? COL.friend : COL.main };
   }
+  let tWho = null, tNext = 0;
   function drawTarget(ctx, t, closing, behind) {
     const vr = !!ctx.controls.vr, prey = t && !t.ore && t.maxShield ? preyOf(ctx, t) : null;
     const key = t ? `${t.name}|${Math.round(closing / 4)}|${prey && prey.name + prey.col}|${behind}` : `none${vr}`;
-    if (key === tKey) return;
-    tKey = key;
+    const who = t || null, now = ctx.elapsed;
+    if (key === tKey || (tKey && who === tWho && now >= tNext - 1 && now < tNext)) return;
+    tKey = key; tWho = who; tNext = now + 1 / C.targetFps;   // (a new target shows at once)
     const g = targetP.g;
     frame(targetP, 'TARGET');
     // hologram ring on the left

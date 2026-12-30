@@ -24,6 +24,7 @@ import { CONFIG } from '../config.js';
 import { OWN_DEPTH } from '../world/carrierDepth.js';
 import { inkTwin } from '../ship/textures.js';
 import { drain } from '../steps.js';
+import { shareCorners, indexOf } from './shareCorners.js';
 
 const STORE = 'vrstar.look';
 
@@ -235,7 +236,11 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     g.setAttribute('position', pos);
     g.setAttribute('normal', nrm);
     g.setAttribute('inkNormal', new THREE.BufferAttribute(out, 3));
-    if (geo.index) g.setIndex(geo.index);
+    // One corner for each spot is enough for a line in one colour: every triangle points at the first corner there. (Not on the carriers: what is
+    // shot off them is folded away corner by corner, and they share theirs already.)
+    if (geo.userData.cuts) g.setIndex(geo.index);
+    else if (geo.index) { const ix = geo.index.array, to = new Uint32Array(ix.length); for (let i = 0; i < ix.length; i++) to[i] = of[ix[i]]; g.setIndex(indexOf(to)); }
+    else g.setIndex(indexOf(of));
     for (const gr of geo.groups) g.addGroup(gr.start, gr.count, 0);
     g.setDrawRange(geo.drawRange.start, geo.drawRange.count);
     if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -279,6 +284,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       if (o.userData.inkDone) continue;   // (done meanwhile)
       o.userData.inkDone = true;
       const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
+      yield* shareCorners(geo);
       if (o.material.isMeshLambertMaterial) {
         let whole, mine = false;
         for (let u = o; u; u = u.parent) { if (u.userData.shipRadius) whole = u.userData.shipRadius; if (u === cockpit) mine = true; }

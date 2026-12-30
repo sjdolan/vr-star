@@ -76,11 +76,11 @@ export function createTargeting(ship, view) {
   readout.renderOrder = 1001;
   readout.visible = false;
   hud.add(readout);
-  let lastKey = '';
+  let lastKey = '', lastOf = null, nextDraw = 0;
   // Line 1: name and distance. Line 2: the target's shield and hull bars (or "hits left" for drones).
   function draw(key, name, range, t) {
-    if (key === lastKey) return;
-    lastKey = key;
+    if (key === lastKey || (t === lastOf && performance.now() < nextDraw)) return;
+    lastKey = key; lastOf = t; nextDraw = performance.now() + 1000 / CONFIG.cockpit.targetFps;   // (a new target shows at once)
     g2.clearRect(0, 0, 512, 128);
     g2.fillStyle = 'rgba(0,10,20,0.45)'; g2.fillRect(0, 0, 512, 128);
     g2.strokeStyle = '#ffd21a'; g2.lineWidth = 3; g2.strokeRect(2, 2, 508, 124);
