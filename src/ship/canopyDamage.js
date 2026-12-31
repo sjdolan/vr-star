@@ -75,11 +75,11 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     return cockpit.shell;
   }
   const panesOf = (g) => (g && g.userData.panes) || [];
-  // Dead ahead: over the nose, or in a turret where you aim as the glass breaks (it stays there; until then, where the gun rests, 15 degrees up).
+  // Dead ahead: over the nose, or in a turret where you aim as the glass breaks (it stays there; until then, the middle of the front window).
   const face = new THREE.Vector3(0, 0, -1), across = new THREE.Vector3(), upward = new THREE.Vector3();
   function lookAhead(aim) {
     const pod = ctx.seats && ctx.seats.pod;
-    face.set(0, pod ? 0.259 : 0, pod ? -0.966 : -1);
+    face.set(0, 0, -1);
     if (pod && aim) {
       v.set(0, 0, -1).applyQuaternion(ctx.view.quaternion).applyQuaternion(q.copy(pod.quaternion).invert());   // (ctx.view and the pod both ride on the ship)
       if (glassAt(v.clone(), A)) face.copy(v);
@@ -263,13 +263,14 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
     for (const at of Object.values(fly.geometry.attributes)) at.needsUpdate = true;
   }
 
+  const ride = (pod) => { root.position.copy(pod.position); root.quaternion.copy(pod.quaternion); };
   // Fit everything to the glass around you (a hit, another seat, another ship).
   function refit() {
     for (const m of hidden) m.visible = true;
     hidden = [];
     if (!place) return;
     const pod = ctx.seats && ctx.seats.pod;
-    if (pod) { root.position.copy(pod.position); root.quaternion.copy(pod.quaternion); } else { root.position.set(0, 0, 0); root.quaternion.identity(); }
+    if (pod) ride(pod); else { root.position.set(0, 0, 0); root.quaternion.identity(); }
     if (open) { place.traverse((m) => { if (m.name === 'glass' && m.visible) { m.visible = false; hidden.push(m); } }); drawRim(); return; }
     const taken = [];
     for (let n = 0; n < cracks.length; n++) draw(n, taken);
@@ -320,6 +321,7 @@ export function createCanopyDamage(ctx, { ship, cockpit }) {
       if (level > 0 && !on) whole();
       if (level > 0) {
         const p = around(); if (p !== place) { place = p; lookAhead(false); refit(); }
+        if (ctx.seats && ctx.seats.pod) ride(ctx.seats.pod);   // (on a PC it swings with the gun)
         if (!open) {   // new cracks shoot out, old ones creep on
           const creep = C.creepSeconds && hullWas < C.crackBelow ? dt / C.creepSeconds : 0;
           let fast = false;

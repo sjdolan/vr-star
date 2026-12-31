@@ -798,9 +798,8 @@ export const CONFIG = {
     eyeLift: [1.9, 1.9],    // where your eyes sit above the turret base (dorsal, ventral)
     gimbalDeg: 4,           // your turret's bolts bend onto a locked target's lead point if it is within this many degrees of your aim
     autopilotOrbit: 0.75,   // while you are in a turret the autopilot circles the enemy this much (0 = pure chase, 1 = flat broadside)
-    // your seat on the Quest (top and belly turrets; a flank turret's seat always looks straight out): leaned back this far from lying along
-    // the hull (0) toward straight out of it (90), so the whole arc is in front of you; the stick turns the seat in steps
-    seatLeanDeg: 45, seatStepDeg: 45,
+    sideGuns: { x: 1.3, drop: 0.6, muzzle: 2.8 },   // your own guns, one at each side of the gunner's cockpit: how far out to the side, below your eyes, and how far ahead their muzzles are (m)
+    seatStepDeg: 45,        // your seat on the Quest looks straight out from the hull; the stick turns it in steps of this, up to 90 degrees either way
     // the line along the edge of what your turret can reach (src/weapons/turretArc.js): how solid it is until you push against it
     edge: { distance: 200, lineDeg: 0.35, hazeDeg: 7, color: 0xffa040, haze: 0xff3a2a, rest: 0.6, markDeg: 1.1 },
     // the two video windows on the bridge showing what each turret sees

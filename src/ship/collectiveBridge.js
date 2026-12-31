@@ -15,6 +15,7 @@ import { metalTexture, uvBox, onCockpitPalette } from './textures.js';
 import { glassPane, sunsetGlassMesh } from './glass.js';
 import { band, skin, flat, bare, painted } from './collectiveCockpit.js';
 import { seatParts, yokeParts, fittingMat } from './fittings.js';
+import { bubble, lowDash } from './turretBubble.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 
@@ -164,25 +165,16 @@ export function createCollectiveBridge(ship, glowMat, cls) {
 }
 
 // ---- THE TURRET SEAT: a six-sided canopy like a cut gem, open at the top so nothing crosses your aim when you look up ----
-export function collectivePod(look, glowMat, tall = false) {   // tall: a flank turret, where you sit higher: the top ring stays above your aim
-  const K = kit(glowMat), RIM = -0.16, ring = (r, y) => Array.from({ length: 7 }, (_, k) => V(Math.cos(k * PI / 3) * r, y, Math.sin(k * PI / 3) * r));
-  const rows = [ring(1.0, RIM), ring(0.9, 0.42), tall ? ring(0.55, 1.34) : ring(0.46, 0.86)], sizes = [[0.12, 0.07], [0.06, 0.045], [0.06, 0.045]];
-  rows.forEach((P, r) => { for (let k = 0; k < 6; k++) { K.band(P[k], P[k + 1], ...sizes[r], r === 1); if (r) K.band(rows[r - 1][k], P[k], 0.07, 0.045); } });
-  for (let k = 0; k < 6; k++) for (const r of [0, 1]) K.frame.push(flat(new THREE.SphereGeometry(r ? 0.04 : 0.06, 8, 6)).translate(rows[r][k].x, rows[r][k].y, rows[r][k].z));
-  // under the rim: an armour skirt with the sunset round the inside, struts down to a glass floor
-  const low = ring(0.97, RIM - 0.17), base = ring(0.82, -0.84);
-  for (let k = 0; k < 6; k++) { K.panel(low[k], low[k + 1], 0.24, true); K.band(low[k].clone().setY(RIM - 0.28), base[k], 0.06, 0.045, true); K.band(base[k], base[k + 1], 0.09, 0.06, true); }
-  K.glass.push(new THREE.CircleGeometry(0.82, 6).rotateX(-PI / 2).translate(0, -0.86, 0));
-  K.box(K.frame, 0, -0.85, 0, 1.5, 0.04, 0.08); K.box(K.frame, 0, -0.85, 0, 0.12, 0.04, 1.36);
-  // seat on a post, yoke, a console on each side
-  const seat = seatParts(look, true); K.wall.push(...seat.shell); K.soft.push(seat.soft, yokeParts());
-  for (const s of [-1, 1]) {
-    K.box(K.wall, s * 0.58, -0.58, -0.08, 0.17, 0.26, 0.62, 0, s * 0.12); K.box(K.frame, s * 0.575, -0.44, -0.08, 0.19, 0.03, 0.66, 0, s * 0.12, s * 0.2);
-    K.glow.push(new THREE.BoxGeometry(0.02, 0.008, 0.5).rotateY(s * 0.12).translate(s * 0.51, -0.432, -0.08));
-    for (let k = 0; k < 3; k++) K.lit(SUNSET[k], s * 0.494, -0.52 - k * 0.05, -0.08, 0.006, 0.028, 0.56, 0, s * 0.12);
-  }
-  rows.facets = true;
-  return { meshes: K.meshes(), panes: [rows] };
+export function collectivePod(look, glowMat) {
+  const K = kit(glowMat), B = bubble(6);
+  for (const [a, b, wide, thick, lit] of B.beams) K.band(a, b, wide, thick, !lit);
+  for (const [P, r] of [[B.front, 0.02], [B.mid, 0.018], [B.hoop, 0.045]]) for (let k = 0; k < 6; k++) K.frame.push(flat(new THREE.SphereGeometry(r, 8, 6)).translate(P[k].x, P[k].y, P[k].z));
+  // the sunset round the inside of the hoop, behind your shoulders
+  for (let k = 0; k < 6; k++) for (let c = 0; c < 3; c++) band(B.hoop[k].clone().setZ(B.hoop[k].z + 0.07 + c * 0.035), B.hoop[k + 1].clone().setZ(B.hoop[k].z + 0.07 + c * 0.035), 0.024, 0.02, [], { push: (g) => K.neon.push(painted(g, SUNSET[c])) });
+  const glass = []; skin(B.mid, B.hoop, glass); K.glass.push(glassOf(glass));   // (tinted only at the sides: blending over the whole view costs the Quest frame rate)
+  const seat = seatParts(look, true); K.wall.push(...seat.shell); K.soft.push(seat.soft, lowDash(yokeParts()));
+  for (const s of [-1, 1]) K.box(K.frame, s * 0.3, -0.72, 0.42, 0.05, 0.3, 0.05, 0, 0, s * 0.7);   // struts from the chair to the hoop
+  return { meshes: K.meshes(), panes: B.panes };
 }
 
 // ---- code-drawn displays: indigo glass, a sunset grid ----

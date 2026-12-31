@@ -1,5 +1,5 @@
 // Turret seats on an emulated Quest 3 (IWER, set up as in test-quest-emu.mjs): the gun always gets to where you point (or as near as its arc
-// allows), wherever it was before; the seat leans out from the hull; the stick turns it; menus come up in front of it.
+// allows), wherever it was before; the seat looks straight out from the hull; the stick turns it; menus come up in front of it.
 // node scripts/test-turret-vr.mjs [ship=corvette] [outdir for pictures]   Needs vite on :5199, PW_PATH and /tmp/iw/iwer.js.
 import fs from 'fs';
 const PW = await import(process.env.PW_PATH || 'playwright'); const { chromium } = PW.default || PW;
@@ -47,8 +47,14 @@ for (const id of ids) {
     const t0 = performance.now(); want.copy(t.U).negate(); for (let i = 0; i < 200; i++) { want.x += 0.001; S.update(1 / 90, no, true, fake); } const ms = (performance.now() - t0) / 200;
     return { head: head.distanceTo(new V(c.CONFIG.seat.x, c.CONFIG.seat.y, c.CONFIG.seat.z)), lean: 90 - look.angleTo(t.U) * 180 / Math.PI, allowed: turretAllows(t, look), worst, stuck, slow, bad, maxStep: maxStep * 180 / Math.PI, ms, reach: sky.length / 400 };
   });
-  ok(s.head < 0.05 && s.lean > 40 && s.allowed, `${id}: you look ${s.lean.toFixed(0)} degrees out from the hull, at a place the gun can reach (it covers ${s.reach.toFixed(0)}% of the sky)`);
+  ok(s.head < 0.05 && s.lean > 89 && s.allowed, `${id}: you look ${s.lean.toFixed(0)} degrees out from the hull, at a place the gun can reach (it covers ${s.reach.toFixed(0)}% of the sky)`);
   ok(!s.stuck && !s.slow && !s.bad, `${id}: 400 random swings all end as near as the arc allows (worst ${s.worst.toFixed(1)} degrees off; ${s.stuck} stuck, ${s.slow} never settle, ${s.bad} in a blind spot; ${s.ms.toFixed(2)} ms a frame at the edge)`);
+  const lvl = await p.evaluate(() => {   // a gun at each side of you, pointing where you aim, and the shots leave from their muzzles
+    const c = window.__vrstar, t = c.seats.gunner, V = c.ship.position.constructor; c.ship.updateMatrixWorld(true);
+    const S = c.CONFIG.turrets.sideGuns, at = [0, 1].map((i) => t.guns.worldToLocal(c.seats.muzzle(i, new V()))), aim = new V(0, 0, -1).applyQuaternion(t.guns.quaternion);
+    return { aim: aim.angleTo(t.aim), off: Math.max(...at.map((m, i) => m.distanceTo(new V((i ? 1 : -1) * S.x, -S.drop, -S.muzzle)))), shown: t.guns.visible && !t.pitchGroup.visible };
+  });
+  ok(lvl.aim < 0.01 && lvl.off < 0.01 && lvl.shown, `${id}: a gun at each side of you points where you aim (${JSON.stringify(lvl)})`);
   // the real controller
   const aimed = () => p.evaluate(() => { const c = window.__vrstar, V = c.ship.position.constructor, Q = c.ship.quaternion.constructor; const d = new V(0, 0, -1).applyQuaternion(window.__iwer.controllers.right.quaternion).applyQuaternion(c.rig.quaternion);
     const viewUp = new V(0, 1, 0).applyQuaternion(c.view.quaternion).applyQuaternion(new Q().copy(c.CONFIG.seat.q).invert()); return { off: d.angleTo(c.seats.gunner.aim) * 180 / Math.PI, edge: c.seats.atEdge, up: viewUp.y }; });
