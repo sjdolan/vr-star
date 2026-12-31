@@ -813,7 +813,8 @@ export const CONFIG = {
     range: 650, coneDeg: 70,   // they fire at your locked target, else at the nearest enemy, if it is this close (m) and this near your nose
     orbit: 7.5, ahead: 13,  // metres: how far out they circle, and how far in front of you (more round a big ship)
     turnTime: 7,            // seconds to go once round
-    size: 0.5, boltScale: 0.6, color: 0xff7af0,
+    size: 0.75, kick: 0.5,  // how big they are (1 = about 3 m across), and how far a shot knocks them back (m)
+    boltScale: 0.6, color: 0x35e0ff,   // color: the lit tips
   },
 
   // --- The Bass Drop's bomb (src/weapons/turretGuns.js, kind 'bomb'): a slow shell with a big airburst, dropped on the bar line ---
@@ -1183,7 +1184,7 @@ export const CONFIG = {
     mission: {
       kind: 'tutorial', map: 'gas', track: 2,   // (track 2 = Chrome Horizon, 80 BPM, the slowest)
       lobby: { ffa: false, slots: [{ on: true, ship: 'talon', team: 1, pilot: 'ace', lives: 1 },
-        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' },
+        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.25, speed: 0.8, turn: 0.6, hold: 'drill', name: 'TRAINER' },   // (two or three good shots; it turns slower than you, so you can always get your nose on it)
         { on: true, ship: 'kestrel', team: 1, pilot: 'ace', lives: 9, hold: 'friend', name: 'BUDDY' }] },   // (fetches you when you eject)
       script: { type: 'tutorial', hpPerMetre: 0.4, valuePerMetre: 0, perfectMult: 1 },
     },

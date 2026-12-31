@@ -179,6 +179,12 @@ function* mergeSteps(list) {
   return some.length > 1 ? mergeGeometries(some) : some[0];
 }
 
+// Cut the ends of a box (along x) at an angle, wider towards its outside: a side of a ring (stationDesign.js mitred()).
+function miter(g, { t, out }, half) {
+  const p = g.attributes.position, sign = out === '-z' ? -1 : 1;
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + sign * (out === 'y' ? p.getY(i) : p.getZ(i)) * t / half));
+}
+
 // What you see of it: merged geometry, and the lit windows and strips. Slow, so only for wrecks that have found their spot (in steps: steps.js).
 export function* hulkModel(design, scale) {
   const gmax = design.greeb || H.greebles;   // visual-only detail pieces per wreck (they are not collidable)
@@ -208,11 +214,12 @@ export function* hulkModel(design, scale) {
     if (p.cyl) { g = new THREE.CylinderGeometry(w * 0.5, w * 0.62, d, 14); g.rotateX(Math.PI / 2); }
     else if (minDim > 5) g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, minDim * 0.05)); // chamfered edges on the big plates
     else g = new THREE.BoxGeometry(w, h, d);
+    if (p.miter) miter(g, p.miter, w / 2);
     col.copy(TONES[p.tone]).offsetHSL(rnd(-0.01, 0.01), 0, rnd(-0.04, 0.04));
     g.applyMatrix4(m);
     paint(g, col.clone().multiplyScalar(1.5));
     geos.push(g.index ? g.toNonIndexed() : g);
-    if (!p.cyl && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
+    if (!p.cyl && !p.bare && greebCount < gmax) greebCount += greeble(geos, lights, m, w, h, d, col.clone().multiplyScalar(1.5), Math.min(gmax - greebCount, design.perPart || 1e9));
   }
   const geometry = yield* mergeSteps(geos);
   yield; projectUV(geometry, 12);

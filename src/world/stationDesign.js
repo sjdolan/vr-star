@@ -8,12 +8,17 @@
 //   long braces joining the tunnel ends (cover and gaps), and solar fins.
 //   Lit strips (cyan / orange / white) run along the tunnels and round the openings (look only, no collision).
 // Every box except the lit strips is both what you see and what you can hit (see hulks.js).
+// Two boxes must never share a surface (it flickers), and long pieces must not run through each other (nothing marks where one ends, and it
+// looks like a mistake): let them pass clear of each other, or end in something. scripts/test-crossings.mjs checks it.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { part, moveGroup } from './hulkDesigns.js';
 
 // A lit strip: drawn unlit and bright, never collides. c: 0 cyan, 1 orange, 2 white.
-const glow = (x, y, z, w, h, d, c = 0) => ({ ...part(x, y, z, w, h, d, 0), glow: c + 1 });
+const glow = (x, y, z, w, h, d, c = 0, rx = 0, ry = 0, rz = 0) => ({ ...part(x, y, z, w, h, d, 0, rx, ry, rz), glow: c + 1 });
+// One side of a ring of n, R from the middle: its ends (along x) are cut at an angle, so that it meets the next one cleanly. out = the part's own
+// axis that points away from the middle: 'y', 'z' or '-z'. (What you can hit stays a plain box.) gap = metres left off each end.
+const mitred = (p, R, n, out, gap = 0) => ({ ...p, w: 2 * (R * Math.tan(Math.PI / n) - gap), miter: { t: Math.tan(Math.PI / n), out } });
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _z = new THREE.Vector3(0, 0, 1);
 // A long thin box from point a to point b.
@@ -41,21 +46,22 @@ function tunnelZ(len, outer, wall) {
 
 export function station() {
   const HUB = 240, WALL = 30, OPEN = 80, TL = 280, TO = 120, TW = 20, half = HUB / 2, ob = OPEN / 2;
-  const G = []; // one arm along +z: hub face frame + tunnel + collar
-  const mid = (half + ob) / 2, sl = half - ob, zf = half - WALL / 2;
-  G.push(part(0, mid, zf, HUB, sl, WALL, 0), part(0, -mid, zf, HUB, sl, WALL, 1), part(-mid, 0, zf, sl, OPEN, WALL, 0), part(mid, 0, zf, sl, OPEN, WALL, 1)); // frame round the opening
+  const G = []; // one arm along +z: lit opening + tunnel + collar
+  // The hub's face round that opening, W wide and H high: the faces fit inside one another at the edges of the cube, so no two share a surface.
+  const zf = half - WALL / 2, face = (W, H) => { const w = W / 2 - ob, h = H / 2 - ob; return [part(0, ob + h / 2, zf, W, h, WALL, 0), part(0, -ob - h / 2, zf, W, h, WALL, 1), part(-ob - w / 2, 0, zf, w, OPEN, WALL, 0), part(ob + w / 2, 0, zf, w, OPEN, WALL, 1)]; };
   const zi = half - WALL - 0.3;                                                                                                                               // lit edge of the opening, inside the hub
   G.push(glow(0, ob - 0.6, zi, OPEN, 1, 0.6, 0), glow(0, -ob + 0.6, zi, OPEN, 1, 0.6, 0), glow(ob - 0.6, 0, zi, 1, OPEN - 2, 0.6, 0), glow(-ob + 0.6, 0, zi, 1, OPEN - 2, 0.6, 0));
-  const zc = half + TL / 2;
-  for (const p of tunnelZ(TL, TO, TW)) G.push({ ...p, z: p.z + zc });
+  const COLLAR = 26, tl = TL - COLLAR / 2, zc = half + tl / 2;                                                                                                 // (the tunnel stops where the collar begins)
+  for (const p of tunnelZ(tl, TO, TW)) G.push({ ...p, z: p.z + zc });
   const ze = half + TL;                                                                                                                                       // the collar at the far end
   const CO = 170, CW = (CO - OPEN) / 2, cm = (CO - CW) / 2;
-  G.push(part(0, cm, ze, CO, CW, 26, 3), part(0, -cm, ze, CO, CW, 26, 1), part(-cm, 0, ze, CW, OPEN, 26, 3), part(cm, 0, ze, CW, OPEN, 26, 1));
+  G.push(part(0, cm, ze, CO, CW, COLLAR, 3), part(0, -cm, ze, CO, CW, COLLAR, 1), part(-cm, 0, ze, CW, OPEN, COLLAR, 3), part(cm, 0, ze, CW, OPEN, COLLAR, 1));
   G.push(glow(0, ob + 1, ze + 13.3, OPEN + 6, 3, 0.6, 0), glow(0, -ob - 1, ze + 13.3, OPEN + 6, 3, 0.6, 0), glow(ob + 1, 0, ze + 13.3, 3, OPEN + 6, 0.6, 0), glow(-ob - 1, 0, ze + 13.3, 3, OPEN + 6, 0.6, 0));
 
   const P = [];
   const H = Math.PI / 2;
-  for (const o of [{}, { yaw: Math.PI }, { yaw: H }, { yaw: -H }, { pitch: -H }, { pitch: H }]) P.push(...moveGroup(G, o));
+  const IN = HUB - 2 * WALL;
+  for (const [o, w, h] of [[{}, HUB, HUB], [{ yaw: Math.PI }, HUB, HUB], [{ yaw: H }, IN, HUB], [{ yaw: -H }, IN, HUB], [{ pitch: -H }, IN, IN], [{ pitch: H }, IN, IN]]) P.push(...moveGroup([...face(w, h), ...G], o));
 
   // Hub interior: four columns round the middle, so the cavern has cover but the six axes stay open.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -64,11 +70,11 @@ export function station() {
   }
 
   // Ring round the equator (16 segments, wider than the tunnels' ends), on four diagonal spokes.
-  const R = 480, n = 16, tang = 2 * R * Math.sin(Math.PI / n) * 1.04;
+  const R = 480, n = 16, tang = 2 * R * Math.tan(Math.PI / n);
   for (let k = 0; k < n; k++) {
     if (k % 4 === 0) continue; // the ring is open in front of each tunnel mouth
     const a = (k / n) * Math.PI * 2;
-    P.push(part(R * Math.cos(a), 0, R * Math.sin(a), tang, 44, 18, k % 2 ? 0 : 3, 0, -(a + H), 0));
+    P.push(mitred(part(R * Math.cos(a), 0, R * Math.sin(a), tang, 44, 18, k % 2 ? 0 : 3, 0, -(a + H), 0), R, n, '-z'));
     P.push(glow(R * Math.cos(a) * 0.985, 23, R * Math.sin(a) * 0.985, tang * 0.9, 0.8, 1, k % 2 ? 1 : 0, 0, -(a + H), 0));
   }
   for (let k = 0; k < 4; k++) {
@@ -80,21 +86,25 @@ export function station() {
     const a = Math.PI / 4 + k * H, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
     const ry = H - a; // turns a box's own z axis to point outwards
     const mk = (r, s, y, w, h, d, tone) => { const v = out.clone().multiplyScalar(r).addScaledVector(side, s).setY(y); return part(v.x, v.y, v.z, w, h, d, tone, 0, ry, 0); };
-    P.push(mk(R + 75, 0, -22, 110, 8, 140, 0), mk(R + 140, 0, 0, 110, 52, 8, 1));      // floor, back wall
-    P.push(mk(R + 75, -51, 0, 8, 52, 140, 3), mk(R + 75, 51, 0, 8, 52, 140, 3));       // side walls
+    P.push(mk(R + 70.5, 0, -22, 94, 8, 131, 0), mk(R + 140, 0, 0, 110, 52, 8, 1));     // floor (between the walls), back wall
+    P.push(mk(R + 70.5, -51, 0, 8, 52, 131, 3), mk(R + 70.5, 51, 0, 8, 52, 131, 3));   // side walls
     const v = out.clone().multiplyScalar(R + 135).setY(-17);
-    P.push({ ...glow(v.x, v.y, v.z, 100, 0.8, 1, 1), ry });
+    P.push(glow(v.x, v.y, v.z, 92, 0.8, 1, 1, 0, ry));
   }
   // Long braces joining the tunnel ends (an octahedron of beams) - gaps to dive through, lots of cover.
   const E = 433, ends = [[E, 0, 0], [-E, 0, 0], [0, E, 0], [0, -E, 0], [0, 0, E], [0, 0, -E]].map((v) => new THREE.Vector3(...v));
   for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
     if (ends[i].dot(ends[j]) !== 0) continue; // only neighbouring ends (not opposite ones)
-    const a = ends[i].clone().multiplyScalar(0.8).addScaledVector(ends[j].clone().normalize(), 66);   // start on the outside of one tunnel...
-    const b = ends[j].clone().multiplyScalar(0.8).addScaledVector(ends[i].clone().normalize(), 66);   // ...end on the outside of the next
-    P.push(beam(a, b, 10, (i + j) % 2 ? 1 : 2));
+    const u = ends[i].clone().normalize(), v = ends[j].clone().normalize(), up = u.y || v.y ? 0 : 32;    // (the four that lie flat pass over the ring's spokes)
+    const at = (p, q, out, along) => p.clone().multiplyScalar(along).addScaledVector(q, out).setY((p.y * along + q.y * out) + up);
+    P.push(beam(at(u, v, 54, 358.4), at(v, u, 54, 358.4), 10, (i + j) % 2 ? 1 : 2));                    // from inside the wall of one tunnel to inside the wall of the next...
+    for (const [p, q] of [[u, v], [v, u]]) {                                                             // ...with a mounting plate where it goes in
+      const c = at(p, q, TO / 2 + 2, 350), size = (k) => (Math.abs(q[k]) > 0.5 ? 4 : Math.abs(p[k]) > 0.5 ? 32 : 24);
+      P.push({ ...part(c.x, c.y, c.z, size('x'), size('y'), size('z'), 3), bare: true, socket: true });
+    }
   }
-  // Solar fins on the lower tunnel.
-  P.push(part(110, -320, 0, 140, 3, 70, 3, 0, 0, 0.25), part(-110, -320, 0, 140, 3, 70, 3, 0, 0, -0.25));
+  // Solar fins on the lower tunnel, below the braces' feet.
+  P.push(part(114, -374, 0, 140, 3, 70, 3, 0, 0, 0.25), part(-114, -374, 0, 140, 3, 70, 3, 0, 0, -0.25));
   return { parts: P, scale: [1, 1], greeb: 420, perPart: 7 };
 }
 
@@ -105,7 +115,6 @@ export function station() {
 // The drum's collision is a ring of hidden flat slabs (and four crossed boxes per cap), so it is solid all round.
 // ---------------------------------------------------------------------------
 export function drumStation() {
-  const glow = (x, y, z, w, h, d, c = 0, rx = 0, ry = 0, rz = 0) => ({ ...part(x, y, z, w, h, d, 0, rx, ry, rz), glow: c + 1 });   // (a lit strip that can be turned)
   const P = [], R = 150, L = 560, hz = L / 2, n = 16, H = Math.PI / 2;
   const hidden = (x, y, z, w, h, d, rz = 0) => ({ ...part(x, y, z, w, h, d, 0, 0, 0, rz), hidden: true });
   const drum = (z, r, len, tone, seg = 48) => ({ ...part(0, 0, z, r * 2, r * 2, len, tone), drum: seg });
@@ -133,7 +142,7 @@ export function drumStation() {
   // Docking spine out of the front, with a ring at its end and a cross-arm of solar panels.
   const fz = -(hz + 24);
   P.push(part(0, 0, fz - 110, 46, 46, 220, 0));
-  P.push(drum(fz - 220, 80, 16, 1, 32), part(0, 0, fz - 222, 60, 60, 20, 0));
+  P.push(drum(fz - 220, 80, 16, 1, 32), part(0, 0, fz - 222, 60, 60, 24, 0));
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; P.push(glow(83 * Math.cos(a), 83 * Math.sin(a), fz - 220, 6, 6, 8, 0)); }
   P.push(glow(0, 23.4, fz - 110, 3, 0.5, 200, 0), glow(0, -23.4, fz - 110, 3, 0.5, 200, 1));
   P.push(part(0, 0, fz - 120, 720, 8, 8, 1));                                 // cross-arm
@@ -159,11 +168,11 @@ export function hubRing() {
   const P = [], R = 330, n = 18, side = 2 * R * Math.tan(Math.PI / n);
   const turned = (x, y, z, w, h, d, c, rz) => ({ ...part(x, y, z, w, h, d, 0, 0, 0, rz), glow: c + 1 });
   ringOf(n, (a, c, s, k) => {
-    P.push(part(R * c, R * s, 0, side * 1.04, 44, 120, k % 3 ? 0 : 3, 0, 0, a - Math.PI / 2));
+    P.push(mitred(part(R * c, R * s, 0, side, 44, 120, k % 3 ? 0 : 3, 0, 0, a - Math.PI / 2), R, n, 'y'));
     for (const z of [-40, 40]) P.push(turned((R - 22.4) * c, (R - 22.4) * s, z, side * 0.9, 0.6, 3, 0, a - Math.PI / 2));
     if (k % 3 === 0) P.push(turned((R + 22.6) * c, (R + 22.6) * s, 0, 30, 0.6, 70, 1, a - Math.PI / 2));
   });
-  ringOf(8, (a, c, s) => P.push(part(110 * c, 110 * s, 0, 96, 20, 50, 1, 0, 0, a - Math.PI / 2)));
+  ringOf(8, (a, c, s) => P.push(mitred(part(110 * c, 110 * s, 0, 96, 20, 50, 1, 0, 0, a - Math.PI / 2), 110, 8, 'y')));
   ringOf(6, (a, c, s) => P.push(part(214 * c, 214 * s, 0, 190, 14, 20, 2, 0, 0, a), turned(214 * c, 214 * s, 10.4, 170, 2, 0.6, 2, a)));   // spokes, along their own x
   ringOf(4, (a, c, s) => P.push(part((R + 82) * Math.cos(a + 0.4), (R + 82) * Math.sin(a + 0.4), 0, 124, 16, 16, 1, 0, 0, a + 0.4)));
   return { parts: P, scale: [1, 1], greeb: 240, perPart: 8, hollow: false };
@@ -177,7 +186,7 @@ export function spaceport() {
     const side = 2 * R * Math.tan(Math.PI / n);
     ringOf(n, (a, c, s, k) => {
       const ry = Math.PI / 2 - a;
-      P.push(part(R * c, y, R * s, side * 1.04, 26, 30, k % 2 ? 0 : 3, 0, ry, 0), { ...part((R + 15.4) * c, y, (R + 15.4) * s, side * 0.8, 3, 0.6, 0, 0, ry, 0), glow: 1 + (j % 2) });
+      P.push(mitred(part(R * c, y, R * s, side, 26, 30, k % 2 ? 0 : 3, 0, ry, 0), R, n, 'z'), { ...part((R + 15.4) * c, y, (R + 15.4) * s, side * 0.8, 3, 0.6, 0, 0, ry, 0), glow: 1 + (j % 2) });
     });
     ringOf(4, (a, c, s) => P.push(part((R / 2 + 5) * c, y, (R / 2 + 5) * s, R - 34, 9, 12, 2, 0, -a, 0)));
   });
@@ -194,11 +203,12 @@ export function panelFrame() {
     P.push(part(at(k).x, at(k).y, 0, 64, 64, 110, 3, 0, 0, k * Math.PI / 3));                        // corner blocks
     const m = at(k).lerp(at(k + 1), 0.5); m.multiplyScalar(1 - 11 / m.length()); P.push({ ...part(m.x, m.y, 34, 380, 1, 3, 0, 0, 0, (k + 0.5) * Math.PI / 3 - Math.PI / 2), glow: 2 });
   }
-  for (const k of [0, 1, 2]) P.push(beam(at(k), at(k + 3), 16, 1));                                     // girders across
-  ringOf(6, (a, c, s) => P.push(part(0.1 + 60 * c, 60 * s, 0, 70, 24, 40, 0, 0, 0, a - Math.PI / 2)));
+  P.push(part(0, 0, 0, 56, 56, 34, 3, 0, 0, 0, true));                                                  // the hub in the middle...
+  for (let k = 0; k < 6; k++) P.push(beam(at(k, 16), at(k), 16, 1));                                    // ...the girders from it to the corners
+  ringOf(6, (a, c, s) => P.push({ ...mitred(part(60 * c, 60 * s, 0, 70, 24, 40, 0, 0, 0, a - Math.PI / 2), 60, 6, 'y'), socket: true }));
   for (const k of [0, 1]) for (let i = 0; i < 4; i++) {                                                 // two of the six triangles already plated, in strips
-    const r0 = 110 + i * 88, m = at(k, r0 + 40).lerp(at(k + 1, r0 + 40), 0.5), w = (r0 + 40) * 0.92;
-    P.push(part(m.x, m.y, 0, w, 72, 8, i % 2 ? 1 : 0, 0, 0, (k + 0.5) * Math.PI / 3 - Math.PI / 2));
+    const m = at(k, 150 + i * 88).lerp(at(k + 1, 150 + i * 88), 0.5);
+    P.push(mitred(part(m.x, m.y, 0, 1, 72, 8, i % 2 ? 1 : 0, 0, 0, (k + 0.5) * Math.PI / 3 - Math.PI / 2), m.length(), 6, 'y', 10.5));   // (cut to fit between the girders)
   }
   return { parts: P, scale: [1, 1], greeb: 240, perPart: 8, hollow: false };
 }

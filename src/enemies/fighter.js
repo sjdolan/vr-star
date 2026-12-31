@@ -34,15 +34,16 @@ const E0 = CONFIG.enemy;
 // Trained neural-net pilots (brain.js), by name: src/enemies/brains/<name>.json (see brains.js). A lobby personality 'net:<name>' flies one.
 const MUZZLE_TALON = { x: 1.6, y: -0.2, z: -3 };
 // The AI numbers for a ship class: CONFIG.enemy with the class's multipliers (read live, so Rhythm mode's pacing still applies) and fixed extras.
-function makeE(cls, boost = 1) {
+function makeE(cls, boost = 1, turn = 1) {
   const spec = CONFIG.classes.list[cls] && CONFIG.classes.list[cls].ai;
   if (!spec) return E0;
   const v = Object.create(E0);
   for (const [k, m] of Object.entries(spec.mult || {})) Object.defineProperty(v, k, { get: () => E0[k] * m });
   for (const [k, val] of Object.entries(spec.abs || {})) Object.defineProperty(v, k, { value: val });
-  if (boost === 1) return v;
-  const w = Object.create(v);   // a faster pilot (campaign missions): the speed numbers scaled
+  if (boost === 1 && turn === 1) return v;
+  const w = Object.create(v);   // a faster or slower pilot (campaign missions, the tutorial's trainer): the speed numbers and the turn rate scaled
   for (const k of ['cruiseSpeed', 'minSpeed', 'maxSpeed']) Object.defineProperty(w, k, { get: () => v[k] * boost });
+  Object.defineProperty(w, 'turnRate', { get: () => v.turnRate * turn });
   return w;
 }
 // ...and with the campaign upgrades fitted to this one ship on top (run/items.js aiTune)
@@ -161,7 +162,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.sideColor = null; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
       if (slot) {
-        f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1;
+        f.team = slot.team; f.name = slot.name; f.level = ctx.difficulty.clamp(slot.level); f.speedBoost = slot.speed || 1; f.turnBoost = slot.turn || 1;
         isAlly = !!slot.friendly; f.kind = isAlly ? 'ally' : 'foe';
         if (slot.accent !== undefined) accent = slot.accent;
         // personality (lobby): 'ace' = the tuned scripted pilot, 'hunter' = flies like the player bot, 'net:<name>' = a trained neural pilot
@@ -184,7 +185,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function showClass(cls) {
     if (!CONFIG.classes.list[cls]) cls = 'talon';
     if (possess) f.tune = ctx.items ? ctx.items.tune : NO_TUNE;   // (the autopilot flies YOUR ship: its upgrades count)
-    f.cls = cls; E = tuned(makeE(cls, f.speedBoost || 1), f.tune); f.radius = E.hitRadius;
+    f.cls = cls; E = tuned(makeE(cls, f.speedBoost || 1, f.turnBoost || 1), f.tune); f.radius = E.hitRadius;
     const C = CONFIG.classes.list[cls];
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
