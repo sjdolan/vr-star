@@ -814,7 +814,8 @@ export const CONFIG = {
     range: 650, coneDeg: 70,   // they fire at your locked target, else at the nearest enemy, if it is this close (m) and this near your nose
     orbit: 7.5, ahead: 13,  // metres: how far out they circle, and how far in front of you (more round a big ship)
     turnTime: 7,            // seconds to go once round
-    size: 0.5, boltScale: 0.6, color: 0xff7af0,
+    size: 0.75, kick: 0.5,  // how big they are (1 = about 3 m across), and how far a shot knocks them back (m)
+    boltScale: 0.6, color: 0x35e0ff,   // color: the lit tips
   },
 
   // --- The Bass Drop's bomb (src/weapons/turretGuns.js, kind 'bomb'): a slow shell with a big airburst, dropped on the bar line ---
