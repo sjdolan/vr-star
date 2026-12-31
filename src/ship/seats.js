@@ -10,7 +10,7 @@
 //   enemy stays inside your arc) and crews the OTHER turret and the bow guns. You aim your turret and fire it.
 //   Aiming: on a PC the stick / mouse turns the turret (and your view with it; pull back past straight up and the barrels go over the top, a 180 degree swing); in VR your head looks anywhere and
 //   the turret follows where your right controller points. A glowing line shows the edge of its arc; point past that and the barrels slide
-//   along it (an X shows where you point). The VR seat leans out from the hull (CONFIG.turrets.seatLeanDeg) and the stick turns it in steps.
+//   along it (an X shows where you point). The VR seat looks straight out from the hull and the stick turns it in steps.
 //   ctx.seats = { current, gunner, autopilot, muzzle(i, out), aimDir, reticlePos, reticleQuat, go(name), ... }
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -57,20 +57,17 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   const eyeOf = (t, out) => out.copy(t.base).addScaledVector(t.U, T.eyeLift[t.up >= 0 ? 0 : 1] * (t.scale || 1));
 
   // --- the VR seat ---
-  // It leans out from the hull and turns with the stick, and the whole pod goes with it, so your own "up" stays the pod's. On a PC the
+  // It looks straight out from the hull and turns with the stick, and the whole pod goes with it, so your own "up" stays the pod's. On a PC the
   // pod stands upright: there the view turns with the barrels instead.
-  const axis = new THREE.Vector3(), out = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), turnQ = new THREE.Quaternion(), hudUp = new THREE.Vector3();
+  const axis = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), turnQ = new THREE.Quaternion(), hudUp = new THREE.Vector3();
   let satInVR = false, turned = 0, stickWas = 0, hintT = 0;
   function sit(t, pod, inVR) {
     if (!pod.userData.upright) pod.userData.upright = pod.quaternion.clone();
     pod.quaternion.copy(pod.userData.upright);
     if (inVR && !t.flank) {
-      // Start facing the open end of the ship: from a corvette's turrets that is aft, where most of the enemies are.
-      const lean = T.seatLeanDeg * DEG;
-      out.copy(t.F).multiplyScalar(t.base.z > -5 ? -1 : 1);
-      back.copy(out).multiplyScalar(-Math.cos(lean)).addScaledVector(t.U, -Math.sin(lean));
-      side.copy(t.U).multiplyScalar(Math.cos(lean)).addScaledVector(out, -Math.sin(lean));   // (the seat's up)
-      pod.quaternion.setFromRotationMatrix(m4.makeBasis(w.crossVectors(side, back), side, back));
+      // Straight out, with the hull behind your back: the bow is to your right and the stern to your left, like a flank turret's seat.
+      back.copy(t.U).negate(); side.crossVectors(back, t.F);   // (side: the seat's up)
+      pod.quaternion.setFromRotationMatrix(m4.makeBasis(t.F, side, back));
     }
     // your head goes in the pod's seat, facing the way it faces
     const hd = pod.userData.head;
@@ -81,9 +78,9 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
   }
   // One step of the seat to the right (+1) or left (-1): the pod and your play-space turn together round your seat.
   function turnSeat(t, pod, way) {
-    if (t.flank && Math.abs(turned + way) * T.seatStepDeg > 90) return;   // (a flank seat never faces the hull)
+    if (Math.abs(turned + way) * T.seatStepDeg > 90) return;   // (never round to face the hull)
     turned += way;
-    turnQ.setFromAxisAngle(t.flank ? up : axis.copy(t.U), -way * T.seatStepDeg * DEG);
+    turnQ.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(pod.quaternion), -way * T.seatStepDeg * DEG);
     pod.quaternion.premultiply(turnQ); CONFIG.seat.q.copy(pod.quaternion);
     v.set(CONFIG.seat.x, CONFIG.seat.y, CONFIG.seat.z);
     rig.position.sub(v).applyQuaternion(turnQ).add(v); rig.quaternion.premultiply(turnQ);
@@ -91,11 +88,25 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     ctx.entities.emit('seatTurned', {});
   }
 
+  // In VR the barrels hang just below your line of sight and stay level with your seat. (On their mount they would whirl round whenever you aim
+  // near straight out, the middle of your view, and stand in front of the crosshair.)
+  function levelBarrels(t, on) {
+    if (!on) { if (t.across) { t.across = null; t.pitchGroup.rotation.set(t.el, 0, 0); t.pitchGroup.position.copy(t.pivotRest); } return; }
+    t.yawGroup.rotation.y = 0;
+    back.copy(t.F).negate(); turnQ.setFromRotationMatrix(m4.makeBasis(w.crossVectors(t.U, back), t.U, back)).invert();   // (ship space -> the mount's)
+    t.pitchGroup.quaternion.copy(turnQ).multiply(seats.reticleQuat);
+    if (!t.across) { t.across = new THREE.Vector3(); t.pivotAt = new THREE.Vector3(); t.pivotRest = t.pitchGroup.position.clone(); }
+    t.across.set(1, 0, 0).applyQuaternion(seats.reticleQuat);
+    const s = t.scale || 1;
+    t.pivotAt.set(0, -T.barrelDrop * s, 0.1 * s).applyQuaternion(seats.reticleQuat).add(CONFIG.seat);
+    t.pitchGroup.position.copy(t.pivotAt).sub(t.base).applyQuaternion(turnQ);
+  }
+
   function enter(name) {
     const prev = seats.current;
     seats.current = name;
     const turrets = ctx.turrets;
-    for (const t of turrets.turrets) turrets.setCrew(t.id, 'ai');
+    for (const t of turrets.turrets) { turrets.setCrew(t.id, 'ai'); levelBarrels(t, false); }
     edge.hide(); mark.visible = false; seats.atEdge = false; seats.hint = null;
     for (const pd of Object.values(pods)) pd.visible = false;
     if (name === 'pilot') {
@@ -236,6 +247,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       if (hudUp.lengthSq() < 1e-6) hudUp.set(0, 0, 1).applyQuaternion(pod.quaternion);
       seats.reticleQuat.setFromRotationMatrix(m4.lookAt(zero, t.aim, hudUp.normalize()));
     } else aimQuat(t, seats.reticleQuat);
+    levelBarrels(t, inVR);
     pod.userData.screen(ctx);
     ctx.view.position.copy(seats.eye); ctx.view.quaternion.copy(seats.reticleQuat);
     // the desktop camera follows the turret (VR: your head is free)
