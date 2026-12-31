@@ -92,11 +92,12 @@ const solidRing = (R0, R1, d, segs) => { const s = new THREE.Shape(); s.absarc(0
 const strut = (K, key, a, c, w, d) => { const dx = c[0] - a[0], dy = c[1] - a[1], dz = c[2] - a[2], L = Math.hypot(dx, dy, dz), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize()); K.deco(key, box(w, L, d).applyQuaternion(q), (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2); if (Math.min(w, d) > 7) { const e = new THREE.Euler().setFromQuaternion(q); K.solid((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2, w, L, d, e.x, e.y, e.z); } };
 
 // ---- what every carrier has ----
-// the inside: tunnel walls with light rings, the reactor chamber and its core
-function inside(K, z0, z1, wall, ringCol, coreCol) {
+// the inside: tunnel walls with light rings, the reactor chamber and its core. walls = where the walls start and stop: at the inner edge of the frame round
+// each mouth (mouth()), whose own sides go on in the same plane
+function inside(K, z0, z1, wall, ringCol, coreCol, walls = [z0, z1]) {
   const [cx, cy, cz] = CHAMBER; K.tunnel[0] = z0; K.tunnel[1] = z1;
-  for (const [a, c] of [[z0, -cz], [cz, z1]]) {
-    for (const s of [-1, 1]) { K.add(wall, new THREE.PlaneGeometry(2 * B, c - a).rotateX(s > 0 ? PI / 2 : -PI / 2), 0, s * B, (a + c) / 2); K.add(wall, new THREE.PlaneGeometry(c - a, 2 * B).rotateY(s > 0 ? -PI / 2 : PI / 2), s * B, 0, (a + c) / 2); }
+  for (const [a, c, p, q] of [[z0, -cz, walls[0], -cz], [cz, z1, cz, walls[1]]]) {
+    for (const s of [-1, 1]) { K.add(wall, new THREE.PlaneGeometry(2 * B, q - p).rotateX(s > 0 ? PI / 2 : -PI / 2), 0, s * B, (p + q) / 2); K.add(wall, new THREE.PlaneGeometry(q - p, 2 * B).rotateY(s > 0 ? -PI / 2 : PI / 2), s * B, 0, (p + q) / 2); }
     for (let z = a + 55; z < c; z += 110) for (const s of [-1, 1]) { K.neon(box(2 * B, 1.5, 4), ringCol, 0, s * (B - 1), z); K.neon(box(1.5, 2 * B, 4), ringCol, s * (B - 1), 0, z); }
   }
   for (const s of [-1, 1]) {
@@ -153,7 +154,7 @@ const windows = (K, x, y, z0, z1, step, colour, h = 5, on = 0.72) => { let r = 7
 function* loopStation(team) {
   const K = kit({ hull: 0x8f82e6, deep: 0x5a4db4, dark: 0x2c2963 }, team), { add, neon } = K;
   add('hull', hollow([st(-900, 80, 130, 75, 78, 0, -78), st(-560, 115, 205, 105, 112, 0, -100), st(-60, 130, 250, 125, 128, 0, -118), st(620, 130, 250, 125, 128, 0, -118), st(900, 105, 180, 95, 98, 0, -92)]));
-  inside(K, -905, 905, 'dark', C(0x35e0ff), C(0xff3f8e)); mouth(K, -905, 'dark', 26, 40, 'team'); mouth(K, 905, 'dark', 26, 40, SUNSET[1]);
+  inside(K, -905, 905, 'dark', C(0x35e0ff), C(0xff3f8e), [-885, 885]); mouth(K, -905, 'dark', 26, 40, 'team'); mouth(K, 905, 'dark', 26, 40, SUNSET[1]);
   // the bow: two long blades either side of the mouth, joined under it
   for (const s of [-1, 1]) {
     add('hull', loft([st(-1330, 2, 5, 2, 8, 0, -8), st(-1120, 12, 26, 12, 34, 0, -34), st(-895, 26, 44, 26, 74, 0, -74)]), s * 98, 0, 0);
@@ -199,7 +200,7 @@ function* symphony(team) {
   const K = kit({ hull: 0xf6f8ff, navy: 0x3550a8, dark: 0x39415e }, team, { hull: 1, dark: 2 }), { add, neon } = K, AM = C(0xffa21f), HOT = C(0xfff0bf), DEEP = C(0xc9620a);
   const slots = (x, y, z, w, h, n, t) => { neon(new THREE.PlaneGeometry(2 * w, 2 * h, 1, 6), (_, yy) => (Math.abs(yy) < h * 0.4 ? HOT : Math.abs(yy) < h * 0.8 ? AM : DEEP), x, y, z); for (const s of [-1, 1]) { add('dark', box(2 * w + 2 * t, t, t * 3), x, y + s * (h + t / 2), z); add('dark', box(t, 2 * h, t * 3), x + s * (w + t / 2), y, z); } for (let k = 1; k < n; k++) add('dark', box(t * 0.7, 2 * h, t * 2.4), x - w + 2 * w * k / n, y, z); };
   add('navy', hollow([sec(-820, 112, 98), sec(-760, 146, 118), sec(780, 146, 118), sec(860, 116, 100)]));
-  inside(K, -845, 885, 'dark', AM, HOT); mouth(K, -830, 'hull', 34, 60, AM); mouth(K, 870, 'hull', 34, 60, AM);
+  inside(K, -845, 885, 'dark', AM, HOT, [-800, 840]); mouth(K, -830, 'hull', 34, 60, AM); mouth(K, 870, 'hull', 34, 60, AM);
   for (let k = 0; k < 8; k++) for (const v of [-1, 1]) add('hull', loft([[-735 + k * 190, [[0, 14], [92, 14], [112, 0], [0, 0]]], [-575 + k * 190, [[0, 14], [92, 14], [112, 0], [0, 0]]]]), 0, v * 118, 0, 0, 0, v < 0 ? PI : 0);
   const OX = 350, W = 92, H = 74;
   for (const s of [-1, 1]) {
@@ -213,7 +214,7 @@ function* symphony(team) {
     for (let k = 0; k < 24; k++) neon(box(k % 4 ? 6 : 60, 1.4, k % 4 ? 34 : 8), k % 4 ? AM : HOT, s * OX, H + 23.5, -860 + k * 68);
     for (const e of [-1, 1]) neon(box(4, 4, 1700), 'team', s * OX + e * 107, H + 18, -70);
     slots(s * OX, 0, 850, 66, 48, 5, 12);
-    for (const z of [-560, 0, 560]) { add('hull', loft([sec(z - 70, 70, 30), sec(z + 70, 70, 30)]), s * 200, 0, 0); add('navy', loft([sec(z - 22, 70, 33), sec(z + 22, 70, 33)]), s * 200, 0, 0); neon(box(110, 5, 3), AM, s * 190, 14, z - 71); }
+    for (const z of [-560, 0, 560]) { add('hull', loft([sec(z - 70, 68, 30), sec(z + 70, 68, 30)]), s * 203, 0, 0); add('navy', loft([sec(z - 22, 68, 33), sec(z + 22, 68, 33)]), s * 203, 0, 0); neon(box(110, 5, 3), AM, s * 190, 14, z - 71); }
     // fins
     const F = [[0, 640], [150, 760], [150, 850], [0, 840]]; for (const v of [1, -1]) { add('hull', plate(F, 16, 3), s * (OX + 80), v * 70, 0, 0, 0, v * (PI / 2 - s * 0.12) ); neon(box(20, 12, 94), 'team', s * (OX + 80) + s * Math.sin(0.12) * 156, v * 224, 805, 0, 0, -s * v * 0.12); }
     for (let k = 0; k < 40; k++) neon(box(2, k % 4 ? 9 : 22, 9), AM, s * (OX - W - 10), -6, -860 + k * 40);
@@ -239,9 +240,9 @@ function* jukebox(team) {
   const band = (key, z, w, h, d, x = 0, y = 0) => { for (const s of [-1, 1]) { add(key, box(2 * w + 16, 10, d), x, y + s * h, z); add(key, box(10, 2 * h, d), x + s * w, y, z); } };
   // fore: a maroon warship's bow; aft: a rusty hauler. Between them the reactor shows through a cage of girders.
   add('maroon', hollow([st(-900, 74, 112, 70, 74, 0, -74), st(-620, 105, 170, 100, 112, 0, -108), st(-190, 118, 186, 112, 122, 0, -118)])); add('rust', hollow([st(190, 130, 196, 124, 128, 0, -124), st(620, 130, 196, 124, 128, 0, -124), st(900, 84, 126, 80, 88, 0, -86)]));
-  inside(K, -905, 905, 'dark', N, HOTG); mouth(K, -905, 'steel', 30, 46, N); mouth(K, 905, 'steel', 30, 46, N);
+  inside(K, -905, 905, 'dark', N, HOTG, [-882, 882]); mouth(K, -905, 'steel', 30, 46, N); mouth(K, 905, 'steel', 30, 46, N);
   add('dark', box(270, 6, 380), 0, 95, 0); add('dark', box(270, 6, 380), 0, -95, 0); for (const s of [-1, 1]) add('dark', box(6, 190, 380), s * 134, 0, 0); for (const s of [-1, 1]) for (const v of [-1, 0, 1]) neon(box(3, 20, 330), v ? MID : N, s * 139, v * 50, 0); neon(box(200, 3, 330), N, 0, 100, 0);
-  for (const s of [-1, 1]) for (const v of [-1, 1]) { add('steel', box(20, 20, 400), s * 172, v * 112, 0); for (let k = 0; k < 4; k++) strut(K, 'steel', [s * 172, -112, -190 + k * 95 + (v > 0 ? 95 : 0)], [s * 172, 112, -190 + k * 95 + (v > 0 ? 0 : 95)], 10, 10); }
+  for (const s of [-1, 1]) for (const v of [-1, 1]) { add('steel', box(20, 20, 400), s * 172, v * 112, 0); for (let k = 0; k < 4; k++) strut(K, 'steel', [s * (172 + v * 5), -112, -190 + k * 95 + (v > 0 ? 95 : 0)], [s * (172 + v * 5), 112, -190 + k * 95 + (v > 0 ? 0 : 95)], 8, 8); }
   for (const z of [-140, -47, 47, 140]) add('steel', box(344, 14, 14), 0, 112, z);
   for (const [k, z, w, h] of [['yellow', -560, 178, 116], ['dark', -300, 190, 124], ['yellow', 260, 202, 131], ['dark', 560, 202, 131]]) band(k, z, w, h, 30);
   // a jaw: a scrap ram under the mouth and a broken spike over it
@@ -280,7 +281,7 @@ function* oratorio(team) {
   const spike = (x, y, z, r, h, lean = 0) => { add('gold', new THREE.CylinderGeometry(r * 1.15, r, r * 0.5, 6), x, y, z); add('slate', new THREE.ConeGeometry(r * 0.95, h, 6).translate(0, h / 2, 0), x, y, z, lean, 0, 0); neon(new THREE.OctahedronGeometry(r * 0.3).translate(0, h * 1.03, 0), V, x, y, z, lean, 0, 0); };
   // the hull: a long armoured slab that swells into the engine block
   add('slate', hollow([sec(-820, 118, 122, 0.6, 0.45), sec(-700, 150, 128, 0.62, 0.5), sec(420, 156, 132, 0.62, 0.5), sec(560, 205, 150, 0.7, 0.55), sec(840, 205, 150, 0.7, 0.55), sec(900, 170, 124, 0.7, 0.55)]));
-  inside(K, -935, 905, 'dark', V, C(0xffe9a0)); mouth(K, 905, 'gold', 14, 26, V);
+  inside(K, -935, 905, 'dark', V, C(0xffe9a0), [-935, 892]); mouth(K, 905, 'gold', 14, 26, V);
   // the bow: a tall armoured cowl with a pointed arch for a mouth, split by a ram above and below it
   add('stone', hollow([sec(-930, 78, 150, 0.42, 0.3), sec(-860, 116, 158, 0.5, 0.4), sec(-690, 160, 150, 0.6, 0.45), sec(-600, 162, 142, 0.6, 0.45)]));
   for (const z of [-800, -660]) add('gold', hollow([sec(z, z < -700 ? 134 : 165, z < -700 ? 159 : 151, 0.54, 0.42), sec(z + 22, z < -700 ? 141 : 166, z < -700 ? 158 : 149, 0.55, 0.42)]));
