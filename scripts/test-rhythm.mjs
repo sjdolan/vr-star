@@ -91,6 +91,7 @@ for (const tr of TRACKS) {
   to(a - 1); check('step 1 comes at its number of hits, not before', comboStep(K, C) === 0 && (to(a), comboStep(K, C) === 1));
   to(c + 5); check('the top step', comboStep(K, C) === 3);
   check('a miss takes one step at a time, down to nothing', [2, 1, 0].every((n) => comboMiss(K, C) && comboStep(K, C) === n) && K.hits === 0 && !comboMiss(K, C));
+  check('damage rises a little with every step', C.damage.length === 4 && C.damage.every((x, i) => i === 0 ? x === 1 : x > C.damage[i - 1]) && C.damage[3] <= 1.2);
   to(b); check('pay rises with every step', C.pay.length === 4 && C.pay.every((x, i) => i === 0 ? x === 1 : x > C.pay[i - 1]));
 }
 // Songs that follow the combo: every step keeps the parts below it, and adds notes; without a combo nothing changed

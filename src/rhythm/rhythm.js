@@ -264,7 +264,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       const was = comboStep(combo, R.combo);
       if (!comboHit(combo, shot)) return;
       const now = comboStep(combo, R.combo), more = Math.round((R.combo.pay[now] - 1) * 100);
-      if (now > was) say(`COMBO x${combo.hits}`, STEP_COL[now - 1], pays && more ? `hits pay ${more}% more` : '');
+      if (now > was) say(`COMBO x${combo.hits}`, STEP_COL[now - 1], [`damage +${Math.round((R.combo.damage[now] - 1) * 100)}%`, ...(pays && more ? [`credits +${more}%`] : [])].join('   '));
     },
     // fighter.js: may this ship fire right now? True once per beat, just after it lands (and only sometimes, so they are not machines).
     aiBeatReady(ship, chance = R.aiFireChance) {
@@ -375,7 +375,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
         if (off) comboMiss(combo, R.combo); addHit(jam);   // (the combo grows when the shot hits: noteHit)
         const id = off ? null : ++shotNo;
         const encored = encore > 0; if (encored) { encore--; j.grade = 'perfect'; }
-        const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R), sling = ctx.relics ? ctx.relics.shot(perfect) : 1;   // (sling: the Slingshot relic, for this shot and not its echoes)
+        const perfect = j.grade === 'perfect', G = GRADES[j.grade], mult = gradeMult(j.grade, R) * (off ? 1 : R.combo.damage[comboStep(combo, R.combo)]), sling = ctx.relics ? ctx.relics.shot(perfect) : 1;   // (sling: the Slingshot relic, for this shot and not its echoes)
         if (shot && shot.extra) extras.unshift({ at: m, shot });   // (an upgrade's shot due in this very frame: it goes next)
         const bar = !off && (((j.k % 4) + 4) % 4) === 0;   // beat 1 of the bar: a Bass Drop drops its bomb with this shot
         if (perfect && !half) chordRow++;

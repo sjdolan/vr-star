@@ -16,7 +16,8 @@ await p.goto(process.env.URL || 'http://127.0.0.1:5199/?lobby&once');
 await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG, null, { timeout: 60000 });
 const ev = (f, a) => p.evaluate(f, a);
 await ev(() => {
-  const c = window.__vrstar; c.CONFIG.audio.enabled = false; c.CONFIG.eject.lastChance = 0;
+  const c = window.__vrstar; c.CONFIG.audio.enabled = false; c.CONFIG.eject.lastChance = 0; c.CONFIG.rhythm.combo.damage = [1, 1, 1, 1];   // (the relics' own damage only)
+
   window.__render = c.renderer.render; c.renderer.render = () => {}; window.__step(30);
   window.__begin = (relics, kind = 'patrol', fleet = []) => {
     if (c.run.inMission) { c.openMenu(null); window.__step(20); }

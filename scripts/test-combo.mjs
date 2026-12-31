@@ -39,7 +39,7 @@ await ev(() => {
   };
   window.__on = (n, late = 0.02) => { const q = window.__bar(); return Array.from({ length: n }, (_, i) => q + i + late); };
 });
-let r = await ev(() => { const o = {}, c = window.__vrstar; window.__begin('patrol');
+let r = await ev(() => { const o = {}, c = window.__vrstar; window.__begin('patrol'); const hits = window.__hits = []; c.entities.on('hit', (e) => hits.push(e.damage));
   o.hit = window.__press(window.__on(3)); window.__at = -300; o.wide = window.__press(window.__on(3)); window.__at = 200; o.more = window.__press(window.__on(1));
   const m0 = c.run.mission.money, h0 = c.run.mission.perfect; o.pay1 = (window.__press(window.__on(2)), (c.run.mission.money - m0) / (c.run.mission.perfect - h0));
   o.up = window.__press(window.__on(6)); const m1 = c.run.mission.money, h1 = c.run.mission.perfect; window.__press(window.__on(2)); o.pay2 = (c.run.mission.money - m1) / (c.run.mission.perfect - h1);
@@ -49,6 +49,8 @@ ok(r.wide.join() === '3,0', 'shots on the beat that hit nothing leave it alone '
 ok(r.more.join() === '4,1', 'the 4th hit reaches step 1 ' + r.more);
 ok(r.up.join() === '12,2', 'step 2 at 10 ' + r.up);
 ok(Math.abs(r.pay2 / r.pay1 - 1.25 / 1.1) < 1e-6, 'credits per hit: ' + r.pay1.toFixed(2) + ' at step 1, ' + r.pay2.toFixed(2) + ' at step 2');
+r.dmg = await ev(() => { const h = window.__hits; return [h[0], h[h.length - 1]]; });
+ok(Math.abs(r.dmg[1] / r.dmg[0] - 1.1) < 1e-6, 'damage: 10% more at step 2 ' + r.dmg);
 ok(r.miss.join() === '4,1', 'a press off the beat: one step down ' + r.miss);
 r = await ev(() => { const o = {}, c = window.__vrstar; o.top = window.__press(window.__on(18)); c.player.dead = true; window.__step(2); c.player.dead = false; o.dead = [c.rhythm.combo, c.rhythm.comboStep]; return o; });
 ok(r.top.join() === '22,3' && r.dead.join() === '0,0', 'the top step, and nothing left after your ship is lost ' + JSON.stringify(r));

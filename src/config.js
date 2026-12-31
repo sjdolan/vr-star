@@ -1855,6 +1855,7 @@ export const CONFIG = {
     combo: {
       steps: [4, 10, 20],     // hits to reach step 1, 2, 3. Each step adds a part to the song (rhythm/tracks.js)...
       pay: [1, 1.1, 1.25, 1.5],   // ...and pays your hits this many times the credits (step 0 to 3)
+      damage: [1, 1.05, 1.1, 1.15],   // ...and your shots on the beat hit this many times as hard (cannons, flak, bombs and The Drop)
       music: true,            // false = every song always plays in full
     },
     // Campaign upgrades that change how you play (run/items.js sets the levels for a mission; 0 = not fitted). Lists: Mk I, Mk II.
