@@ -601,7 +601,7 @@ function createSprite(w, h, order) {
 function createJets() {
   const one = new THREE.ConeGeometry(0.5, 1, 8, 1, true).translate(0, 0.5, 0).toNonIndexed(), n = one.attributes.position.count, pos = new Float32Array(n * 18), col = new Float32Array(n * 18);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false }));
   mesh.name = 'jets'; mesh.frustumCulled = false; mesh.visible = false;
   const box = new THREE.Box3(), b = new THREE.Box3(), m = new THREE.Matrix4(), out = new THREE.Vector3(), p = new THREE.Vector3(), turn = new THREE.Quaternion(), c = new THREE.Vector3(), h = new THREE.Vector3(), v2 = new THREE.Vector3(), ray = new THREE.Raycaster(); let feet = [], long = [];
   const aft = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);   // (a flame that points backwards)

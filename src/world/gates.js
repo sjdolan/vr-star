@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { cullEach } from '../render/cullInstances.js';
 import { createCompound } from './compound.js';
 import { archSegments } from './solidKernels.js';
 import { beatNow } from './beat.js';
@@ -46,8 +47,8 @@ export function createGates(scene, ctx) {
   if (list.length) {
     const fg = new THREE.TorusGeometry(1, TUBE, 5, 6);
     frames = new THREE.InstancedMesh(fg, new THREE.MeshLambertMaterial({ color: 0x8a95a8, flatShading: true, emissive: 0x141a28 }), list.length);
-    curtains = new THREE.InstancedMesh(new THREE.CircleGeometry(0.95, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false }), list.length);
-    frames.frustumCulled = curtains.frustumCulled = false;
+    curtains = new THREE.InstancedMesh(new THREE.CircleGeometry(0.95, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false, fog: false }), list.length);
+    cullEach(frames); cullEach(curtains);
     frames.name = 'gateFrames'; curtains.name = 'gateCurtains';
     for (let i = 0; i < list.length; i++) curtains.setColorAt(i, new THREE.Color(0));
     scene.add(frames, curtains);

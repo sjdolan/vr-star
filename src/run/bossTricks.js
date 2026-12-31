@@ -39,7 +39,7 @@ export function createBossTricks(ctx, { scene }) {
   // the jammer's mark: rings that spread from it on every beat, so you can tell it from the others
   const geo = new THREE.RingGeometry(0.9, 1, 40);
   const rings = Array.from({ length: J.rings }, () => {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
     m.visible = false; m.name = 'jammerRing'; scene.add(m); return m;
   });
 
@@ -132,7 +132,7 @@ export function createBossTricks(ctx, { scene }) {
   let choir = null;
   const glowing = (o) => new THREE.MeshBasicMaterial({ color: S.color, transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: THREE.AdditiveBlending, ...o });
   const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2);
-  const beams = [0, 1, 2].map(() => { const m = new THREE.Mesh(beamGeo, glowing({ side: THREE.DoubleSide })); m.name = 'choirBeam'; m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+  const beams = [0, 1, 2].map(() => { const m = new THREE.Mesh(beamGeo, glowing({ side: THREE.DoubleSide, forceSinglePass: true })); m.name = 'choirBeam'; m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
   const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glowing()); bubble.name = 'choirShield'; bubble.visible = false; scene.add(bubble);
   function hold() { const d = choir.ship.defenses; d.floor = d.maxShield * choir.live.length / choir.all.length; d.shield = Math.max(d.shield, Math.min(d.floor, d.maxShield)); }
   function stopChoir() {

@@ -69,7 +69,7 @@ export function createSpeedArc(view) {
   const colors = new THREE.Float32BufferAttribute(new Float32Array(QUADS * 4 * 4), 4);   // (rgb + how solid)
   geo.setAttribute('position', P); geo.setAttribute('uv', U); geo.setAttribute('color', colors); geo.setIndex(idx);
   const root = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(cv), vertexColors: true, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+    map: new THREE.CanvasTexture(cv), vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
   }));
   root.name = 'speedArc'; root.position.z = -dist; root.renderOrder = 1001; root.visible = false; root.frustumCulled = false; view.add(root);
 

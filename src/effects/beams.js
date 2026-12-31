@@ -150,7 +150,7 @@ function capsuleGeometry(disc = false) {
 }
 
 export function createBeams(scene) {
-  const B = CONFIG.fx.bolt, GLOW = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide };
+  const B = CONFIG.fx.bolt, GLOW = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true };
   const buffers = (geo, n, names) => names.map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; });
   const put = (a, i, x, y, z, w) => { const k = i * 4, d = a.array; d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = w; };
   const upload = (list, from, count) => { for (const a of list) { a.clearUpdateRanges(); a.addUpdateRange(from * 4, count * 4); a.needsUpdate = true; } };

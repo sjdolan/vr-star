@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
+import { cullEach } from '../render/cullInstances.js';
 import { createSphereField } from './sphereField.js';
 import { beatNow } from './beat.js';
 import { rnd, randQuat, randomSpot, spotOk } from './placement.js';
@@ -61,7 +62,7 @@ export function createMines(scene, ctx) {
   if (list.length) {
     bodies = new THREE.InstancedMesh(mineGeometry(), new THREE.MeshLambertMaterial({ color: 0x4a5264, flatShading: true, emissive: 0x10131c }), list.length);
     lamps = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.78, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }), list.length);
-    bodies.frustumCulled = lamps.frustumCulled = false;
+    cullEach(bodies); cullEach(lamps);
     bodies.name = 'mines'; lamps.name = 'mineLamps';
     for (let i = 0; i < list.length; i++) lamps.setColorAt(i, new THREE.Color(0));
     scene.add(bodies, lamps);

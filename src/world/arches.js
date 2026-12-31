@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { cullEach } from '../render/cullInstances.js';
 import { nearStation } from './keepout.js';
 import { createCompound } from './compound.js';
 import { rand } from './random.js';
@@ -41,7 +42,7 @@ export function createArches(scene) {
   const RC = CONFIG.asteroids.color, ice = CONFIG.asteroids.style === 'ice';   // same stone (or ice) as the rocks
   const mat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x8fb4d0, emissive: 0x15304a }) : new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.InstancedMesh(archGeometry(), mat, Math.max(1, A.count));
-  mesh.frustumCulled = false; mesh.count = A.count;   // (a map may have none)
+  cullEach(mesh); mesh.count = A.count;   // (a map may have none)
   const list = [], col = new THREE.Color();
   // Local offsets of the collision spheres around the ring.
   const ringN = A.spheres, sphereR = A.tube * A.solidFactor;

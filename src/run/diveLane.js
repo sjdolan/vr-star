@@ -32,13 +32,13 @@ export function createDiveLane(ctx) {
   function build() {
     const geo = gridGeometry();
     grids = [RED, BLUE].map((color) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false, fog: false }));
       m.frustumCulled = false; m.visible = false; ctx.scene.add(m); return m;
     });
     // the gauge: three plain blocks and an arrow, no texture to upload
     const dist = CONFIG.weapons.convergence, u = dist * Math.tan(DEG);   // u = one degree of view
     gauge = new THREE.Group(); gauge.position.set(-14 * u, 0, -dist); gauge.visible = false; ctx.ship.add(gauge);
-    const flat = (g, color, opacity) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide })); m.renderOrder = 1004; gauge.add(m); return m; };
+    const flat = (g, color, opacity) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true })); m.renderOrder = 1004; gauge.add(m); return m; };
     bars = [[RED, -3], [GREEN, 0], [BLUE, 3]].map(([c, y]) => { const m = flat(new THREE.PlaneGeometry(1 * u, 2.9 * u), c, 0.55); m.position.y = y * u; return m; });
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([0.55 * u, 0, 0, 1.7 * u, 0.6 * u, 0, 1.7 * u, -0.6 * u, 0], 3));
     arrow = flat(tri, 0xffffff, 1); arrow.renderOrder = 1005; arrow.userData.u = u;

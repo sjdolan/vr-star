@@ -29,7 +29,7 @@ export function createObjectiveArrows(ctx, ship) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   const items = [];
   for (let i = 0; i < A.max; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, ...base });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, forceSinglePass: true, ...base });
     const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1001; mesh.visible = false; root.add(mesh);
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 40;
     const tex = new THREE.CanvasTexture(cv);

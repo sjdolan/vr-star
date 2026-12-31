@@ -5,6 +5,7 @@
 // It is drawn on top of everything and flashes red when a shot hits.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 
 export function createReticle(ship) {
@@ -21,18 +22,12 @@ export function createReticle(ship) {
     color: 0x7dff6b, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
   nose.position.set(0, 0, -dist); nose.renderOrder = 999;
   ship.add(nose);
-  const parts = [
-    new THREE.Mesh(new THREE.RingGeometry(r * 0.93, r, 48), mat),
-    new THREE.Mesh(new THREE.CircleGeometry(r * 0.06, 12), mat),
-  ];
+  const parts = [new THREE.RingGeometry(r * 0.93, r, 48), new THREE.CircleGeometry(r * 0.06, 12)];
   for (let i = 0; i < 4; i++) { // four short ticks pointing at the centre
-    const t = new THREE.Mesh(new THREE.PlaneGeometry(r * 0.07, r * 0.45), mat);
     const a = (i * Math.PI) / 2;
-    t.position.set(Math.sin(a) * r * 1.3, Math.cos(a) * r * 1.3, 0);
-    t.rotation.z = -a;
-    parts.push(t);
+    parts.push(new THREE.PlaneGeometry(r * 0.07, r * 0.45).rotateZ(-a).translate(Math.sin(a) * r * 1.3, Math.cos(a) * r * 1.3, 0));
   }
-  for (const p of parts) { p.renderOrder = 1000; g.add(p); }
+  const cross = new THREE.Mesh(mergeGeometries(parts), mat); cross.renderOrder = 1000; g.add(cross);   // (one drawing for them all)
   ship.add(g);
 
   const normal = new THREE.Color(0x7dff6b), gimbalColor = new THREE.Color(0x35e0ff), hitColor = new THREE.Color(0xff3a2a), edgeColor = new THREE.Color(0xffa040);   // (edge: a turret at the limit of its reach)

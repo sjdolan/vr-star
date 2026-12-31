@@ -174,6 +174,7 @@ function wireFor(t) {
 export function createInstruments(ship) {
   const root = new THREE.Group();
   root.name = 'instruments';
+  const fixed = (m) => { m.userData.inkJoin = true; root.add(m); };   // (these never move: they share one ink outline)
   ship.add(root);
 
   // --- Dash body: a wedge across the front, merged into one mesh, plus lamps along its top lip ---
@@ -188,7 +189,7 @@ export function createInstruments(ship) {
   onCockpitPalette((P) => { dashMat.color.setHex(P ? P.dash || 0xffffff : 0x8a9a96); dashMat.emissive.setHex(P ? P.glow : 0x0b1010); refreshPlate(dashTex); });
   // the stick and the throttle stand on brackets that are part of the dash: the same mesh and paint
   const stick = buildStick(root), thr = buildThrottle(root), mounts = [[stick, 'stick'], [thr, 'throttle']].map(([P, name]) => { const M = mountParts(name); for (const k in M) M[k].applyMatrix4(P.root.matrix); return M; });
-  root.add(new THREE.Mesh(mergeGeometries([dg, ...mounts.map((M) => projectUV(M.shell, 1))]), dashMat));
+  fixed(new THREE.Mesh(mergeGeometries([dg, ...mounts.map((M) => projectUV(M.shell, 1))]), dashMat));
 
   const lamps = [], lampCols = [];
   const lampColors = [0xff8a1a, 0x58d8ff, 0xff8a1a, 0x7dff6b, 0xff8a1a];
@@ -211,11 +212,11 @@ export function createInstruments(ship) {
   const targetP = mountPanel(root, { pos: [-0.11, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
   const radarP = mountPanel(root, { pos: [0.2, -0.385, -0.735], w: 0.22, h: 0.22, cw: 256, ch: 256 });
 
-  root.add(new THREE.Mesh(mergeGeometries(pods.splice(0)), bezelMat));
+  fixed(new THREE.Mesh(mergeGeometries(pods.splice(0)), bezelMat));
 
   // --- Sticks ---
   const stickRing = handleRing(stick.pivot, STICK_HANDLE, 0.06, true), thrRing = handleRing(thr.pivot, THROTTLE_HANDLE, 0.085, false);
-  root.add(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
+  fixed(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
   const sm = { pitch: 0, roll: 0 };
 
   // --- Target hologram holder: sits just above the target panel glass ---

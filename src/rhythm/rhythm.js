@@ -20,6 +20,7 @@
 // pulse, PERFECT / GOOD / FAIR / miss text, and a tick in the Quest controllers (and Xbox pad).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { judgePress, judgeAuto, judgeLoose, beatPhase, gradeOf, gradeMult, createJam, addMiss, addHit, extraShots, judgeHalves } from './judge.js';
 import { createMusic } from './music.js';
@@ -81,10 +82,12 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   for (const m of [closing, shock]) { m.renderOrder = 1001; hud.add(m); }
   // four pips = the four beats of the bar (the one that just landed is lit)
   const pipGeo = new THREE.CircleGeometry(r * 0.32, 14);
-  const pipOff = mk(0x2a6a80, 0.5), pipOn = mk(0x9ff6ff, 1), pipHome = mk(0xff5cf0, 1), pipJam = mk(0xff3a2a, 0.9);   // (all four red: jammed for the rest of the bar)
-  const pips = [0, 1, 2, 3].map((i) => {
-    const m = new THREE.Mesh(pipGeo, pipOff); m.position.set((i - 1.5) * r * 1.1, -r * 3.3, 0); m.renderOrder = 1001; hud.add(m); return m;
-  });
+  const pipOff = [0x2a6a80, 0.5], pipOn = [0x9ff6ff, 1], pipHome = [0xff5cf0, 1], pipJam = [0xff3a2a, 0.9];   // (all four red: jammed for the rest of the bar)
+  const pips = new THREE.Mesh(mergeGeometries([0, 1, 2, 3].map((i) => pipGeo.clone().translate((i - 1.5) * r * 1.1, -r * 3.3, 0))), mk(0xffffff));   // (one drawing for the four: each has its colour in its corners)
+  { const n = pips.geometry.attributes.position.count, was = []; pips.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); pips.material.vertexColors = true; pips.renderOrder = 1001; hud.add(pips);
+    const col = new THREE.Color();
+    pips.userData.paint = (i, look) => { if (was[i] === look) return; was[i] = look; col.setHex(look[0]); const at = pips.geometry.attributes.color, m = n / 4; for (let k = i * m; k < (i + 1) * m; k++) at.setXYZW(k, col.r, col.g, col.b, look[1]); at.needsUpdate = true; };
+    for (let i = 0; i < 4; i++) pips.userData.paint(i, pipOff); }
   // Bass Drop bomb pip (only while you fly a bomber): a ring under the bar pips with a pink core that fills through the bar
   // (beat 1 -> 4) and burns bright for the bar-line shot; it flashes white when a bomb is dropped.
   const bombGroup = new THREE.Group(); bombGroup.position.set(0, -r * 5.6, 0); bombGroup.visible = false; hud.add(bombGroup);
@@ -95,7 +98,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   // THE DROP's gauge (only while you charge): an arc that closes round the crosshair, white when it is full
   const DR = CONFIG.run.relics.drop, CH = CONFIG.run.relics.chord, DROP_COL = 0xff4fd8;
   const arcMat = mk(DROP_COL), arc = new THREE.Mesh(new THREE.RingGeometry(r * 2.15, r * 2.5, 60, 1, Math.PI / 2, -Math.PI * 2), arcMat);   // (from the top, clockwise)
-  arcMat.side = THREE.DoubleSide; arc.renderOrder = 1001; arc.visible = false; hud.add(arc);
+  arcMat.side = THREE.DoubleSide; arcMat.forceSinglePass = true; arc.renderOrder = 1001; arc.visible = false; hud.add(arc);
   const bolts = () => (R.tricks.chord ? Math.min(CH.max, 2 + Math.floor(chordRow / CH.every)) : 2);
   function endCharge() { if (charge && charge.humming) audio.charge(0); charge = null; arc.visible = false; }
   // feedback text: a canvas on a plane under the pips
@@ -316,8 +319,8 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       shock.visible = k >= 0 && sp < 1;
       if (shock.visible) { shock.scale.setScalar(r * (1.7 + 1.6 * sp)); shockMat.opacity = (1 - sp) * (between ? 0.45 : 0.9); shockMat.color.setHex(between ? 0x35e0ff : k % 4 === 0 ? 0xff5cf0 : 0xffffff); }
       const bar = ((k % 4) + 4) % 4;
-      for (let i = 0; i < 4; i++) pips[i].material = locked && jam.bar ? pipJam : (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff;
-      closing.visible = !blind; if (blind) shock.visible = false; for (const q of pips) q.visible = !blind;
+      for (let i = 0; i < 4; i++) pips.userData.paint(i, locked && jam.bar ? pipJam : (k >= 0 && i === bar) ? (bar === 0 ? pipHome : pipOn) : pipOff);
+      closing.visible = !blind; if (blind) shock.visible = false; pips.visible = !blind;
       if (fbT > 0) { fbT -= dt; fbMat.opacity = Math.max(0, Math.min(1, fbT / 0.35)); fb.position.y = r * 6.5 + r * 0.8 * (1 - fbT / fbDur); }
       else fbMat.opacity = 0;
       // bomb pip: charge 0..1 through the bar; lit up for the bar-line shot (the last beat's window and beat 1's)
