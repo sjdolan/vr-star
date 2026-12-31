@@ -127,10 +127,12 @@ if (on('sound')) {
   ok(!u.bad && u.best.flawless && u.best.score === 1 && !u.stray.flawless && u.stray.score === 0.75 && u.wrong.score === 0.5 && !u.fair.flawless, 'patterns and score ' + JSON.stringify(u));
   // a player on real keys' path (the controls object), right on time / 1 in 4 wrong / silent
   const robot = (how) => ev((how) => {
-    const c = window.__vrstar, S = c.objective.sound, own = S.hands; let hit = new Set(), n = 0; const jam = c.audio.jam; window.__jams = [];
+    const c = window.__vrstar, S = c.objective.sound, own = S.hands; window.__asked = 0; let hit = new Set(), n = 0; const jam = c.audio.jam; window.__jams = [];
     c.audio.jam = (id, at) => { if (at) { const q = c.rhythm.clock(); window.__jams.push([(at - q.t0) / q.spb, id]); } jam(id, at); };
     S.hands = (ctl) => {
       const st = S.state, q = c.rhythm.clock(); ctl.fire = ctl.boost = ctl.targetNext = false; ctl.throttle = 0.7;
+      // after round 1 it asks: once again, then carry on
+      if (st && st.asking) { const b = (q.m - q.t0) / q.spb; if (b > st.asking.from + 3 && !st.asking.told) { st.asking.told = true; window.__asked = (window.__asked || 0) + 1; ctl[window.__asked === 1 ? 'fire' : 'boost'] = true; } }
       if (st && st.rounds && how !== 'silent') { const b = (q.m - q.t0) / q.spb, k = Math.floor(b), R = st.rounds.find((r) => k >= r.answer && k < r.end);
         if (R && R.pattern[k - R.answer] && !hit.has(k)) { hit.add(k); let id = R.pattern[k - R.answer]; if (how === 'sloppy' && ++n % 4 === 0) id = id === 'fire' ? 'boost' : 'fire'; ctl[id === 'target' ? 'targetNext' : id] = true; } }
       own(ctl); window.__ctl = [ctl.fire, ctl.boost, ctl.targetNext, ctl.throttle];
@@ -144,12 +146,17 @@ if (on('sound')) {
     await ev(() => { if (window.__notes) return; window.__notes = []; for (const P of [OscillatorNode, AudioBufferSourceNode]) { const go = P.prototype.start; P.prototype.start = function (t = 0, ...a) { if (t) window.__notes.push(t); return go.call(this, t, ...a); }; } });   // (every sound booked ahead: the music, the metronome, the DJ)
     await robot(how); await key('Enter'); ok(await flying(), how + ': the contest starts');
     // the song is off: in a count-in, nothing is booked but the metronome (one note a beat, two on the bar line)
-    await until(() => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(); return s && s.rounds && (q.m - q.t0) / q.spb > s.rounds[1].ready + 3.9; }, null, 60000);
+    if (!pics) {
+    await until(() => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(); return s && s.rounds && s.asked && (q.m - q.t0) / q.spb > s.rounds[1].ready + 3.9; }, null, 90000);
+    ok(await ev(() => window.__asked) === 2, 'round 1 once again, then on with round 2');
     const quiet = await ev(() => { const c = window.__vrstar, q = c.rhythm.clock(), r = c.objective.sound.state.rounds[1].ready; return window.__notes.map((t) => (t - q.t0) / q.spb).filter((b) => b > r - 0.01 && b < r + 3.9).map((b) => +(b - r).toFixed(2)); });
     ok(quiet.length === 5 && quiet.every((b) => b % 1 === 0), 'no music, only the metronome ' + JSON.stringify(quiet));
+    }
     if (pics) {
-      const phase = async (n, f) => { ok(await until(([i, w]) => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(), b = (q.m - q.t0) / q.spb; return s && s.rounds && b > s.rounds[i][w] + 1.1; }, f, 90000), 'reached ' + n); await shot('sound-' + n); };
-      await phase('intro', [0, 'intro']); await phase('count', [0, 'ready']); await phase('listen', [0, 'call']); await phase('count2', [1, 'set']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
+      const phase = async (n, f) => { ok(await until(([i, w]) => { const s = window.__vrstar.objective.sound.state, q = window.__vrstar.rhythm.clock(), b = (q.m - q.t0) / q.spb; return s && s.rounds && (i === 0 || s.asked) && b > s.rounds[i][w] + 1.1; }, f, 90000), 'reached ' + n); await shot('sound-' + n); };
+      await phase('intro', [0, 'intro']); await phase('count', [0, 'ready']); await phase('listen', [0, 'call']);
+      ok(await until(() => { const s = window.__vrstar.objective.sound.state; return s && s.asking; }, null, 60000), 'it asks after round 1'); await shot('sound-ask');
+      ok(await until(() => window.__asked === 1 && !window.__vrstar.objective.sound.state.asking, null, 60000), 'fire: once more'); await shot('sound-again'); await phase('next', [1, 'ready']); await phase('count2', [1, 'set']); await phase('turn', [1, 'answer']); await phase('new', [4, 'intro']); await phase('blind', [6, 'answer']);
       const x = await ev(() => { const c = window.__vrstar; return { ctl: window.__ctl, speed: c.flight.state.velSpeed, off: Math.max(...window.__jams.map(([b]) => Math.abs(b - Math.round(b)))), n: window.__jams.length, clicks: window.__jams.filter(([b, id]) => id === 'tick' || id === 'tock').map(([b, id]) => [Math.round(b), id]) }; });
       ok(x.clicks.length > 60 && x.clicks.every(([b, id], i) => (!i || b === x.clicks[i - 1][0] + 1) && (id === 'tock') === (b % 4 === 0)), 'the metronome: every beat once, the bar line higher ' + x.clicks.length); delete x.clicks;
       ok(!x.ctl.some(Boolean) && Math.abs(x.speed) < 2 && x.off < 0.001 && x.n > 10, 'the ship is parked, nothing fires, the DJ is exactly on the beat ' + JSON.stringify(x));
