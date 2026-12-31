@@ -3,7 +3,7 @@
 // The Backing Vocals drones in the comic ink look. window.sheet(names, views, w, h, cols) -> triangles
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as D from '/src/weapons/backingDroneModels.js';
+import { buildDrone } from '/src/weapons/backingDroneModel.js';
 import { tex } from '/src/enemies/shipModels.js';
 import { createInkStyle } from '/src/effects/inkStyle.js';
 const T = 0x35e0ff;
@@ -13,7 +13,7 @@ function model(k) {
     const paint = (geo, hex) => { geo = geo.index ? geo.toNonIndexed() : geo; const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
     g.add(new THREE.Mesh(mergeGeometries([paint(new THREE.OctahedronGeometry(0.5), 0xff7af0), paint(new THREE.TorusGeometry(0.85, 0.16, 6, 14), 0x5b4a8a)]), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))); g.scale.setScalar(0.5); return g;
   }
-  const s = D['build' + k](T), m = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); m.userData.paintGlow = true;
+  const s = buildDrone(T), m = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); m.userData.paintGlow = true;
   g.add(new THREE.Mesh(s.hull, m), new THREE.Mesh(s.neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }))); return g;
 }
 const V = { front: [-0.62, 0.36, -0.8], rear: [0.5, 0.4, 0.85], back: [0, 0.05, 1], side: [-1, 0.08, 0], top: [-0.01, 1, 0.02], below: [-0.6, -0.6, -0.7] };

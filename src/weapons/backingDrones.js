@@ -3,7 +3,7 @@
 // themselves on every offbeat (the "and" between two beats). Numbers: CONFIG.backing; how many: CONFIG.rhythm.tricks.backing.
 //
 // They shoot at your locked target, else at the nearest enemy near your nose, through your own lasers (lasers.fireBolt), so
-// their hits and kills are yours. What they look like: backingDroneModels.js. All of them together are two instanced meshes (hull
+// their hits and kills are yours. What they look like: backingDroneModel.js. All of them together are two instanced meshes (hull
 // and lights) and the ink outline: three draw calls, however many fly.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -11,13 +11,13 @@ import { CONFIG } from '../config.js';
 import { ITEMS } from '../run/items.js';
 import { solveLead } from './lead.js';
 import { tex } from '../enemies/shipModels.js';
-import { buildWingman, buildTripod, buildManta } from './backingDroneModels.js';
+import { buildDrone } from './backingDroneModel.js';
 
 const OFFBEATS = [1, 3, 5, 7];   // of the bar's 8 half beats (rhythm.slotReady)
 
 export function createBackingDrones(ship, ctx, lasers, audio) {
   const C = CONFIG.backing, MAX = ITEMS.backing.max;
-  const shape = { wingman: buildWingman, tripod: buildTripod, manta: buildManta }[C.model](C.color);
+  const shape = buildDrone(C.color);
   const paint = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, emissive: 0x505050 }); paint.userData.paintGlow = true;   // (inkStyle.js)
   const mesh = new THREE.InstancedMesh(shape.hull, paint, MAX);
   const neon = new THREE.InstancedMesh(shape.neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }), MAX);
