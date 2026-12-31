@@ -32,7 +32,7 @@ When you open the game online it also looks for a newer version and saves it in 
 | **A** | Lock a target / cycle to the next |
 | **B** | Drift mode on / off (engine off, keep your momentum, turn freely) |
 | **Left thumbstick click** | Turret weapon swap (plasma / flak). **Hold** it = big ships: next seat (bridge / turrets) |
-| **Right thumbstick click** | Pause menu (the Quest's own Menu button also pauses) |
+| **Right thumbstick click (hold)** | Pause menu: hold it for half a second without steering, so a stick pushed in by accident does not pause. A quick click resumes (the Quest's own Menu button also pauses) |
 | **Both thumbstick clicks together** | Re-centre your view (use if your head is not in the cockpit) |
 
 In a turret, point the right controller to aim.

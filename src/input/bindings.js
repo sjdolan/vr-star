@@ -82,7 +82,9 @@ function createBindings() {
     sources: (id, action) => Object.keys(LAYOUTS[id].buttons).filter((b) => maps[id][b] === action),
     short: (id, action) => api.sources(id, action).map((b) => LAYOUTS[id].buttons[b][0]).join(' / '),
     say: (id, action) => LAYOUTS[id].buttons[api.sources(id, action)[0]][1],
-    title: (id, action) => LAYOUTS[id].actions.find(([k]) => k === action)[1],
+    // Quest: pause on a stick click has to be held (xrInput.js, CONFIG.xr.pauseHold)
+    held: (id, action) => action === 'pause' && id !== 'pad' && api.sources(id, action).every((b) => b === 'ls' || b === 'rs'),
+    title: (id, action) => LAYOUTS[id].actions.find(([k]) => k === action)[1] + (api.held(id, action) ? ' (HOLD)' : ''),
     // Give an action one button. Returns the action that lost its only button to it and got the old one instead (or null).
     set(id, action, button) {
       const map = maps[id], other = map[button] || null, old = api.sources(id, action);

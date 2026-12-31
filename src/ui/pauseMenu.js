@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// pauseMenu.js - the pause menu (Esc, Xbox Start, Quest right stick click; also when the Quest's own Menu button opens the browser overlay).
+// pauseMenu.js - the pause menu (Esc, Xbox Start, Quest: hold the right stick click; also when the Quest's own Menu button opens the browser overlay).
 //
 // While it is up the whole game stands still (main.js stops updating) and the music / sound is suspended.
 // With another player in a campaign mission both games stop (src/net/duel.js pause).

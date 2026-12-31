@@ -15,6 +15,7 @@ await p.click('#VRButton', { force: true }); await p.waitForFunction(() => windo
 const frames = (n = 4) => p.evaluate((n) => new Promise((r) => { const to = window.__frames + n, t = setInterval(() => { if (window.__frames >= to) { clearInterval(t); r(); } }, 5); }), n);
 const btn = async (h, id, v) => { await p.evaluate(([h, id, v]) => window.__iwer.controllers[h].updateButtonValue(id, v), [h, id, v]); await frames(); };
 const tap = async (h, id) => { await btn(h, id, 1); await btn(h, id, 0); };
+const holdClick = async () => { await btn('right', 'thumbstick', 1); await p.waitForFunction(() => window.__vrstar.paused, null, { timeout: 15000 }); await btn('right', 'thumbstick', 0); };   // pause: hold the right stick click
 const stick = async (h, x, y) => { await p.evaluate(([h, x, y]) => window.__iwer.controllers[h].updateAxes('thumbstick', x, y), [h, x, y]); await frames(); };
 const shot = async (n) => { if (!out) return; await p.evaluate(() => { window.__show = true; }); await frames(2); await p.screenshot({ path: `${out}/${n}.png` }); await p.evaluate(() => { window.__show = false; }); };
 const st = () => p.evaluate(() => { const c = window.__vrstar, k = c.controls, s = c.controlsScreen; return { state: c.game.state, open: s.isOpen, picking: s.picking, sel: s.sel, note: s.note, is: Object.fromEntries(s.rects().map((r) => [r.id, r.sub])), l: Object.fromEntries(s.rects().map((r) => [r.id, r.label])),
@@ -51,7 +52,7 @@ await hand('left', 'throttle', [0, 0, -0.1]); s = await st(); ok(s.thr > thr + 0
 await btn('right', 'a-button', 1); s = await st(); ok(s.fire && s.stick, 'A fires while holding on'); await btn('right', 'a-button', 0);
 await stick('left', 0.9, 0); s = await st(); ok(s.x > 0.5 && !s.roll, 'left thumbstick slides'); await stick('left', 0, 0);
 await btn('right', 'squeeze', 1); s = await st(); ok(s.roll > 0.9, 'right grip rolls'); await btn('right', 'squeeze', 0);
-await tap('right', 'thumbstick'); s = await st(); ok(s.paused && !s.stick, 'right stick click pauses, and lets go'); await tap('right', 'thumbstick'); s = await st(); ok(!s.paused, 'and resumes');
+await tap('right', 'thumbstick'); s = await st(); ok(!s.paused, 'a quick right stick click does not pause'); await holdClick(); s = await st(); ok(s.paused && !s.stick, 'holding it pauses, and lets go'); await tap('right', 'thumbstick'); s = await st(); ok(!s.paused, 'and resumes');
 await btn('right', 'trigger', 0); await btn('left', 'trigger', 0); const t1 = (await st()).thr; await frames(20); s = await st(); ok(s.pitch === 0 && s.yaw === 0 && s.thr === t1, 'let go: the stick centres, the throttle stays');
 ok(!errs.length, `no page errors ${errs.slice(0, 3)}`);
 await b.close(); process.exit(fails ? 1 : 0);

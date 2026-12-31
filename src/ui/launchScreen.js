@@ -40,7 +40,7 @@ function padHelp() {
 }
 function questHelp() {
   const id = bindings.vr, sw = bindings.option(id, 'swap'), k = (a) => bindings.short(id, a).replace('TRIGGER', 'trigger').replace(' STICK CLICK', '-click').replace('GRIP', 'grip');
-  const last = `${k('pause')} pause    ${k('weapon')} turret gun (hold = seat)`, fire = `${k('fire')} fire    ${k('boost')} boost    ${k('target')} target    ${k('drift')} drift`;
+  const last = `${bindings.held(id, 'pause') ? 'Hold ' : ''}${k('pause')} pause    ${k('weapon')} turret gun (hold = seat)`, fire = `${k('fire')} fire    ${k('boost')} boost    ${k('target')} target    ${k('drift')} drift`;
   if (id === 'hands') return ['Hold the triggers: grip the stick and the throttle', fire, `${sw ? 'R' : 'L'} stick thrusters    ${k('rollL')} / ${k('rollR')} roll`, last];
   return [`${sw ? 'L' : 'R'} stick steer    ${sw ? 'R' : 'L'} stick throttle / roll`, fire, `${k('slideU')} / ${k('slideD')} slide up / down    ${k('slideL')} / ${k('slideR')} left / right`, last];
 }
