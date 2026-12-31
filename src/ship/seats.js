@@ -58,7 +58,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
 
   // --- the VR seat ---
   // It looks straight out from the hull and turns with the stick, and the whole pod goes with it, so your own "up" stays the pod's. On a PC the
-  // pod stands upright: there the view turns with the barrels instead.
+  // whole pod swings with the barrels, as your view does, so its front window is always round the crosshair.
   const axis = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), turnQ = new THREE.Quaternion(), hudUp = new THREE.Vector3();
   let satInVR = false, turned = 0, stickWas = 0, hintT = 0;
   function sit(t, pod, inVR) {
@@ -248,6 +248,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       seats.reticleQuat.setFromRotationMatrix(m4.lookAt(zero, t.aim, hudUp.normalize()));
     } else aimQuat(t, seats.reticleQuat);
     levelBarrels(t, inVR);
+    if (!inVR) pod.quaternion.copy(seats.reticleQuat);
     pod.userData.screen(ctx);
     ctx.view.position.copy(seats.eye); ctx.view.quaternion.copy(seats.reticleQuat);
     // the desktop camera follows the turret (VR: your head is free)
