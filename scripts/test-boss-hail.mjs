@@ -20,13 +20,14 @@ await p.evaluate(() => {
   T.foes = () => c.ships.filter((s) => s !== c.player && s.team !== c.player.team && !s.out);
 });
 const shot = async (n) => { const d = await p.evaluate(() => { window.__t.draw(); return window.__vrstar.renderer.domElement.toDataURL('image/jpeg', 0.9); }); (await import('fs')).writeFileSync(`${out}/${n}.jpg`, Buffer.from(d.split(',')[1], 'base64')); };
+// (the sudden half turn of sector 2 can swing you into a wingman, which knocks your nose 30 degrees aside after they have come: hence the wide limit)
 for (const ship of ships) for (let si = 0; si < 4; si++) {
   const tag = `${ship}-${si}`;
   let r = await p.evaluate(([si, ship]) => { const T = window.__t, c = window.__vrstar; T.start(si, ship); c.controls.throttle = si === 1 ? 1 : 0.3; T.until(() => false, 1.5); return { phase: c.bossHail.phase, foes: T.foes().length, seen: T.foes().filter((f) => !f.dead || !T.gone(f)).length, clock: c.objective.state.t, marks: c.objective.marks().length }; }, [si, ship]);
   ok(r.phase === 'wait' && r.foes > 0 && !r.seen && !r.clock && !r.marks, `${tag}: at first nobody is there ${JSON.stringify(r)}`);
   await p.evaluate(() => { const T = window.__t, c = window.__vrstar; if (c.run.data.sectorIdx === 2) c.ship.rotateY(2); T.until(() => c.bossHail.phase === 'jump'); T.until(() => false, 0.86); }); await shot(tag + '-0-jump');
   r = await p.evaluate(() => { const T = window.__t, c = window.__vrstar; const secs = T.until(() => c.bossHail.phase === 'first'); T.until(() => false, 0.6); const f = T.foes(); return { secs, here: f.filter((x) => !x.dead).length, of: f.length, jumps: T.jumps, d: Math.round(f[0].position.distanceTo(c.ship.position)), off: Math.round(Math.acos(-c.ship.worldToLocal(f[0].position.clone()).normalize().z) * 57.3) }; });
-  ok(r.here === r.of && r.jumps === r.of && r.d > 1300 && r.d < 1900 && r.off < 45, `${tag}: they have all jumped in, ahead of you ${JSON.stringify(r)}`); await shot(tag + '-1-first');
+  ok(r.here === r.of && r.jumps === r.of && r.d > 1300 && r.d < 1900 && r.off < 65, `${tag}: they have all jumped in, ahead of you ${JSON.stringify(r)}`); await shot(tag + '-1-first');
   r = await p.evaluate(() => { const T = window.__t, c = window.__vrstar, f = T.foes()[0], h = f.hull + f.shield; f.hit(50, f.position, { source: c.player }); return f.hull + f.shield === h; }); ok(r, `${tag}: no harm done while they talk`);
   for (let i = 0; i < 3; i++) { r = await p.evaluate((i) => { const T = window.__t; const s = T.until(() => T.slams.length > i); T.until(() => false, 0.5); return { s, x: T.slams[i] }; }, i); ok(r.x && r.x.step === i && r.x.off < 0.03, `${tag}: slam ${i + 1}, on the beat (${(r.x ? r.x.off * 1000 : -1).toFixed(0)} ms off)`); await shot(`${tag}-${2 + i}-slam`); }
   await p.evaluate(() => { const T = window.__t, c = window.__vrstar; T.until(() => c.bossHail.phase === 'second'); T.until(() => false, 0.6); }); await shot(tag + '-5-second');

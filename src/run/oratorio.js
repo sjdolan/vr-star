@@ -85,7 +85,7 @@ export function createOratorio(ctx, { scene }) {
   // How far a spot is from the hull (its box), if the carrier lay at `at`
   const gap = (pos, at) => half.distanceToPoint(w.copy(pos).sub(at).applyQuaternion(h.invQuat));
   function choose() {
-    const V = CONFIG.world.visitor, P = ctx.ship.position, nose = new THREE.Vector3(0, 0, -1).applyQuaternion(ctx.ship.quaternion), at = new THREE.Vector3(), best = new THREE.Vector3(); let least = Infinity;
+    const V = CONFIG.world.visitor, P = ctx.ship.position, nose = new THREE.Vector3(0, 0, -1).applyQuaternion(ctx.ship.quaternion), at = new THREE.Vector3(), best = new THREE.Vector3(), hole = new THREE.Vector3(), star = ctx.spawns.toStar(P, hole) && hole; let least = Infinity;
     const low = ctx.planet ? ctx.planet.entryAlt : -Infinity;
     if (V) {
       const F = CONFIG.world.asteroidFieldSize, [x, y, z] = V.at[0], n = [x, y, z].map((c, i) => Math.round((P.getComponent(i) - c) / F));
@@ -93,7 +93,7 @@ export function createOratorio(ctx, { scene }) {
         at.set(x + (n[0] + i) * F, y + (n[1] + j) * F, z + (n[2] + k) * F);
         if (ctx.planet && ctx.planet.altitude(v.copy(at).addScaledVector(Y, half.min.y)) < low) continue;
         const d = gap(P, at); if (d < C.leastAt) continue;
-        const cost = v.copy(at).sub(P).angleTo(nose) * 57.3 + Math.max(0, Math.abs(d - C.arriveAt) - 300) * C.perKm / 1000;
+        const cost = v.copy(at).sub(P).angleTo(nose) * 57.3 + (star ? v.setY(0).angleTo(star) * 57.3 * C.starSide : 0) + Math.max(0, Math.abs(d - C.arriveAt) - 300) * C.perKm / 1000;
         if (cost < least) { least = cost; best.copy(at); }
       }
     }

@@ -26,7 +26,7 @@ import { STORY, storyLines, lineVoice, factionColour } from './story.js';
 import { LOOK } from './storyPage.js';
 import { INK, LETTERS, SPEECH, rays, dots, burst, inked, wrapSpeech, caption } from '../ui/comic.js';
 
-const DEG = Math.PI / 180, W = 1280, H = 720;
+const Y = new THREE.Vector3(0, 1, 0), DEG = Math.PI / 180, W = 1280, H = 720;
 const AT_ONCE = /[?&]once\b/.test(location.search) && !/[?&]hail\b/.test(location.search);   // ?once: straight into the fight, as the test scripts expect (&hail: with the hail after all)
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
@@ -127,19 +127,30 @@ export function createBossHail(ctx, { scene, clearSpot }) {
     const P = ctx.ship.position, b = cur.bosses[0].position.clone(), v = new THREE.Vector3(), at = new THREE.Vector3(), q = new THREE.Quaternion();
     const was = b.clone().sub(P).setY(0).normalize(), dir = v.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion).clone(), flat = dir.clone().setY(0);
     if (flat.lengthSq() < 0.05) flat.copy(was); flat.normalize(); dir.y = Math.max(-0.2, Math.min(0.2, dir.y)); dir.copy(flat).setY(dir.y).normalize();
-    const side = new THREE.Vector3(-flat.z, 0, flat.x), up = new THREE.Vector3(0, 1, 0);
-    const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(flat.x, flat.z) - Math.atan2(was.x, was.z));   // (the whole group, to face you from there)
-    const spots = cur.foes.map((f) => f.position.clone().sub(b).applyQuaternion(turn));
-    for (let n = 0; n < 120; n++) {
-      const k = n % 60;
-      const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4;
-      at.copy(dir).addScaledVector(side, off * Math.cos(a)).addScaledVector(up, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 - 0.02 * (k % 4))).add(P);
-      if (n < 60 && ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
-      if (!spots.every((s, i) => clearSpot(v.copy(at).add(s), cur.bosses.includes(cur.foes[i]) ? 150 : 40))) continue;
-      cur.foes.forEach((f, i) => { f.position.copy(at).add(spots[i]); f.quaternion.premultiply(turn); });
-      break;
+    const aims = [0];   // which ways to look for a place, turned this far from straight ahead: the first that has one
+    // At a pulsar or the black hole: over towards it, as far as that keeps them well in your view, so that you see both (you start facing it: spawns.js)
+    if (CONFIG.world.faceStar && ctx.spawns.toStar(P, v)) {
+      const far = flat.angleTo(v), way = Math.sign(flat.z * v.x - flat.x * v.z) || 1, beside = C.besideDeg * DEG, most = C.starDeg * DEG;   // (a little beside it: right in front of the star they are lost in its glare)
+      if (far < most) aims.unshift(way * (far + beside));
+      aims.unshift(way * Math.min(far - beside, most));
     }
-    q.setFromAxisAngle(up, C.crossDeg * DEG * (Math.random() < 0.5 ? -1 : 1));   // (across your view: about their own up)
+    for (const seen of [true, false]) if (aims.some((a) => arrive(a, seen))) break;
+    // Somewhere about `by` from straight ahead that has room for them all (and that you can see from your seat)? Then they go there.
+    function arrive(by, seen) {
+      const to = dir.clone().applyAxisAngle(Y, by), way = flat.clone().applyAxisAngle(Y, by), side = new THREE.Vector3(-way.z, 0, way.x);
+      const turn = new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(way.x, way.z) - Math.atan2(was.x, was.z));   // (the whole group, to face you from there)
+      const spots = cur.foes.map((f) => f.position.clone().sub(b).applyQuaternion(turn));
+      for (let k = 0; k < 60; k++) {
+        const off = Math.tan(C.offDeg * DEG) * Math.sqrt(k / 60), a = k * 2.4;
+        at.copy(to).addScaledVector(side, off * Math.cos(a)).addScaledVector(Y, off * Math.sin(a)).normalize().multiplyScalar(C.arriveAt * (1 - 0.02 * (k % 4))).add(P);
+        if (seen && ctx.solids && ctx.solids.segmentHit(P, at) >= 0) continue;
+        if (!spots.every((s, i) => clearSpot(v.copy(at).add(s), cur.bosses.includes(cur.foes[i]) ? 150 : 40))) continue;
+        cur.foes.forEach((f, i) => { f.position.copy(at).add(spots[i]); f.quaternion.premultiply(turn); });
+        return true;
+      }
+      return false;
+    }
+    q.setFromAxisAngle(Y, C.crossDeg * DEG * (Math.random() < 0.5 ? -1 : 1));   // (across your view: about their own up)
     for (const f of cur.foes) f.quaternion.multiply(q);
   }
 
