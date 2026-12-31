@@ -15,6 +15,7 @@ const R = (h) => `window.__iwer.controllers.${h}`;
 const btn = (h, id, v) => p.evaluate(([h, id, v]) => window.__iwer.controllers[h].updateButtonValue(id, v), [h, id, v]);
 const axes = (h, x, y) => p.evaluate(([h, x, y]) => window.__iwer.controllers[h].updateAxes('thumbstick', x, y), [h, x, y]);
 const tap = async (h, id) => { await btn(h, id, 1); await p.waitForTimeout(250); await btn(h, id, 0); await p.waitForTimeout(250); };
+const holdClick = async () => { await btn('right', 'thumbstick', 1); await p.waitForFunction(() => window.__vrstar.paused, null, { timeout: 15000 }); await btn('right', 'thumbstick', 0); };   // pause: hold the right stick click
 const st = () => p.evaluate(() => { const c = window.__vrstar; return { vr: c.renderer.xr.isPresenting, state: c.game.state, rhythm: c.game.rhythm, paused: !!c.paused, throttle: +c.controls.throttle.toFixed(2), pitch: c.controls.pitch, yaw: c.controls.yaw, roll: +(c.controls.roll||0).toFixed(2), thrustX: c.controls.thrustX, thrustY: c.controls.thrustY, throttleShip: 0, fire: c.controls.fire, drift: c.flight.state.drift, t: +c.elapsed.toFixed(1), ink: c.ink && c.ink.on, lobbyShip: c.lobby().slots[0].ship, team1: c.lobby().slots[1].team }; });
 await p.screenshot({ path: out + '/quest-help.png', clip: { x: 315, y: 440, width: 375, height: 55 } });
 console.log('entered', JSON.stringify(await st()));
@@ -43,7 +44,7 @@ console.log('flying', JSON.stringify(await st()));
 await axes('left', 0, 0); await axes('right', 0, 0); await btn('left', 'squeeze', 0); await btn('left', 'y-button', 0); await btn('right', 'trigger', 0);
 await tap('right', 'b-button'); console.log('B drift', JSON.stringify(await st()));
 await tap('right', 'b-button');
-await tap('right', 'thumbstick'); await p.waitForTimeout(300);
+await holdClick(); await p.waitForTimeout(300);
 const a = await st(); await p.waitForTimeout(800); const a2 = await st();
 console.log('R click pause', JSON.stringify(a), a.t === a2.t ? 'time frozen' : 'TIME MOVED');
 // point at LOOK item and trigger (pause panel ahead; level pointer)

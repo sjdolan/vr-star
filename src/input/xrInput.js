@@ -9,9 +9,10 @@
 //   Y / X             thrusters: slide up / down (hold)
 //   A next target     B drift on / off
 //   LEFT stick click  turret weapon swap; HOLD it (CONFIG.xr.holdSeconds) = next seat (big ships)
-//   RIGHT stick click pause          BOTH stick clicks together = recentre your view
+//   RIGHT stick click HOLD it, without steering (CONFIG.xr.pauseHold) = pause; a quick click does nothing in flight, and resumes in the pause menu
+//   BOTH stick clicks together = recentre your view
 //   In a turret: point the right controller to aim; the steering stick left / right turns your seat
-//   (stick clicks act when you let go, so a two-stick click never also pauses / swaps)
+//   (stick clicks act when you let go, so a two-stick click never also swaps)
 //
 // HANDS-ON FLYING (off by default, CONTROLS screen): hold a TRIGGER to take hold of the cockpit's stick / throttle and fly with those (grab.js).
 //   LEFT stick thrusters   GRIPS roll   A fire   B next target   X boost   Y drift   stick clicks as above
@@ -103,10 +104,16 @@ export function createXRInput(xr, rig) {
     const gripDead = hands ? cfg.handsOn.gripDeadZone : cfg.gripDeadZone;   // (a hand closed round a stick squeezes the grip a little)
     // stick clicks act when you let go, so both together (= recentre) never also do what each one does
     const clicked = { ls: false, rs: false };
-    let recentred = false;
-    if (raw.ls || raw.rs) { if (!chord) chord = { ls: false, rs: false }; chord.ls = chord.ls || raw.ls; chord.rs = chord.rs || raw.rs; }
+    let recentred = false, pauseHeld = false;
+    if (raw.ls || raw.rs) { if (!chord) chord = { ls: false, rs: false, t: 0, used: false }; chord.ls = chord.ls || raw.ls; chord.rs = chord.rs || raw.rs;
+      // pause on a stick click: held, on its own, with that stick near its centre (it is easily pushed in by accident while steering)
+      const k = chord.ls && chord.rs ? null : chord.ls ? 'ls' : 'rs', at = k === 'ls' ? ls : rs;
+      chord.t = k && bindings.action(id, k) === 'pause' && Math.hypot(at.x, at.y) <= cfg.pauseHold.centred ? chord.t + dt : 0;
+      if (chord.t >= cfg.pauseHold.seconds && !chord.used) pauseHeld = chord.used = true;
+    }
     else if (chord) {
-      if (chord.ls && chord.rs) { controls.recenterSeat = true; recentred = true; } else clicked[chord.ls ? 'ls' : 'rs'] = true;
+      if (chord.used) { /* that was the pause: letting go does nothing more */ }
+      else if (chord.ls && chord.rs) { controls.recenterSeat = true; recentred = true; } else clicked[chord.ls ? 'ls' : 'rs'] = true;
       chord = null;
     }
     const down = (action) => bindings.sources(id, action).some((b) => (b === 'lg' || b === 'rg' ? raw[b] > 0.5 : raw[b]));      // held
@@ -137,7 +144,7 @@ export function createXRInput(xr, rig) {
     controls.fire = down('fire') || (hands && !!grab.cockpit && grab.cockpit.gunner() && raw.rt);
     controls.targetNext = press('target');
     controls.driftToggle = press('drift');
-    controls.pauseToggle = press('pause');
+    controls.pauseToggle = pauseHeld || bindings.sources(id, 'pause').some((b) => !(b in clicked) && (b === 'lg' || b === 'rg' ? raw[b] > 0.5 : raw[b]));   // on a stick click: only when held
     controls.menuEsc = clicked.rs;                                                          // menus: back, besides B
     controls.pauseClose = clicked.rs || (controls.pauseToggle && !raw.a && !raw.rt);   // pause menu: resume (A and the right trigger choose there, whatever they do in flight)
     // one button, two jobs: a short press swaps the turret's gun, holding it changes seat

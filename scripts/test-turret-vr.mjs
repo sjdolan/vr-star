@@ -70,7 +70,7 @@ for (const id of ids) {
   await stick('right', -1, 0); await stick('right', 0, 0);
 }
 // the pause menu
-await btn('right', 'thumbstick', 1); await btn('right', 'thumbstick', 0); await frames(6);
+await btn('right', 'thumbstick', 1); await p.waitForFunction(() => window.__vrstar.paused, null, { timeout: 15000 }); await btn('right', 'thumbstick', 0); await frames(6);   // (held)
 const m = await p.evaluate(() => { const c = window.__vrstar, V = c.ship.position.constructor; c.ship.updateMatrixWorld(true); const seen = []; c.ship.traverse((o) => { if (o.renderOrder === 5000 && o.visible && o.isMesh) seen.push(-c.camera.worldToLocal(o.getWorldPosition(new V())).normalize().z); }); return Math.max(...seen); });
 ok(m > 0.98, `the pause menu comes up in front of the seat (${m})`); await shot('pause');
 ok(!errs.length, 'no errors ' + errs.slice(0, 3).join(' | '));

@@ -151,7 +151,7 @@ export const CONFIG = {
     //   right stick = pitch + yaw  left stick = roll (left / right) + throttle (up / down)
     //   left trigger = boost       right trigger = fire
     //   grips = slide left / right (squeeze harder = stronger)   Y / X = slide up / down   A = next target   B = drift
-    //   left stick click = weapon swap (hold = next seat)   right stick click = pause   both stick clicks = recentre view
+    //   left stick click = weapon swap (hold = next seat)   HOLD the right stick click, not steering = pause   both stick clicks = recentre view
     thumbDeadZone: 0.15,        // for thumbsticks
     thumbCurve: 1.5,            // 1 = linear, higher = gentler near the centre
     invertThumbPitch: false,    // false: push the right stick forward = nose DOWN (like a plane). true: forward = nose up.
@@ -169,6 +169,7 @@ export const CONFIG = {
       gripDeadZone: 0.25,       // rolling with the grips: a hand closed round the stick squeezes a little by itself
     },
     holdSeconds: 0.5,           // hold the left stick click this long = next seat (a shorter click = weapon swap)
+    pauseHold: { seconds: 0.5, centred: 0.4 },   // pause on a stick click: hold it this long with that stick no further than this from its centre, so a stick pushed in by accident while steering never pauses
     turretAim: 'point',         // in a turret: 'point' (the turret follows where the right controller points) or 'stick' (right stick, like the Xbox pad)
   },
 

@@ -38,7 +38,7 @@ export function createControlsScreen({ ship, camera, element, ctx, audio }) {
       ? { id: 'swap', r: cell(k++, 150), label: `THRUSTERS: ${sw ? 'RIGHT' : 'LEFT'} STICK`, sub: 'The thumbstick that slides the ship', tint: PINK, do: () => bindings.toggle(id, 'swap') }
       : { id: 'swap', r: cell(k++, 150), label: `STEER: ${sw ? 'LEFT' : 'RIGHT'} STICK`, sub: 'The other one: throttle and roll', tint: PINK, do: () => bindings.toggle(id, 'swap') });
     out.push({ id: 'invert', r: cell(k++, 150), label: `PULL BACK: NOSE ${inv ? 'DOWN' : 'UP'}`, sub: inv ? 'Push forward: nose up' : 'Push forward: nose down', tint: PINK, do: () => bindings.toggle(id, 'invert') });
-    L.actions.forEach(([a, label], i) => out.push({ id: a, r: cell(i, 266), label, sub: bindings.short(id, a), tint: CYAN, do: () => pick(a) }));
+    L.actions.forEach(([a], i) => out.push({ id: a, r: cell(i, 266), label: bindings.title(id, a), sub: bindings.short(id, a), tint: CYAN, do: () => pick(a) }));
     out.push({ id: 'reset', r: { x: X, y: 790, w: 580, h: 84 }, label: 'BACK TO NORMAL', sub: 'Every button on this page as it came', tint: DIM, usable: !bindings.isStandard(id), do: () => { bindings.reset(id); note = 'As it came'; } });
     out.push({ id: 'done', r: { x: X + 600, y: 790, w: 580, h: 84 }, label: 'DONE', sub: 'Your controls are saved', tint: GREEN, do: close });
     return out;

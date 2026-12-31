@@ -96,7 +96,14 @@ const click = (pads, frames = 5) => { const seen = {}; const note = () => { for 
   controls.recenterSeat = false; for (const pd of pads) btn(pd, 3, true); for (let i = 0; i < frames; i++) { input.update(controls, 1 / 60); note(); }
   for (const pd of pads) btn(pd, 3, false); input.update(controls, 1 / 60); note(); input.update(controls, 1 / 60); note(); return Object.keys(seen).sort().join(','); };
 check('left stick click = weapon swap', click([lp]) === 'weaponSwap', click([lp]));
-check('right stick click = pause', click([rp]) === 'pauseToggle');
+check('a quick right stick click does nothing', click([rp]) === '', click([rp]));
+check('hold the right stick click = pause', click([rp], 45) === 'pauseToggle');
+rp.axes[2] = 1; check('...but not while steering', click([rp], 90) === ''); rp.axes[2] = 0;
+check('both stick clicks held = no pause', !click([lp, rp], 45).includes('pauseToggle'));
+{ btn(rp, 3, true); for (let i = 0; i < 45; i++) input.update(controls, 1 / 60); btn(rp, 3, false); input.update(controls, 1 / 60); check('letting go after the hold does not close the menu again', !controls.pauseClose && !controls.menuEsc);
+  btn(rp, 3, true); input.update(controls, 1 / 60); btn(rp, 3, false); input.update(controls, 1 / 60); check('a quick click resumes', controls.pauseClose); input.update(controls, 1 / 60); }
+bindings.set('quest', 'pause', 'b'); btn(rp, 5, true); input.update(controls, 1 / 60); check('pause on B: a press is enough', controls.pauseToggle && bindings.title('quest', 'pause') === 'PAUSE'); btn(rp, 5, false); bindings.reset('quest'); input.update(controls, 1 / 60);
+check('named on the CONTROLS screen', bindings.title('quest', 'pause') === 'PAUSE (HOLD)' && bindings.title('pad', 'pause') === 'PAUSE');
 check('both stick clicks = recentre only', click([lp, rp]) === 'recenterSeat', click([lp, rp]));
 check('hold left stick click = next seat only', click([lp], 45) === 'seatCycle');
 input.pulse('right', 0.5, 20); // must not crash even with no haptics
