@@ -20,6 +20,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { turretAllows, dirOf, azOf, elOf } from '../weapons/turrets.js';
 import { createArcEdge, nearestAllowed } from '../weapons/turretArc.js';
 import { createTurretPod } from './turretPod.js';
+import { createSideGuns } from './turretBubble.js';
 import { bindings } from '../input/bindings.js';
 
 const DEG = Math.PI / 180;
@@ -88,25 +89,20 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
     ctx.entities.emit('seatTurned', {});
   }
 
-  // In VR the barrels hang just below your line of sight and stay level with your seat. (On their mount they would whirl round whenever you aim
-  // near straight out, the middle of your view, and stand in front of the crosshair.)
-  function levelBarrels(t, on) {
-    if (!on) { if (t.across) { t.across = null; t.pitchGroup.rotation.set(t.el, 0, 0); t.pitchGroup.position.copy(t.pivotRest); } return; }
-    t.yawGroup.rotation.y = 0;
-    back.copy(t.F).negate(); turnQ.setFromRotationMatrix(m4.makeBasis(w.crossVectors(t.U, back), t.U, back)).invert();   // (ship space -> the mount's)
-    t.pitchGroup.quaternion.copy(turnQ).multiply(seats.reticleQuat);
-    if (!t.across) { t.across = new THREE.Vector3(); t.pivotAt = new THREE.Vector3(); t.pivotRest = t.pitchGroup.position.clone(); }
-    t.across.set(1, 0, 0).applyQuaternion(seats.reticleQuat);
-    const s = t.scale || 1;
-    t.pivotAt.set(0, -T.barrelDrop * s, 0.1 * s).applyQuaternion(seats.reticleQuat).add(CONFIG.seat);
-    t.pitchGroup.position.copy(t.pivotAt).sub(t.base).applyQuaternion(turnQ);
+  // While you sit in a turret its own barrels are hidden and a gun stands at each side of your cockpit instead (turretBubble.js). The pair swings
+  // round you with your aim, so they are always left and right of where you shoot and never in front of the crosshair.
+  function sideGuns(t, on) {
+    if (on && !t.guns) ship.add(t.guns = createSideGuns(t.pitchGroup.children.find((o) => o.isMesh).material, glowMat));
+    if (t.guns) t.guns.visible = on;
+    t.pitchGroup.visible = !on; t.seated = on;
+    if (on) { t.guns.position.copy(CONFIG.seat); t.guns.quaternion.copy(seats.reticleQuat); }
   }
 
   function enter(name) {
     const prev = seats.current;
     seats.current = name;
     const turrets = ctx.turrets;
-    for (const t of turrets.turrets) { turrets.setCrew(t.id, 'ai'); levelBarrels(t, false); }
+    for (const t of turrets.turrets) { turrets.setCrew(t.id, 'ai'); sideGuns(t, false); }
     edge.hide(); mark.visible = false; seats.atEdge = false; seats.hint = null;
     for (const pd of Object.values(pods)) pd.visible = false;
     if (name === 'pilot') {
@@ -247,7 +243,7 @@ export function createSeats(ctx, { scene, ship, camera, rig, seatCal, interior, 
       if (hudUp.lengthSq() < 1e-6) hudUp.set(0, 0, 1).applyQuaternion(pod.quaternion);
       seats.reticleQuat.setFromRotationMatrix(m4.lookAt(zero, t.aim, hudUp.normalize()));
     } else aimQuat(t, seats.reticleQuat);
-    levelBarrels(t, inVR);
+    sideGuns(t, true);
     if (!inVR) pod.quaternion.copy(seats.reticleQuat);
     pod.userData.screen(ctx);
     ctx.view.position.copy(seats.eye); ctx.view.quaternion.copy(seats.reticleQuat);

@@ -89,9 +89,10 @@ export function createTurretSystem({ parts, host, ctx, fire, shotScale, fireHeav
   // World position of the pivot, and of one muzzle (index 0 / 1), for the current aim.
   function pivotWorld(t, out) { return pivotLocal(t, out).applyQuaternion(host.quaternion).add(host.position); }
   function muzzleWorld(t, i, out) {
-    if (t.across) out.copy(t.pivotAt); else pivotLocal(t, out);
     const side = i === 0 ? -1 : 1;
-    if (t.across) w.copy(t.across); else w.copy(t.aim).cross(t.U).normalize();   // sideways across the barrels (across, pivotAt: seats.js, VR)
+    if (t.seated) return out.set(side * T.sideGuns.x, -T.sideGuns.drop, -T.sideGuns.muzzle).applyQuaternion(t.guns.quaternion).add(t.guns.position).applyQuaternion(host.quaternion).add(host.position);   // (you sit in it: seats.js)
+    pivotLocal(t, out);
+    w.copy(t.aim).cross(t.U).normalize();   // sideways across the barrels
     out.addScaledVector(t.aim, T.muzzleLength * t.scale).addScaledVector(w, side * 0.85 * t.scale);
     return out.applyQuaternion(host.quaternion).add(host.position);
   }

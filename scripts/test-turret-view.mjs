@@ -26,12 +26,13 @@ const ids = await p.evaluate(() => window.__vrstar.turrets.turrets.map((t) => t.
 for (const id of ids) {
   await p.waitForFunction((id) => window.__vrstar.seats.go(id), id); await p.waitForFunction((id) => window.__vrstar.seats.current === id, id);
   await p.evaluate(() => { window.__show = true; }); await frames(4); await p.evaluate(() => { window.__show = false; });   // (three.js only reads the headset's place when it draws)
+  await turn('hand', 0, 0); await p.waitForTimeout(1000); await frames(10);   // aim straight ahead
   const r = await p.evaluate(async () => {
     const c = window.__vrstar, t = c.seats.gunner, V = c.ship.position.constructor, { turretAllows } = await import('/src/weapons/turrets.js'), { Raycaster } = await import('/node_modules/.vite/deps/three.js');
     c.ship.updateMatrixWorld(true);
     const seat = c.CONFIG.seat, eye = new V(seat.x, seat.y, seat.z), back = seat.q.clone().invert(), from = c.ship.localToWorld(eye), ray = new Raycaster(); ray.near = 0.02; ray.far = 60;
     const solid = (o, l = []) => { if (o.visible) { if (o.isMesh && !o.material.transparent && !o.userData.noInk && !/ink|outline/i.test(o.name)) l.push(o); o.children.forEach((k) => solid(k, l)); } return l; };
-    const pod = solid(c.seats.pod), guns = solid(t.pitchGroup), rest = solid(c.ship).filter((o) => !pod.includes(o) && !guns.includes(o));
+    const pod = solid(c.seats.pod), guns = solid(t.guns), rest = solid(c.ship).filter((o) => !pod.includes(o) && !guns.includes(o));
     const n = { all: 0, pod: 0, guns: 0, ship: 0, ahead: 0, aheadClear: 0 }, N = 2000;
     for (let i = 0; i < N; i++) {
       const y = 1 - 2 * (i + 0.5) / N, a = i * 2.399963, h = Math.sqrt(1 - y * y), d = new V(Math.cos(a) * h, y, Math.sin(a) * h); if (!turretAllows(t, d)) continue;
@@ -43,7 +44,7 @@ for (const id of ids) {
     return { clear: pc(n.all - n.pod - n.guns - n.ship), ahead: pc(n.aheadClear, n.ahead), pod: pc(n.pod), guns: pc(n.guns), ship: pc(n.ship) };
   });
   ok(r.pod + r.guns <= 12 && r.ahead >= 97, `${id}: ${r.clear}% of the arc is clear, ${r.ahead}% near straight ahead (hidden by the cockpit ${r.pod}%, the barrels ${r.guns}%, the ship ${r.ship}%)`);
-  await shot(id + '-ahead'); if (out) { await turn('head', 0, -45); await shot(id + '-down'); await turn('head', -80, 0); await shot(id + '-right'); await turn('head', 0, 0); }
+  if (out) { await shot(id + '-ahead'); await turn('head', 0, -45); await shot(id + '-down'); await turn('head', -80, 0); await shot(id + '-right'); await turn('head', 0, 0); await turn('hand', -50, 10); await p.waitForTimeout(900); await shot(id + '-aside'); await turn('hand', 0, 0); await turn('head', 0, 0); }
 }
 ok(!errs.length, 'no errors ' + errs.slice(0, 3).join(' | '));
 await b.close(); console.log(fails ? `${fails} FAILED` : 'all good'); process.exit(fails ? 1 : 0);

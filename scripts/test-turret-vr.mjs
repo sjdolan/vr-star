@@ -49,8 +49,12 @@ for (const id of ids) {
   });
   ok(s.head < 0.05 && s.lean > 89 && s.allowed, `${id}: you look ${s.lean.toFixed(0)} degrees out from the hull, at a place the gun can reach (it covers ${s.reach.toFixed(0)}% of the sky)`);
   ok(!s.stuck && !s.slow && !s.bad, `${id}: 400 random swings all end as near as the arc allows (worst ${s.worst.toFixed(1)} degrees off; ${s.stuck} stuck, ${s.slow} never settle, ${s.bad} in a blind spot; ${s.ms.toFixed(2)} ms a frame at the edge)`);
-  const lvl = await p.evaluate(() => { const c = window.__vrstar, t = c.seats.gunner, V = c.ship.position.constructor, Q = c.ship.quaternion.constructor; c.ship.updateMatrixWorld(true); const q = t.pitchGroup.getWorldQuaternion(new Q()).premultiply(c.ship.quaternion.clone().invert()); return [new V(0, 0, -1).applyQuaternion(q).angleTo(t.aim), new V(1, 0, 0).applyQuaternion(q).angleTo(t.across)]; });
-  ok(Math.max(...lvl) < 0.01, `${id}: the barrels you see point where the gun aims`);
+  const lvl = await p.evaluate(() => {   // a gun at each side of you, pointing where you aim, and the shots leave from their muzzles
+    const c = window.__vrstar, t = c.seats.gunner, V = c.ship.position.constructor; c.ship.updateMatrixWorld(true);
+    const S = c.CONFIG.turrets.sideGuns, at = [0, 1].map((i) => t.guns.worldToLocal(c.seats.muzzle(i, new V()))), aim = new V(0, 0, -1).applyQuaternion(t.guns.quaternion);
+    return { aim: aim.angleTo(t.aim), off: Math.max(...at.map((m, i) => m.distanceTo(new V((i ? 1 : -1) * S.x, -S.drop, -S.muzzle)))), shown: t.guns.visible && !t.pitchGroup.visible };
+  });
+  ok(lvl.aim < 0.01 && lvl.off < 0.01 && lvl.shown, `${id}: a gun at each side of you points where you aim (${JSON.stringify(lvl)})`);
   // the real controller
   const aimed = () => p.evaluate(() => { const c = window.__vrstar, V = c.ship.position.constructor, Q = c.ship.quaternion.constructor; const d = new V(0, 0, -1).applyQuaternion(window.__iwer.controllers.right.quaternion).applyQuaternion(c.rig.quaternion);
     const viewUp = new V(0, 1, 0).applyQuaternion(c.view.quaternion).applyQuaternion(new Q().copy(c.CONFIG.seat.q).invert()); return { off: d.angleTo(c.seats.gunner.aim) * 180 / Math.PI, edge: c.seats.atEdge, up: viewUp.y }; });

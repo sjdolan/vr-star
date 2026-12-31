@@ -500,7 +500,7 @@ renderer.setAnimationLoop(() => {
   const thrWas = controls.throttle;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
-  if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held; }   // (a hand on the stick is not drawn beside it)
+  if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held && !(seats.gunner && ctx.game && ctx.game.state === 'playing' && !ctx.paused); }   // (a hand on the stick is not drawn beside it; in a turret the two would look like short guns in front of you)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   const busy = loading.update(dt); hyper.update(dt);
   if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
