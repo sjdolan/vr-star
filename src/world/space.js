@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { cullEach } from '../render/cullInstances.js';
 import { createSphereField } from './sphereField.js';
 import { nearStation } from './keepout.js';
 import { addSkyObjects } from './sky.js';
@@ -80,7 +81,7 @@ export function createSpace(scene) {
   const rockMat = ice ? new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 70, specular: 0x8fb4d0, emissive: 0x15304a })
     : new THREE.MeshLambertMaterial({ vertexColors: true });
   const rocks = new THREE.InstancedMesh(rockGeometry(ice), rockMat, W.asteroidCount);
-  rocks.frustumCulled = false;
+  cullEach(rocks);
   const field = W.asteroidFieldSize;
   const rock = [];
   const col = new THREE.Color();

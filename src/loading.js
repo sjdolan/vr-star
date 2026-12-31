@@ -68,7 +68,8 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
       for (const o of batch) { cull.push(o.frustumCulled); o.frustumCulled = false; }
       const keep = new Set(batch);
       const was = renderer.getRenderTarget(), xr = renderer.xr.enabled; if (batchWindow) { renderer.xr.enabled = false; renderer.setRenderTarget(batchWindow); }
-      try { drawOnly(list, keep); } finally { if (batchWindow) { renderer.setRenderTarget(was); renderer.xr.enabled = xr; } for (const o of seen) o.visible = false; batch.forEach((o, i) => { o.frustumCulled = cull[i]; }); batch = null; }
+      ctx.cull.on = false;
+      try { drawOnly(list, keep); } finally { ctx.cull.on = true; if (batchWindow) { renderer.setRenderTarget(was); renderer.xr.enabled = xr; } for (const o of seen) o.visible = false; batch.forEach((o, i) => { o.frustumCulled = cull[i]; }); batch = null; }
     }
     drawOnly(list, shown());
   }

@@ -29,7 +29,7 @@ export function createStatusArcs(view) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const colors = new THREE.Float32BufferAttribute(new Float32Array(N * 2 * 4 * 4), 4);   // (rgb + how solid)
   geo.setAttribute('color', colors); geo.setIndex(idx);
-  const arcs = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...base }));
+  const arcs = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, ...base }));
   arcs.renderOrder = 1001; root.add(arcs);
   const shieldCol = new THREE.Color(COL.shield), hullCol = new THREE.Color(COL.main), warnCol = new THREE.Color(COL.warn);
   function paint(side, lit, col, dim) {

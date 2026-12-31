@@ -38,7 +38,7 @@ export function createDeparture(ctx, { scene, ship }) {
     g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a + 0.25) * (r + 50), Math.sin(a + 0.25) * (r + 50)); g.stroke();
   }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false })); pool.userData.noInk = true;
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false, fog: false })); pool.userData.noInk = true;
   gate.add(frame, glow, pool);
 
   let last = false, shut = false, tryT = 0;   // last = the Oratorio's gate (oratorio.js); shut = it has not opened yet

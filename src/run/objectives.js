@@ -682,7 +682,7 @@ export function createObjectives(ctx, { scene, ship }) {
     const gr = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, transparent: true });
     const torus = new THREE.Mesh(new THREE.TorusGeometry(radius, thick, 10, 56), mat);
-    const discMat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const discMat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), discMat);
     gr.add(torus, disc);
     const base = new THREE.Color(color), white = new THREE.Color(0xffffff), c = new THREE.Color();
@@ -713,7 +713,7 @@ export function createObjectives(ctx, { scene, ship }) {
     };
     tmat.customProgramCacheKey = () => 'ring-set';
     const tori = new THREE.InstancedMesh(geo, tmat, N);
-    const dmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const dmat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40), dmat, N);
     tori.frustumCulled = discs.frustumCulled = false;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), white = new THREE.Color(0xffffff), c = new THREE.Color(), up = new THREE.Vector3();

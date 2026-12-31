@@ -40,7 +40,7 @@ export function createThrottleArc(view) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const colors = new THREE.Float32BufferAttribute(new Float32Array((N + 1) * 4 * 4), 4);   // (rgb + how solid)
   geo.setAttribute('color', colors); geo.setIndex(idx);
-  const arc = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...base }));
+  const arc = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, ...base }));
   arc.renderOrder = 1001; root.add(arc);
   const ahead = new THREE.Color(A.color), reverse = new THREE.Color(A.reverseColor);
   const paint = (i, col, alpha) => { for (let k = 0; k < 4; k++) colors.setXYZW(i * 4 + k, col.r, col.g, col.b, alpha); };

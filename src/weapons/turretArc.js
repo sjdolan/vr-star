@@ -72,7 +72,7 @@ export function nearestAllowed(t, d, out) {
 
 export function createArcEdge(parent) {
   const E = CONFIG.turrets.edge, R = E.distance, line = new THREE.Color(E.color), haze = new THREE.Color(E.haze);
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: E.rest, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: E.rest, side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   let mesh = null, shown = null;
   const n = new THREE.Vector3(), p = new THREE.Vector3();
   function build(t) {

@@ -82,7 +82,7 @@ export function createCockpit(ship) {
   for (const k of ['talon', 'kestrel', 'bassdrop']) {
     shells['collective-' + k] = buildCollectiveShell(k, frameMat, glowMat, (group, bulk) => buildTub(group, k, hullMat, bulk));
   }
-  for (const k in shells) root.add(shells[k]);
+  for (const k in shells) { root.add(shells[k]); for (const m of shells[k].children) m.userData.inkJoin = true; }   // (nothing in a shell moves: one ink outline for all of it)
   let variant = 'talon';
   const setVariant = (key, own = true) => {   // own: one of the Collective's ships, not another faction's
     variant = shells[key] ? key : 'talon'; const show = own ? 'collective-' + variant : variant;

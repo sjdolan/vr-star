@@ -104,7 +104,7 @@ export function createTrench(ctx, H) {
     const core = { name: 'REACTOR', team: 'station', position: g.position, radius: s.coreRadius, velocity: new THREE.Vector3(), dead: false, health: hp, maxHealth: hp, mesh: g, hot, hurt: 0, setSelected() {},
       hit(dmg) { if (core.dead || !cur || cur.stage === 'out') return; core.health -= dmg; core.hurt = 1; if (core.health <= 0) blow(); } };
     cur.core = core; cur.coreOpen = false;
-    cur.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(s.shieldRadius, 3), new THREE.MeshBasicMaterial({ color: 0x4ac8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    cur.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(s.shieldRadius, 3), new THREE.MeshBasicMaterial({ color: 0x4ac8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false }));
     cur.dome.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(s.shieldRadius, 1)), new THREE.LineBasicMaterial({ color: 0x9ae4ff, toneMapped: false, fog: false }))); cur.dome.position.copy(pos); H.group().add(cur.dome);
   }
   // The relays: a pair of lamps for every `relayEvery` metres of trench. Lit = still feeding the shield.

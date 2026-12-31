@@ -34,7 +34,7 @@ export function createParts(ctx, { scene, onDown }) {
 
   // ---------------- looks ----------------
   const tex = metalTexture('ship'), lit = (color) => new THREE.MeshLambertMaterial({ map: tex, color, emissive: 0x303038 }), cyl = (a, b, h, y) => new THREE.CylinderGeometry(a, b, h, 8).translate(0, y, 0);
-  const glow = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide, ...o });
+  const glow = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true, ...o });
   const barrel = (x) => new THREE.CylinderGeometry(1.1, 1.5, 17, 5, 1, true).rotateX(Math.PI / 2).translate(x, 0, 11), snout = (x) => new THREE.CylinderGeometry(1.9, 1.9, 3.5, 6).rotateX(Math.PI / 2).translate(x, 0, 18);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const inst = (geo, mat, n, bare = false) => { const x = new THREE.InstancedMesh(geo, mat, n); x.setColorAt(0, col.set(0xffffff)); x.count = 0; x.frustumCulled = false; if (bare) x.userData.noInk = true; group.add(x); return x; };

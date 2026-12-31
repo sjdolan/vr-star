@@ -7,6 +7,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import * as WGPU from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { createLiveScale } from './render/liveScale.js';
+import { createInstanceCuller } from './render/cullInstances.js';
 import { MULTIVIEW, noInk, standIns, directOutput } from './render/multiview.js';
 import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
@@ -109,6 +110,7 @@ document.body.appendChild(VRButton.createButton(renderer));
 //   ship: moves and turns through space (the flight model drives this)
 //   rig:  the player's play-space inside the ship (nudged so your head sits in the seat)
 const scene = new THREE.Scene();
+const cull = createInstanceCuller(scene, renderer);
 scene.background = new THREE.Color(0x000000);
 const camera = new THREE.PerspectiveCamera(CONFIG.render.desktopFov, window.innerWidth / window.innerHeight, CONFIG.render.near, CONFIG.render.far);
 const ship = new THREE.Group();
@@ -189,7 +191,7 @@ ctx.comicHits = createComicHits(scene, renderer, ctx);   // ZAP! POW! BOOM! besi
 entities.add(ctx.comicHits);
 entities.add(ctx.sparks);
 entities.add(ctx.beams);
-ctx.reticle = reticle;
+ctx.reticle = reticle; ctx.cull = cull;
 entities.add(reticle);
 entities.add(explosions);
 // Rhythm mode (optional, from the launch screen): music, beat clock, on-beat firing. Added before the lasers so its verdict is ready when they fire.

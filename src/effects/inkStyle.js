@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OWN_DEPTH } from '../world/carrierDepth.js';
 import { inkTwin } from '../ship/textures.js';
 import { drain } from '../steps.js';
@@ -201,6 +202,8 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       }`);
   };
   outlineMat.onBeforeCompile = drawOutline(NORMAL_DEPTH); outlineMat.customProgramCacheKey = () => 'ink-outline';
+  // Things drawn many at a time (InstancedMesh) need another shader: with a material of their own three.js does not have to look the right one up at every change.
+  const outlineMany = outlineMat.clone(); outlineMany.onBeforeCompile = outlineMat.onBeforeCompile; outlineMany.customProgramCacheKey = outlineMat.customProgramCacheKey;
   // (a carrier has a depth of its own (world/carrierDepth.js), so its outline is a material of its own)
   function matFor(mesh) {
     const near = mesh.material.userData.ownDepth; if (!near) return outlineMat;
@@ -255,7 +258,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     const og = yield* outlineGeometry(geo);
     let line;
     if (mesh.isInstancedMesh) {
-      line = new THREE.InstancedMesh(og, outlineMat, mesh.instanceMatrix.count);
+      line = new THREE.InstancedMesh(og, outlineMany, mesh.instanceMatrix.count);
       line.instanceMatrix = mesh.instanceMatrix;
       line.onBeforeRender = () => { line.count = mesh.count; };
       line.frustumCulled = !!mesh.userData.inkCull;   // (inkCull: its parts never move, so it can be skipped when it is out of view)
@@ -270,6 +273,22 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     outlines.push({ mesh, line, r: geo.boundingSphere.radius, inst: mesh.isInstancedMesh });
   }
 
+  // Parts that never move against each other (userData.inkJoin on each: the cockpit you sit in) get one outline together: one drawing instead of one each.
+  function* joinOutlines(holder, meshes) {
+    const parts = [];
+    for (const m of meshes) {
+      const g = yield* outlineGeometry(m.geometry), ix = g.index, n = Math.min(ix.count, m.geometry.drawRange.count), k = new THREE.BufferGeometry(); m.updateMatrix();
+      k.setAttribute('position', plain(g.attributes.position)); k.setAttribute('inkNormal', g.attributes.inkNormal.clone()); k.setIndex(new THREE.BufferAttribute(new Uint32Array(ix.array.subarray(0, n)), 1));
+      k.applyMatrix4(m.matrix); k.attributes.inkNormal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(m.matrix)); parts.push(k);
+    }
+    yield;
+    const all = mergeGeometries(parts); all.computeBoundingSphere();
+    const line = new THREE.Mesh(all, outlineMat);
+    line.name = 'inkOutline'; line.userData.inkOutline = true; line.raycast = () => {}; line.visible = on;
+    holder.add(line); outlines.push({ mesh: holder, line, r: all.boundingSphere.radius, inst: false });
+  }
+  const plain = (a) => { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } return new THREE.BufferAttribute(f, 3); };
+
   // ---- scan the scene for anything new ---------------------------------------------------
   function wantsInk(o) {
     if (!o.isMesh || o.userData.inkOutline || o.userData.inkDone || o.userData.noInk) return false;
@@ -278,7 +297,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
   }
   const scan = (root = scene) => drain(scanSteps(root));
   function* scanSteps(root) {
-    const found = [];
+    const found = [], joined = new Map();
     root.traverse((o) => { if (wantsInk(o)) found.push(o); });
     for (const o of found) {
       if (o.userData.inkDone) continue;   // (done meanwhile)
@@ -292,8 +311,11 @@ export function createInkStyle(scene, renderer, cockpit = null) {
         if (mine) o.material.userData.inkDotsOn = uCockpit;
       }
       const m = o.material;
-      if (C.outlines && !m.transparent && m.opacity >= 1 && !o.userData.inkNoOutline) yield* addOutline(o);   // inkNoOutline: shells you sit inside
+      if (!C.outlines || m.transparent || m.opacity < 1 || o.userData.inkNoOutline) continue;   // inkNoOutline: shells you sit inside
+      if (o.parent && o.userData.inkJoin && !m.userData.ownDepth) { if (!joined.has(o.parent)) joined.set(o.parent, []); joined.get(o.parent).push(o); }
+      else yield* addOutline(o);
     }
+    for (const [holder, meshes] of joined) if (holder.parent) yield* joinOutlines(holder, meshes);
   }
 
   function apply() {

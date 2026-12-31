@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { cullEach } from '../render/cullInstances.js';
 import { createSphereField } from './sphereField.js';
 import { nearStation } from './keepout.js';
 import { rand } from './random.js';
@@ -38,7 +39,7 @@ export function createDebris(scene) {
   const meshes = [];
   for (const k of kinds) {
     const mesh = new THREE.InstancedMesh(k.geo, mat, k.n);
-    mesh.frustumCulled = false;
+    cullEach(mesh);
     for (let i = 0; i < k.n; i++) {
       const scale = rnd(k.size[0], k.size[1]) * (D.sizeScale / 1.7);
       const axis = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
