@@ -10,7 +10,7 @@
 //   wrecks, the station and the planet's atmosphere. The winner is the one furthest from the nearest
 //   living enemy (ships aiming straight at a spot count against it), so nobody comes back mid-fight.
 //
-//   ctx.spawns = { plan(), startFor(ship, pos, quat), respawnFor(ship, pos, quat) }
+//   ctx.spawns = { plan(), startFor(ship, pos, quat), respawnFor(ship, pos, quat), toStar(pos, out) }
 //   All numbers live in CONFIG.spawns.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -54,6 +54,18 @@ export function createSpawns(ctx) {
     ax2.crossVectors(up, ax1).normalize();
   }
 
+  // The level direction from p to the star (or black hole) in the middle of the map's disk; false = this map has none
+  function toStar(p, out) {
+    if (!ctx.planet || !ctx.planet.disk) return false;
+    out.copy(ctx.planet.center).sub(p).setY(0).normalize(); return true;
+  }
+
+  // Is there a rock or a wreck in your way as you look at it from p?
+  function starHidden(p) {
+    if (!CONFIG.world.faceStar || !ctx.planet || !ctx.planet.disk || !ctx.solids) return false;
+    return ctx.solids.segmentHit(p, v.copy(ctx.planet.center).sub(p).setLength(S.starView).add(p)) >= 0;
+  }
+
   // --- Start of a match: one group per team, groups spread round the arena centre ---
   function plan() {
     slots = new Map();
@@ -70,6 +82,8 @@ export function createSpawns(ctx) {
     tangentAxes(centre);
     d.copy(home).sub(centre); d.addScaledVector(up, -d.dot(up));
     let a0 = d.lengthSq() > 1 ? Math.atan2(d.dot(ax2), d.dot(ax1)) : rand(0, Math.PI * 2);
+    // (a pulsar or the black hole: you start on the far side of the arena from it, so you look straight at it, and the other side is between you and it)
+    if (CONFIG.world.faceStar && toStar(centre, d)) a0 = Math.atan2(-d.dot(ax2), -d.dot(ax1));
     teams.forEach((team, k) => {
       const members = ships.filter((s) => s.team === team);
       if (members.includes(ctx.player)) { members.splice(members.indexOf(ctx.player), 1); members.unshift(ctx.player); }
@@ -95,7 +109,7 @@ export function createSpawns(ctx) {
         const apart = wing && ctx.formation.has(s) ? 15 : 70;
         // nudge it until it is clear of rocks and wrecks (small moves only, so the group stays together)
         const base = pos.clone();
-        for (let t = 0; t < 30 && !(clear(pos, big ? 120 : 50) && ![...slots.values()].some((o) => o.pos.distanceToSquared(pos) < apart * apart)); t++) {
+        for (let t = 0; t < 30 && !(clear(pos, big ? 120 : 50) && !(s === ctx.player && starHidden(pos)) && ![...slots.values()].some((o) => o.pos.distanceToSquared(pos) < apart * apart)); t++) {
           const r = 30 + t * 12;
           pos.copy(base).addScaledVector(side, rand(-r, r)).addScaledVector(upA, rand(-r, r)).addScaledVector(inward, rand(-r, r) * 0.5);
         }
@@ -159,7 +173,7 @@ export function createSpawns(ctx) {
     return true;
   }
 
-  const api = { plan, startFor, respawnFor };
+  const api = { plan, startFor, respawnFor, toStar };
   ctx.spawns = api;
   return api;
 }

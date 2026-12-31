@@ -1108,6 +1108,7 @@ export const CONFIG = {
     ffaHeight: 140,         // with more than 4 groups, alternate ones sit this far above / below
     formationGap: 90,       // side-by-side spacing inside a team's group (corvettes get 1.6x)
     formationStagger: 25,   // outer ships sit this much further back per place
+    starView: 1800,         // at a pulsar or the black hole: you start where nothing nearer than this hides it (CONFIG.world.faceStar)
     altMargin: 120,         // spawns stay this far above where the AI starts steering away from the planet
     respawnTries: 80,       // candidate spots tried for each respawn
     respawnMin: 900, respawnMax: 2200, // candidates are this far from the middle of the fight / the arena centre
@@ -1464,6 +1465,7 @@ export const CONFIG = {
       lastWords: 1.2, calm: 6,       // the Precentor's last words, and the quiet before it comes
       jumpTime: 1.4, jumpFrom: 14000,
       arriveAt: 2400, leastAt: 1300, perKm: 25,   // how far away it should be, and at least is; a km more or less counts as much as this many degrees off your nose
+      starSide: 0.2,                 // ...and a degree away from the black hole's side as much as this many: of the places ahead of you, rather one in front of it
       warnAt: 1.6, gateAfter: 6, gateClear: 500, saySeconds: 5,   // after it has arrived: the warning, and the gate (that far from the hull while there is something to scan)
       launch: { first: 0.6, every: 9, atOnce: 3, most: 5, off: 150, rest: 6 },   // fighters out of its bays: up to `atOnce` every so often, never more than `most` enemies in the air (the Quest's frame rate). rest = a fighter you shot down needs this long
       scan: { range: 800, seconds: 15, showSeconds: 8 },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
@@ -1475,6 +1477,7 @@ export const CONFIG = {
       on: true,
       wait: 3,                       // after your own arrival, before they come
       arriveAt: 1500, offDeg: 14,    // how far in front of you the boss appears (Stephen: 1.5 to 2 km, a little travel before the lasers start; at 2 km the ship itself was too small to see), and how far off the straight line at most to find a place you can see
+      starDeg: 20, besideDeg: 5,     // at a pulsar or the black hole: moved up to this far from straight ahead towards it, so that they arrive between you and it (but that far beside it, out of its glare)
       crossDeg: 50,                  // they come in across your view, this far off flying straight at you (so you see the streak, and the ship from the side)
       jumpTime: 0.8, jumpFrom: 2600, // the streak: how long it takes, and from how far behind their place
       escortDelay: 0.9, escortGap: 0.18, jumpHold: 2.2,   // the escort follows the boss one by one; the hail starts this long after the boss's jump
@@ -1732,6 +1735,7 @@ export const CONFIG = {
     visitor: null,           // room kept free of rocks for a carrier that jumps in later (run/oratorio.js): { at, yawDeg, size, keepOut }, as for `carriers`. Only the Core has it
     carriers: null,          // two 2 km carriers (src/world/carriers.js); only the carrier battle map has them
     sky: [],                 // things hanging in the sky: moons, suns, a nebula (src/world/sky.js; see src/maps.js)
+    faceStar: false,        // a map with a neutron star or black hole: you start looking straight at it, the other side between you and it (spawns.js)
     arenaCentre: [-450, 330, -850], // with no station: where the opposing teams gather round at the start
   },
 
