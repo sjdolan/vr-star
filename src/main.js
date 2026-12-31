@@ -260,6 +260,7 @@ entities.on('targetSelected', () => {
 entities.on('hit', (e) => {
   const T = CONFIG.rhythm.tricks;   // CROWD SURFING: a PERFECT hit refills some boost
   if (T.surf && e.perfect && !e.chord) flight.state.boostCharge = Math.min(1, flight.state.boostCharge + T.surfBoost[T.surf - 1]);
+  if (ctx.rhythm && !(e.target && e.target.ore)) ctx.rhythm.noteHit(e.shot, !!(ctx.run && ctx.run.inMission));   // the combo
   reticle.hitFlash();
   audio.hit();
   xrInput.pulse('right', 0.5, 40);

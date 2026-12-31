@@ -1519,6 +1519,7 @@ export const CONFIG = {
     bossAlone: { after: 30, chance: 0.4, ships: 2 },
     // Mission types. A pilot entry is [ship, personality].
     // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)
+    //   fullSong: nothing to build a combo on here, so the song plays in full (CONFIG.rhythm.combo)
     missions: {
       patrol:   { danger: 1, solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 85, allies: [], foes: [['talon', 'ace']] },
       skirmish: { danger: 2, label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 150, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
@@ -1570,7 +1571,7 @@ export const CONFIG = {
                   //   Test pilots: no boosts 107 m/s; afterburner + most beat boosts 137 to 141; all but perfect 156 to 160
                   // Pay: gold / silver / bronze are for 25 rings, and grow with the length of the course; perRing on top
                   script: { type: 'rings', count: 25, countBySector: [25, 30, 35, 40], dipAlts: [90, -35, 90], radiusStart: 36, radiusEnd: 7, nearBias: 2.2, legMin: 200, legMax: 380, minGap: 150, goldSpeed: [142, 144, 146, 148], limitMul: 1.6, silverMul: 1.18, failLate: true, perRing: 2, gold: 290, silver: 130, bronze: 20, boostWindow: 1.8, boost: 130, boostPerfect: 190 } },
-      mining:   { danger: 1, solo: true, label: 'ORE MINING', blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 55, allies: [], foes: [],
+      mining:   { danger: 1, solo: true, label: 'ORE MINING', fullSong: true, blurb: 'shoot as many ore rocks as you can before time runs out: credits per rock', info: 'no enemies. 75 seconds', bonus: 55, allies: [], foes: [],
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.52, perfectMult: 1.5, clearBonus: 70 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
@@ -1658,7 +1659,7 @@ export const CONFIG = {
       // the beat contest (run/soundcheck.js). rounds: how many of the three sounds are in it (fire, boost, target), notes in the pattern, its length in bars, blind = no lamps.
       // points per note; stray = what a press on a rest, off the beat or twice costs; pass = the score that wins, great = what a flawless one needs besides no mistakes
       // The song is off: a metronome keeps the beat. countBeats = the 4, 3, 2, 1 before you listen and before your turn. introBars before a new sound; flash = seconds a lamp stays lit; ahead = seconds the DJ's sounds are booked early; tail = beats after the last note
-      evSound:  { danger: 1, solo: true, label: 'SOUNDCHECK', blurb: 'play the beat back with your fire, boost and target buttons', info: 'no enemies, just your timing', bonus: 0, allies: [], foes: [],
+      evSound:  { danger: 1, solo: true, label: 'SOUNDCHECK', fullSong: true, blurb: 'play the beat back with your fire, boost and target buttons', info: 'no enemies, just your timing', bonus: 0, allies: [], foes: [],
                   script: { type: 'sound', points: { perfect: 1, good: 0.85, fair: 0.6 }, stray: 0.5, pass: 0.6, great: 0.8, introBars: 1, countBeats: 4, flash: 0.35, ahead: 0.25, tail: 2,
                     rounds: [{ sounds: 1, notes: 2 }, { sounds: 1, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 2, notes: 3 }, { sounds: 3, notes: 3 }, { sounds: 3, notes: 4 }, { sounds: 3, notes: 5, bars: 2, blind: true }, { sounds: 3, notes: 6, bars: 2, blind: true }] } },
       boss:     { danger: 5, label: 'SECTOR BOSS',   blurb: 'Corvette SEQUENCER + escort',     bonus: 560, allies: [['talon', 'ace'], ['talon', 'ace']], foes: [['corvette', 'ace', 1], ['talon', 'hunter'], ['talon', 'hunter']], boss: true },
@@ -1849,6 +1850,13 @@ export const CONFIG = {
     boltScale: 2.0,         // heavy bolts are this much fatter
     aiDamageMult: 4,          // enemy shots (they also fire only on the beat); 4 ~ your typical mix of GOOD (3) and PERFECT (4.5) shots
     aiFireChance: 0.9,       // chance an enemy that is lined up actually fires on a given beat
+    // The combo: shots fired on the beat that hit an enemy, and boosts won at a ring (Ring Trial). A shot on the beat that hits nothing leaves it
+    // alone; a press off the beat takes it down one step (to the first hit of the step below).
+    combo: {
+      steps: [4, 10, 20],     // hits to reach step 1, 2, 3. Each step adds a part to the song (rhythm/tracks.js)...
+      pay: [1, 1.1, 1.25, 1.5],   // ...and pays your hits this many times the credits (step 0 to 3)
+      music: true,            // false = every song always plays in full
+    },
     // Campaign upgrades that change how you play (run/items.js sets the levels for a mission; 0 = not fitted). Lists: Mk I, Mk II.
     tricks: {
       burst: 0, burstEvery: 4, burstAt: [1 / 6, 1 / 3], burstShare: [0.5, 1],   // ARPEGGIATOR: every 4th PERFECT in a row fires 2 more shots, this many beats later, each doing this share of the damage

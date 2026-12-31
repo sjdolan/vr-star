@@ -75,6 +75,21 @@ export function addMiss(J, m, t0, spb, cfg) {
 }
 export function addHit(J) { J.row = 0; J.bar = false; }
 
+// --- The combo --- (numbers: C = CONFIG.rhythm.combo)
+// `K` = createCombo(): { hits, counted: the shots already counted }. A shot is two bolts or more, and its echoes (Reverb...) carry its number: it counts once.
+export const createCombo = () => ({ hits: 0, counted: new Set() });
+export const comboStep = (K, C) => C.steps.filter((n) => K.hits >= n).length;   // 0 .. 3
+// A shot on the beat hit an enemy (shot = its number), or a ring gave its boost (no number). True if it counted.
+export function comboHit(K, shot = null) {
+  if (shot !== null) {
+    if (K.counted.has(shot)) return false;
+    K.counted.add(shot); for (const n of K.counted) if (n < shot - 30) K.counted.delete(n);
+  }
+  K.hits++; return true;
+}
+// A press off the beat: down one step. True if there was a step to lose.
+export function comboMiss(K, C) { const s = comboStep(K, C); K.hits = s > 1 ? C.steps[s - 2] : 0; return s > 0; }
+
 // The Syncopation relic: the half beats count as beats too. judge = one of the three above; k comes back in beats (3.5 = the half beat after beat 3).
 export function judgeHalves(judge, m, t0, spb, lastUsed, cfg) {
   const j = judge(m, t0, spb / 2, lastUsed * 2, cfg);

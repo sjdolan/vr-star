@@ -1,6 +1,6 @@
 // Checks the rhythm timing maths. Run with: npm test
 import { missionXp } from '../src/run/career.js';
-import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots, judgeHalves } from '../src/rhythm/judge.js';
+import { gradeMult, judgePress, nearestBeat, beatPhase, createJam, addMiss, addHit, extraShots, judgeHalves, createCombo, comboStep, comboHit, comboMiss } from '../src/rhythm/judge.js';
 import { CONFIG } from '../src/config.js';
 import { TRACKS } from '../src/rhythm/tracks.js';
 import { FACTION_VOICES } from '../src/rhythm/factionVoices.js';
@@ -82,4 +82,24 @@ for (const tr of TRACKS) {
   try { for (let step = 0; step < 16 * tr.bars.length * 4; step++) { const inBar = step % 16, bar = Math.floor(step / 16) % tr.bars.length; tr.play({ inBar, bar, loop: Math.floor(step / (16 * tr.bars.length)), chord: tr.bars[bar], track: tr }, I); } } catch (e) { threw = e; }
   check(`${tr.name}: plays four loops without errors`, !threw && notes > 100 && bad === 0, threw ? String(threw) : `${notes} notes`);
 }
+// The combo: hits build it, a miss takes one step
+{
+  const C = R.combo, K = createCombo(), [a, b, c] = C.steps;
+  check('a shot counts once, however many of its bolts and echoes hit', comboHit(K, 1) && !comboHit(K, 1) && K.hits === 1);
+  check('a ring boost counts too', comboHit(K) && K.hits === 2);
+  const to = (n) => { let i = 100; while (K.hits < n) comboHit(K, ++i + K.hits * 1000); };
+  to(a - 1); check('step 1 comes at its number of hits, not before', comboStep(K, C) === 0 && (to(a), comboStep(K, C) === 1));
+  to(c + 5); check('the top step', comboStep(K, C) === 3);
+  check('a miss takes one step at a time, down to nothing', [2, 1, 0].every((n) => comboMiss(K, C) && comboStep(K, C) === n) && K.hits === 0 && !comboMiss(K, C));
+  to(b); check('pay rises with every step', C.pay.length === 4 && C.pay.every((x, i) => i === 0 ? x === 1 : x > C.pay[i - 1]));
+}
+// Songs that follow the combo: every step keeps the parts below it, and adds notes; without a combo nothing changed
+for (const tr of TRACKS.filter((t) => t.combo)) {
+  const notes = (combo, loop) => { const out = []; for (let step = 0; step < 16 * tr.bars.length; step++) { const bar = step >> 4; tr.play({ inBar: step % 16, bar, loop, chord: tr.bars[bar], track: tr, combo }, new Proxy({}, { get: (o, k) => (...x) => out.push([step, k, ...x].join()) })); } return out; };
+  const by = [0, 1, 2, 3].map((n) => new Set(notes(n, 0)));
+  check(`${tr.name}: each combo step adds to the one below`, [1, 2, 3].every((n) => by[n].size > by[n - 1].size && [...by[n - 1]].every((x) => by[n].has(x))), by.map((x) => x.size).join(' < '));
+  check(`${tr.name}: the harmony has a note for every note of the tune`, tr.harmony.length === tr.bars.length && tr.harmony.every((l, i) => l.length === tr.melody[i].length));
+  check(`${tr.name}: with a combo it is the same every time round`, notes(1, 0).join() === notes(1, 3).join());
+}
+check('the four campaign songs follow the combo', CONFIG.run.songs.every((i) => TRACKS[i].combo));
 process.exit(failures ? 1 : 0);
