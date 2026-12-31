@@ -1185,7 +1185,7 @@ export const CONFIG = {
     mission: {
       kind: 'tutorial', map: 'gas', track: 2,   // (track 2 = Chrome Horizon, 80 BPM, the slowest)
       lobby: { ffa: false, slots: [{ on: true, ship: 'talon', team: 1, pilot: 'ace', lives: 1 },
-        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.6, hold: 'drill', name: 'TRAINER' },
+        { on: true, ship: 'kestrel', team: 2, pilot: 'ace', lives: 1, level: 1, scale: 0.25, speed: 0.8, turn: 0.6, hold: 'drill', name: 'TRAINER' },   // (two or three good shots; it turns slower than you, so you can always get your nose on it)
         { on: true, ship: 'kestrel', team: 1, pilot: 'ace', lives: 9, hold: 'friend', name: 'BUDDY' }] },   // (fetches you when you eject)
       script: { type: 'tutorial', hpPerMetre: 0.4, valuePerMetre: 0, perfectMult: 1 },
     },
