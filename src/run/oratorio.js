@@ -183,7 +183,7 @@ export function createOratorio(ctx, { scene }) {
     if (!came) return;
     for (const s of ctx.ships) if (s.team === ctx.player.team && !s.out && !s.dead && !s.held && s.defenses) { const d = s.defenses; d.shield = d.maxShield; d.hull = Math.max(d.hull, d.maxHull * C.scan.help.repair); }   // (and they patch you up)
     if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships with you   shields full, hull patched` : 'The Patch is with you   shields full, hull patched');
-    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: R.faction ? 'wing' : 'patchbay', seconds: C.saySeconds + 1 };
+    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'PATCHBAY', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: R.faction ? 'wing' : 'patchbay', seconds: C.saySeconds + 1 };
   }
   const scanning = () => !!cur && cur.chapter === 'scan' && cur.scan < C.scan.seconds;
   const m = (d) => `${Math.round(d / 20) * 20} m`;
