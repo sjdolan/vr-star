@@ -36,14 +36,14 @@ const ASIDE = (h, part) => [h ? 3 : -3, part * 3, 0];   // part: 0 upper arm, 1 
 // ---- a kit for shapes that follow bones: every corner has a colour and two bones ----
 function kit() {
   const list = [], col = new THREE.Color();
-  // paint(x, y, z) -> colour; weigh(x, y, z) -> [bone, bone, share of the first]
+  // paint(x, y, z, number of the triangle) -> colour; weigh(x, y, z) -> [bone, bone, share of the first]
   const add = (geo, paint, weigh) => {
     const g = geo.index ? geo.toNonIndexed() : geo; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     const P = g.attributes.position, n = P.count, c = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       // a triangle has one colour: that of its middle
       const t = i - i % 3, m = (f) => { const a = P[f](t), b = P[f](t + 1), d = P[f](t + 2); return (Math.min(a, b, d) + Math.max(a, b, d)) / 2; };   // (so that both halves of a square agree)
-      col.set(typeof paint === 'function' ? paint(m('getX'), m('getY'), m('getZ')) : paint).toArray(c, i * 3);
+      col.set(typeof paint === 'function' ? paint(m('getX'), m('getY'), m('getZ'), t / 3) : paint).toArray(c, i * 3);
       const [a, b, k] = Array.isArray(weigh) ? weigh : weigh(P.getX(i), P.getY(i), P.getZ(i)); si[i * 4] = a; si[i * 4 + 1] = b; sw[i * 4] = k; sw[i * 4 + 1] = 1 - k;
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); list.push(g);
@@ -112,12 +112,14 @@ function buildBody() {
   const L = [PELVIS, PELVIS, 1];
   for (const s of [-1, 1]) {
     const hip = V(s * 0.09, -0.615, 0.25), knee = V(s * 0.16, -0.575, -0.185), heel = V(s * 0.152, -0.9, -0.255), foot = FOOT[s > 0 ? 1 : 0];
-    const along = (a, b, t, r, k = 1) => { const p = a.clone().lerp(b, t); return [p.x, p.y, p.z, r, r * k]; };
-    const stripe = (x, y, z) => (s * x > 0.16 + 0.05 * clamp((0.25 - z) / 0.43, 0, 1) && y > -0.66 ? PIPE : SUIT);
-    B.loft([along(hip, knee, -0.1, 0.078), along(hip, knee, 0.12, 0.084), along(hip, knee, 0.45, 0.077), along(hip, knee, 0.8, 0.064), along(hip, knee, 1, 0.06), along(hip, knee, 1.1, 0.042)], stripe, L, V(1, 0, 0), 12);
-    B.loft([along(knee, heel, -0.12, 0.04), along(knee, heel, 0, 0.057), along(knee, heel, 0.35, 0.056, 1.1), along(knee, heel, 0.62, 0.046), along(knee, heel, 0.64, 0.053), along(knee, heel, 0.7, 0.053), along(knee, heel, 0.98, 0.043)], (x, y) => (y < knee.y - 0.2 ? (y > knee.y - 0.226 ? GOLD : BOOT) : SUIT), L, V(1, 0, 0), 12);
-    B.box(knee.x, knee.y + 0.035, knee.z - 0.035, 0.078, 0.085, 0.03, PANEL, L, -0.9); B.box(knee.x, knee.y + 0.052, knee.z - 0.05, 0.05, 0.012, 0.012, PIPE, L, -0.9);
-    B.box(s * 0.105, hip.y + 0.079, 0.02, 0.095, 0.014, 0.13, SUIT_DARK, L, 0.05);   // a map pocket on the thigh
+    // one bent tube from hip to ankle, round over the knee; the knee pad and the stripes are paint, so nothing sticks out
+    const path = new THREE.CatmullRomCurve3([hip.clone().lerp(knee, -0.1), hip.clone().lerp(knee, 0.3), hip.clone().lerp(knee, 0.72), V(knee.x, knee.y - 0.008, knee.z + 0.012), knee.clone().lerp(heel, 0.3).add(V(0, 0, 0.004)), knee.clone().lerp(heel, 0.65), heel], false, 'centripetal');
+    const R = new THREE.SplineCurve([[0, 0.078], [0.15, 0.083], [0.35, 0.073], [0.5, 0.063], [0.6, 0.061], [0.7, 0.057], [0.85, 0.046], [1, 0.042]].map((p) => new THREE.Vector2(...p))), rings = [], N = 20;
+    for (let k = 0; k <= N; k++) { const t = k / N, p = path.getPointAt(t); let r = 0; for (let q = 0; q < 1; q += 0.01) { const c = R.getPoint(q); if (c.x <= t) r = c.y; } rings.push([p.x, p.y, p.z, r, r]); }
+    B.loft(rings, (x, y, z, tri) => {
+      const quad = tri >> 1, row = Math.floor(quad / 14), c = quad % 14, col = s > 0 ? c : (20 - c) % 14;   // (col: 0 = the outer side, 3 = the top of the thigh and the front of the shin)
+      return z < 0 && y < knee.y - 0.2 ? BOOT : row > 9 && row < 14 && col > 0 && col < 6 ? SUIT_DARK : row === 9 && col > 0 && col < 6 ? PIPE : col === 0 && row < 9 ? PIPE : SUIT;
+    }, L, V(1, 0, 0), 14);
     // the boot, flat on the pedal (tilted like it)
     const tilt = new THREE.Matrix4().makeRotationX(0.5).setPosition(s * PEDAL.x, PEDAL.y, PEDAL.z), b = (y, z, w, h) => { const p = V(0, y, z).applyMatrix4(tilt); return [p.x, p.y, p.z, w, h]; };
     B.loft([b(0.05, 0.075, 0.03, 0.032), b(0.052, 0.06, 0.04, 0.041), b(0.05, 0.0, 0.043, 0.04), b(0.044, -0.06, 0.046, 0.033), b(0.038, -0.11, 0.042, 0.026), b(0.034, -0.135, 0.028, 0.018)], BOOT, [foot, foot, 1], V(1, 0, 0), 10);
