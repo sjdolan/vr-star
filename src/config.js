@@ -1796,7 +1796,7 @@ export const CONFIG = {
     heatMax: 0.9,            // strength of the cockpit heat glow (0..1; lower if it feels strong in VR)
     atmosphereColor: 0x4f9bff,
     cloudColor: [0.72, 0.72, 0.72], // cloud tops (the ice giant's are pale cyan)
-    disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js)
+    disk: null,              // neutron star map: { distance, inner, outer, spin } (see neutronDisk.js; hole, lens = the black hole of maps.js 'core')
     mega: null,              // megastructure maps: { kind: 'ringworld' | 'topopolis' | 'dyson', ...its sizes in metres } (see megastructures.js)
   },
 
