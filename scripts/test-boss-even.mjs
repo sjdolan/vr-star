@@ -6,7 +6,7 @@ const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsaf
 const p = await b.newPage({ viewport: { width: 320, height: 180 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 await p.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
-await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.evaluate(() => localStorage.clear()); await p.reload();
+await p.goto(`http://127.0.0.1:${process.env.PORT || 5199}/?lobby&once`); await p.evaluate(() => localStorage.clear()); await p.reload();
 await p.waitForFunction(() => window.__vrstar && window.__vrstar.run); await p.waitForTimeout(2500);
 await p.evaluate(async () => {
   const c = window.__vrstar, T = window.__t = { now: 100 }, { shipCount } = await import('/src/run/missions.js');
@@ -83,5 +83,14 @@ r = await p.evaluate(async () => {
 });
 L = r.log.filter((x) => x.friends); console.log(J(r));
 ok(L.length && L[0].before.join() === '1,1', 'alone with the boss: somebody comes ' + J(L[0]));
+// a long fight: you and a destroyer at the Core count for three, so the sides are even and no faction comes; after bossLong.after one ally does, for sure, and the boss does not answer it
+r = await p.evaluate(async () => {
+  const T = window.__t, c = window.__vrstar, R = c.CONFIG.run, was = R.standing.bossHelp.chance; R.standing.bossHelp.chance = [1, 1, 1, 1, 1, 1];
+  T.start(3, ['lance'], { authority: 5, syndicate: 0 }); const mine = () => c.ships.filter((x) => x !== c.player && !x.out && x.team === c.player.team && x.cls !== 'lance');
+  const log = await T.run(R.bossLong.after + 90, (t) => { if (t < 5) for (const f of [...mine(), ...T.foes().filter((x) => x.role !== 'boss')]) { f.lives = 1; T.kill(f); } });
+  R.standing.bossHelp.chance = was; return { after: R.bossLong.after, log: log.filter((x) => x.t > 6) };
+});
+L = r.log.filter((x) => x.friends); console.log(J(r));
+ok(L.length === 1 && L[0].friends === 1 && L[0].t >= r.after && L[0].t < r.after + 5 && /AUTHORITY/.test(L[0].who[0]), 'a long fight: nobody comes while the sides are even, then one ally for sure ' + J(L.map((x) => [x.t, x.who, x.before, x.after])));
 ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'all ok'); await b.close(); process.exit(fails ? 1 : 0);

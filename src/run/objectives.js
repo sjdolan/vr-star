@@ -234,7 +234,7 @@ export function createObjectives(ctx, { scene, ship }) {
   let orderClock = 0;
   const flying = (f) => !!f && !f.dead && !f.out && !(f.jumping > 0);
   function missionTargets() {   // the ships this mission is about destroying
-    if (!cur) return roles && roles.escort === 'foe' ? [roles.wards.foe] : [];   // (Bomber Escort has no script)
+    if (!cur) return roles && roles.escort === 'foe' ? [roles.wards.foe] : [];   // (Bomber Assault has no script)
     return { strike: () => [cur.target], boss: () => (ctx.bossTricks.singers().length ? ctx.bossTricks.singers() : cur.bosses), raid: () => cur.frs || [], duel: () => enemies() }[cur.script.type]?.() || [];
   }
   function missionWard() {      // what this mission is about protecting: a ship, or a place
@@ -326,7 +326,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function startBoss(s) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
-    cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
+    cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.longDone = false; for (const f of ctx.fighters.all) f.overEven = false; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
     cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.first;
     cur.bench = ((cur.spec && cur.spec.bench) || []).length; cur.called = 0; cur.toCome = CONFIG.run.bossLaunch.total + cur.bench;
     const hailed = hail.begin(cur.bosses, bossFight);   // (they jump in after you, and talk first: bossFight() when they are done)
@@ -377,8 +377,25 @@ export function createObjectives(ctx, { scene, ship }) {
     return true;
   }
   const isCapital = (f) => !!(CONFIG.classes.list[f.cls] || {}).capital;
+  // A long fight (CONFIG.run.bossLong): one ally comes for sure, even number of ships or not. It does not count when the sides are compared, so the boss
+  // launches nothing against it and it takes nobody else's place.
+  function bossLong() {
+    const call = cur.spec && cur.spec.alone;
+    if (cur.longDone || !call || cur.t < CONFIG.run.bossLong.after || ctx.player.dead || ctx.player.adrift) return;
+    const free = cur.standby.find(([f]) => f.held || (f.out && cur.t - (cur.downAt.get(f) ?? cur.t) > 8));
+    if (!free) return;
+    cur.longDone = true; rescue([free], call.faction); free[0].overEven = true;
+  }
+  // `pick` = some of cur.standby: they jump in, and say who sent them
+  function rescue(pick, faction) {
+    for (const [f, slot] of pick) { f.held = { slot, group: 'alone', lives: 1, scale: 0 }; cur.downAt.delete(f); f.overEven = false; }
+    releaseGroup('alone', 'help', '', Infinity, pick.map(([f]) => f));
+    const short = faction ? CONFIG.factions[faction].short : 'COLLECTIVE';
+    say(`${pick.length} ${short} SHIP${pick.length === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);
+    ctx.entities.emit('radio', { speaker: `${short} RESCUE`, text: HELP_CALL[faction || 'collective'], color: '#7dff9a', voice: 'wing' });
+  }
   const weigh = (list) => list.reduce((a, s) => a + shipCount(s === ctx.player ? ctx.shipClass : s.cls, s.role), 0);
-  const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && !s.adrift && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count; not if you are out in your ejector seat)
+  const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && !s.adrift && !s.overEven && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count; not if you are out in your ejector seat)
   // The boss's launches (CONFIG.run.bossLaunch): its own waves when their time comes, then its reserve and its lost fighters again and again. Never past
   // even numbers: a wave with no room for all of it sends what fits, and the rest later. (A defector in the wave counts for your side.)
   function bossLaunches() {
@@ -428,14 +445,10 @@ export function createObjectives(ctx, { scene, ship }) {
     if (Math.random() >= call.chance) { callReserve(Infinity, 1); return; }   // (nobody: then one of your own reserve)
     const free = cur.standby.filter(([f]) => f.held || (f.out && cur.t - (cur.downAt.get(f) ?? cur.t) > 8)), n = 1 + (Math.random() < call.chance ? 1 : 0), pick = free.slice(0, n);
     if (!pick.length) return;
-    for (const [f, slot] of pick) { f.held = { slot, group: 'alone', lives: 1, scale: 0 }; cur.downAt.delete(f); }
-    releaseGroup('alone', 'help', '', Infinity, pick.map(([f]) => f));
-    const short = call.faction ? CONFIG.factions[call.faction].short : 'COLLECTIVE';
-    say(`${pick.length} ${short} SHIP${pick.length === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);
-    ctx.entities.emit('radio', { speaker: `${short} RESCUE`, text: HELP_CALL[call.faction || 'collective'], color: '#7dff9a', voice: 'wing' });
+    rescue(pick, call.faction);
   }
   function updateBoss(dt, s) {
-    bossLaunches(); bossAlone(dt);
+    bossLaunches(); bossAlone(dt); bossLong();
     bossHelp();
     const left = cur.bosses.filter((b) => !b.out && !(b.dead && !b.lives));
     if (!left.length) { say(`${s.title || 'BOSS'} DEFEATED`, '#5dff8a', 4); return finish('win'); }
@@ -1267,7 +1280,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function nearest(list, posOf) { let b = null, bd = Infinity; for (const x of list) { const d = posOf(x).distanceToSquared(ctx.ship.position); if (d < bd) { bd = d; b = x; } } return b; }
   const shipAim = (f, label, color) => (alive(f) && !f.jumping ? [{ pos: f.position, label, color, ship: f }] : []);
   function aims() {
-    if (!cur) return roles && roles.wards.foe && roles.escort === 'foe' ? shipAim(roles.wards.foe, 'BOMBER', HIT) : [];   // (Bomber Escort has no script)
+    if (!cur) return roles && roles.wards.foe && roles.escort === 'foe' ? shipAim(roles.wards.foe, 'BOMBER', HIT) : [];   // (Bomber Assault has no script)
     switch (cur.script.type) {
       case 'duel': return shipAim(enemies()[0], 'ACE', HIT);
       case 'strike': return shipAim(cur.target, 'DESTROYER', HIT);
