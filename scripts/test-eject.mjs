@@ -215,13 +215,21 @@ if (process.env.SHIPS) { console.log(errs.slice(0, 6).join('\n')); await b.close
   await start('skirmish', ['kestrel*']); await eject(); await p.evaluate(() => { __vrstar.eject.choose('quit'); __vrstar.eject.choose('quit'); }); e = await ending();
   ok(e.outcome === 'lose' && e.over, 'EXIT MISSION is the same as dying', JSON.stringify(e));
 
-  await start('skirmish', ['kestrel'], { tele: 1 }); await eject();
-  r = await p.evaluate(() => { const c = __vrstar; c.eject.choose('quit'); c.eject.choose('quit'); const back = __until(() => !c.player.dead, 10); return { back, cls: c.shipClass, adrift: c.run.mission.adrift, lives: c.player.lives }; });
+  // the TELEPORTER goes first: no ejecting, and no last chance, until there is no ship left to jump into
+  await start('skirmish', ['kestrel'], { tele: 1 });
+  r = await p.evaluate(() => { const c = __vrstar, P = c.player; P.protect = 0; __key('Backspace', true); __step(50); const no = { adrift: P.adrift, locked: c.eject.locked, pull: c.eject.pull, go: c.eject.go() }; __key('Backspace', false); __step(3); const after = c.eject.locked; __kill(); __step(2); const a = { critical: P.critical, dead: P.dead, phase: c.match.phase }; const back = __until(() => !P.dead, 10); return { no, after, a, back, cls: c.shipClass, adrift: !!c.run.mission.adrift, lives: P.lives }; });
+  ok(!r.no.adrift && r.no.locked && !r.no.pull && !r.no.go && !r.after && !r.a.critical && r.a.dead && r.a.phase === 'dying' && r.lives === 1, 'the TELEPORTER goes first: the handle is locked, and it jumps at once', JSON.stringify(r));
+  const second = await p.evaluate(() => { const c = __vrstar, P = c.player; P.protect = 0; __kill(); __step(2); const critical = P.critical; c.eject.go(); const out = P.adrift; c.eject.forfeit(); return { critical, out, can: c.teleport.canJump() }; });
+  ok(second.critical > 1.5 && second.out && !second.can, 'in your last ship you can eject again', JSON.stringify(second)); await ending();
+  // with a ship that did not fly along there is nothing to jump into: you can eject
+  await start('skirmish', ['kestrel*'], { tele: 1 }); const alone = await eject(); ok(alone.adrift, 'a TELEPORTER with nowhere to go does not stop you ejecting', JSON.stringify(alone)); await ending();
+  await start('skirmish', ['kestrel'], { tele: 1 }); r = await p.evaluate(() => { const c = __vrstar; c.player.protect = 0; __kill(); const back = __until(() => c.player.dead, 3) && __until(() => !c.player.dead, 10); return { back, cls: c.shipClass, adrift: !!c.run.mission.adrift, lives: c.player.lives }; });
   await p.evaluate(() => __vrstar.match.conclude('win')); e = await ending();
   ok(r.back && r.cls === 'kestrel' && r.adrift === false && e.outcome === 'win' && e.fleet === 'kestrel', '...and the TELEPORTER still works', JSON.stringify([r, e]));
 
-  await start('skirmish', ['kestrel', 'bassdrop'], { tele: 1 }); await eject();
-  r = await p.evaluate(() => { const c = __vrstar; c.eject.choose('help'); __until(() => !c.player.adrift, 85); const l = c.player.lives, a = c.shipClass; __calm(); c.player.protect = 0; __kill(); __until(() => c.player.dead, 4); const back = __until(() => !c.player.dead, 10); return { l, a, back, b: c.shipClass, lives: c.player.lives }; });
+  // out there when the TELEPORTER has a ship again (a reserve that flew in, say; here: it had none for a moment): being fetched uses up one of its jumps
+  await start('skirmish', ['kestrel', 'bassdrop'], { tele: 1 }); await p.evaluate(() => { const T = __vrstar.teleport; window.__can = T.canJump; T.canJump = () => false; }); await eject();
+  r = await p.evaluate(() => { const c = __vrstar; c.teleport.canJump = window.__can; c.eject.choose('help'); __until(() => !c.player.adrift, 85); const l = c.player.lives, a = c.shipClass; __calm(); c.player.protect = 0; __kill(); __until(() => c.player.dead, 4); const back = __until(() => !c.player.dead, 10); return { l, a, back, b: c.shipClass, lives: c.player.lives }; });
   ok(r.l === 2 && r.back && r.a !== r.b && r.lives === 1, 'fetched, then shot down: teleported into the last ship', JSON.stringify(r));
 
   await start('skirmish', ['kestrel*']); await eject(); await p.evaluate(() => __vrstar.openMenu(null)); e = await ending();
