@@ -144,10 +144,12 @@ export function createOratorio(ctx, { scene }) {
     ctx.solids.providers.push(solid); parts().awake = true;
     ctx.beams.flash(h.center, NONE, glow, 1500, 0.8, 1.5); ctx.beams.ring(h.center, NONE, glow, 1600, 1.4, 1.5);
     ctx.entities.emit('bossSlam', { step: 2 });
+    cur.horn = true;
     if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('THE ORATORIO', '#ffd34a', 'a Choir carrier has jumped in');
   }
   function here(dt) {
     const P = ctx.player, L = C.launch, says = SAYS[cur.chapter];
+    if (cur.horn && cur.t >= C.hornAt) { cur.horn = false; ctx.entities.emit('foghorn', { position: h.center }); }
     if (cur.said === 0 && cur.t >= C.warnAt) { cur.said = 1; tell(says[0]); }
     if (cur.said === 1 && cur.open && cur.t >= cur.open + 1.5) { cur.said = 2; tell(says[1]); }
     if (cur.t >= cur.nextWing && !ctx.match.over) {
@@ -193,7 +195,7 @@ export function createOratorio(ctx, { scene }) {
     get hunters() { return cur && cur.t > C.scan.huntAfter ? C.scan.hunters : 0; },   // how many of them go for you while you scan
     get hold() { return scanning(); },
     get state() { return cur; }, get hull() { return h; },   // (for the tests)
-    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0, relief: false, word: null, scannedAt: chapter() === 'scan' ? Infinity : -Infinity, open: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
+    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0, relief: false, word: null, horn: false, scannedAt: chapter() === 'scan' ? Infinity : -Infinity, open: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
     lines(gate) {
       if (cur.phase !== 'here') return ['PRECENTOR DOWN', ['THE CORE IS OPEN', ''], ''];
       const way = gate ? `GATE ${m(ctx.ship.position.distanceTo(gate))}` : 'GATE OPENING';

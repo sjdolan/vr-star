@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 const ev = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), shot = async (n) => { if (out) await p.screenshot({ path: `${out}/oratorio-${n}.png` }); };
 const until = async (f, ms = 90000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; await wait(50); } return false; };
 await p.goto(`http://127.0.0.1:${process.env.PORT || 5199}/?lobby`); await ev(() => localStorage.clear()); await p.reload(); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1500);
-await ev(() => { window.__radio = []; window.__vrstar.entities.on('radio', (e) => window.__radio.push(e.speaker + ': ' + e.text)); });
+await ev(() => { window.__radio = []; window.__horns = 0; window.__vrstar.entities.on('foghorn', () => window.__horns++); window.__vrstar.entities.on('radio', (e) => window.__radio.push(e.speaker + ': ' + e.text)); });
 // the last boss of a campaign, with the career as it would be; `win` = both bosses go down
 async function finale({ met = 0, volume = 6, open = volume, mate = true, more = 0, standing = null } = {}) {
   await ev(({ met, volume, open, mate, more, standing }) => {
@@ -88,8 +88,9 @@ if (part('relief')) {   // no gate before the scan, and help jumps in: who it is
     ok(held === 5 && await until(() => window.__vrstar.oratorio.state.relief, 20000), 'help is ready, and comes'); await wait(2500); if (who === 'AUTHORITY') { await look(); await wait(200); await shot('12-relief'); }
     const r = await ev(() => { const c = window.__vrstar, up = c.ships.filter((s) => s !== c.player && s.team === c.player.team && !s.out && !s.held); return { names: up.map((s) => s.name), far: up.map((s) => Math.round(s.position.distanceTo(c.ship.position))), faction: c.run.mission.spec.relief.faction }; });
     ok(r.names.filter((n) => who === 'COLLECTIVE' || n.includes(who)).length >= 4 && (who !== 'COLLECTIVE' || (r.faction === null && r.names.some((n) => /COLLECTIVE COMMAND/.test(n)))), who + ' ' + JSON.stringify(r));
-    await until(() => window.__vrstar.oratorio.state.t > 8, 30000); if (who === 'AUTHORITY') await shot('13-words');
-    const words = await ev(() => window.__radio.filter((x) => /scan/.test(x))); ok(words.length === 2 && /gate opens/.test(words[0]) && /patched up/.test(words[1]), 'first what to do, then who they are: ' + words.join(' | ')); ok(await ev(() => !window.__vrstar.departure.gate.visible && !window.__vrstar.oratorio.gateDue), 'still no gate');
+    await until(() => window.__vrstar.oratorio.state.t > 9.5, 30000); if (who === 'AUTHORITY') await shot('13-words');
+    ok((await ev(() => { const n = window.__horns; window.__horns = 0; return n; })) === 1, 'the carrier sounds its foghorn once');
+    const words = await ev(() => window.__radio.filter((x) => /\bscan\b/.test(x))); ok(words.length === 2 && /gate opens/.test(words[0]) && /patched up/.test(words[1]), 'first what to do, then who they are: ' + words.join(' | ')); ok(await ev(() => !window.__vrstar.departure.gate.visible && !window.__vrstar.oratorio.gateDue), 'still no gate');
     if (who === 'COLLECTIVE') { await ev(() => { window.__mortal = true; window.__vrstar.openMenu(null); }); const a = await after(); ok(a.out === 'win' && a.open === 7 && a.locked === 8, 'you quit: won, volume 8 stays locked'); } else await ev(() => { clearInterval(window.__safe); window.__vrstar.openMenu(null); }); await wait(300);
   }
 }
