@@ -1382,7 +1382,8 @@ export const CONFIG = {
                              // a mission with several waves may set its own, higher maxShips: its waves then wait while this many are flying (run/objectives.js sendWave)
     // Missions grow with the squad you bring (run/missions.js): each pilot of yours counts `weight` points (1 if not listed), less the
     // wingmen the mission gives anyway. Every point brings `foes` more enemy fighters, and each of those adds `pay` credits to the win bonus.
-    // A mission's own `growBy` replaces `foes` (a convoy's escorts: about one more for every ship you add).
+    // A mission's own `growBy` replaces `foes` (no mission uses it now).
+    // `perWave` instead sizes every wave, and the enemies there at the start, by your squad: your ships plus that many (-1 = one fewer), and never fewer than the mission lists (no extra win bonus: more ships to hit pay for themselves).
     // `escorts` instead lists them outright, for a squad of 1 (just you, with the wingman the mission gives), 2, 3... of your own ships, you included and every ship counted as one (Destroyer Strike).
     // At a boss with no room left for more ships, each missing one makes the boss `bossTough` tougher instead.
     scaling: { weight: { corvette: 2, lance: 3, bastion: 3 }, foes: 0.4, pay: 35, bossTough: 0.08, duoFoes: 1, ships: [['talon', 'ace'], ['kestrel', 'hunter']] },   // duoFoes: extra enemies when a second player comes along on a solo mission
@@ -1517,6 +1518,8 @@ export const CONFIG = {
     // `ships` at most, the first sure and the second at the same chance: the one your best friend in another faction gives (standing.bossHelp),
     // but at least `chance`. Nobody likes you? Then it is a Collective pilot.
     bossAlone: { after: 30, chance: 0.4, ships: 2 },
+    // A boss fight that has gone on for `after` seconds: one ally jumps in for sure, from whoever likes you best (or the Collective), even past even numbers. Once a fight.
+    bossLong: { after: 300 },
     // Mission types. A pilot entry is [ship, personality].
     // danger = how hard the whole mission is, 1-5, from test flights (the map shows it: missions.js dangerFor adds the pilots' level and `easy`)
     //   fullSong: nothing to build a combo on here, so the song plays in full (CONFIG.rhythm.combo)
@@ -1524,8 +1527,8 @@ export const CONFIG = {
       patrol:   { danger: 1, solo: true, label: 'PATROL',        blurb: '1 v 1 duel',                    bonus: 85, allies: [], foes: [['talon', 'ace']] },
       skirmish: { danger: 2, label: 'SKIRMISH',      blurb: 'you + wingman v 2',             bonus: 150, allies: [['talon', 'ace']], foes: [['talon', 'ace'], ['talon', 'ace']] },
       elite:    { danger: 3, label: 'ELITE HUNT',    blurb: 'you + wingman v 3 (hunters)',   bonus: 280, allies: [['talon', 'ace']], foes: [['talon', 'hunter'], ['kestrel', 'hunter'], ['talon', 'ace', null, { ace: true }]], elite: true },
-      bomber:   { danger: 3, label: 'BOMBER ESCORT', blurb: 'you + wingman v Bass Drop + Sawtooth',  roles: { escort: 'foe' }, bonus: 220, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']],
-                  easy: { foes: [['bassdrop', 'ace'], ['kestrel', 'ace']], blurb: 'you + wingman v a heavy bomber and its light escort' } },
+      bomber:   { danger: 3, label: 'BOMBER ASSAULT', blurb: 'shoot down a heavy bomber and its escorts', info: 'BASS DROP + an escort for every ship you bring', perWave: -1, maxShips: 20,  roles: { escort: 'foe' }, bonus: 220, allies: [['talon', 'ace']], foes: [['bassdrop', 'hunter'], ['talon', 'ace']],
+                  easy: { foes: [['bassdrop', 'ace'], ['kestrel', 'ace']], info: 'BASS DROP + a light escort, and more for a bigger squad' } },
       // --- Phase 3 missions (scripts: src/run/objectives.js). A pilot entry is [ship, personality, lives, { hold, scale, level, strike }]. ---
       // hold = arrives later with its wave group; scale = share of shields + hull; strike = scaled by the sector (scaleBySector)
       // script.quiet = { seconds, from, msg }: nobody to fight at the start. The first enemies arrive after that long, as a wave of their own (Hold the Line's clock waits for them)
@@ -1550,7 +1553,7 @@ export const CONFIG = {
                   script: { type: 'waves', win: 'clear', title: 'AMBUSH', intro: 'CLEAR THE PATROL', waves: [{ group: 'a', at: 26, afterKills: 1, from: 'behind', msg: 'AMBUSH! CONTACTS BEHIND YOU' }] } },
       aceduel:  { danger: 3, solo: true, label: 'ACE DUEL', blurb: 'one rival ace, tougher than any pilot you have met', info: '1 named ACE (hunter, +1 level, 60% tougher)', bonus: 320, elite: true, allies: [],
                   foes: [['talon', 'hunter', 1, { level: 1, scale: 1.6, ace: true }]], script: { type: 'duel' } },
-      holdline: { danger: 3, label: 'HOLD THE LINE', blurb: 'keep your corvette alive for two minutes while waves of fighters hit it', info: 'your CORVETTE + wingman v 4 waves', roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 240, maxShips: 20, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
+      holdline: { danger: 3, label: 'HOLD THE LINE', blurb: 'keep your corvette alive for two minutes while waves of fighters hit it', info: 'your CORVETTE + wingman v 4 waves, each bigger for a bigger squad', perWave: -1, roles: { escort: 'ally', focus: 'foe', hold: true }, bonus: 240, maxShips: 30, allies: [['corvette', 'ace', 1], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['talon', 'ace'], ['talon', 'hunter', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }], ['talon', 'ace', null, { hold: 'b' }], ['kestrel', 'hunter', null, { hold: 'b' }], ['talon', 'hunter', null, { hold: 'c' }], ['talon', 'ace', null, { hold: 'c' }]],
                   easy: { foes: [['talon', 'ace'], ['kestrel', 'ace'], ['kestrel', 'hunter', null, { hold: 'a' }], ['kestrel', 'ace', null, { hold: 'b' }], ['talon', 'ace', null, { hold: 'c' }], ['kestrel', 'hunter', null, { hold: 'c' }]] },
                   script: { type: 'waves', win: 'time', time: 120, guard: true, intro: 'PROTECT THE CORVETTE', quiet: { seconds: 10, from: 'guard', msg: 'FIRST WAVE' }, waves: [{ group: 'a', at: 35, from: 'guard', msg: 'WAVE 2' }, { group: 'b', at: 65, from: 'guard', msg: 'WAVE 3' }, { group: 'c', at: 95, from: 'guard', msg: 'FINAL WAVE' }] } },
@@ -1575,14 +1578,14 @@ export const CONFIG = {
                   script: { type: 'mine', time: 75, count: 26, centreAhead: 700, minDist: 150, maxDist: 950, rockMin: 14, rockMax: 36, hpPerMetre: 0.55, valuePerMetre: 0.52, perfectMult: 1.5, clearBonus: 70 } },
       // --- Phase 4: cargo missions (scripts: run/objectives.js). The freighter (CONFIG.classes.list.freighter) flies a route to a jump point.
       // A cargo mission you fail without dying (freighter lost, convoy escaped, race lost) is a FAIL: no bonus or reward, but the run goes on.
-      escort:   { danger: 2, label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 3 waves', roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1.35, 1.4, 2.4, 2.8], bonus: 70, maxShips: 20,
+      escort:   { danger: 2, label: 'CARGO ESCORT', blurb: 'see your SUSTAIN freighter to its jump point; raiders hit it on the way (pay rises with its hull)', info: 'your FREIGHTER + wingman v 3 raiders, then 3 waves, each bigger for a bigger squad', perWave: -1, roles: { escort: 'ally', focus: 'foe', press: { near: 0.5, away: 0.8, awayRange: 1100, chase: 350, engage: 1000, mul: 0.2 } }, scaleBySector: [1.35, 1.4, 2.4, 2.8], bonus: 70, maxShips: 30,
                   allies: [['freighter', 'ace', 1, { paint: 'collective', strike: true }], ['talon', 'ace']],
                   foes: [['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter'], ['talon', 'ace', null, { hold: 'a' }], ['kestrel', 'hunter', null, { hold: 'a' }],
                          ['kestrel', 'hunter', null, { hold: 'b' }], ['kestrel', 'ace', null, { hold: 'b' }], ['bassdrop', 'hunter', null, { hold: 'c' }], ['talon', 'ace', null, { hold: 'c' }]],
                   script: { type: 'escort', routeTime: 105, turnDeg: 35, startAhead: 260, cargoPay: 290, basePay: 0.2, gateRadius: 70,
                             quiet: { seconds: 10, from: 'ahead', msg: 'RAIDERS INBOUND' },
                             waves: [{ group: 'a', at: 30, from: 'ahead', msg: 'MORE RAIDERS INBOUND' }, { group: 'b', at: 50, from: 'ahead', msg: 'ANOTHER WAVE OF RAIDERS' }, { group: 'c', at: 70, from: 'ahead', msg: 'BOMBER RUN ON THE FREIGHTER!' }] } },
-      raid:     { danger: 4, label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more after ~40 s and for a bigger squad', bonus: 40, growBy: 0.75, maxShips: 20,
+      raid:     { danger: 4, label: 'CONVOY RAID', blurb: 'three BOOTLEG freighters are running for their jump point: hit as many as you can before they jump (TECH pays most)', info: '3 FREIGHTERS + 2 escorts, more after ~40 s and for a bigger squad', bonus: 40, perWave: -1, maxShips: 20,
                   allies: [['talon', 'ace']],
                   foes: [['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'ORE' }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'TECH', scale: 1.25 }], ['freighter', 'ace', 1, { paint: 'syndicate', cargo: 'FUEL' }],
                          ['talon', 'ace'], ['kestrel', 'hunter'], ['talon', 'hunter', null, { hold: 'a' }]],

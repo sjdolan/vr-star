@@ -80,7 +80,7 @@ The owner of the campaign (best on the Quest) presses **INVITE** on the sector m
 
 - The owner makes every choice, holds the money and has the only save. Between missions the wingman sees the owner's screen and can click it to point at something.
 - The wingman flies one of the owner's squad: **CONNECT PLAYER 2** in the hangar chooses the ship. With nobody to fly, a wingman in an Arp turns up, once a run.
-- Both fly in Patrol, Ace Duel, Skirmish, Elite Hunt, Bomber Escort and Destroyer Strike. In all other missions the owner flies alone for now.
+- Both fly in Patrol, Ace Duel, Skirmish, Elite Hunt, Bomber Assault and Destroyer Strike. In all other missions the owner flies alone for now.
 - Hits and kills pay half with two. Patrol and Ace Duel have one more enemy.
 - The wingman shot down takes over another ship of the squad, or watches. The owner shot down with no ship left ends the run, as always.
 - A pause stops both games. If the wingman leaves or the line breaks, the mission counts as never flown.

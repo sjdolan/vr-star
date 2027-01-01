@@ -1,5 +1,5 @@
 // Mission roles (run/objectives.js applyRoles): node scripts/eval-escort.mjs [secs] [kinds...]   (needs vite on :5199 and PW_PATH)
-// Flies Hold the Line / Destroyer Strike / Bomber Escort with you parked and untouchable, and reports how the escorts stay with
+// Flies Hold the Line / Destroyer Strike / Bomber Assault with you parked and untouchable, and reports how the escorts stay with
 // the ship they guard (distance to it, share of time more than 1.2 km out) and how often attackers aim at it.
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const secs = +(process.argv[2] || 60), off = +(process.env.PLAYER_OFF || 0);   // PLAYER_OFF=1500: park you this far from the guarded ship (pulls fighters away from it)
