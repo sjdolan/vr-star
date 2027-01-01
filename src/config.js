@@ -1838,7 +1838,7 @@ export const CONFIG = {
   // --- You: the seated pilot with gloved hands, in VR only (src/ship/pilotBody.js) ---
   // Seat space, metres: your eyes are at 0,0,0. Angles in degrees.
   body: {
-    mode: 'full',            // 'full', 'gloves' (hands only) or 'off'. SETTINGS, PILOT BODY remembers your choice
+    mode: 'male',            // 'male', 'female', 'gloves' (hands only) or 'off'. SETTINGS, PILOT BODY remembers your choice
     grip: { at: [0, 0, 0], tilt: 0 },   // the glove against the controller: shift (x outward) and tilt, if it does not sit where your real hand is
     stick: { at: [-0.002, 0.118, -0.002], turn: [0, 0, 0] },      // the right hand on the stick, in the stick's own space; turn: from a straight grip, degrees about the hand's x, y, z
     throttle: { at: [0, 0.158, 0], turn: [0, 0, 0] },             // the left hand on the throttle

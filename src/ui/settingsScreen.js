@@ -32,7 +32,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'controls', label: 'CONTROLS', sub: `Quest and Xbox buttons. Hands-on flying: ${bindings.handsOn ? 'ON' : 'OFF'}`, col: CYAN, do: () => { P.mesh.visible = false; ctx.controlsScreen.open(back); } },
       { id: 'vibration', label: `BEAT VIBRATION: ${ctx.rhythm.buzzLabel}`, sub: 'How hard the controllers tick on the beat', col: CYAN, do: () => ctx.rhythm.nextBuzz() },
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },
-      { id: 'body', label: `PILOT BODY: ${ctx.body.label}`, sub: { full: 'VR only: your hands, arms, chest and legs', gloves: 'VR only: just your hands', off: 'VR only: no hands or body' }[ctx.body.mode], col: PINK, do: () => ctx.body.next() },
+      { id: 'body', label: `PILOT BODY: ${ctx.body.label}`, sub: { male: 'VR only. Next: female, gloves only, off', female: 'VR only. Next: gloves only, off, male', gloves: 'VR only: just your hands', off: 'VR only: no hands or body' }[ctx.body.mode], col: PINK, do: () => ctx.body.next() },
       { id: 'renderer', label: `RENDERER: ${trial ? 'BOTH EYES (TEST)' : 'STANDARD'}`, sub: 'A test for the Quest. Changing it reloads the game', col: DIM, do: () => { note = 'Reloading...'; setTimeout(() => setMultiview(!trial), 50); } },
       { id: 'back', label: 'TITLE MENU', sub: 'Your settings are saved', col: GREEN, do: leave },
     ];
