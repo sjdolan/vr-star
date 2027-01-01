@@ -4,6 +4,7 @@
 //   STORY[id] = { speaker, faction, lines: [...] | (data) => [...], choice? }
 //     speaker  who is on the radio;  faction  their colour (CONFIG.factions; 'collective' = the Patchbay, your side)
 //     lines    shown one at a time, each spoken by its character's radio voice (radio/voices.js); the next one waits for it
+//     picture  'carrier' = your own carrier as far as it is built, instead of the speaker's ship
 //     of(data) (optional) parts of the card that depend on the run (the distress call: whose ship it is)
 //     choice   a question with PAY or REFUSE (run.offerTerms, run.answerOffer): 'offer' = the Fat Cat's pay-per-beat deal,
 //              'overlook' = he forgets the ships you just shot down, for a cut of the mission's pay (data.overlook)
@@ -22,6 +23,30 @@ export const STORY = {
     'Whoever reaches the core can reset it, and choose the rhythm for the next age.',
     'The Authority wants to keep it. The Choir wants to worship it. The Syndicate wants to sell it.',
     'We want it free. Nobody owns the beat. Fly for the core.',
+  ] },
+  // A run that builds the Loop Station (run/carrierBuild.js) opens with this instead, and each sector's boss gives up a main part. picture: 'carrier' = the page shows it as it is now
+  build_start: { speaker: 'PATCHBAY', faction: 'collective', picture: 'carrier', lines: (d) => [
+    // (every run starts the song over: everybody forgets, and the carrier is an empty hull again. Only the Patchbay remembers)
+    ...(d && d.volume > CONFIG.run.loopStation.fromVolume
+      ? ['The song has started over, pilot. They forget. We remember, and we still have the plans for the Loop Station.', 'But it\'s an empty hull again: no engine, no shield domes, no guns.']
+      : ['The song has started over, pilot, but we kept your scan. We know how to break the Oratorio. It takes another carrier.', 'So we\'re building one: the Loop Station. Right now it\'s an empty hull. No engine, no shield domes, no guns.']),
+    'Three sector bosses have what we need. Beat them, and bring it home.',
+    'Look for our mark on your map too. Win there, and you can take something for the carrier.',
+  ] },
+  part_engine: { speaker: 'PATCHBAY', faction: 'collective', picture: 'carrier', lines: [
+    'You took the engine out of the Honky-Tonk? The Fat Cat must be crying into his whiskers.',
+    'It\'s bolted on, and it runs. The Loop Station can jump.',
+    'Shield domes next. The Magnificat has the best in the galaxy.',
+  ] },
+  part_domes: { speaker: 'PATCHBAY', faction: 'collective', picture: 'carrier', lines: [
+    'Three shield domes, straight off the Magnificat. They still hum a little hymn.',
+    'We\'re teaching them a better song.',
+    'Now it needs teeth. Il Maestro keeps the biggest guns there are.',
+  ] },
+  part_guns: { speaker: 'PATCHBAY', faction: 'collective', picture: 'carrier', lines: [
+    'The Maestoso\'s guns are on board. That\'s everything, pilot.',
+    'The Loop Station is whole. Look at it. We built that.',
+    'You cleared the way to the core. Go on ahead.',
   ] },
   arrive_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: [
     'Well, well. A Collective kid, flying through my reaches.',
@@ -82,6 +107,7 @@ export const STORY = {
   arrive_core: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     'That is the core. A black hole, its jet swinging like a giant metronome.',
     'The Precentor\'s flagship got there first. Beat them to the jet.',
+    ...(d && d.carrier ? ['The Loop Station is whole, but its crew needs more time. When the Oratorio comes, get out of there.'] : []),   // (until the showdown is built: step 3 of the plan)
     ...(d && d.oratorio === 1 ? [d.volume >= CONFIG.run.oratorio.scanVolume ? `The Oratorio will come again. We fitted a scanner this time: stay within ${CONFIG.run.oratorio.scan.range} metres of it for ${CONFIG.run.oratorio.scan.seconds} seconds.` : 'And watch out for the Oratorio. If you see it, run.'] : []),
   ] },
   boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'CHOIR FLAGSHIP', tag: 'One last hymn!' }, lines: (d) => [
@@ -110,7 +136,7 @@ export const STORY = {
   ]) },
   core_again: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     d && d.encore && d.encore.fell ? 'We got you out. The Precentor is beaten once more, and the Oratorio still holds the core.' : 'Out in one piece. The Precentor is beaten once more, and the Oratorio still holds the core.',
-    d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
+    d && d.carrier ? 'The Loop Station is ready, and its crew is getting there. Next time, it comes with you.' : d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
   ] },
   ending: { speaker: 'PATCHBAY', faction: 'collective', lines: [
     'The beat is reset. And it is free. Nobody owns it now.',

@@ -35,6 +35,7 @@ import { makeCall } from './distress.js';
 import { createEvents } from './events.js';
 import { singleData } from './single.js';
 import { addRelics } from './relics.js';
+import { addCarrier, startsCarrier, markSector, partOf } from './carrierBuild.js';
 
 const KEY = 'vrstar.run', BEST = 'vrstar.runBest', VERSION = 2;   // (v2: phase 5b sectors)
 // How to bring an older save up to date: MIGRATE[2] = (d) => { ...; d.v = 3; }. Raising VERSION without a step here ends the run a player has in progress.
@@ -63,6 +64,7 @@ export function createRun(ctx) {
   ctx.run = run;
   createFleet(ctx, run);   // phase 6: owned ships, Teleporter, The Patch, loans (run/fleet.js)
   addRelics(run);          // rare finds (run/relics.js)
+  addCarrier(run);         // building your own carrier (run/carrierBuild.js)
   run.vault = createVault(run);   // ships kept between runs
   run.career = createCareer();    // XP, ranks and the free starting ship
   run.people = createPeople(ctx, run);   // wingmen, rival aces and factions who remember you
@@ -76,13 +78,14 @@ export function createRun(ctx) {
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
-    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null, volume: run.career.volume, oratorio: run.career.oratorio,
+    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null, volume: run.career.volume, oratorio: run.career.oratorio, carrier: startsCarrier(run.career.oratorio, run.career.volume),
       standing: run.people.standing(), acesOut: [], story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
   function buildSector() {
     // each sector's map comes from the run's seed + its index, so the same run always has the same maps
     data.sector = makeSector(R.sectors[data.sectorIdx], makeRng(data.seed + data.sectorIdx * 7919), data.sectorIdx);
+    if (data.carrier) markSector(data.sector, R.sectors[data.sectorIdx], makeRng(data.seed + data.sectorIdx * 7919 + 4242), data.seed + data.sectorIdx);   // (dice of its own: the map stays the same)
   }
   const save = () => { if (!data.trial) store(KEY, JSON.stringify(data)); };   // (a single mission is never saved: run/single.js)
   run.save = save;
@@ -96,7 +99,7 @@ export function createRun(ctx) {
   run.newRun = () => {
     run.vault.recall(); run.people.recall();
     data = fresh(); run.initFleet(data); buildSector(); run.last = null;
-    data.story = ['intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
+    data.story = [data.carrier ? 'build_start' : 'intro', 'arrive_' + R.sectors[0].id];   // story cards (run/story.js) come first, then the free upgrade
     data.pending = { type: 'reward', offers: pickOffers(run.career.has('offers') ? R.career.rankOffers : R.rewardChoices), from: 'START' };   // a free upgrade to start with (pick one, or skip for credits)
     data.muster = run.vault.ships.length > 0 || (run.people.startMates > 0 && run.people.roster.length > 0);   // ships in storage, or wingmen waiting: first choose who comes along (run.muster)
     save();
@@ -283,6 +286,7 @@ export function createRun(ctx) {
       if (node.kind === 'boss') {
         const e = out.encore = m.encore || null;   // (the Oratorio came: run/oratorio.js)
         if (e) { data.encore = { ...e }; run.career.meet(e.scanned ? 2 : 1); out.story.push('core_' + e.chapter); } else out.story.push('beaten_' + sec.id);
+        const part = data.carrier && partOf(sec); if (part && !data.carrier.parts.includes(part)) { data.carrier.parts.push(part); out.story.push('part_' + part); }
         if (data.sectorIdx + 1 < R.sectors.length) { data.sectorIdx++; data.current = null; data.sectorWins = 0; buildSector(); data.crossroads = true; }   // (carry on or retire: run.carryOn / run.retire)
         else { out.victory = true; data.over = true; data.crossroads = true; if (!e) out.story.push('ending'); }
       }
@@ -290,6 +294,7 @@ export function createRun(ctx) {
         data.pending = { type: 'reward', offers: pickOffers(R.rewardChoices), from: def.label };   // pick 1 of 3 (or skip) before the map
         if (node.kind === 'boss' && R.fleet.bossShip) { const ks = shuffled(run.shipsForSale().filter((k) => R.fleet.bossShips.includes(k))); if (ks.length) data.pending.offers[data.pending.offers.length - 1] = 'ship:' + ks[0]; }   // a boss pays out a free ship (no room for it? you may swap one of yours)
       }
+      if (!out.victory && run.haulOf(node)) data.pending.offers.push('carrier:' + run.haulOf(node));   // (a marked mission: or take this, for the carrier)
       if (!out.victory && R.relics.from.includes(kind)) {   // a hard one: first a relic (pick 1 of 2), then the upgrade
         const offers = run.rollRelics(rng(), R.relics.choices);
         if (offers.length) data.pending = { type: 'relic', offers, from: def.label, next: data.pending };
@@ -412,6 +417,7 @@ export function createRun(ctx) {
   run.takeReward = (id, shipId = null) => {
     if (!data.pending || data.pending.type !== 'reward') return false;
     if (id && id.startsWith('ship:') && data.pending.offers.includes(id)) { if (!run.addShip(id.slice(5), shipId)) return false; }
+    else if (id && id.startsWith('carrier:') && data.pending.offers.includes(id)) { if (!run.fitCarrier(id.slice(8))) return false; }
     else if (id && data.pending.offers.includes(id)) { const s = target(id, shipId); if (!s) return false; give(id, s); } else data.money += run.skipPay(R.skipCredits);
     clearPending(); return true;
   };

@@ -1478,6 +1478,16 @@ export const CONFIG = {
       adriftSeconds: 6,              // you ejected on the way out: picked up after this long
       track: 5,                      // its music: Neutron Vespers
     },
+    // Building your own carrier, the Loop Station, over a run (run/carrierBuild.js), once the Oratorio is scanned. parts = what each sector's boss has for it;
+    // marks = missions per sector map that offer an extra for it instead of an upgrade for your ship. base = without extras, add = what each level adds
+    // (stock: fighters in its bays, domes: share of more health, refill: seconds off the time for a new fighter). guests = at most so many fighters from each faction that likes you, one per point of standing.
+    loopStation: {
+      on: true, fromVolume: 8,
+      parts: { syndicate: 'engine', choir: 'domes', authority: 'guns' },
+      marks: { syndicate: 3, choir: 3, authority: 3, core: 1 },
+      stock: { base: 8, add: [3, 3, 3] }, domes: { add: [0.3, 0.3] }, refill: { base: 60, add: [15, 15] },
+      guests: 3,
+    },
     // How a boss fight opens (run/bossHail.js): the boss jumps in after you, hails you on a big screen, and then the fight begins. Seconds, metres, degrees.
     bossHail: {
       on: true,
