@@ -2,6 +2,7 @@
 // eject.js - the ejector seat (Stephen's rules, 26 Dec; numbers in CONFIG.eject).
 //
 //   LAST CHANCE   the hull hits zero: explosions all round you, the controls are dead, and you have CONFIG.eject.lastChance seconds to get out.
+//                 Not while the TELEPORTER can save you: it goes first, and until it has no ship left to put you in the handle is locked (Stephen, 1 Jan).
 //   EJECTING      Quest: reach up to the striped handle over your head, hold the grip and pull down (either hand).
 //                 Xbox: hold LB + RB. Keyboard: hold Backspace. It works at any time, not only when the ship is dying. The ship is lost.
 //   YOUR SHIP     a flash as the charge under your seat goes off; then its jets push it down and away from you, its engines light, and it blows up ahead of you, a little below (CONFIG.eject.drop).
@@ -55,6 +56,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   const post = rod(0.013, 0x5a6078), cable = rod(0.005, 0xb8c0d8);
   const plain = new THREE.Color(1, 1, 1), hotCol = new THREE.Color(1, 0.32, 0.2);
   const hands = { left: { near: false, held: false, was: false, y: 0 }, right: { near: false, held: false, was: false, y: 0 } };
+  let locked = false;  // you are trying, but the TELEPORTER goes first
   let pull = 0;        // 0 .. 1: how far the handle is out
   const seatPos = () => v.set(CONFIG.seat.x, CONFIG.seat.y, CONFIG.seat.z);
   const seatQuat = () => (CONFIG.seat.q ? q.copy(CONFIG.seat.q) : q.identity());
@@ -118,14 +120,15 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   // ---------------- warnings, before you are out ----------------
   const warn = createSprite(1024, 200, 5200); ship.add(warn.mesh); warn.mesh.position.set(0, 0.62, -2); warn.mesh.scale.set(1.7, 1.7 * 200 / 1024, 1);
   function drawWarning(inVR) {
-    const dying = P.critical > 0, show = dying || pull > 0.05;
+    const dying = P.critical > 0, show = dying || pull > 0.05 || locked;
     warn.mesh.visible = show; if (!show) return;
     warn.mesh.position.copy(seatPos()).add(w.set(0, 0.62, -2).applyQuaternion(seatQuat())); warn.mesh.quaternion.copy(seatQuat());
     if (!inVR) { camera.getWorldPosition(warn.mesh.position); ship.worldToLocal(warn.mesh.position); warn.mesh.quaternion.copy(camera.quaternion); warn.mesh.position.add(w.set(0, 0.62, -2).applyQuaternion(camera.quaternion)); }   // (in a turret the view turns with the gun)
     const how = inVR ? 'REACH UP: PULL THE STRIPED HANDLE' : ctx.controls.padHeld ? 'HOLD LB + RB' : 'HOLD BACKSPACE', bar = Math.round(pull * 20) / 20, blink = dying && Math.floor(ctx.elapsed * 6) % 2;
-    warn.draw(`${dying}|${how}|${bar}|${blink}`, (g, w2, h2) => {
+    warn.draw(`${dying}|${how}|${bar}|${blink}|${locked}`, (g, w2, h2) => {
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       const line = (s, y, px, col) => { g.font = `bold ${px}px system-ui, sans-serif`; g.lineWidth = px / 5; g.strokeStyle = 'rgba(20,4,10,0.9)'; g.strokeText(s, w2 / 2, y); g.fillStyle = col; g.fillText(s, w2 / 2, y); };
+      if (locked) { line('TELEPORTER READY', 56, 80, '#b9a8ff'); line('It jumps you out when this ship is lost. No need to eject', 128, 36, '#ffe27a'); return; }
       line(dying ? 'EJECT! EJECT!' : 'EJECTING...', 56, 88, blink ? '#ffffff' : '#ff5a3a');
       line(dying ? how : 'Let go to stay', 128, 44, '#ffe27a');
       g.fillStyle = 'rgba(20,4,10,0.8)'; g.fillRect(w2 / 2 - 260, 162, 520, 26); g.fillStyle = '#ff8a2a'; g.fillRect(w2 / 2 - 256, 166, 512 * bar, 18);
@@ -135,7 +138,10 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   // ---------------- the dying ship ----------------
   let killer = null, bangT = 0;
   const lesson = () => !!(ctx.game && ctx.game.lesson), taught = () => lesson() && ctx.objective.tutorial.step === 'eject';
-  function canEject() {
+  // The TELEPORTER has a ship to put you in when this one is lost (campaign, run/fleet.js).
+  const safe = () => !!(ctx.teleport && ctx.teleport.active() && P.lives > 1 && ctx.teleport.canJump());
+  const canEject = () => mayEject() && !safe();
+  function mayEject() {
     return E.enabled && !P.dead && !!ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over && ctx.match.phase === 'alive' && !(ctx.bossHail && ctx.bossHail.talking) && !(ctx.duel && ctx.duel.on) && (!lesson() || taught());
   }
   function dying(dt) {
@@ -548,7 +554,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
 
   const mine = new Set([root, chair, hint, warn.mesh, panel.mesh, rig]);
   const api = {
-    get phase() { return phase; }, get leaving() { return leaving; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get sel() { return sel; },
+    get phase() { return phase; }, get leaving() { return leaving; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get locked() { return locked; }, get sel() { return sel; },
     go, choose, choices, rescuers, forfeit, verdict, canEject, handle, post,   // (go .. rescuers: for the tests too)
     pointerTarget: panel.pointerTarget,
     lastChance() {
@@ -559,14 +565,16 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     control(dt, controls, inVR) {
       look.x = controls.yaw || 0; look.y = controls.pitch || 0;
       const playing = ctx.game && ctx.game.state === 'playing';
+      locked = false;
       if (!playing) { pull = holding = 0; warn.mesh.visible = false; place(); return; }
       if (P.adrift || phase) { pull = 0; if (phase !== 'gone') out(dt, controls, inVR); controls.targetNext = controls.weaponSwap = controls.seatCycle = false; controls.seatPick = 0; }
       else if (canEject()) {
         pull = inVR ? pullHandle(controls) : holdButtons(dt, controls);
         if (pull >= 1) go(); else if (P.critical > 0) dying(dt);
-      } else { pull = holding = 0; if (P.critical > 0) { P.critical = 0; if (!P.dead && ctx.match.active && !ctx.match.over) P.die(killer); } }
+      } else if (P.critical <= 0 && mayEject()) { locked = (inVR ? pullHandle(controls) : holdButtons(dt, controls)) > 0.05; pull = 0; }   // (the handle does not move)
+      else { pull = holding = 0; if (P.critical > 0) { P.critical = 0; if (!P.dead && ctx.match.active && !ctx.match.over) P.die(killer); } }
       // how it looks
-      const near = hands.left.near || hands.right.near, hot = P.critical > 0 ? 1 : near ? 0.7 : P.defenses.hullFraction < E.warnHull ? 0.35 : 0;
+      const near = hands.left.near || hands.right.near, hot = P.critical > 0 ? 1 : near ? 0.7 : P.defenses.hullFraction < E.warnHull && !safe() ? 0.35 : 0;
       place();
       handle.material.color.copy(plain).lerp(hotCol, hot * (0.65 + 0.35 * Math.sin(ctx.elapsed * (P.critical > 0 ? 18 : 5))));
       drawWarning(inVR);
