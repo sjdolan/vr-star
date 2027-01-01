@@ -42,6 +42,14 @@ R.sectors.forEach((sec, si) => {
   }
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id]) storyLines(id, { standing: { authority: 3, syndicate: 3 } });
 });
+// The story's words: a run after a win starts with the song over again, nobody but the Patchbay remembers; "already damaged" only where it is true
+{
+  const first = storyLines('intro', {}).join(' '), loop = storyLines('intro', { again: true }).join(' '), met = storyLines('intro', { again: true, oratorio: 1 }).join(' ');
+  if (/started over/.test(first) || !/started over/.test(loop) || /Oratorio/.test(loop) || !/Oratorio/.test(met)) fail('the opening page');
+  if (storyLines('ending', {}).some((l) => /free/.test(l))) fail('the two-player ending says the beat is free');
+  R.sectors.forEach((sec, i) => { const info = missionDef('strike', sec).info; if (/\{/.test(info) || /damaged/.test(info) !== i < 2) fail(`strike ${sec.id}: ${info}`); });
+  if (/\{/.test(missionDef('strike').info)) fail('strike without a sector');
+}
 // Every wave (and the enemies there at the start) has at least your squad's ships less one: Hold the Line, Cargo Escort, Convoy Raid, and a bomber's escorts. Destroyer Strike: the numbers in its own list
 R.sectors.forEach((sec, si) => {
   for (const kind of ['holdline', 'escort', 'raid', 'bomber', 'strike']) {

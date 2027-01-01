@@ -22,10 +22,13 @@ const pages = await p.evaluate(async () => {
   const [{ createStoryPage }, { STORY, storyLines }, comic] = await Promise.all([import('/src/run/storyPage.js'), import('/src/run/story.js'), import('/src/ui/comic.js')]);
   const c = document.createElement('canvas'); c.width = 1280; c.height = 960; const g = c.getContext('2d'), page = createStoryPage(window.__vrstar, 1280, 960), res = [];
   const real = g.fillText.bind(g); let min = 99; g.fillText = (...a) => { if (/Comic Neue/.test(g.font) && !/^Enter/.test(a[0])) min = Math.min(min, parseFloat(/([\d.]+)px/.exec(g.font)[1])); return real(...a); };
-  for (const id of Object.keys(STORY)) {
-    const lines = storyLines(id, { standing: { syndicate: 4, authority: 4 } }); min = 99;
+  const end = (o) => ({ encore: { escaped: true, scanned: false, fell: false, ...o } });   // (the pages that depend on what happened)
+  const all = [...Object.keys(STORY).map((id) => [id]), ['intro', { again: true }, 'again'], ['build_start', { volume: 9 }, 'later'], ['arrive_core', { oratorio: 2, volume: 8, carrier: { parts: [], extras: {} } }, 'carrier'], ['core_again', { oratorio: 2, carrier: { parts: [], extras: {} }, ...end({}) }, 'carrier'], ['intro', { again: true, oratorio: 1 }, 'met'], ['boss_syndicate', { flags: { paid: true } }, 'paid'], ['arrive_core', { oratorio: 1, volume: 6 }, 'met'], ['arrive_core', { oratorio: 1, volume: 7 }, 'scan'], ['arrive_core', { oratorio: 2, volume: 7 }, 'scanned'],
+    ['core_escape', end({ fell: true }), 'fell'], ['core_scan', end({ scanned: true }), 'done'], ['core_scan', end({ scanned: true, fell: true }), 'done-fell'], ['core_scan', end({ fell: true }), 'fell'], ['core_again', { oratorio: 2, ...end({ fell: true }) }, 'fell']];
+  for (const [id, d, tag] of all) {
+    const lines = storyLines(id, d || { standing: { syndicate: 4, authority: 4 } }); min = 99;
     page.draw(g, { card: STORY[id], place: 'THE OFF-BEAT REACHES', lines, shown: lines.length, buttons: STORY[id].choice ? [{ r: { x: 330, y: 800, w: 300, h: 84 }, label: 'PAY 120 CR', on: true }, { r: { x: 650, y: 800, w: 300, h: 84 }, label: 'REFUSE' }] : [{ r: { x: 440, y: 800, w: 400, h: 84 }, label: 'NEXT', on: true }] });
-    res.push({ id, n: lines.length, min, img: c.toDataURL('image/jpeg', 0.85) });
+    res.push({ id: tag ? `${id}-${tag}` : id, n: lines.length, min, img: c.toDataURL('image/jpeg', 0.85) });
   }
   return res;
 });

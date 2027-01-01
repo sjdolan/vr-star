@@ -88,6 +88,7 @@ export function createHud(view, entities, ctx) {
   hud.add(msg);
   let msgTime = 0, msgHold = false;
   function showMessage(text, color, seconds) {
+    lastWords = null;
     mg.clearRect(0, 0, 512, 128);
     mg.textAlign = 'center'; mg.textBaseline = 'middle';
     let px = 64; // shrink the text until it fits the sprite (long messages used to get cut off at the edges)
@@ -98,7 +99,9 @@ export function createHud(view, entities, ctx) {
   }
 
   // A line on the radio (run/people.js): who speaks, then their words on up to three lines
-  function showRadio({ speaker, text, color, seconds = 4.5 }) {
+  let lastWords = null;   // the pilot whose words are up
+  function showRadio({ speaker, text, color, seconds = 4.5, from = null }) {
+    lastWords = from;
     mg.clearRect(0, 0, 512, 128);
     mg.textAlign = 'center'; mg.textBaseline = 'middle';
     mg.fillStyle = color; mg.font = 'bold 28px system-ui, sans-serif'; mg.fillText(speaker, 256, 18);
@@ -194,7 +197,7 @@ export function createHud(view, entities, ctx) {
   entities.on('spectate', () => showMessage(ctx.battle && ctx.battle.active ? 'NO FIGHTERS LEFT - WAIT FOR THE NEXT' : 'OUT OF LIVES - SPECTATING', '#9fd8ee', 5));
   entities.on('shipOut', (e) => { showMessage(`${e.ship.name} ELIMINATED`, '#7dff6b', 2.5); });
   entities.on('matchOver', (r) => { if (r.outcome === 'win') showMessage('VICTORY', '#5dff8a', 0); else if (r.outcome === 'lose') showMessage('DEFEATED', '#ff6a5a', 0); else showMessage('DRAW', '#ffd34a', 0); });
-  entities.on('allyDestroyed', (e) => (e.limped ? showMessage(`${e.enemy.name} LIMPS HOME`, '#7dff9a', 3) : showMessage('Wingman Down', '#ffb13a', 2.2)));
+  entities.on('allyDestroyed', (e) => (e.limped ? showMessage(`${e.enemy.name} LIMPS HOME`, '#7dff9a', 3) : lastWords !== e.enemy && showMessage('Wingman Down', '#ffb13a', 2.2)));   // (not over the pilot's own last words: radio/chatter.js)
   entities.on('gateOpen', () => showMessage('GET TO THE GATE', '#b98cff', 2.2));   // (it is not over yet: run/departure.js)
 
   return {

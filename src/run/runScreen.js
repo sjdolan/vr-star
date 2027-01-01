@@ -110,10 +110,11 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     for (const [s0, pilot] of M.foes) {
       const fs = factionShip(s0, owner()), s = fs.ship, FN = fs.faction && CONFIG.factions[fs.faction];
       const lbl = FN && FN.names[s] ? FN.names[s] : CONFIG.classes.list[s].label;
-      const k = bigShip(s) ? `${lbl} (scripted)` : `${lbl} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1;
+      const k = bigShip(s) ? `${lbl} (scripted)` : pilot === 'ace' ? lbl : `${lbl} (${String(pilot).toUpperCase()})`; names[k] = (names[k] || 0) + 1;
     }
     return Object.entries(names).map(([k, n]) => `${n} ${k}`).join(' + ');
   }
+  const aboutYou = (M) => M.neutral || /^you(r)? /.test(M.info || '');   // (the line starts with you, or with the ship you guard: no 'against you' in front)
   const hasLevel = (kind) => missionDef(kind, sector()).foes.some(([s]) => !bigShip(s));
   const levelCol = (lv) => ['#7dff9a', '#bfe86a', '#ffd34a', '#ff9a3a', '#ff5a4a'][Math.min(4, lv - 1)];
   function pips(x, y, lv, alpha) {   // five small bars, lit up to the mission's danger
@@ -216,7 +217,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       const aces = run.people.acesFor(n); if (aces.length) { const pw = g.measureText(`at  ${MAPS[run.placeOf(n)].label}`).width; text(`${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'ARE' : 'IS'} THERE`, 70 + lw + 22 + pw + 24, 696, 20, '#ff9a3a', 'left', 'bold', W - 360 - (70 + lw + pw + 46)); }
       text(`${factionText(M.blurb, owner())}`, 70, 725, 20, '#d6ecfa', 'left', 'normal');
       const bossNote = M.boss ? bossStandingText(sector(), run.data.standing) || bossHelpText(sector(), run.data.sectorIdx, run.data.standing) : ''; if (bossNote) text(bossNote, W - 70, 694 - 20, 18, '#7dff9a', 'right', 'normal');
-      text(`${M.foes.length && !M.neutral ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
+      text(`${M.foes.length && !aboutYou(M) ? 'Enemy: ' : ''}${foeText(n.kind)}${M.allies.length && !M.info ? `    |    Allies: ${M.allies.length}` : ''}`, 70, 752, 20, '#9fd8ee', 'left', 'normal', 660);
       const jn = [run.events.hunted(n.kind) ? 'THE CRATE: 2 Authority hunters will jump in' : '', joinText(n)].filter(Boolean).join('   |   ');
       if (jn) text(jn, W - 70, 652, 18, '#b59bff', 'right', 'normal', W - 140);
       const dg = dangerFor(n.kind, n.row, sector()), DN = CONFIG.difficulty.danger;
@@ -650,7 +651,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
   function drawStory() {
     const card = storyCard(story.id, run.data);
-    const at = /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
+    const at = /^beaten_/.test(story.id) && run.last && run.last.place ? run.last.place : /^(arrive|offer|boss|beaten)_/.test(story.id) ? sector().name : 'ON THE RADIO...', all = story.shown >= story.lines.length;
     let buttons = [{ r: storyBtn, label: all ? (story.i + 1 < story.ids.length ? 'NEXT' : 'CONTINUE') : 'SKIP', on: true }], note = '';
     if (story.id === 'event') {
       note = all && card.note ? card.note.split('   |   ') : '';
@@ -678,7 +679,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const d = run.data, sec = sector(), M = missionDef(n.kind, sec), names = CONFIG.difficulty.danger, level = dangerFor(n.kind, n.row, sec), join = joinText(n), aces = run.people.acesFor(n), spec = run.specFor(n.kind, n.row, aces);
     const lines = [sentence(COVER_BLURB[n.kind] || factionText(M.blurb, owner()))];
     if (M.script && M.script.type === 'rings') lines.push(sentence(`Your time decides your pay: ${medalPay(M.script)}`));
-    if (M.foes.length) lines.push(sentence(M.neutral || /^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
+    if (M.foes.length) lines.push(sentence(aboutYou(M) ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
     if (ctx.oratorio.chapterFor(n) === 'scan') lines.push('Then the Oratorio comes. Scan it, and the gate opens.');
     const haul = run.haulOf(n); if (haul) lines.push(`There is something for the Loop Station here: win, and you can take ${EXTRAS[haul].name.toLowerCase()} instead of an upgrade.`);

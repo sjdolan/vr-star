@@ -23,7 +23,7 @@ const BOSS_TEXT = {
   'HONKY-TONK': 'The Fat Cat\'s own battleship. It keeps its distance and sends the Scats.',
   MAGNIFICAT: 'The Choir\'s battleship at the pulsar, guarded by the Descant.',
   MAESTOSO: 'Il Maestro\'s battleship. It holds the blockade, and never breaks step.',
-  'CHOIR FLAGSHIP': 'It reached the Core first. It wants every pulsar to keep one time: the Choir\'s.',
+  'THE AMEN': 'The Precentor\'s flagship. It reached the Core first. It wants every pulsar to keep one time: the Choir\'s.',
   'THE PRECENTOR': 'Leads the Choir, and flies a Chorister like nobody else.',
 };
 // (the big ships are the same hulls everywhere, with a name of their own in each faction)
@@ -52,6 +52,8 @@ export function createCodex(ctx, run) {
   let data, tally = {};   // tally = beaten in the mission being flown
   function reload() {
     const d = readSave(KEY), o = d && typeof d === 'object' ? d : {}, b = o.beaten && typeof o.beaten === 'object' ? o.beaten : {};
+    const was = b['boss:CHOIR FLAGSHIP'];   // (its name until 1 Jan 2027)
+    if (Number.isFinite(was)) { b['boss:THE AMEN'] = (b['boss:THE AMEN'] || 0) + was; delete b['boss:CHOIR FLAGSHIP']; }
     data = { v: 1, ...o, beaten: Object.fromEntries(Object.entries(b).filter(([, n]) => Number.isFinite(n) && n > 0)) };
   }
   // Any enemy that goes down in one of your missions counts, whoever fired the last shot.
