@@ -59,13 +59,13 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
     return { kind, mesh: g, glow, halo, vel: new THREE.Vector3(), prev: new THREE.Vector3(), life: 0, dmg: 1, phase: Math.random() * 6.28, trail: 0, owner: null };
   }
   // owner: null = yours; else the AI ship that fired it (its team is spared, everyone else, you included, can be hit)
-  function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity, shown = false) {
+  function launch(kind, pos, dir, dmg, owner = null, inherit = ctx.flight.state.velocity, shown = false, shot = undefined) {   // shot: the number of your shot on the beat (rhythm.js noteHit)
     if (!owner && !shown) dmg *= ctx.player.guns.damage;
     if (api.onShell && !shown) api.onShell(kind, pos, dir, inherit, dmg, owner);
     const s = free[kind].pop() || make(kind), C = spec(kind);
     s.mesh.position.copy(pos); s.prev.copy(pos);
     s.vel.copy(dir).multiplyScalar(C.speed).add(inherit);
-    s.life = C.life; s.dmg = dmg; s.owner = owner;
+    s.life = C.life; s.dmg = dmg; s.owner = owner; s.shot = shot;
     scene.add(s.mesh); shells.push(s);
   }
   function retire(i) { const s = shells[i]; scene.remove(s.mesh); free[s.kind].push(s); shells[i] = shells[shells.length - 1]; shells.pop(); }
@@ -106,7 +106,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
   const isBigCls = (c) => c === 'corvette' || !!(CONFIG.classes.list[c] || {}).capital;
   const victims = (owner) => (owner ? (ctx.parts && ctx.parts.length ? [...ctx.ships, ...ctx.parts] : ctx.ships) : ctx.targets);   // (parts: of a carrier, world/carrierBattle.js)
   const spared = (t, owner) => t.dead || t === owner || (owner ? t.team === owner.team : t.team && t.team === ctx.player.team);
-  function explode(pos, dmg, owner = null, bomb = false) {
+  function explode(pos, dmg, owner = null, bomb = false, shot = undefined) {
     const blast = bomb ? B.blast : F.blast;
     burst(pos, blast, bomb);
     if (!dmg) return;   // (a picture of another player's shell: their machine sees to the damage)
@@ -116,21 +116,21 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
       if (dist > blast) continue;
       const k = (1 - 0.6 * (dist / blast)) * (bomb && isBigCls(t.cls) ? B.bigMult : 1);   // full damage at the shell, 40% at the edge of the blast (a bomb hits big ships harder)
       t.hit(dmg * k, pos, { source: owner || ctx.player });
-      if (!owner) ctx.entities.emit('hit', { target: t, point: pos.clone() });
+      if (!owner) ctx.entities.emit('hit', { target: t, point: pos.clone(), shot });
     }
   }
   // A destroyer's heavy turret (AI): one flak shell from pos along dir, inheriting the ship's velocity.
   api.fireAI = (pos, dir, inherit, dmg, owner) => launch('flak', pos, dir, dmg, owner, inherit);
   api.show = (kind, pos, dir, inherit, dmg, owner) => launch(kind, pos, dir, dmg, owner, inherit, true);
   // A Bass Drop's bomb (yours: owner null; an AI's: the ship). Dropped from pos along dir, inheriting the ship's velocity.
-  api.fireBomb = (pos, dir, inherit, dmg, owner = null) => launch('bomb', pos, dir, dmg, owner, inherit);
+  api.fireBomb = (pos, dir, inherit, dmg, owner = null, shot = undefined) => launch('bomb', pos, dir, dmg, owner, inherit, false, shot);
 
   // --- firing ---
   const muz = new THREE.Vector3(), aim = new THREE.Vector3();
   let cooldown = 0, side = 0, wasSwap = false, owner = {};
-  function shoot(kind, dmg) {
+  function shoot(kind, dmg, shot) {
     ctx.seats.muzzle(side, muz); aim.copy(ctx.seats.aimDir); side = 1 - side;
-    launch(kind, muz, aim, dmg);
+    launch(kind, muz, aim, dmg, null, undefined, false, shot);
   }
   const rhythmOn = () => ctx.rhythm && ctx.rhythm.enabled;
   api.autoFire = () => !!(ctx.seats && ctx.seats.gunner && api.mode === 'plasma' && rhythmOn());   // rhythm.js: do not judge the trigger (plasma fires itself)
@@ -154,7 +154,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
           if (ctx.controls.fire && ctx.rhythm.halfBeatReady && ctx.rhythm.halfBeatReady(owner)) { shoot('plasma', P.rhythmDamage); ctx.entities.emit('fire', { linked: false }); }
         } else {
           const shot = ctx.rhythm.takeShot();
-          if (shot) { shoot('flak', F.rhythmDamage * shot.mult); ctx.entities.emit('fire', { linked: true, heavy: true, grade: shot.grade, perfect: shot.perfect }); }
+          if (shot) { shoot('flak', F.rhythmDamage * shot.mult, shot.id === null ? undefined : shot.id); ctx.entities.emit('fire', { linked: true, heavy: true, grade: shot.grade, perfect: shot.perfect }); }
         }
       } else if (ctx.controls.fire && cooldown <= 0) {
         if (api.mode === 'plasma') { cooldown = 1 / P.rate; shoot('plasma', P.damage); ctx.entities.emit('fire', { linked: false }); }
@@ -179,7 +179,7 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
         if (u >= 0) {
           closest.copy(s.prev).addScaledVector(seg, u);
           if (rockU >= 0 && rockU < u) continue;
-          if (flak) explode(closest, s.dmg, s.owner, bomb);
+          if (flak) explode(closest, s.dmg, s.owner, bomb, s.shot);
           else {
             if (!s.owner) t.hit(s.dmg, closest, { source: ctx.player }); if (!s.owner) ctx.entities.emit('hit', { target: t, point: closest.clone() });
             if (ctx.sparks) ctx.sparks.burst(closest, FX.plasma.hitSparks, 50, plasmaCol, { size: 4, life: 0.9, drag: 2.5, hueJitter: 0.06 });
@@ -189,11 +189,11 @@ export function createTurretGuns(scene, ctx, warmMeshes = []) {
       }
       if (!done && rockU >= 0) {
         closest.copy(s.prev).addScaledVector(seg, rockU);
-        if (flak) explode(closest, s.dmg, s.owner, bomb); else ctx.explosions && ctx.explosions.spawn(closest, 0.15, 8, 0.35);
+        if (flak) explode(closest, s.dmg, s.owner, bomb, s.shot); else ctx.explosions && ctx.explosions.spawn(closest, 0.15, 8, 0.35);
         ctx.entities.emit('rockHit', { point: closest.clone(), source: s.owner && s.owner.position ? s.owner : ctx.player });   // (it may have been a mine)
         done = true;
       }
-      if (!done && s.life <= 0) { if (flak) explode(s.mesh.position, s.dmg, s.owner, bomb); done = true; }   // the airburst at the end of its flight
+      if (!done && s.life <= 0) { if (flak) explode(s.mesh.position, s.dmg, s.owner, bomb, s.shot); done = true; }   // the airburst at the end of its flight
       if (done) retire(i);
       else if (bomb) {   // the bomb: a pulsing pink core with a thick spark trail (looks only)
         s.phase += dt * 7;
