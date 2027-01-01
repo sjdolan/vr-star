@@ -38,14 +38,14 @@ const SKIP = /[?&]once\b/.test(location.search) && !/[?&]gate\b/.test(location.s
 const Y = new THREE.Vector3(0, 1, 0), NONE = new THREE.Vector3(), AWAY = 1e6;
 const SAYS = {
   escape: ['That is a Choir carrier! Our guns will not even scratch it. Get out of here!', 'There is a ring opening. Fly for it!'],
-  scan: ['The Oratorio again. Get in close and scan it: fifteen seconds in range of its guns.', 'The ring is open. Jump!'],
+  scan: ['The Oratorio again. Get in close and scan it. The gate opens when we have the scan!', 'The ring is open. Jump!'],
   again: ['The Oratorio again! We cannot hurt it like this. Get out!', 'The ring is open. Go!'],
 };
 
 const RELIEF = {
-  authority: 'Authority squadron, in formation. We will keep their fighters busy. Get your scan.',
-  syndicate: 'The Fat Cat wants that carrier gone too. We take the fighters, you take the pictures.',
-  collective: 'The Patch is here, and we brought a gunship. We hold their fighters off. Get your scan!',
+  authority: 'You have been a friend to the Authority. Your ship is patched up. We take their fighters, you scan.',
+  syndicate: 'The Fat Cat looks after his friends. Your ship is patched up. We take the fighters, you scan.',
+  collective: 'The Patch never leaves you alone out here. Your ship is patched up. We take their fighters, you scan!',
 };
 
 export function createOratorio(ctx, { scene }) {
@@ -156,6 +156,7 @@ export function createOratorio(ctx, { scene }) {
       if (n > 0) ctx.objective.sendOut(h.bays.map((y) => ({ pos: v.set(y.s * (y.x + L.off), y.y, y.z).applyQuaternion(h.quat).add(h.center).clone(), dir: w.set(y.s, 0, 0).applyQuaternion(h.quat).clone() })), n);
     }
     if (cur.chapter === 'scan' && !cur.relief && cur.t >= C.scan.help.at) { cur.relief = true; relief(); }
+    if (cur.word && cur.t >= C.warnAt + C.saySeconds + 0.3) { const e = cur.word; cur.word = null; if (scanning()) ctx.entities.emit('radio', e); }   // (the warning first: it says what to do)
     if (!cur.open && cur.t >= C.gateAfter && cur.t >= cur.scannedAt + C.scan.gateAfter) cur.open = cur.t;
     if (cur.marks > 0) cur.marks -= dt;
     if (cur.chapter !== 'scan' || cur.scan >= C.scan.seconds || P.dead || P.adrift || ctx.match.over) return;
@@ -177,8 +178,8 @@ export function createOratorio(ctx, { scene }) {
     const came = ctx.objective.relief((i, out) => out.copy(ctx.ship.position).addScaledVector(to, 260).addScaledVector(side, (i % 2 ? 1 : -1) * (120 + 90 * i)).addScaledVector(Y, 60 * (i % 3)), n);
     if (!came) return;
     for (const s of ctx.ships) if (s.team === ctx.player.team && !s.out && !s.dead && !s.held && s.defenses) { const d = s.defenses; d.shield = d.maxShield; d.hull = Math.max(d.hull, d.maxHull * C.scan.help.repair); }   // (and they patch you up)
-    if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships are with you` : 'The Patch and Collective command are with you');
-    ctx.entities.emit('radio', { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds });
+    if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships with you   shields full, hull patched` : 'The Patch is with you   shields full, hull patched');
+    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds + 1 };
   }
   const scanning = () => !!cur && cur.chapter === 'scan' && cur.scan < C.scan.seconds;
   const m = (d) => `${Math.round(d / 20) * 20} m`;
@@ -192,12 +193,12 @@ export function createOratorio(ctx, { scene }) {
     get hunters() { return cur && cur.t > C.scan.huntAfter ? C.scan.hunters : 0; },   // how many of them go for you while you scan
     get hold() { return scanning(); },
     get state() { return cur; }, get hull() { return h; },   // (for the tests)
-    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0, relief: false, scannedAt: chapter() === 'scan' ? Infinity : -Infinity, open: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
+    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0, relief: false, word: null, scannedAt: chapter() === 'scan' ? Infinity : -Infinity, open: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
     lines(gate) {
       if (cur.phase !== 'here') return ['PRECENTOR DOWN', ['THE CORE IS OPEN', ''], ''];
       const way = gate ? `GATE ${m(ctx.ship.position.distanceTo(gate))}` : 'GATE OPENING';
       if (!scanning()) return ['THE ORATORIO', ['GET OUT', way], cur.chapter === 'scan' ? 'scan complete' : 'your guns cannot hurt it'];
-      return ['SCAN THE ORATORIO', [`SCAN ${Math.floor(cur.scan)} / ${C.scan.seconds} s`, cur.near ? 'IN RANGE' : `${m(cur.gap)} AWAY`], cur.near ? 'stay close' : `get within ${C.scan.range} m`];
+      return ['SCAN THE ORATORIO', [`SCAN ${Math.floor(cur.scan)} / ${C.scan.seconds} s`, cur.near ? 'IN RANGE' : `${m(cur.gap)} AWAY`], cur.near ? 'then the gate opens' : `get within ${C.scan.range} m`];
     },
     aims() {
       if (!cur || cur.phase !== 'here') return [];

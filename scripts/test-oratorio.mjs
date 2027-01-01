@@ -1,5 +1,5 @@
 // The end of the campaign: the Oratorio jumps in after the last boss (src/run/oratorio.js): escape, scan, and every way of not getting out.
-// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early locks shotScanned relief unscanned oratorio1 oratorio2 places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
+// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early locks shotScanned relief told unscanned oratorio1 oratorio2 places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.env.SHOTS, want = process.argv.slice(2), part = (x) => !want.length || want.includes(x);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -88,9 +88,17 @@ if (part('relief')) {   // no gate before the scan, and help jumps in: who it is
     ok(held === 5 && await until(() => window.__vrstar.oratorio.state.relief, 20000), 'help is ready, and comes'); await wait(2500); if (who === 'AUTHORITY') { await look(); await wait(200); await shot('12-relief'); }
     const r = await ev(() => { const c = window.__vrstar, up = c.ships.filter((s) => s !== c.player && s.team === c.player.team && !s.out && !s.held); return { names: up.map((s) => s.name), far: up.map((s) => Math.round(s.position.distanceTo(c.ship.position))), faction: c.run.mission.spec.relief.faction }; });
     ok(r.names.filter((n) => who === 'COLLECTIVE' || n.includes(who)).length >= 4 && (who !== 'COLLECTIVE' || (r.faction === null && r.names.some((n) => /COLLECTIVE COMMAND/.test(n)))), who + ' ' + JSON.stringify(r));
-    await until(() => window.__vrstar.oratorio.state.t > 8, 30000); ok(await ev(() => !window.__vrstar.departure.gate.visible && !window.__vrstar.oratorio.gateDue), 'still no gate');
+    await until(() => window.__vrstar.oratorio.state.t > 8, 30000); if (who === 'AUTHORITY') await shot('13-words');
+    const words = await ev(() => window.__radio.filter((x) => /scan/.test(x))); ok(words.length === 2 && /gate opens/.test(words[0]) && /patched up/.test(words[1]), 'first what to do, then who they are: ' + words.join(' | ')); ok(await ev(() => !window.__vrstar.departure.gate.visible && !window.__vrstar.oratorio.gateDue), 'still no gate');
     if (who === 'COLLECTIVE') { await ev(() => { window.__mortal = true; window.__vrstar.openMenu(null); }); const a = await after(); ok(a.out === 'win' && a.open === 7 && a.locked === 8, 'you quit: won, volume 8 stays locked'); } else await ev(() => { clearInterval(window.__safe); window.__vrstar.openMenu(null); }); await wait(300);
   }
+}
+if (part('told')) {   // what you are told beforehand: the sector's story, and the mission's cover
+  for (const [standing, who] of [[{ authority: 2, syndicate: 0 }, /The AUTHORITY \(standing \+2\) will jump in/], [{ authority: -2, syndicate: -2 }, /The Patch and Collective command/]]) {
+    const r = await ev(async (standing) => { const c = window.__vrstar; c.run.abandon(); localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 0, starter: 'talon', volume: 7, volumeOpen: 7, oratorio: 1 })); c.run.career.reload(); c.run.newRun(); Object.assign(c.run.data, { story: [], pending: null, muster: false, sectorIdx: 3 }); Object.assign(c.run.data.standing, standing); c.runScreen.show('map'); c.runScreen.openCover({ id: 'last', kind: 'boss', row: 3, col: 0, next: [] }, 0); const S = await import('/src/run/story.js'); return { cover: c.runScreen.cover.art.lines, story: S.storyLines('arrive_core', c.run.data) }; }, standing);
+    await wait(2500); await shot('14-cover-' + (standing.authority > 0 ? 'authority' : 'patch')); ok(r.cover.some((l) => who.test(l) && /gate opens/.test(l)) && r.story.some((l) => /not be alone/.test(l)), JSON.stringify(r));
+  }
+  await ev(() => window.__vrstar.openMenu(null));
 }
 if (part('unscanned')) {
   await finale({ met: 1, volume: 7 }); await beat(); await arrived(); await wait(1000); await kill(); await results(); const r = await after(); ok(r.out === 'win' && r.met === 1 && r.open === 7 && r.locked === 8 && !r.louder, 'shot down without a scan: won, but volume 8 stays locked ' + JSON.stringify(r)); await wait(800); await shot('9-locked');

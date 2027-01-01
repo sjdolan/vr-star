@@ -27,7 +27,7 @@ import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
 import { nodeById } from './map.js';
 import { volumeText } from './volume.js';
-import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText, bossHelpText } from './missions.js';
+import { difficultyFor, dangerFor, missionDef, factionShip, factionText, bossStandingText, bossHelpText, scanReliefText } from './missions.js';
 import { STORY, storyLines, storyCard, factionColour, lineVoice } from './story.js';
 import { ITEMS, ITEM_IDS, CAT_COL, CARD_COL, levelName, creditMult, maxLevel } from './items.js';
 import { RELICS } from './relics.js';
@@ -660,6 +660,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (M.script && M.script.type === 'rings') lines.push(sentence(`Your time decides your pay: ${medalPay(M.script)}`));
     if (M.foes.length) lines.push(sentence(M.neutral || /^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
+    if (ctx.oratorio.chapterFor(n) === 'scan') lines.push(`Then the Oratorio comes. Scan it, and the gate opens. ${scanReliefText(d.standing)}.`);
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     const helpNote = M.boss ? bossHelpText(sec, d.sectorIdx, d.standing) : ''; if (helpNote) lines.push(`${helpNote}.`);
     if (spec.bench.length) lines.push(`In reserve: ${spec.bench.map((e) => e.name.replace(/^YOUR /, '')).join(', ')}. When you lose a ship and no faction sends help, one flies in.`);
@@ -860,7 +861,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, canvas, get drawn() { return drawn; }, openInvite, clickAt, get guest() { return guest; }, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
+  ctx.runScreen = { show, openCover, get cover() { return cover; }, canvas, get drawn() { return drawn; }, openInvite, clickAt, get guest() { return guest; }, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {
