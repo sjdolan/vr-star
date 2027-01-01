@@ -185,7 +185,7 @@ export function createDuel(ctx, { lasers, world }) {
   lasers.events.onShot = (from, dir, inherit, damage, scale) => { if (api.on && link) link.send({ k: 's', t: Math.round(hostNow()), o: vec(from), d: vec(dir, r4), v: vec(inherit), z: scale }); };
   ctx.entities.on('playerDestroyed', ({ killer }) => { if (api.on && link) link.send({ k: 'down', n: seq, shot: killer === foe, lives: ctx.player.lives, y: yielded ? 1 : 0 }); });
   ctx.entities.on('matchOver', () => { if (api.on && api.role === 'owner' && !over && ctx.player.out && link) { link.send({ k: 'over', outcome: 'lose' }); finish('lose'); } });   // (you are out: so is your campaign)
-  ctx.entities.on('hit', (e) => { if (api.on && api.role === 'wing' && link && !e.chord && !(e.target && e.target.noPay)) link.send({ k: 'hp', g: e.grade || (e.heavy ? 'good' : 'plain'), ...(e.pays ? { n: e.pays } : {}) }); });   // (the owner's purse is paid for it)
+  ctx.entities.on('hit', (e) => { if (api.on && api.role === 'wing' && link && !e.chord && !(e.target && e.target.noPay)) link.send({ k: 'hp', g: e.grade || (e.heavy ? 'good' : 'plain'), ...(e.pays ? { n: e.pays } : {}), ...(e.shot !== undefined && ctx.rhythm.comboStep ? { c: ctx.rhythm.comboStep } : {}) }); });   // (the owner's purse is paid for it)
   // Back at the menu: the match was finished, or somebody left it
   ctx.entities.on('menuOpen', () => {
     if (!api.on) return;

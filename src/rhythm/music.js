@@ -22,6 +22,7 @@ export function createMusic({ ac, master, noise }) {
   // (ac, noise and the send buses below are swapped for an offline context while a voice is pre-rendered: see voice())
   const R = CONFIG.rhythm;
   let track = TRACKS[0], spb = 60 / track.bpm, sixteenth = spb / 4; // (set again by start)
+  let asked = null, barStep = null;   // the combo step (0 to 3; null = the song in full): the one asked for, and the one this bar plays
 
   // --- Mix: everything goes to `bus` (the kick: `beat`), then `mix`, a gentle compressor, then the game's master volume ---
   // The kick has its own way there (`beat`): when the canopy is damaged everything else is muffled, but the beat stays clear.
@@ -248,7 +249,7 @@ export function createMusic({ ac, master, noise }) {
   const baked = new Map();
   let bakedBytes = 0;
   const ROLL = (n) => 52 - n * 2;            // the toms of the drum roll into the next song
-  const BAKE_MAX_BYTES = 64e6;
+  const BAKE_MAX_BYTES = 80e6;
   function voice(name, body, dests, secs) {
     const keyOf = (args) => name + '|' + args.map(String).join('|');
     const play = (t, ...args) => {
@@ -299,6 +300,8 @@ export function createMusic({ ac, master, noise }) {
   // --- One sixteenth-note step: the kick and snare are always here; the track does the rest ---
   function schedule(step, t, VV = V) {
     const V = VV;
+    if (!VV.dry && step % 16 === 0) barStep = asked;                    // parts join and leave on the bar line
+    const combo = VV.dry ? VV.combo : barStep;
     const inBar = step % 16, bars = track.bars, bar = Math.floor(step / 16) % bars.length, loop = Math.floor(step / (16 * bars.length));
     if (inBar % 4 === 0) {                                           // every beat
       if (VV.dry || !heart) V.kick(t, inBar === 0);
@@ -322,7 +325,7 @@ export function createMusic({ ac, master, noise }) {
       tom: (midi) => { V.tom(t, midi); if (!VV.dry) envelope(gate.gain, t, [[t, 0.6], [t + 0.2, 0.6], [t + 0.24, 0]]); },
     };
     for (const [name, F] of Object.entries(EXTRA)) I[name] = (...args) => { if (F.len !== undefined) args[F.len] *= sixteenth; V[name](t, ...args); };
-    track.play({ inBar, bar, loop, chord: bars[bar], track }, I);
+    track.play({ inBar, bar, loop, chord: bars[bar], track, combo }, I);
   }
 
   // Record every note a track will use before it starts (the launch fade covers it), so during play nothing
@@ -339,8 +342,9 @@ export function createMusic({ ac, master, noise }) {
     const keep = [track, sixteenth];
     const dry = { dry: true };
     for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
-    for (let step = 0; step < 16 * trk.bars.length * 4; step++) {
-      track = trk; sixteenth = 60 / trk.bpm / 4;
+    const loops = trk.combo ? (trk.faction ? 8 : 5) : 4;   // (and again with every part the combo can add: the boss songs change over four times round)
+    for (let step = 0; step < 16 * trk.bars.length * loops; step++) {
+      track = trk; sixteenth = 60 / trk.bpm / 4; dry.combo = step >= 16 * trk.bars.length * 4 ? 3 : null;
       try { schedule(step, 0, dry); } catch (e) { return; /* live fallback */ } finally { [track, sixteenth] = keep; }
       yield;
     }
@@ -368,6 +372,7 @@ export function createMusic({ ac, master, noise }) {
   return {
     pump,   // (scripts/probe-music.mjs drives it by hand to render a track offline)
     prepare, prepareSteps,
+    combo(step) { asked = step; },   // 0 to 3, or null for the song in full: from the next bar on (songs with `combo` in tracks.js; the others do not change)
     // The canopy (src/ship/canopyDamage.js): level 0..1 muffles everything but the beat; open = only the beat is left, as a heartbeat.
     canopy(level, open) { heart = open; muffle.set(level, open ? 0 : 1); },
     // A voice on the radio for `secs` seconds: the music steps back a little, and comes up again after it.

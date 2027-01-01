@@ -85,7 +85,7 @@ export function createLasers(ctx0, ship) {
       if (shot.perfect && t.knock && !t.dead) knockOff(t, ctx);
       ctx.beams.flash(at, t.velocity || v, dropTint, F.hitFlash, 0.35, 1.2); ctx.beams.ring(at, t.velocity || v, dropTint, F.hitRing, 0.5);
       ctx.sparks.burst(at, 40, 70, dropTint, { size: 2.4, life: 0.9, drag: 2.2, inherit: t.velocity });
-      ctx.entities.emit('hit', { target: t, point: at, damage: dmg, heavy: true, grade: shot.grade, perfect: shot.perfect, drop: true, pays: Math.max(1, Math.round(D.pays * shot.drop)) });
+      ctx.entities.emit('hit', { target: t, point: at, damage: dmg, heavy: true, grade: shot.grade, perfect: shot.perfect, drop: true, shot: shotId, pays: Math.max(1, Math.round(D.pays * shot.drop)) });
     }
     if (rock) {
       ctx.beams.flash(beamEnd, still, dropTint, F.hitFlash, 0.35); ctx.beams.ring(beamEnd, still, dropTint, F.hitRing, 0.5);
@@ -106,7 +106,7 @@ export function createLasers(ctx0, ship) {
     nose.set(0, 0, -1).applyQuaternion(ship.quaternion); dir.copy(nose);
     const t = ctx.targeting && ctx.targeting.selected;
     if (t && !t.dead && t.velocity) { shipVel.copy(ctx.flight.state.velocity); if (solveLead(lead, gun, shipVel, t.position, t.velocity, CONFIG.bomb.speed, CONFIG.bomb.life) > 0 && nose.angleTo(lead) <= W.gimbal.coneDeg * Math.PI / 180) dir.copy(lead).normalize(); }
-    ctx.turretGuns.fireBomb(gun, dir, ctx.flight.state.velocity, damage, null);
+    ctx.turretGuns.fireBomb(gun, dir, ctx.flight.state.velocity, damage, null, shotId);
   }
   // The Sidechain upgrade: a PERFECT hit throws the target off course, then leaves it alone for a few beats.
   function knockOff(t, ctx) {
@@ -116,6 +116,7 @@ export function createLasers(ctx0, ship) {
     if (t.knockedAt !== undefined && m >= t.knockedAt && m - t.knockedAt < (T.sidechainRest[T.sidechain - 1] - 0.5) * spb) return;   // (half a beat of slack: shots do not land exactly on the beat)
     if (t.knock(T.sidechainTime, T.sidechainPush)) t.knockedAt = m;
   }
+  let shotId;   // the number of the rhythm shot whose bolts are being fired (undefined: not one of yours on the beat)
   function launch(gunPos, d, inherit, damage, scale, heavy, grade, added = false) {
     const b = free.pop() || makeBolt();
     gun.copy(gunPos); dir.copy(d);
@@ -126,7 +127,7 @@ export function createLasers(ctx0, ship) {
     b.prev.copy(gun);
     b.life = W.boltLife;
     b.dmg = damage * ctx0.player.guns.damage;
-    b.heavy = !!heavy; b.grade = grade || null; b.added = added;
+    b.heavy = !!heavy; b.grade = grade || null; b.added = added; b.shot = shotId;
     if (heavy) b.mesh.scale.set(scale, scale, 1.4); else b.mesh.scale.setScalar(scale);
     look.launch(b, dir, inherit, grade === 'perfect');
     live.push(b);
@@ -154,8 +155,10 @@ export function createLasers(ctx0, ship) {
         // Rhythm mode: the rhythm module decides when a shot is allowed (on the beat); both cannons fire one heavy bolt each.
         const shot = ctx.rhythm.takeShot();
         if (shot) {
+          shotId = shot.id === null ? undefined : shot.id;
           if (ctx.seats && ctx.seats.gunner) { spawnTurret(0, ctx, shot); spawnTurret(1, ctx, shot); }
           else { if (shot.drop) fireDrop(ctx, shot); else (LAYOUT[(shot.bolts || 2) - 2] || LAYOUT[0]).forEach(([sx, up], i) => spawnBolt(sx, ctx, shot, up, i > 1)); if (shot.bar && ctx.classes && ctx.classes.spec().bomb) dropBomb(ctx, CONFIG.bomb.rhythmDamage * shot.mult); }
+          shotId = undefined;
           ctx.entities.emit('fire', { linked: true, heavy: true, grade: shot.grade, perfect: shot.perfect, bolts: shot.bolts || 2, drop: shot.drop || 0 });
         }
       } else if (ctx.controls.fire && cooldown <= 0) {
@@ -188,7 +191,7 @@ export function createLasers(ctx0, ship) {
             if (rockU >= 0 && rockU < u) continue; // the rock is in front of the target
             t.hit(b.dmg, closest, { source: ctx.player, bolt: true });
             if (b.grade === 'perfect' && t.knock && !t.dead) knockOff(t, ctx);
-            ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect', chord: b.added });
+            ctx.entities.emit('hit', { target: t, point: closest.clone(), damage: b.dmg, heavy: !!b.heavy, grade: b.grade, perfect: b.grade === 'perfect', chord: b.added, shot: b.shot });
             look.hit(b, closest, b.vel, t.velocity);
             hit = true;
             break;
