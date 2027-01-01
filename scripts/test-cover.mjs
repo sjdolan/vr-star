@@ -1,5 +1,5 @@
 // Mission covers: every mission in every sector gets one whose words fit, and the way through it: map, cover, back, launch, and the boss's taunt.
-// node scripts/test-cover.mjs [outdir for pictures]   Needs vite on :5199 and PW_PATH.
+// node scripts/test-cover.mjs [outdir for pictures]   KINDS=trench,dive: only these missions.   Needs vite on :5199 and PW_PATH.
 import fs from 'fs';
 const PW = await import(process.env.PW_PATH || 'playwright'); const { chromium } = PW.default || PW;
 const out = process.argv[2]; if (out) fs.mkdirSync(out, { recursive: true });
@@ -25,14 +25,19 @@ const open = (si, kind, extra = false) => p.evaluate(({ si, kind, extra }) => { 
 const grab = async (name) => { const u = await p.evaluate(() => { let u = null; window.__vrstar.scene.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width === 1280 && i.height === 960) u = i.toDataURL('image/jpeg', 0.85); }); return u; }); if (out && u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(u.split(',')[1], 'base64')); return !!u; };
 
 const all = await p.evaluate(() => { const R = window.__vrstar.CONFIG.run; return { kinds: Object.keys(R.missions).filter((k) => !/^boss.|^finale/.test(k)), sectors: R.sectors.map((s) => s.id) }; });
-let small = [], bad = [];
+if (process.env.KINDS) all.kinds = all.kinds.filter((k) => process.env.KINDS.split(',').includes(k));
+// how much of the white burst has something drawn on it (evSound has no cover in the game: run/events.js flies it at once)
+const drawn = () => p.evaluate(() => { let n = 0; window.__vrstar.scene.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width === 1280 && i.height === 960) { const d = i.getContext('2d').getImageData(460, 340, 360, 180).data; n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 255) + Math.abs(d[k + 1] - 251) + Math.abs(d[k + 2] - 232) > 30) n++; n /= d.length / 4; } }); return n; });
+let small = [], bad = [], bare = [];
 for (let si = 0; si < all.sectors.length; si++) for (const kind of all.kinds) {
   await open(si, kind, si === 1); await p.evaluate(() => { window.__min = 99; });
   const s = await press('ArrowRight', 'Enter'); await p.evaluate(() => window.__step(3));
   const min = await p.evaluate(() => window.__min); if (s.mode !== 'cover' || s.inMission) bad.push(`${si}-${kind}:${s.mode}`); if (min < 22) small.push(`${si}-${kind} ${min}`);
+  const share = await drawn(); if (share < 0.15 && kind !== 'evSound') bare.push(`${si}-${kind} ${share.toFixed(2)}`);
   await grab(`${si}-${kind}`);
 }
 ok(!bad.length, `a cover for all ${all.kinds.length} missions in ${all.sectors.length} sectors ${bad.join(' ')}`);
+ok(!bare.length, `every cover has a picture ${bare.join(', ')}`);
 ok(!small.length, `the words fit at 22 px or more ${small.join(', ')}`);
 
 await open(0, 'skirmish');

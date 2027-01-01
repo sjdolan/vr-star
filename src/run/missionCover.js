@@ -18,6 +18,10 @@ const LOOK = {
   choir: [['#4a1f9a', '#b070ff', '#ffc93a', '#fff0b0', '#ffb01f'], ['#e0267f', '#ff8ac0', '#4a1f9a', '#fff0b0', '#ffb01f']],
   authority: [['#1f3f9a', '#5f9aff', '#ffffff', '#ffe93b', '#ffb02a'], ['#d8344a', '#ff9a8a', '#1f3f9a', '#ffe93b', '#ffb02a']],
 };
+// The fortress of the reactor run, in its owner's colours: [the hull, dark to light], the light in the trench (maps.js FORTRESS)
+const FORT = {
+  syndicate: [['#4a2c1c', '#6b4128', '#94592e', '#c27a3a'], '#9dff3a'], choir: [['#35245c', '#4a3478', '#6a4aa0', '#9a7ac8'], '#ffc93a'], authority: [['#26365e', '#38508a', '#5a76b4', '#9db4de'], '#ffb02a'],
+};
 const SECOND = ['skirmish', 'bomber', 'aceduel', 'raid', 'rescue', 'asteroidrun', 'mining', 'boss'];   // (these use the second scheme)
 // The small line above the mission's name
 const STRAP = {
@@ -65,6 +69,36 @@ export function createMissionCover(ctx, W, H) {
     b.restore();
     for (const [cx, cy, cr] of [[-0.4, -0.3, 0.2], [0.12, -0.52, 0.1], [0.2, 0.05, 0.27], [-0.3, 0.4, 0.13]]) { b.beginPath(); b.ellipse(x + cx * r, y + cy * r, cr * r, cr * r * 0.75, 0.4, 0, 7); b.fillStyle = shade; b.fill(); b.strokeStyle = INK; b.lineWidth = Math.max(3, r * 0.035); b.stroke(); }
   }
+  function trench(hull, light) {   // the reactor run: a comic panel with the trench in it, the reactor burning at the far end and the hull guns on the rim
+    const x0 = 372, y0 = 262, w = 560, h = 380, vx = 660, vy = 420;   // the panel, and the point everything runs to
+    const at = (x, y, t) => [vx + (x - vx) * t, vy + (y - vy) * t];      // t: 1 = at the panel's edge, 0 = the far end
+    const poly = (pts, fill, lw = 5) => { b.beginPath(); pts.forEach((p) => b.lineTo(...p)); b.closePath(); b.fillStyle = fill; b.fill(); if (lw) { b.strokeStyle = INK; b.lineWidth = lw; b.stroke(); } };
+    const L = 400, R = 904, TOP = 330, LOW = 690, FAR = 0.13, steps = [1.25, 0.84, 0.56, 0.37, 0.24, FAR];   // the trench's mouth
+    b.save(); b.translate(CX, CY); b.rotate(-0.03); b.translate(-CX, -CY); b.lineJoin = 'round';
+    b.fillStyle = INK; b.fillRect(x0 - 2, y0, w + 16, h + 16);
+    b.beginPath(); b.rect(x0, y0, w, h); b.save(); b.clip();
+    b.fillStyle = '#1a1036'; b.fillRect(x0, y0, w, h);
+    dots(b, x0, y0, w, h, 15, light, (x, y) => 0.75 - Math.hypot(x - vx, (y - vy) * 1.3) / 260);
+    // the hull either side, then the walls and the floor, a plate at a time
+    for (const [X, out] of [[L, x0 - 400], [R, x0 + w + 400]]) poly([at(X, TOP, 1.3), at(X, TOP, FAR), at(out, TOP, FAR), at(out, TOP, 1.3)], hull[1]);
+    for (let i = 0; i < steps.length - 1; i++) {
+      const n = steps[i], f = steps[i + 1];
+      for (const X of [L, R]) poly([at(X, TOP, n), at(X, TOP, f), at(X, LOW, f), at(X, LOW, n)], hull[i % 2 ? 2 : 3]);
+      poly([at(L, LOW, n), at(L, LOW, f), at(R, LOW, f), at(R, LOW, n)], hull[i % 2 ? 0 : 1]);
+      for (const X of [L, R]) poly([at(X, 470, n * 0.96), at(X, 470, f * 1.06), at(X, 492, f * 1.06), at(X, 492, n * 0.96)], light, 2);   // a strip of light down each wall
+    }
+    // the reactor
+    burst(b, vx, vy + 6, 50, 84, 13, INK, 9); burst(b, vx, vy + 6, 43, 76, 13, '#ff5a2a', 9); burst(b, vx, vy + 6, 28, 50, 11, '#ffe93b', 5); b.beginPath(); b.arc(vx, vy + 6, 19, 0, 7); b.fillStyle = '#ffffff'; b.fill();
+    // the guns on the rim, firing down into the trench
+    for (const [X, t, s] of [[L, 0.72, -1], [R, 0.8, 1], [L, 0.42, -1], [R, 0.45, 1]]) {
+      const [x, y] = at(X + s * 26, TOP, t), k = t * 62, [tx, ty] = [vx - s * 20 * t, vy + 190 * t], a = Math.atan2(ty - y, tx - x);
+      b.lineCap = 'round'; for (const [c, lw] of [[INK, 0.3], ['#ff3b3b', 0.17], ['#ffd9a0', 0.06]]) { b.strokeStyle = c; b.lineWidth = k * lw; b.beginPath(); for (const [p, q] of [[1.7, 2.5], [3, 3.7]]) { b.moveTo(x + Math.cos(a) * k * p, y - k * 0.5 + Math.sin(a) * k * p); b.lineTo(x + Math.cos(a) * k * q, y - k * 0.5 + Math.sin(a) * k * q); } b.stroke(); }
+      b.save(); b.translate(x, y - k * 0.5); b.rotate(a); for (const v of [-0.2, 0.2]) poly([[0, (v - 0.1) * k], [1.25 * k, (v - 0.1) * k], [1.25 * k, (v + 0.1) * k], [0, (v + 0.1) * k]], hull[3], 4); b.restore();
+      poly([[x - k * 0.72, y + k * 0.16], [x - k * 0.5, y - k * 0.78], [x + k * 0.5, y - k * 0.78], [x + k * 0.72, y + k * 0.16]], hull[2]);
+      b.beginPath(); b.arc(x, y - k * 0.42, k * 0.19, 0, 7); b.fillStyle = '#ff3b3b'; b.fill(); b.strokeStyle = INK; b.lineWidth = 3; b.stroke();
+    }
+    b.restore(); b.strokeStyle = INK; b.lineWidth = 9; b.lineJoin = 'miter'; b.strokeRect(x0, y0, w, h); b.restore();
+  }
   function strap(str, x, y, px, maxW) {   // smaller lettering: white with an ink edge (inked()'s white line inside would close up the letters)
     b.font = `${px}px ${LETTERS}`; b.letterSpacing = `${px * 0.05}px`;
     const w = b.measureText(str).width; if (w > maxW) b.font = `${px * maxW / w}px ${LETTERS}`;
@@ -84,6 +118,7 @@ export function createMissionCover(ctx, W, H) {
     if (o.kind === 'asteroidrun') { rock(360, 330, 70, 5, '#b98a5e', '#6d4a2c'); rock(940, 520, 95, 9, '#b98a5e', '#6d4a2c'); rock(985, 290, 50, 3, '#d0a67a', '#6d4a2c'); }
     if (o.kind === 'mining') { rock(690, 420, 165, 5, '#ffc72e', '#a85a10'); rock(445, 380, 80, 9, '#ffe07a', '#a85a10'); rock(915, 530, 70, 3, '#ffe07a', '#a85a10'); }
     if (o.kind === 'timetrial') rings('#ff3b9a');
+    if (o.kind === 'trench') trench(...(FORT[o.owner] || FORT.syndicate));
     o.others.forEach((s, i) => picture(small.get(s.ship, s.faction), i ? 985 : 345, i ? 475 : 385, 270, i ? 0.08 : -0.08));
     if (o.hero) picture(big.get(o.hero.ship, o.hero.faction), CX + 10, CY + 12, o.others.length ? 560 : 660, -0.05);
     picture(small.get(o.me.ship, o.me.faction, 'behind'), 212, 700, 330, -0.12);

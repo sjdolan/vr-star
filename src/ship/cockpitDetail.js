@@ -344,7 +344,7 @@ export function createCockpitDetail(ship, glowMat) {
     const [a, b, off, t0, span] = line;
     const A = new THREE.Vector3(...a), Bp = new THREE.Vector3(...b), dir = Bp.clone().sub(A).normalize();
     const mm = new THREE.Matrix4(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), qq = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
-    bars.length = 0;
+    bars.length = 0; one.z = Math.min(1, A.distanceTo(Bp) * span / (barN - 1) / 0.034);   // (never longer than the step to the next one: overlapping bars flicker)
     for (const sx of [-1, 1]) {
       const d = new THREE.Vector3(sx > 0 ? -dir.x : dir.x, dir.y, dir.z);
       qq.setFromUnitVectors(Z, d);
@@ -354,7 +354,7 @@ export function createCockpitDetail(ship, glowMat) {
       }
       // a thin dark backing rail so the bars look mounted (on the dash it is the post they stand on)
       const rail = rails[sx < 0 ? 0 : 1], len = A.distanceTo(Bp) * (line === BAR_LINES.dash ? 1.05 : 0.62);
-      const mid = A.clone().lerp(Bp, line === BAR_LINES.dash ? 0.48 : 0.5); if (sx > 0) mid.x *= -1; mid.z += off - 0.004;
+      const mid = A.clone().lerp(Bp, line === BAR_LINES.dash ? 0.48 : 0.5); if (sx > 0) mid.x *= -1; mid.z += off - 0.006;   // (the bars stand clearly out of it: 0.2 mm was so little that they flickered)
       rail.position.copy(mid); rail.quaternion.setFromUnitVectors(Z, d); rail.scale.set(1, 1, len);
     }
     barMesh.instanceMatrix.needsUpdate = true; if (barMesh.instanceColor) barMesh.instanceColor.needsUpdate = true;
