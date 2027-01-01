@@ -33,6 +33,7 @@ import { foldable } from '../world/carriers.js';
 import { carrierModel } from '../world/carrierModels.js';
 import { carrierDepth } from '../world/carrierDepth.js';
 import { callSign } from '../radio/chatter.js';
+import { chapterAt } from './single.js';
 
 const SKIP = /[?&]once\b/.test(location.search) && !/[?&]gate\b/.test(location.search);
 const Y = new THREE.Vector3(0, 1, 0), NONE = new THREE.Vector3(), AWAY = 1e6;
@@ -63,7 +64,8 @@ export function createOratorio(ctx, { scene }) {
   function chapterFor(node, spec) {
     const run = ctx.run; if (SKIP || !C.on) return null;
     const own = spec && spec.script && spec.script.chapter; if (own) return own;
-    if (node.kind !== 'boss' || run.data.trial || run.data.sectorIdx + 1 < CONFIG.run.sectors.length) return null;
+    if (node.kind !== 'boss' || run.data.sectorIdx + 1 < CONFIG.run.sectors.length) return null;
+    if (run.data.trial) return chapterAt(run.volume);   // (a single mission: the volume picked there decides)
     return !run.career.oratorio ? 'escape' : run.career.oratorio === 1 && run.volume >= C.scanVolume ? 'scan' : 'again';
   }
 

@@ -38,14 +38,15 @@ if (on('screen')) {
   s = await press('ArrowRight', 'Enter'); ok(s.setup.kind === 'ambush', 'arrows + Enter pick a mission ' + s.setup.kind);
   s = await press('Enter'); ok(s.id === 'launch' && s.state === 'single', 'Enter once more jumps to LAUNCH');
   s = await press('ArrowUp'); ok(s.id === 'ship', 'up: the fleet');
-  s = await press('ArrowUp'); ok(['sector', 'place', 'upgrades'].includes(s.id), 'up: sector / place / upgrades');
+  s = await press('ArrowUp'); ok(['sector', 'volume', 'place', 'upgrades'].includes(s.id), 'up: sector / place / upgrades');
   const reach = await ev(() => { const S = window.__vrstar.singleScreen; const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); window.__step(3); dispatchEvent(new KeyboardEvent('keyup', { code })); window.__step(3); }; const seen = new Set(); for (let n = 0; n < 14; n++) go('ArrowUp'); for (let r = 0; r < 14; r++) { for (let n = 0; n < 6; n++) go('ArrowLeft'); for (let n = 0; n < 7; n++) { seen.add(S.sel.id + S.sel.i); go('ArrowRight'); } go('ArrowDown'); } return [seen.size, S.items.length]; });
   ok(reach[0] === reach[1], 'every button can be reached with the arrows ' + reach);
   s = await click('kind', 9); ok(s.setup.kind === 'hardpoints', 'mouse: HARDPOINTS');
   s = await click('sector', 0); ok(s.setup.sector === 1, 'mouse: sector 2');
-  s = await click('place', 1); ok(s.setup.place === 'orbit', 'mouse: a place ' + s.setup.place);
+  s = await click('volume', 1); ok(s.setup.volume === 7, 'mouse: volume 7');
+  s = await click('place', 2); ok(s.setup.place === 'orbit', 'mouse: a place ' + s.setup.place);
   s = await click('ship', 1); s = await click('ship', 1); s = await click('ship', 3); ok(s.setup.fleet[1] === 'talon' && s.setup.fleet[3] === 'kestrel', 'mouse: wingmen ' + s.setup.fleet);
-  s = await click('upgrades', 2); ok(s.setup.upgrades === 1, 'mouse: upgrades');
+  s = await click('upgrades', 3); ok(s.setup.upgrades === 1, 'mouse: upgrades');
   await boot(); await press('ArrowDown', 'ArrowDown', 'Enter'); const again = await look(); ok(JSON.stringify(again.setup) === JSON.stringify(s.setup), 'the choices are remembered');
   await ev(() => { const S = window.__vrstar.singleScreen; const hold = (i, v) => { window.__pad.buttons[i].value = v; window.__pad.buttons[i].pressed = !!v; window.__step(3); }; for (const i of [0, 0]) { hold(i, 1); hold(i, 0); } });
   s = await look(); ok(s.state === 'playing' && s.mission, 'pad: A twice launches the picked mission ' + s.state);
@@ -74,7 +75,7 @@ if (on('screen') || on('missions')) {
 if (pics) {
   const out = process.env.SHOTS || '/tmp/shots', shot = async (n) => { await ev(() => window.__step(12)); await p.screenshot({ path: `${out}/single-${n}.png` }); };
   await shot('title'); await press('ArrowDown', 'ArrowDown'); await shot('title2'); await press('Enter'); await click('kind', 8); await click('sector', 0); for (const i of [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3]) await click('ship', i); await shot('screen');
-  await click('kind', 16); await shot('alone'); await click('kind', 20); await shot('boss');
+  await click('kind', 16); await shot('alone'); await click('kind', 25); await shot('boss'); await click('sector', 0); await click('sector', 0); for (let i = 0; i < 4; i++) await click('volume', 1); await shot('boss-10');
 }
 ok(!errs.length, 'no page errors ' + [...new Set(errs)].slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'all ok'); await b.close(); process.exit(fails ? 1 : 0);

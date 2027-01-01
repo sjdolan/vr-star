@@ -1,5 +1,5 @@
 // The end of the campaign: the Oratorio jumps in after the last boss (src/run/oratorio.js): escape, scan, and every way of not getting out.
-// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early locks shotScanned relief told unscanned oratorio1 oratorio2 places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
+// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early locks shotScanned relief told unscanned oratorio1 oratorio2 single places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.env.SHOTS, want = process.argv.slice(2), part = (x) => !want.length || want.includes(x);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -127,6 +127,17 @@ for (const [kind, ship] of [['oratorio1', 'talon'], ['oratorio2', 'lance']]) if 
     else { await ev(() => { const c = window.__vrstar; if (!c.seats.gunner) c.seats.go('' + c.turrets.turrets[0].id); }); ok(await until(() => window.__vrstar.run.mission && window.__vrstar.run.mission.encore.scanned, 280000), 'the autopilot takes a destroyer close enough for the scan ' + await ev(() => JSON.stringify([window.__vrstar.oratorio.state.scan, window.__vrstar.oratorio.state.gap])));
       await until(() => window.__vrstar.departure.gate.visible); await ev(() => { const c = window.__vrstar, g = c.departure.gate.position; c.ship.position.sub(g).setLength(350).add(g); }); }   // (a destroyer is slow: put it near the gate)
     ok(await until(() => window.__single, 280000), 'and it ends ' + JSON.stringify(await ev(() => window.__single && [window.__single.outcome, window.__single.detail]))); await ev(() => clearInterval(window.__safe)); await wait(500);
+  }
+}
+if (part('single')) {   // SINGLE MISSION, sector boss: the volume picked there decides what the carrier does, whatever your campaign says
+  for (const volume of [7, 6, 9, 10]) {
+    await ev((volume) => { const c = window.__vrstar; window.__single = null; window.__career = JSON.stringify(localStorage.getItem('vrstar.career')); c.entities.on('singleOver', (e) => { window.__single = e; }); c.CONFIG.run.bossHail.on = false; c.run.startSingle({ kind: 'boss', sector: 3, volume, place: null, upgrades: 1, fleet: ['talon', 'talon', null, null, null, null] }, true); }, volume);
+    await until(() => window.__vrstar.game.state === 'playing' && !window.__vrstar.loading.busy && !window.__vrstar.arrival.active); await wait(300);
+    const r = await ev(() => { const c = window.__vrstar; window.__safe = setInterval(() => { c.player.protect = 9; }, 50); return { chapter: c.oratorio.chapter(), tempo: c.run.mission.spec.tempo, wave: c.run.mission.spec.lobby.slots.filter((s) => s.hold === 'encore').length }; });
+    ok(r.chapter === { 6: 'escape', 7: 'scan' }[volume] || (volume > 7 && r.chapter === 'again'), `volume ${volume}: ${JSON.stringify(r)}`); ok((r.tempo > 1) === volume >= 9 && (r.wave > 0) === volume >= 10, 'and the changes of that volume');
+    if (volume === 7) { await beat(); ok(await arrived(), 'the Precentor falls and the carrier comes'); await fly('hull'); ok(await until(() => window.__vrstar.run.mission.encore.scanned, 120000), 'scanned'); await until(() => window.__vrstar.departure.gate.visible, 20000); await fly('gate');
+      ok(await until(() => window.__single, 60000), 'and out: ' + JSON.stringify(await ev(() => window.__single && [window.__single.outcome, window.__single.detail]))); ok(await ev(() => window.__career === JSON.stringify(localStorage.getItem('vrstar.career'))), 'nothing of it is saved'); }
+    await ev(() => { clearInterval(window.__safe); clearInterval(window.__fly); if (window.__vrstar.game.state === 'playing') window.__vrstar.openMenu(null); }); await until(() => window.__vrstar.game.state !== 'playing'); await wait(300);
   }
 }
 if (part('places')) {

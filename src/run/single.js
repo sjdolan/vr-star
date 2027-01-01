@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
 // single.js - SINGLE MISSION (title screen): fly any campaign mission straight away, with any fleet. Mostly for trying missions out.
 //
-//   A setup is { kind, sector, place, upgrades, fleet }:
+//   A setup is { kind, sector, volume, place, upgrades, fleet }:
 //     kind      a mission of CONFIG.run.missions, or 'boss' (the sector's own boss)
 //     sector    0-3: whose ships you meet, and how good their pilots are
+//     volume    6 to 11, as for a run (run/volume.js), all of them open here. At the last sector's boss it also picks what the Oratorio does: chapterAt()
 //     place     a map id, or null = any place that sector would fly it in
 //     upgrades  index into UPGRADES
 //     fleet     six ship classes: yours first, then the wingmen (null = nobody)
@@ -17,6 +18,7 @@ import { placeFor } from './places.js';
 import { ITEM_IDS, fits, maxLevel } from './items.js';
 import { RELIC_IDS } from './relics.js';
 import { readSave, writeSave } from './saves.js';
+import { volumeRules, VOLUME_MAX } from './volume.js';
 
 const R = CONFIG.run, KEY = 'vrstar.single';
 export const KINDS = ['patrol', 'skirmish', 'ambush', 'elite', 'aceduel', 'crossfire', 'bomber', 'holdline', 'strike', 'hardpoints', 'trench', 'escort', 'raid', 'rescue', 'salvage', 'mining', 'timetrial', 'asteroidrun', 'dive', 'sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'evSound', 'boss', 'oratorio1', 'oratorio2'];
@@ -45,9 +47,22 @@ export function placesOf(kind, sectorIdx) {
   return [...out];
 }
 
+export const VOLUMES = Array.from({ length: VOLUME_MAX - R.volume.base + 1 }, (_, i) => R.volume.base + i);
+// What the Oratorio does after the last boss at this volume, as in a campaign where every volume before it was finished: you meet it, you scan it, and from then on it is there again
+export const chapterAt = (v) => (v < R.oratorio.scanVolume ? 'escape' : v === R.oratorio.scanVolume ? 'scan' : 'again');
+// What this volume changes in this mission (traders, prices and repairs do not count here)
+export function volumeNotes({ kind, sector, volume }) {
+  const r = volumeRules(volume), M = missionDef(kind, R.sectors[sector]), out = [];
+  if (sector < r.foeSectors && M.foes.length) out.push('enemy pilots are a level better');
+  if (r.tempo > 1) out.push(`the song plays ${Math.round((r.tempo - 1) * 100)}% faster`);
+  if (r.bossWave && kind === 'boss') out.push('one more wave, with a gunboat');
+  if (r.aceAlways && M.elite && !M.solo) out.push('an ace is always there');
+  return out;
+}
+
 const clean = (s) => {
   const o = s && typeof s === 'object' ? s : {}, within = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : 0), list = Array.isArray(o.fleet) ? o.fleet : ['talon'];
-  const out = { kind: KINDS.includes(o.kind) ? o.kind : 'skirmish', sector: within(o.sector, R.sectors.length), place: o.place || null, upgrades: within(o.upgrades, UPGRADES.length),
+  const out = { kind: KINDS.includes(o.kind) ? o.kind : 'skirmish', sector: within(o.sector, R.sectors.length), volume: VOLUMES.includes(o.volume) ? o.volume : R.volume.base, place: o.place || null, upgrades: within(o.upgrades, UPGRADES.length),
     fleet: Array.from({ length: R.fleet.squad }, (_, i) => (SHIPS.includes(list[i]) ? list[i] : i ? null : 'talon')) };
   if (!placesOf(out.kind, out.sector).includes(out.place)) out.place = null;
   return out;
@@ -61,6 +76,6 @@ export function singleData(setup) {
   if (s.kind === 'sosShip') node.caller = ['authority', 'syndicate'].find((f) => f !== sec.faction);   // (whoever calls is not the sector's owner)
   const fleet = s.fleet.filter(Boolean).map((ship, i) => ({ id: `f${i + 1}`, ship, hull: 1, items: UPGRADES[s.upgrades].items(ship) }));
   return { node, data: { trial: true, place: s.place, seed, rs: 1, sectorIdx: s.sector, sector: { rows: [[node]] }, current: null, ship: fleet[0].ship, fleet, flag: 'f1', money: 0, hullFrac: 1, over: false, pending: null, relics: UPGRADES[s.upgrades].relics || {},
-    volume: R.volume.base, standing: { authority: 0, syndicate: 0 }, acesOut: [], story: [], flags: {}, sectorWins: 0, stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } } };
+    volume: s.volume, standing: { authority: 0, syndicate: 0 }, acesOut: [], story: [], flags: {}, sectorWins: 0, stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } } };
 }
 export const fliesAlone = (setup) => !!missionDef(setup.kind, R.sectors[setup.sector]).solo;
