@@ -147,7 +147,7 @@ const MOUNTS = {
   throttle: { top: -0.034, w: 0.084, front: 0.178, foot: [-0.195, 0.055] },
 };
 export function mountParts(which) {
-  const { top, w, front, foot: [fy, fz] } = MOUNTS[which], LIP = 0.034, CUT = 0.036, BACK = -0.17;   // BACK: well inside the dash
+  const { top, w, front, foot: [fy, fz] } = MOUNTS[which], LIP = 0.034, CUT = 0.036, BACK = -0.3;   // BACK: well inside the dash
   const ring = (y, hw, z, cut) => [[-hw, BACK], [-hw, z - cut], [-hw + cut, z], [hw - cut, z], [hw, z - cut], [hw, BACK]].map(([x, zz]) => V(x, y, zz));
   const rows = [ring(top, w - 0.008, front - 0.008, CUT), ring(top - 0.008, w, front, CUT), ring(top - LIP, w, front, CUT), ring(fy, w * 0.72, fz, CUT * 0.5)], pts = [];
   for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < 5; i++) { const [a, b, c, d] = [rows[r][i], rows[r + 1][i], rows[r + 1][i + 1], rows[r][i + 1]]; pts.push(a, b, c, a, c, d); }

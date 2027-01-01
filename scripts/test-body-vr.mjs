@@ -45,9 +45,23 @@ for (const [name, o] of Object.entries({ 'f-lap': { head: [[0, 0, 0], [-38, 0, 0
   await put(o); await frames(25); const s = await look(); ok(s.every((h) => h.off < 0.002 && h.wrist < 0.01 && h.stretch < 1.35 && !h.nan), `${name}: the female body's gloves and arms fit too`); await shot(name); }
 await p.evaluate(() => { window.__vrstar.body.mode = 'male'; });
 
-const bend = () => p.evaluate(() => { const c = window.__vrstar.body.hand[1].curl; return [c[4] + c[5] + c[6], c[7] + c[8] + c[9]]; });
-await put({ head: [[0, 0, 0], [-20, 0, 0]], right: [[0.14, -0.1, -0.36], [30, 20, 0]] }); await frames(25); const open = await bend(); await btn('right', 'trigger', 1); await frames(25); const pulled = await bend(); await btn('right', 'trigger', 0);
-ok(pulled[0] < open[0] - 0.3 && Math.abs(pulled[1] - open[1]) < 0.05, `the trigger bends the index finger (${open[0].toFixed(2)} > ${pulled[0].toFixed(2)})`);
+// the fingers, on both hands alike, in flight and in the pause menu
+const touch = async (h, id, v) => { await p.evaluate(([h, id, v]) => window.__iwer.controllers[h].updateButtonTouch(id, v), [h, id, v]); await frames(25); };
+const bend = (h) => p.evaluate((h) => { const c = window.__vrstar.body.hand[h].curl, s = (i) => c[i] + c[i + 1] + c[i + 2]; return { thumb: s(1), index: s(4), rest: s(7) }; }, h);
+await put({ head: [[0, 0, 0], [-20, 0, 0]], left: [[-0.14, -0.1, -0.36], [30, -20, 0]], right: [[0.14, -0.1, -0.36], [30, 20, 0]] });
+for (const paused of [false, true]) {
+  await p.evaluate((x) => { window.__vrstar.paused = x; }, paused); const got = [];
+  for (const [h, side, face] of [[0, 'left', 'x-button'], [1, 'right', 'a-button']]) {
+    await frames(25); const up = await bend(h); if (h && !paused) await shot('fingers-up');
+    await touch(side, 'trigger', true); await touch(side, face, true); const on = await bend(h);
+    await btn(side, 'squeeze', 1); await frames(25); const grip = await bend(h); await btn(side, 'squeeze', 0); await p.evaluate(() => { window.__vrstar.grab.release(); });
+    await btn(side, 'trigger', 1); await frames(25); const pull = await bend(h); if (h && !paused) await shot('fingers-pull'); await btn(side, 'trigger', 0); await touch(side, 'trigger', false); await touch(side, face, false);
+    ok(up.index > -0.4 && on.index < up.index - 1 && pull.index < on.index - 0.3, `${side}${paused ? ', paused' : ''}: the index finger points, rests, pulls (${[up, on, pull].map((x) => x.index.toFixed(2)).join(' > ')})`);
+    ok(on.thumb < up.thumb - 0.5 && grip.rest < on.rest - 0.8, `...the thumb comes down (${up.thumb.toFixed(2)} > ${on.thumb.toFixed(2)}), the grip closes the others (${on.rest.toFixed(2)} > ${grip.rest.toFixed(2)})`); got.push([up, on, grip, pull]);
+  }
+  ok(JSON.stringify(got[0], (k, v) => (v.toFixed ? +v.toFixed(1) : v)) === JSON.stringify(got[1], (k, v) => (v.toFixed ? +v.toFixed(1) : v)), 'both hands do the same');
+}
+await p.evaluate(() => { window.__vrstar.paused = false; });
 await put({ right: [[0, 0.36, -0.36], [60, 0, 90]] }); await btn('right', 'squeeze', 1); await frames(25); ok((await look())[1].hold === 'loop', 'a hand on the ejection handle holds it'); await put({ head: [[0, 0, 0], [25, 0, 0]] }); await shot('handle'); await btn('right', 'squeeze', 0);
 
 // what it costs: orders to the graphics card and triangles for the picture, and the time to work it out
