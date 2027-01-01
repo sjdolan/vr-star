@@ -1472,7 +1472,7 @@ export const CONFIG = {
       // gateAfter = the gate opens this long after the scan. hunters = so many of the enemies go for you while you scan (from huntAfter s on), the others for your side.
       // help = who jumps in for the scan, `at` seconds after the carrier (they fill up the shields of your side, and its hulls to at least `repair`): `fighters` fighters and a gunboat, from the Authority or the Syndicate, whichever likes you best
       // (at least `standing`), otherwise from The Patch, with a corvette of Collective command. Fewer if the sky is full, but never under `least`.
-      scan: { range: 800, seconds: 15, showSeconds: 8, gateAfter: 2, hunters: 1, huntAfter: 12, help: { at: 3.5, repair: 0.75, standing: 1, fighters: 4, least: 3, level: 4, gunboats: { authority: 'tamburo', syndicate: 'hihat' } } },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
+      scan: { range: 800, seconds: 15, showSeconds: 8, gateAfter: 2, hunters: 1, huntAfter: 12, help: { at: 3.5, repair: 0.5, standing: 1, fighters: 4, least: 3, level: 4, gunboats: { authority: 'tamburo', syndicate: 'hihat' } } },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
       adriftSeconds: 6,              // you ejected on the way out: picked up after this long
       track: 5,                      // its music: Neutron Vespers
     },
