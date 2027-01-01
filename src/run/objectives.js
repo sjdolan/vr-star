@@ -842,6 +842,7 @@ export function createObjectives(ctx, { scene, ship }) {
   ctx.entities.on('fire', (e) => {
     if (!cur || cur.script.type !== 'rings' || !e.heavy || cur.boostWindow <= 0 || cur.boostUsed) return;
     cur.boostUsed = true; cur.boosts++;
+    if (ctx.rhythm && e.grade) ctx.rhythm.noteHit(null);   // (counts for the combo, as a hit on an enemy does)
     const fl = ctx.flight.state, S = cur.script;
     tmp.set(0, 0, -1).applyQuaternion(ctx.ship.quaternion);
     fl.impulse.addScaledVector(tmp, e.perfect ? S.boostPerfect : S.boost);
