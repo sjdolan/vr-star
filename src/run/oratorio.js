@@ -7,8 +7,8 @@
 //          to run; a jump gate opens (departure.js), and through it you are out. If there is something to scan, the gate only opens once that is done,
 //          and help jumps in first (missions.js scanRelief): Stephen's rule, the scan moves the story on and is not where you should fail.
 //
-// THE SHOWDOWN (chapter 3): you have built a carrier of your own on the way here (carrierBuild.js). The Oratorio makes its entrance, and then the LOOP STATION jumps in beside it, with help on board.
-//   From there it is a carrier battle (world/carrierBattle.js, from its big guns on): match.fightOn() takes back that the mission was decided, so now the run is only won if you destroy the Oratorio, and lost with your carrier.
+// THE SHOWDOWN (chapter 3): you have built a carrier of your own on the way here (carrierBuild.js). The Oratorio makes its entrance, and then the LOOP STATION jumps in, over 4 km in front of its guns, with help on board.
+//   From there it is a carrier battle (world/carrierBattle.js: they close in, and then the big guns fire): match.fightOn() takes back that the mission was decided, so now the run is only won if you destroy the Oratorio, and lost with your carrier.
 //   Shot down, you launch again from the Loop Station while it has fighters. Until it is there the normal rules go.
 //
 // Which chapter it is depends on what you did on earlier runs (career.oratorio: 0 = never met it, 1 = met it, 2 = scanned it):
@@ -59,7 +59,9 @@ const RELIEF = {
 
 // The showdown on the radio. here = your carrier is in, with whoever came along; the rest: what carrierBattle.js calls back
 const CALLS = {
-  here: { authority: 'The Loop Station is here! The Authority flies with us today. Our big guns will break its shield.', syndicate: 'The Loop Station is here! The Fat Cat sent some friends too. Our big guns will break its shield.', collective: 'The Loop Station is here, and so is The Patch! Our big guns will break its shield.' },
+  here: { authority: 'The Loop Station is here! The Authority flies with us today.', syndicate: 'The Loop Station is here! The Fat Cat sent some friends too.', collective: 'The Loop Station is here, and so is The Patch!' },
+  closing: 'We\'re getting into range for the big guns. Keep their fighters busy until then!',
+  phase2: 'In range! Big guns, fire! Stay out of their way, pilot.',
   phase3: 'Their shield is down. Three domes, just like your scan said. Break them!',
   phase4: 'The tunnel is open! Fly in and hit the reactor.',
   defend: 'They broke our domes. Keep them out of our tunnel!',
@@ -93,14 +95,18 @@ export function createOratorio(ctx, { scene }) {
   function* steps() {
     clear(); if (!chapter()) return;
     const V = CONFIG.world.visitor, duel = chapter() === 'showdown';
-    h = yield* hull('choir', 1, (V && V.yawDeg[0]) || 0, AWAY); half = h.box;
+    h = yield* hull('choir', 1, (V && V.yawDeg[0]) || 0, AWAY); half = h.extent;
     if (duel) { loop = yield* hull('collective', 0, ((V && V.yawDeg[0]) || 0) + 180, -AWAY); loop.mesh.visible = false; }   // (its guns face the other one's)
     solid = duel ? boxSolid([loop, h], 1e7) : h.solid; if (duel) solid.dynamic = true;
     view = ctx.multiview ? null : carrierDepth(stage, duel ? [loop, h] : [h]); yield;
     if (duel) {
-      both = { list: [loop, h], solid, moveTo() {}, view() {}, key: '' };
+      both = { list: [loop, h], solid, view() {}, key: '', moveTo(k) {   // (0 = where they jumped in, 1 = side by side)
+        if (!cur || !cur.loopTo) return;
+        const way = v.copy(cur.loopTo).sub(cur.to).normalize().multiplyScalar((S.from - S.apart) / 2 * k);
+        h.center.copy(cur.to).add(way); loop.center.copy(cur.loopTo).sub(way); for (const c of both.list) c.mesh.position.copy(c.center);
+      } };
       const mine = ctx.run.carrier(), n = mine.stock + mine.guests.reduce((a, e) => a + e.n, 0), r = mine.refill;
-      ctx.battle.stage(both.list, { top: 'SHOWDOWN', tempo: tempo(), on: call, forces: [{ stocks: [n, Math.ceil(n * 2 / 3), Math.ceil(n / 3)], refills: [r, r * 1.5, r * 2], dome: mine.dome }, { stocks: S.stocks, refills: S.refills, color: 0xffc84a }] }); yield;
+      ctx.battle.stage(both.list, { top: 'SHOWDOWN', tempo: tempo(), seconds: S.closing, range: (S.from - S.range) / (S.from - S.apart), on: call, forces: [{ stocks: [n, Math.ceil(n * 2 / 3), Math.ceil(n / 3)], refills: [r, r * 1.5, r * 2], dome: mine.dome }, { stocks: S.stocks, refills: S.refills, color: 0xffc84a }] }); yield;
       if (ctx.rhythm && ctx.rhythm.enabled) for (const [i, bpm] of CONFIG.carrierBattle.songs.slice(1)) yield* ctx.rhythm.prepareSteps(i, bpm / TRACKS[i].bpm * tempo(), true);
     } else { parts().sealed = true; parts().start([{ h, team: 'team2', color: 0xffc84a }]); yield; }
     if (ctx.rhythm && ctx.rhythm.enabled) yield* ctx.rhythm.prepareSteps(C.track, tempo(), true);
@@ -110,7 +116,7 @@ export function createOratorio(ctx, { scene }) {
     const shape = hulkShape({ parts: boxes }, 1), quat = new THREE.Quaternion().setFromAxisAngle(Y, yawDeg * Math.PI / 180);
     const c = { center: new THREE.Vector3(0, away, 0), quat, invQuat: quat.clone().invert(), parts: shape.parts, boundR: shape.boundR, samples: shape.samples, mesh: root, faction, bays, guns, domes, tunnel, near };
     root.position.copy(c.center); root.quaternion.copy(quat); foldable(c); stage.add(root); yield;
-    c.box = new THREE.Box3(); for (const o of root.children) { o.geometry.computeBoundingBox(); c.box.union(o.geometry.boundingBox); }
+    c.extent = new THREE.Box3(); for (const o of root.children) { o.geometry.computeBoundingBox(); c.extent.union(o.geometry.boundingBox); }   // (in its own x, y, z; `box` is another one, enemies/lanes.js)
     c.solid = boxSolid([c], 1e7); return c;
   }
   const tempo = () => (ctx.run && ctx.run.rules && ctx.run.rules.tempo) || 1;
@@ -127,8 +133,8 @@ export function createOratorio(ctx, { scene }) {
 
   // ---------------- where it comes in ----------------
   // How far a spot is from the hull (its box), if the carrier lay at `at`
-  const gap = (pos, at, c = h) => c.box.distanceToPoint(w.copy(pos).sub(at).applyQuaternion(c.invQuat));
-  const beside = (at, out) => out.set(S.apart, 0, 0).applyQuaternion(h.quat).add(at);   // (where your own carrier goes: in front of its guns)
+  const gap = (pos, at, c = h) => c.extent.distanceToPoint(w.copy(pos).sub(at).applyQuaternion(c.invQuat));
+  const beside = (at, out) => out.set(S.from, 0, 0).applyQuaternion(h.quat).add(at);   // (where your own carrier goes: in front of its guns)
   function choose() {
     const V = CONFIG.world.visitor, P = ctx.ship.position, nose = new THREE.Vector3(0, 0, -1).applyQuaternion(ctx.ship.quaternion), at = new THREE.Vector3(), best = new THREE.Vector3(), hole = new THREE.Vector3(), star = ctx.spawns.toStar(P, hole) && hole, side = new THREE.Vector3(); let least = Infinity;
     const low = ctx.planet ? ctx.planet.entryAlt : -Infinity;
@@ -138,7 +144,7 @@ export function createOratorio(ctx, { scene }) {
         at.set(x + shift + (n[0] + i) * F, y + (n[1] + j) * F, z + (n[2] + k) * F);
         if (ctx.planet && ctx.planet.altitude(v.copy(at).addScaledVector(Y, half.min.y)) < low) continue;
         const d = gap(P, at); if (d < C.leastAt || (loop && gap(P, beside(at, side), loop) < S.least * 1.6)) continue;
-        const cost = v.copy(at).sub(P).angleTo(nose) * 57.3 + (star ? v.setY(0).angleTo(star) * 57.3 * C.starSide : 0) + Math.max(0, Math.abs(d - C.arriveAt) - 300) * C.perKm / 1000;
+        const cost = v.copy(at).sub(P).angleTo(nose) * 57.3 + (star ? v.setY(0).angleTo(star) * 57.3 * C.starSide : 0) + Math.max(0, Math.abs(d - C.arriveAt) - 300) * C.perKm / 1000 + (loop ? Math.max(0, gap(P, beside(at, side), loop) - 1000) * S.perKm / 1000 : 0);
         if (cost < least) { least = cost; best.copy(at); }
       }
     }
@@ -157,7 +163,7 @@ export function createOratorio(ctx, { scene }) {
   function update(dt) {
     if (!cur || !h || !ctx.game || ctx.game.state !== 'playing') return;
     cur.t += dt;
-    if (cur.phase === 'battle') { reserves(dt); return; }
+    if (cur.phase === 'battle') { if (cur.word && ctx.battle.phase === 1 && (cur.wordIn -= dt) <= 0) { cur.word = null; radio(CALLS.closing); } reserves(dt); return; }
     if (cur.phase === 'calm') {
       if (!cur.last && cur.t >= C.lastWords && ctx.run.mission.node.kind === 'boss') { cur.last = true; ctx.entities.emit('radio', { speaker: 'THE PRECENTOR', text: 'The hymn does not end with me, little noise-maker. Listen. It has only begun.', color: '#ffd34a', voice: 'precentor', seconds: C.saySeconds }); }
       if (cur.t < C.calm) return;
@@ -240,7 +246,7 @@ export function createOratorio(ctx, { scene }) {
       if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('THE LOOP STATION', '#35e0ff', 'your own carrier is here');
     }
     const since = cur.loopT - C.jumpTime;
-    if (!cur.horn2 && since >= C.hornAt) { cur.horn2 = true; ctx.entities.emit('foghorn', { position: loop.center }); }
+    if (!cur.horn2 && since >= C.hornAt) { cur.horn2 = true; ctx.entities.emit('foghorn', { position: loop.center, ours: true }); }
     if (!cur.relief && since >= 1.5) { cur.relief = true; crew(); }
     if (!cur.cheer && since >= 3.2) { cur.cheer = true; const R = ctx.run.mission.spec.relief; radio(CALLS.here[(R && R.faction) || 'collective']); }
     if (since >= S.join) join();
@@ -255,7 +261,7 @@ export function createOratorio(ctx, { scene }) {
   function makeRoom() {
     for (const s of ctx.ships) {
       if (s.dead || s.out || s.held) continue;
-      const pos = s === ctx.player ? ctx.ship.position : s.position; w.copy(pos).sub(loop.center).applyQuaternion(loop.invQuat); const b = loop.box; if (!b.containsPoint(w)) continue;
+      const pos = s === ctx.player ? ctx.ship.position : s.position; w.copy(pos).sub(loop.center).applyQuaternion(loop.invQuat); const b = loop.extent; if (!b.containsPoint(w)) continue;
       w.y = w.y > (b.min.y + b.max.y) / 2 ? b.max.y + 80 : b.min.y - 80; pos.copy(w).applyQuaternion(loop.quat).add(loop.center);
     }
   }
@@ -270,7 +276,7 @@ export function createOratorio(ctx, { scene }) {
   function launchWing(n) { return ctx.objective.sendOut(h.bays.filter((y) => !y.dead).map((y) => ({ pos: v.set(y.s * (y.x + C.launch.off), y.y, y.z).applyQuaternion(h.quat).add(h.center).clone(), dir: w.set(y.s, 0, 0).applyQuaternion(h.quat).clone() })), n); }
   function join() {
     const P = ctx.player;
-    cur.phase = 'battle'; cur.more = 1; note().fought = true; ctx.departure.close(); ctx.match.fightOn(); ctx.carriers = both;
+    cur.phase = 'battle'; cur.more = 1; cur.word = 'closing'; cur.wordIn = 3.2; note().fought = true; ctx.departure.close(); ctx.match.fightOn(); ctx.carriers = both;
     for (const f of ctx.fighters.all) if (f.active) { f.guard = f.focus = f.goto = null; f.gotoMul = 0; f.leaving = false; f.noRecall = true; }
     ctx.battle.join();
     P.lives = ctx.battle.sides[0].stock + 1;
@@ -307,6 +313,7 @@ export function createOratorio(ctx, { scene }) {
     aims() {
       if (!cur || cur.phase !== 'here') return [];
       if (cur.marks > 0) return h.domes.map((d) => ({ pos: v.set(d.x, d.y + d.up * d.r * 0.75, d.z).applyQuaternion(h.quat).add(h.center).clone(), label: 'WEAK POINT', color: '#ff5cf0' }));
+      if (loop && cur.landed) return [{ pos: loop.center, label: 'LOOP STATION', color: '#66e0ff' }];
       return scanning() ? [{ pos: h.center, label: 'SCAN', color: '#ffd34a' }] : [];
     },
     // The autopilot (you sit in a turret): close to the hull for as long as the scan takes, then the gate

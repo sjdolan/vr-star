@@ -343,7 +343,7 @@ for (const [fac, T] of Object.entries(PULSAR_TINT)) {
 MAPS.core = derive('neutron', {
   label: 'THE CORE', blurb: 'the black hole at the galactic centre', campaign: true,
   config: {
-    world: { faceStar: true, asteroidCount: 40, visitor: { at: [[1050, 600, 650], [-450, 600, 650]], yawDeg: [0, 0], size: [1160, 1040, 2700], keepOut: 60 }, light: { sun: 0xd8d0ff, sunIntensity: 2.2, sky: 0x241a40, ground: 0x6a2a60, hemi: 0.75, glow: 0x000000, glowSize: 10 } },
+    world: { faceStar: true, asteroidCount: 40, visitor: { at: [[1050, 600, 650], [-450, 600, 650]], yawDeg: [0, 0], size: [1500, 1040, 2700], keepOut: 60 }, light: { sun: 0xd8d0ff, sunIntensity: 2.2, sky: 0x241a40, ground: 0x6a2a60, hemi: 0.75, glow: 0x000000, glowSize: 10 } },
     planet: { warnText: 'EVENT HORIZON', atmosphereColor: 0xc070ff,
       disk: { distance: 52000, inner: 16000, outer: 300000, spin: 1.4, tint: [1.0, 0.7, 1.6], tintMix: 0.6, jetTint: [0.9, 0.75, 1.0], hole: true, metronome: { swingDeg: 38, period: 5.7 } } },
     hulks: { count: 18, clusters: 8 },

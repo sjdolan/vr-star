@@ -1218,7 +1218,7 @@ export const CONFIG = {
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
     latencyHint: 'playback', prerender: true,
-    foghorn: { duck: 0.35 },   // the music drops to this share of its level while a carrier's foghorn sounds
+    foghorn: { duck: 0.35, ours: 0 },   // ours = which horn your own carrier has (audio.js ourHorn). The music drops to this share of its level while a carrier's foghorn sounds
     // Sounds come from where they happen: panned left / right, and duller from behind (audio.from). The nearest enemy's engine
     // can be heard within `range` metres, its pitch bending as it passes.
     direction: { pan: 0.9, behindHz: 1100 },
@@ -1475,10 +1475,11 @@ export const CONFIG = {
       // help = who jumps in for the scan, `at` seconds after the carrier (they fill up the shields of your side, and its hulls to at least `repair`): `fighters` fighters and a gunboat, from the Authority or the Syndicate, whichever likes you best
       // (at least `standing`), otherwise from The Patch, with a corvette of Collective command. Fewer if the sky is full, but never under `least`.
       scan: { range: 800, seconds: 15, showSeconds: 8, gateAfter: 2, hunters: 1, huntAfter: 12, help: { at: 4.6, repair: 0.5, standing: 1, fighters: 4, least: 3, level: 4, gunboats: { authority: 'tamburo', syndicate: 'hihat' } } },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
-      // The showdown: once you bring a carrier of your own (loopStation below), it jumps in `at` seconds after the Oratorio, `apart` metres from it (half the rock field's period, so that there is always room: maps.js),
-      // at least `least` from you, and the battle (carrierBattle.js, from phase 2 on) begins `join` seconds later. side = ships on your side by then, you included (help fills it up; `most` of theirs).
+      // The showdown: once you bring a carrier of your own (loopStation below), it jumps in `at` seconds after the Oratorio, `from` metres from it, in front of its guns. They close in: the big guns open fire at `range` metres, after `closing` seconds, and they end up `apart`
+      // (the lane between them is free of rocks: maps.js). Of the places there are, rather one that puts your carrier near you too (perKm, as above).
+      // It keeps at least `least` from you, and the battle (carrierBattle.js) begins `join` seconds later. side = ships on your side by then, you included (help fills it up; `most` of theirs).
       // stocks and refills = the Oratorio's fighters, and seconds for a new one, with 2, 1 and 0 of its bays left.
-      showdown: { at: 7, apart: 1500, least: 500, join: 6.5, side: 5, stocks: [12, 8, 4], refills: [60, 90, 120] },
+      showdown: { at: 7, from: 4400, range: 3200, apart: 1600, closing: 45, least: 500, perKm: 30, join: 6.5, side: 5, stocks: [12, 8, 4], refills: [60, 90, 120] },
       adriftSeconds: 6,              // you ejected on the way out: picked up after this long
       track: 5,                      // its music: Neutron Vespers
     },

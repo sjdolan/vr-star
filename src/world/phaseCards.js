@@ -15,6 +15,7 @@ const DEG = Math.PI / 180, W = 1024, H = 448;
 const GOLD = ['#fff3a0', '#ffb020'], HOT = ['#ffd0a0', '#ff4a2f'], GREEN = ['#e0ffd0', '#2fd06a'];
 const CARDS = {   // top line, name, what to do, colours
   phase1: ['PHASE 1', 'WIN THE SCRAP', 'Shoot down their fighters while the carriers close in', GOLD],
+  closing: ['PHASE 1', 'CLOSING IN', 'Our carrier is getting into range for its big guns. Hold off their fighters!', GOLD],
   phase2: ['PHASE 2', 'BIG GUNS', 'Stay out of the lines of fire. Destroy their big guns!', HOT],
   phase3: ['PHASE 3', 'BREAK THE DOMES', 'Their shield is down. Destroy the 3 domes on their carrier!', HOT],
   phase4: ['PHASE 4', 'HIT THE REACTOR', 'Their tunnel is open. Fly in through the green rings!', GREEN],

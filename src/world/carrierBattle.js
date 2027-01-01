@@ -15,8 +15,8 @@
 //
 //   ctx.battle = { active, phase, sides, lines() + title() + aims() for the HUD, launch(pos, quat) the way back in for you, takeOff(f) for an AI ship,
 //                  jobFor(f) what an AI pilot could attack now: { kind: a lane (enemies/lanes.js), part, mark } or null, raids(ship, team) is it attacking that team's carrier? }
-//   THE SHOWDOWN at the end of a campaign (run/oratorio.js) is the same battle from phase 2 on, in the middle of a mission:
-//     stage(list, { forces, tempo, top, on })   while the mission loads: the two carriers (carriers.js list), and per side { stocks, refills (with 2, 1, 0 bays left), dome (x their health) }; on(key) = tell me: phase3, phase4, defend, blown, over
+//   THE SHOWDOWN at the end of a campaign (run/oratorio.js) is the same battle in the middle of a mission, with a shorter phase 1:
+//     stage(list, { forces, tempo, top, seconds, range, on })   while the mission loads: the two carriers (carriers.js list), and per side { stocks, refills (with 2, 1, 0 bays left), dome (x their health) }; seconds = how long they close in before the big guns fire, range = how far along their way they are then; on(key) = tell me: phase2, phase3, phase4, defend, blown, over
 //     join()   it begins (ctx.carriers has to be there by now)           final = it is that one
 //   sides[i] = { team, h: its carrier, stock, refill, shield, hull, guns, lost, kills }     All numbers: CONFIG.carrierBattle.
 // ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 6
 export function createCarrierBattle(ctx, { scene }) {
   const B = CONFIG.carrierBattle, G = B.guns;
   const v = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), sc = new THREE.Vector3(), eye = new THREE.Vector3(), col = new THREE.Color();
-  const api = { active: false, phase: 0, sides: [], salvos: 0, title, lines, aims, launch, takeOff, sideOf, jobFor, raids, stage, join, get final() { return api.active && !!plan; } };
+  const api = { active: false, phase: 0, sides: [], salvos: 0, title, lines, aims, launch, takeOff, sideOf, jobFor, raids, stage, join, get plan() { return plan; }, get final() { return api.active && !!plan; } };
   ctx.battle = api;
   let t = 0, beats = 0, lastBeat = 0, moved = 0, waiting = false, repair = null, wasOut = true, sinking = null, boom = 0, escape = null, plan = null;   // (plan: the showdown, as staged)
   const parts = api.parts = createParts(ctx, { scene, onDown }), cards = api.cards = createPhaseCards(ctx);
@@ -64,7 +64,8 @@ export function createCarrierBattle(ctx, { scene }) {
   }
   function fresh(phase) { api.active = true; api.phase = phase; api.salvos = 0; t = beats = moved = 0; hush(); lastBeat = beatNow(); waiting = false; repair = null; wasOut = true; sinking = null; escape = null; }
   function stage(list, how) { plan = how; setUp(list, how.forces); parts.sealed = true; cards.clear(); cards.prepare(how.top); }
-  function join() { fresh(2); parts.sealed = false; parts.awake = false; cards.show('phase2'); song(1); say('BIG GUNS', '#ff8a5a', 5); }
+  function join() { fresh(1); parts.sealed = false; parts.awake = false; cards.show('closing'); say('CLOSING IN', '#ffd34a', 5); }
+  const closing = () => (plan ? plan.seconds : B.scrapSeconds);   // (phase 1)
   const note = (key) => { if (plan && plan.on) plan.on(key); };
   function begin() {
     if (!wanted()) return;
@@ -266,8 +267,8 @@ export function createCarrierBattle(ctx, { scene }) {
   function guns(dt) {
     const b = beatNow(), N = B.salvos * B.salvoBeats, half = Math.floor(b * 2), d = b - lastBeat, step = d > 0 && d < 4 ? d : 0, bar = Math.floor(b / 4) !== Math.floor(lastBeat / 4), fresh = step > 0 && half !== Math.floor(lastBeat * 2);   // (another song: the count starts somewhere else)
     lastBeat = b;
-    const range = (CONFIG.world.carriers && CONFIG.world.carriers.gunRange) || 0;   // (how far along their way they are when the guns open fire)
-    if (api.phase === 1) { moved = range * Math.min(1, t / B.scrapSeconds); ctx.carriers.moveTo(moved); if (bar && t >= B.scrapSeconds) { api.phase = 2; beats = 0; cards.show('phase2'); song(1); say('BIG GUNS', '#ff8a5a', 5); } return; }
+    const range = plan ? plan.range : CONFIG.world.carriers.gunRange;   // (how far along their way they are when the guns open fire)
+    if (api.phase === 1) { moved = range * Math.min(1, t / closing()); ctx.carriers.moveTo(moved); if (bar && t >= closing()) { api.phase = 2; beats = 0; cards.show('phase2'); note('phase2'); song(1); say('BIG GUNS', '#ff8a5a', 5); } return; }
     beats += step;
     if (api.phase === 2) { moved = Math.min(1, range + (1 - range) * beats / N); ctx.carriers.moveTo(moved); for (const s of api.sides) s.shield = Math.max(0, 1 - beats / N); if (beats >= N) shieldsDown(); }
     if (fresh) aim(half);
@@ -300,18 +301,19 @@ export function createCarrierBattle(ctx, { scene }) {
 
   // ---------------- the HUD (run/objectives.js draws it) ----------------
   function title() { const s = phaseTitle(); return plan ? s.replace(/^PHASE \d: /, '') : s; }
-  function phaseTitle() { return api.phase === 1 ? `PHASE 1: SCRAP  ${clock(B.scrapSeconds - t)}` : api.phase === 2 ? 'PHASE 2: BIG GUNS' : escape ? (escape.in ? `GET OUT  ${clock(B.reactor.escape - escape.t)}` : 'REACTOR DESTROYED') : (mine() && other(mine()).open) ? 'PHASE 4: HIT THE REACTOR' : 'PHASE 3: BREAK THE DOMES'; }
+  function phaseTitle() { return api.phase === 1 ? `PHASE 1: ${plan ? 'CLOSING IN' : 'SCRAP'}  ${clock(closing() - t)}` : api.phase === 2 ? 'PHASE 2: BIG GUNS' : escape ? (escape.in ? `GET OUT  ${clock(B.reactor.escape - escape.t)}` : 'REACTOR DESTROYED') : (mine() && other(mine()).open) ? 'PHASE 4: HIT THE REACTOR' : 'PHASE 3: BREAK THE DOMES'; }
   function lines() {
     const a = mine(), b = other(a), pc = (x) => `${Math.ceil(x * 100)}%`;
     if (!a) return ['', '', ''];
     return [`FIGHTERS ${a.stock} v ${b.stock}`, api.phase < 3 ? `SHIELD ${pc(a.shield)} v ${pc(b.shield)}` : `HULL ${pc(a.hull)} v ${pc(b.hull)}`,
-      waiting ? `YOUR NEXT FIGHTER: ${clock(a.refill)}` : api.phase === 1 ? 'you v them' : api.phase === 2 ? `BIG GUNS ${alive(a).length} v ${alive(b).length}` : `${core(a)} v ${core(b)}`];
+      waiting ? `YOUR NEXT FIGHTER: ${clock(a.refill)}` : api.phase === 1 ? (plan ? 'then the big guns fire' : 'you v them') : api.phase === 2 ? `BIG GUNS ${alive(a).length} v ${alive(b).length}` : `${core(a)} v ${core(b)}`];
   }
   function core(s) { return s.open ? `REACTOR ${Math.max(0, Math.ceil(100 * s.reactor.health / s.reactor.maxHealth))}%` : `DOMES ${s.domes.filter((x) => !x.dead).length}`; }
   function aims() {
     const a = mine(), P = ctx.player, d = P.defenses; if (!a || P.dead || P.spectator) return [];
     const out = [];
     if (d.hull < d.maxHull * B.repair.hint && !ctx.classes.big()) out.push(nearest(a.h.bays.filter((y) => !y.dead).map((y) => ({ pos: world(a.h, new THREE.Vector3(), y.s * y.x, y.y, y.z), label: 'REPAIR', color: '#5dff8a' }))));
+    if (plan && api.phase === 1) out.push({ pos: world(a.h, new THREE.Vector3(), 0, 0, 0), label: 'LOOP STATION', color: '#66e0ff' });
     const foe = other(a), at = (x, label) => ({ pos: x.position, label, color: '#ffd34a', ship: x });
     if (escape) return escape.in && inTunnel(escape.s) ? [nearest(foe.h.tunnel.map((z) => ({ pos: world(foe.h, new THREE.Vector3(), 0, 0, z), label: 'OUT', color: '#5dff8a' })))] : [];
     if (api.phase >= 3) {

@@ -1,5 +1,5 @@
 // The showdown at the end of a volume 8 campaign: your carrier against the Oratorio (src/run/oratorio.js, src/world/carrierBattle.js).
-// node scripts/test-showdown.mjs [win lose early quit eject adrift single | odds]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
+// node scripts/test-showdown.mjs [win lane lose early quit eject adrift single | odds]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.env.SHOTS, want = process.argv.slice(2), part = (x) => !want.length || want.includes(x);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -33,7 +33,7 @@ const look = () => ev(() => { const c = window.__vrstar, O = c.oratorio, mid = O
 const joined = () => until(() => window.__vrstar.oratorio.fought && window.__vrstar.battle.active, 60000);
 const state = () => ev(() => { const c = window.__vrstar, B = c.battle; return { phase: B.phase, sides: B.sides.map((s) => [s.stock, +s.hull.toFixed(2), s.domes.filter((d) => !d.dead).length]), ships: [1, 2].map((t) => c.ships.filter((s) => s.team === 'team' + t && !s.out && !s.held).length), match: c.match.phase, gate: c.departure.gate.visible }; });
 const kill = () => ev(() => { const c = window.__vrstar; window.__mortal = true; c.CONFIG.eject.lastChance = 0; c.player.protect = 0; c.player.hit(99999, c.ship.position); });
-const quick = () => ev(() => { const c = window.__vrstar; c.CONFIG.carrierBattle.salvos = 2; });   // (the big guns need fewer salvos)
+const quick = () => ev(() => { const c = window.__vrstar; c.CONFIG.carrierBattle.salvos = 2; c.battle.plan.seconds = 1; });   // (the big guns need fewer salvos)
 const wreck = (who) => ev(async (who) => { const c = window.__vrstar, s = c.battle.sides[who], by = { team: who ? 'team1' : 'team2', name: 'TEST' }; for (const d of s.domes) d.hit(1e6, d.position.clone(), { source: by }); await new Promise((r) => setTimeout(r, 1500)); s.reactor.hit(1e6, s.reactor.position.clone(), { source: by }); }, who);
 
 if (part('win')) {
@@ -41,13 +41,20 @@ if (part('win')) {
   await finale({ standing: { authority: 3 } }); ok(await ev(() => window.__vrstar.oratorio.chapter() === 'showdown' && window.__vrstar.oratorio.final && !window.__vrstar.oratorio.loop.mesh.visible && !window.__vrstar.battle.active), 'both carriers are built, out of sight'); await beat();
   ok(await arrived(), 'the Oratorio jumps in'); ok(await until(() => window.__vrstar.oratorio.loop.mesh.visible, 30000), 'then the Loop Station'); await look(); await wait(2500); await look(); await wait(200); await shot('1-both');
   ok(await joined(), 'and the battle begins'); await look(); await wait(600); await shot('2-guns'); const s = await state();
-  ok(s.phase === 2 && !s.gate && s.match === 'alive' && s.ships[0] >= 4 && s.ships[1] >= 3, 'no gate, both sides have ships: ' + JSON.stringify(s)); ok(await ev(() => window.__horns) === 2, 'two foghorns'); ok(await ev(() => window.__radio.some((x) => /Loop Station is here! The Authority/.test(x))), 'the help is announced when it is there');
-  const d = await ev(() => { const O = window.__vrstar.oratorio; return [O.hull.center.distanceTo(O.loop.center), O.loop.center.clone().sub(O.hull.center).applyQuaternion(O.hull.invQuat).x]; }); ok(Math.abs(d[0] - 1500) < 1 && d[1] > 1499, 'side by side');
-  await quick(); ok(await until(() => window.__vrstar.battle.phase === 3, 60000), 'the shield falls'); await look(); await wait(500); await shot('3-domes');
+  ok(s.phase === 1 && !s.gate && s.match === 'alive' && s.ships[0] >= 4 && s.ships[1] >= 3, 'no gate, both sides have ships: ' + JSON.stringify(s)); ok(await ev(() => window.__horns) === 2, 'two foghorns'); ok(await ev(() => window.__radio.some((x) => /Loop Station is here! The Authority/.test(x))), 'the help is announced when it is there');
+  const d = await ev(() => { const O = window.__vrstar.oratorio; return [O.hull.center.distanceTo(O.loop.center), O.loop.center.clone().sub(O.hull.center).applyQuaternion(O.hull.invQuat).x]; }); ok(Math.abs(d[0] - 4400) < 60 && d[1] > 4300, 'far apart, face to face: ' + d.map(Math.round));
+  await ev(() => { window.__gap = () => window.__vrstar.oratorio.hull.center.distanceTo(window.__vrstar.oratorio.loop.center); }); ok(await until(() => window.__vrstar.battle.phase === 2, 90000), 'they close in, and the big guns open fire'); const g = await ev(() => window.__gap()); ok(g > 3000 && g < 3250, 'in range: ' + Math.round(g) + ' m'); await look(); await wait(600); await shot('2b-fire');
+  ok(await ev(() => ['getting into range', 'In range!'].every((x) => window.__radio.some((y) => y.includes(x)))), 'and you are told'); await quick(); ok(await until(() => window.__vrstar.battle.phase === 3, 60000), 'the shield falls'); ok(await ev(() => Math.abs(window.__gap() - 1600) < 5), 'side by side'); await look(); await wait(500); await shot('3-domes');
   const stock = await ev(() => window.__vrstar.battle.sides[0].stock); await kill(); ok(await until(() => window.__vrstar.player.dead, 5000), 'shot down'); ok(await until(() => window.__vrstar.match.phase === 'alive' && !window.__vrstar.player.dead, 30000), 'and you launch again');
   const near = await ev(() => { const c = window.__vrstar; return [Math.round(c.ship.position.distanceTo(c.oratorio.loop.center)), c.battle.sides[0].stock, c.run.mission.lost.size]; }); ok(near[0] < 1300 && near[1] === stock - 1 && near[2] === 0, 'from your own carrier, with one fighter fewer there, and no ship lost: ' + near); await ev(() => { window.__mortal = false; }); await wait(300); await shot('4-relaunch');
   await wreck(1); ok(await results(), 'the reactor goes, and it ends'); const r = await after(); await wait(1500); await shot('5-ending');
   ok(r.out === 'win' && r.victory && r.encore.beaten && r.story.join() === 'core_showdown' && /showdown/.test(r.xp) && !r.locked, 'the run is won ' + JSON.stringify(r)); ok(!r.left && await ev(() => !window.__vrstar.carriers && !window.__vrstar.battle.sides.length), 'and it is cleared away');
+}
+if (part('lane')) {   // the whole way between the two places has to be free of rocks
+  await finale(); const r = await ev(() => { const c = window.__vrstar, O = c.oratorio, P = c.ship.position, j = (k) => (Math.random() - 0.5) * k, res = []; O.begin();
+    for (let i = 0; i < 40; i++) { P.set(j(6000), Math.random() * 1400 - 300, j(6000)); c.ship.quaternion.setFromEuler(new c.ship.rotation.constructor(j(0.8), Math.random() * 6.28, 0)); const at = O.choose().clone(), v = P.clone(); let inside = 0; for (let k = 0; k < 500; k++) { v.set(Math.random() * 4400, j(700), j(2300)).add(at); if (c.solids.blocked(v, 0)) inside++; } res.push([Math.round(P.distanceTo(at)), Math.round(P.distanceTo(v.copy(at).setX(at.x + 4400))), inside]); }
+    return [0, 1, 2].map((i) => res.map((x) => x[i]).sort((a, b) => a - b)).map((l) => [l[0], l[20], l[39]]); });
+  ok(r[2][2] === 0 && r[0][0] > 1000 && r[1][0] > 500, 'metres from you to the Oratorio, to the Loop Station, rocks on the way (least, middle, most): ' + JSON.stringify(r)); await ev(() => { clearInterval(window.__safe); window.__vrstar.openMenu(null); }); await wait(300);
 }
 if (part('lose')) {
   console.log('--- lost'); await finale(); await beat(); await joined(); ok(await ev(() => window.__radio.some((x) => /and so is The Patch/.test(x))), 'nobody likes you: The Patch comes'); await quick(); await until(() => window.__vrstar.battle.phase === 3, 60000); await wreck(0);
