@@ -89,7 +89,7 @@ export const STORY = {
     'That\'s the core. A black hole, its jet swinging like a giant metronome. That swing is the beat.',
     'The Precentor got there first. Stop them before the last note.',
     ...(d && d.oratorio === 1 ? [d.volume >= CONFIG.run.oratorio.scanVolume ? `The Oratorio will come again. We fitted a scanner this time: stay within ${CONFIG.run.oratorio.scan.range} metres of it for ${CONFIG.run.oratorio.scan.seconds} seconds.` : 'And watch out for the Oratorio. If you see it, run.'] : []),
-    ...(d && d.oratorio === 2 ? ['The Oratorio will come again. We know its weak points, but we can\'t break them yet. When you see it, run.'] : []),
+    ...(d && d.oratorio === 2 && !d.carrier ? ['The Oratorio will come again. We know its weak points, but we can\'t break them yet. When you see it, run.'] : []),
   ] },
   boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'THE AMEN', tag: 'One last hymn!' }, lines: (d) => [
     'You followed me to the end of the song, little noise-maker. Listen. This is the last hymn.',
