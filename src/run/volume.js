@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // volume.js - harder runs (design doc phase 7d). A run is played at a VOLUME: 6 is normal, each one above it adds a change
-// (CONFIG.run.volume.levels) and keeps those before it. Winning at the Core opens the next one (run/career.js keeps that).
+// (CONFIG.run.volume.levels) and keeps those before it. Winning at the Core opens the next one (run/career.js keeps that);
+// volume 8 also needs the scan of the Oratorio (run/oratorio.js).
 //
 //   volumeRules(v)          every change that counts at volume v, in one object: { foeLevels, foeSectors, shopLess, price, tempo, bossWave, noRepair, aceAlways }
 //   loudSector(sector, i, v)   the sector (CONFIG.run.sectors[i]) as it is flown at that volume

@@ -6,6 +6,7 @@
 //     has(what)            is this unlocked? ('ship:kestrel', 'item:reverb', 'paint:gold', 'wingman:1', 'offers')
 //     starters, starter    the free ships to start a run in, and the one chosen; setStarter(ship)
 //     volume, volumeOpen   how hard the next run is, and the hardest you may choose (run/volume.js); setVolume(v); openVolume(v) -> was it new?
+//     volumeCap            how far the story lets you go for now: volume 8 needs the scan of the Oratorio
 //     oratorio             how far you are with the Choir's carrier: 0 = never met it, 1 = met it, 2 = scanned it (run/oratorio.js); meet(n)
 //     earn(outcome, kind, last, mission, share) -> { total, parts, from, to, ranks }   XP for a finished mission, saved at once: a lost run keeps it
 //   }
@@ -52,10 +53,12 @@ export function createCareer() {
     get starters() { return C.starters.filter((s) => career.has('ship:' + s)); },
     get starter() { return career.starters.includes(data.starter) ? data.starter : CONFIG.run.startShip; },
     setStarter(ship) { if (!career.starters.includes(ship)) return false; data.starter = ship; save(); return true; },
-    get volumeOpen() { return level(data.volumeOpen, VOLUME_MAX); },
+    // The volumes follow the story: nothing above the scan's own volume until the Oratorio is scanned (a save that already had more open gets it back then)
+    get volumeCap() { const O = CONFIG.run.oratorio; return O.on && career.oratorio < 2 ? O.scanVolume : VOLUME_MAX; },
+    get volumeOpen() { return level(data.volumeOpen, career.volumeCap); },
     get volume() { return level(data.volume, career.volumeOpen); },
     setVolume(v) { data.volume = level(v, career.volumeOpen); save(); },
-    openVolume(v) { if (level(v, VOLUME_MAX) <= career.volumeOpen) return false; data.volumeOpen = level(v, VOLUME_MAX); save(); return true; },
+    openVolume(v) { const to = level(v, career.volumeCap); if (to <= career.volumeOpen) return false; data.volumeOpen = to; save(); return true; },
     get oratorio() { return data.oratorio === 1 || data.oratorio === 2 ? data.oratorio : 0; },
     meet(n) { if (n > career.oratorio) { data.oratorio = n; save(); } },
     earn(outcome, kind, last, m, share = 1) {

@@ -311,7 +311,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       if (o.outcome === 'lose') text(o.stranded ? 'You ejected, but none of your ships was left to bring you home. The run is over.' : run.hasTeleporter() ? 'Your ship was destroyed, with none of your other ships out there to teleport into. The run is over.' : 'Your ship was destroyed. Death ends the run. Next time, EJECT: with a 2nd ship you can fly on.', W / 2, 640, 24, '#ff9a8a', 'center', 'normal', W - 160);
       if (o.outcome === 'fail') text(`${o.why ? o.why + '  -  ' : ''}${o.rescued ? 'One of your ships collected you' : 'You got away'}: no bonus or upgrade, but the run goes on.${o.stays ? ' The boss is still waiting for you.' : ''}`, W / 2, 640, 26, '#ffc08a', 'center', 'normal', W - 160);
       const how = !o.encore ? 'You reached the core and set the beat free.' : o.encore.scanned ? 'The Precentor is beaten, and the Oratorio is scanned.' : o.encore.fell ? 'The Precentor is beaten. The Oratorio got you on the way out.' : 'You beat the Precentor and got away from the Oratorio.';
-      if (o.victory) text(o.louder ? `${how} VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : how, W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
+      if (o.victory) text(o.louder ? `${how} VOLUME ${o.louder} is open: ${volumeText(o.louder)}` : o.locked ? `${how} VOLUME ${o.locked} stays locked until you have scanned the Oratorio.` : how, W / 2, 640, 26, o.louder ? '#ffe27a' : '#9fe8b0', 'center', 'normal', W - 160);
       else if (o.outcome === 'win' && o.node.kind === 'boss') text(`Sector cleared. Next: ${sector().name}`, W / 2, 680, 24, '#9fe8b0', 'center', 'normal');
       if (o.outcome === 'lose' || o.victory) {
         const s = d.stats;
@@ -660,6 +660,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (M.script && M.script.type === 'rings') lines.push(sentence(`Your time decides your pay: ${medalPay(M.script)}`));
     if (M.foes.length) lines.push(sentence(M.neutral || /^your /.test(M.info || '') ? foeText(n.kind) : `Against you: ${foeText(n.kind)}`));   // (some start with the ship you guard)
     if (aces.length) lines[lines.length - 1] += ` ${aces.map((a) => a.name).join(', ')} ${aces.length > 1 ? 'are' : 'is'} there!`;
+    if (ctx.oratorio.chapterFor(n) === 'scan') lines.push('Then the Oratorio comes. Scan it, and the gate opens.');
     const bossNote = M.boss ? bossStandingText(sec, run.data.standing) : ''; if (bossNote) lines.push(`${bossNote}.`);
     const helpNote = M.boss ? bossHelpText(sec, d.sectorIdx, d.standing) : ''; if (helpNote) lines.push(`${helpNote}.`);
     if (spec.bench.length) lines.push(`In reserve: ${spec.bench.map((e) => e.name.replace(/^YOUR /, '')).join(', ')}. When you lose a ship and no faction sends help, one flies in.`);
@@ -860,7 +861,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     if (run.hasSave()) run.resume(); else run.newRun();
     showNext();
   };
-  ctx.runScreen = { show, canvas, get drawn() { return drawn; }, openInvite, clickAt, get guest() { return guest; }, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
+  ctx.runScreen = { show, openCover, get cover() { return cover; }, canvas, get drawn() { return drawn; }, openInvite, clickAt, get guest() { return guest; }, get mode() { return mode; }, get sel() { return sel; }, get hint() { return hint; }, get armed() { return armed; }, cut, get story() { return story; }, hangar };
 
   return {
     pointerTarget: {

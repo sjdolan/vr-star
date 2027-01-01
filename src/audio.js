@@ -410,6 +410,30 @@ export function createAudio() {
       og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.0001, at - 0.01); og.gain.exponentialRampToValueAtTime(0.95 * k, at + 0.02); og.gain.exponentialRampToValueAtTime(0.001, at + 1.1);
       o.connect(og).connect(master); o.start(t); o.stop(at + 1.15);
     },
+    // A carrier arrives (run/oratorio.js): one long blast of a ship's foghorn, and its echoes, each softer and duller. Its notes are D and A, as in
+    // Neutron Vespers, which starts then. The growl (a soft clip) gives the low notes overtones: the Quest's small speakers can't play 37 Hz.
+    foghorn() {
+      if (!ready()) return;
+      const t = ac.currentTime, len = 2.7, end = t + len;
+      const env = ac.createGain(), tone = ac.createBiquadFilter(), growl = ac.createWaveShaper(), level = ac.createGain();
+      const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) curve[i] = Math.tanh(2.6 * (i / 512 - 1)); growl.curve = curve;
+      tone.type = 'lowpass'; tone.Q.value = 1.5;
+      tone.frequency.setValueAtTime(160, t); tone.frequency.exponentialRampToValueAtTime(2200, t + 0.45); tone.frequency.setValueAtTime(2200, end - 0.5); tone.frequency.exponentialRampToValueAtTime(220, end);
+      env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(0.5, t + 0.12); env.gain.linearRampToValueAtTime(1, t + 0.5); env.gain.setValueAtTime(1, end - 0.35); env.gain.exponentialRampToValueAtTime(0.0001, end);
+      for (const [type, hz, vol, det] of [['sine', 36.7, 0.2, 0], ['sawtooth', 73.4, 0.24, -8], ['sawtooth', 73.4, 0.24, 7], ['sawtooth', 110, 0.26, 3], ['sawtooth', 146.8, 0.24, -4], ['sawtooth', 220, 0.14, 5]]) {
+        const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.detune.value = det; g.gain.value = vol;
+        o.frequency.setValueAtTime(hz * 0.9, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.4); o.frequency.setValueAtTime(hz, end - 0.45); o.frequency.exponentialRampToValueAtTime(hz * 0.93, end);   // (it swells up to its note, and sags off it)
+        o.connect(g).connect(env); o.start(t); o.stop(end + 0.02);
+      }
+      const src = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain();   // the air in the pipe
+      src.buffer = noise; src.loop = true; nf.type = 'bandpass'; nf.frequency.value = 420; nf.Q.value = 0.8; ng.gain.value = 0.1;
+      src.connect(nf).connect(ng).connect(env); src.start(t); src.stop(end + 0.02);
+      env.connect(growl).connect(tone); tone.connect(level).connect(master); level.gain.value = 0.62;
+      for (const [late, vol, hz] of [[0.55, 0.32, 1000], [1.15, 0.19, 650], [1.9, 0.11, 420]]) {
+        const d = ac.createDelay(2), f = ac.createBiquadFilter(), g = ac.createGain(); d.delayTime.value = late; f.type = 'lowpass'; f.frequency.value = hz; g.gain.value = vol;
+        tone.connect(d).connect(f).connect(g).connect(master);
+      }
+    },
     // The hailing screen opens (two rising blips) or closes (two falling ones).
     hail(on = true) {
       if (!ready()) return;
@@ -649,6 +673,7 @@ export function createAudio() {
     select: [0.2, () => 'select', () => 1, () => []],
     explosion: [1.05, () => 'explosion', () => 1, () => []],
     jumpIn: [1.9, () => 'jumpIn', (k = 1) => k, () => [1], undefined, 0.02],
+    foghorn: [4.8, () => 'foghorn', () => 1, () => []],
     hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
     steal: [1.3, () => 'steal', () => 1, () => []],
     volley: [1.0, (i = 0) => 'volley:' + i, () => 1, (i = 0) => [i]],

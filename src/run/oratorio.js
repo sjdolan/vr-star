@@ -4,7 +4,8 @@
 //   calm   a few quiet seconds: it feels like the end
 //   jump   the carrier streaks in a few km away
 //   here   its hull guns are awake and fighters come out of its bays, again and again. Nothing can hurt it. A wingman (or Collective command) tells you
-//          to run; a jump gate opens (departure.js), and through it you are out
+//          to run; a jump gate opens (departure.js), and through it you are out. If there is something to scan, the gate only opens once that is done,
+//          and help jumps in first (missions.js scanRelief): Stephen's rule, the scan moves the story on and is not where you should fail.
 //
 // Which chapter it is depends on what you did on earlier runs (career.oratorio: 0 = never met it, 1 = met it, 2 = scanned it):
 //   'escape'  the first time: get out
@@ -16,7 +17,7 @@
 //   ctx.oratorio = {
 //     due()        will it come at the end of this mission?          steps()    builds it while the mission loads (objectives.finishBegin)
 //     begin()      the Precentor is down (departure.js)              on, gateDue, hold (your side stays: you are not done yet)
-//     apart(p)         is there room for the gate there, out of your way to the hull?
+//     chapterFor(node, spec)   the same before the mission starts (run.js: who has to come along)
 //     lines() aims()   for the panel and the arrows                  approach(gate)   where the autopilot takes you
 //     out()        you are through the gate                          fell()     you did not make it: -> the result (still won)
 //     adrift(dt)   you ejected: true = somebody has picked you up    view(camera)   every frame, before drawing (carrierDepth.js)
@@ -37,8 +38,14 @@ const SKIP = /[?&]once\b/.test(location.search) && !/[?&]gate\b/.test(location.s
 const Y = new THREE.Vector3(0, 1, 0), NONE = new THREE.Vector3(), AWAY = 1e6;
 const SAYS = {
   escape: ['That is a Choir carrier! Our guns will not even scratch it. Get out of here!', 'There is a ring opening. Fly for it!'],
-  scan: ['The Oratorio again. Get in close and scan it: fifteen seconds in range of its guns.', 'The ring is open. Finish the scan first, then jump!'],
+  scan: ['The Oratorio again. Get in close and scan it. The gate opens when we have the scan!', 'The ring is open. Jump!'],
   again: ['The Oratorio again! We cannot hurt it like this. Get out!', 'The ring is open. Go!'],
+};
+
+const RELIEF = {
+  authority: 'You have been a friend to the Authority. Your ship is patched up. We take their fighters, you scan.',
+  syndicate: 'The Fat Cat looks after his friends. Your ship is patched up. We take the fighters, you scan.',
+  collective: 'The Patch never leaves you alone out here. Your ship is patched up. We take their fighters, you scan!',
 };
 
 export function createOratorio(ctx, { scene }) {
@@ -51,8 +58,12 @@ export function createOratorio(ctx, { scene }) {
   function chapter() {
     const run = ctx.run, m = run && run.inMission && run.mission;
     if (SKIP || !C.on || !m || m.two) return null;
-    const own = m.spec && m.spec.script && m.spec.script.chapter; if (own) return own;
-    if (m.node.kind !== 'boss' || run.data.trial || run.data.sectorIdx + 1 < CONFIG.run.sectors.length) return null;
+    return chapterFor(m.node, m.spec);
+  }
+  function chapterFor(node, spec) {
+    const run = ctx.run; if (SKIP || !C.on) return null;
+    const own = spec && spec.script && spec.script.chapter; if (own) return own;
+    if (node.kind !== 'boss' || run.data.trial || run.data.sectorIdx + 1 < CONFIG.run.sectors.length) return null;
     return !run.career.oratorio ? 'escape' : run.career.oratorio === 1 && run.volume >= C.scanVolume ? 'scan' : 'again';
   }
 
@@ -133,45 +144,63 @@ export function createOratorio(ctx, { scene }) {
     ctx.solids.providers.push(solid); parts().awake = true;
     ctx.beams.flash(h.center, NONE, glow, 1500, 0.8, 1.5); ctx.beams.ring(h.center, NONE, glow, 1600, 1.4, 1.5);
     ctx.entities.emit('bossSlam', { step: 2 });
+    cur.horn = true;
     if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('THE ORATORIO', '#ffd34a', 'a Choir carrier has jumped in');
   }
   function here(dt) {
     const P = ctx.player, L = C.launch, says = SAYS[cur.chapter];
+    if (cur.horn && cur.t >= C.hornAt) { cur.horn = false; ctx.entities.emit('foghorn', { position: h.center }); }
     if (cur.said === 0 && cur.t >= C.warnAt) { cur.said = 1; tell(says[0]); }
-    if (cur.said === 1 && cur.t >= C.gateAfter + 1.5) { cur.said = 2; tell(says[1]); }
+    if (cur.said === 1 && cur.open && cur.t >= cur.open + 1.5) { cur.said = 2; tell(says[1]); }
     if (cur.t >= cur.nextWing && !ctx.match.over) {
       cur.nextWing = cur.t + L.every;
       const n = Math.min(L.atOnce, L.most - ctx.departure.foes().length);
       if (n > 0) ctx.objective.sendOut(h.bays.map((y) => ({ pos: v.set(y.s * (y.x + L.off), y.y, y.z).applyQuaternion(h.quat).add(h.center).clone(), dir: w.set(y.s, 0, 0).applyQuaternion(h.quat).clone() })), n);
     }
+    if (cur.chapter === 'scan' && !cur.relief && cur.t >= C.scan.help.at) { cur.relief = true; relief(); }
+    if (cur.word && cur.t >= C.warnAt + C.saySeconds + 0.3) { const e = cur.word; cur.word = null; if (scanning()) ctx.entities.emit('radio', e); }   // (the warning first: it says what to do)
+    if (!cur.open && cur.t >= C.gateAfter && cur.t >= cur.scannedAt + C.scan.gateAfter) cur.open = cur.t;
     if (cur.marks > 0) cur.marks -= dt;
     if (cur.chapter !== 'scan' || cur.scan >= C.scan.seconds || P.dead || P.adrift || ctx.match.over) return;
     cur.gap = gap(ctx.ship.position, h.center); cur.near = cur.gap <= C.scan.range;
     if (!cur.near) return;
     const was = Math.floor(cur.scan); cur.scan += dt;
     if (cur.scan >= C.scan.seconds) {
-      note().scanned = true; cur.marks = C.scan.showSeconds; ctx.entities.emit('scanned', {});
+      note().scanned = true; cur.scannedAt = cur.t; cur.marks = C.scan.showSeconds; ctx.entities.emit('scanned', {});
       if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('SCAN COMPLETE', '#7dff9a', 'three shield domes, and a reactor behind them');
       tell('Got it! Three shield domes, and a reactor deep inside. Now get out!');
     } else if (Math.floor(cur.scan) !== was) ctx.entities.emit('scanTick', { k: cur.scan / C.scan.seconds });
+  }
+  // Help for the scan: whoever missions.js scanRelief put aside. They jump in beside you, on the carrier's side.
+  function relief() {
+    const R = ctx.run.mission.spec.relief; if (!R) return;
+    const up = ctx.ships.filter((s) => !s.out && !s.held), mine = up.filter((s) => s.team === ctx.player.team).length;
+    const n = Math.max(C.scan.help.least, Math.min(R.ships, CONFIG.run.maxShips - mine - C.launch.most));
+    const to = v.copy(h.center).sub(ctx.ship.position).normalize().clone(), side = new THREE.Vector3().crossVectors(to, Y).normalize();
+    const came = ctx.objective.relief((i, out) => out.copy(ctx.ship.position).addScaledVector(to, 260).addScaledVector(side, (i % 2 ? 1 : -1) * (120 + 90 * i)).addScaledVector(Y, 60 * (i % 3)), n);
+    if (!came) return;
+    for (const s of ctx.ships) if (s.team === ctx.player.team && !s.out && !s.dead && !s.held && s.defenses) { const d = s.defenses; d.shield = d.maxShield; d.hull = Math.max(d.hull, d.maxHull * C.scan.help.repair); }   // (and they patch you up)
+    if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships with you   shields full, hull patched` : 'The Patch is with you   shields full, hull patched');
+    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds + 1 };
   }
   const scanning = () => !!cur && cur.chapter === 'scan' && cur.scan < C.scan.seconds;
   const m = (d) => `${Math.round(d / 20) * 20} m`;
 
   const api = {
-    update, steps, chapter, choose,
+    update, steps, chapter, chapterFor, choose,
     due: () => !!h && !!chapter(),
     get on() { return !!cur; },
     get here() { return !!cur && cur.phase === 'here'; },
-    get gateDue() { return !!cur && cur.phase === 'here' && cur.t >= C.gateAfter; },
+    get gateDue() { return !!cur && cur.phase === 'here' && cur.open > 0; },
+    get hunters() { return cur && cur.t > C.scan.huntAfter ? C.scan.hunters : 0; },   // how many of them go for you while you scan
     get hold() { return scanning(); },
     get state() { return cur; }, get hull() { return h; },   // (for the tests)
-    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
+    begin() { cur = { chapter: chapter(), phase: 'calm', t: 0, said: 0, scan: 0, gap: Infinity, near: false, marks: 0, relief: false, word: null, horn: false, scannedAt: chapter() === 'scan' ? Infinity : -Infinity, open: 0 }; ctx.run.mission.encore = { chapter: cur.chapter, escaped: false, scanned: false, fell: false }; },
     lines(gate) {
       if (cur.phase !== 'here') return ['PRECENTOR DOWN', ['THE CORE IS OPEN', ''], ''];
       const way = gate ? `GATE ${m(ctx.ship.position.distanceTo(gate))}` : 'GATE OPENING';
       if (!scanning()) return ['THE ORATORIO', ['GET OUT', way], cur.chapter === 'scan' ? 'scan complete' : 'your guns cannot hurt it'];
-      return ['SCAN THE ORATORIO', [`SCAN ${Math.floor(cur.scan)} / ${C.scan.seconds} s`, cur.near ? 'IN RANGE' : `${m(cur.gap)} AWAY`], cur.near ? 'stay close' : `get within ${C.scan.range} m`];
+      return ['SCAN THE ORATORIO', [`SCAN ${Math.floor(cur.scan)} / ${C.scan.seconds} s`, cur.near ? 'IN RANGE' : `${m(cur.gap)} AWAY`], cur.near ? 'then the gate opens' : `get within ${C.scan.range} m`];
     },
     aims() {
       if (!cur || cur.phase !== 'here') return [];
@@ -184,14 +213,14 @@ export function createOratorio(ctx, { scene }) {
       half.clampPoint(v.copy(ctx.ship.position).sub(h.center).applyQuaternion(h.invQuat), w); v.sub(w); if (v.lengthSq() < 1) v.set(-1, 0, 0);
       return (cur.spot || (cur.spot = new THREE.Vector3())).copy(w).addScaledVector(v.normalize(), C.scan.range * 0.6).applyQuaternion(h.quat).add(h.center);
     },
-    // Is a gate at p well out of the way between you and the hull?
-    apart(p) { return gap(p, h.center) > C.gateClear && v.copy(p).sub(ctx.ship.position).angleTo(w.copy(h.center).sub(ctx.ship.position)) > 0.9; },
     out() { note().escaped = true; },
     fell() {
       const e = ctx.run.mission.encore || (ctx.run.mission.encore = { chapter: chapter(), escaped: false, scanned: false });
       e.fell = true; return { outcome: 'win', names: '', core: true };
     },
-    adrift(dt) { adriftT += dt; return adriftT >= C.adriftSeconds; },
+    adrift(dt) {
+      if (scanning() && ctx.eject.rescuers().length) { adriftT = 0; return false; }   // (a ship of yours can still fetch you: the scan is not lost)
+      adriftT += dt; return adriftT >= C.adriftSeconds; },
     view(camera) { if (view && stage.visible) view(camera); },
   };
   ctx.oratorio = api;

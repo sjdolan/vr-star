@@ -79,6 +79,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   function volumeNote() {
     const c = run.career, v = c.volume;
     if (c.volumeOpen === V.base) return { text: `Win at the Core to open Volume ${V.base + 1}: ${volumeText(V.base + 1)}.`, col: VIOLET };
+    if (c.oratorio === 1 && v === c.volumeCap) return { text: `Volume ${v}: ${volumeText(v)}. Scan the Oratorio at the end of it to open Volume ${v + 1}.`, col: GOLD };
     return { text: `Your next run, Volume ${v}: ${volumeText(v)}${v > V.base + 1 ? ', and all that comes before it' : ''}.`, col: GOLD };
   }
   // The browser's file windows need a real click or key press, and cannot open inside VR.

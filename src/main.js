@@ -346,6 +346,11 @@ entities.on('bossJump', ({ boss, position }) => {
   audio.from(placeOf(position), () => audio.jumpIn(boss ? 1 : 0.3));
   if (boss) { xrInput.pulse('right', 0.6, 250); xrInput.pulse('left', 0.6, 250); desktopInput.rumble(0.6, 0.3, 350); }
 });
+// A carrier has arrived (run/oratorio.js): its foghorn, with the music held back under it, and you feel it in your hands
+entities.on('foghorn', ({ position }) => {
+  audio.from(placeOf(position), () => audio.foghorn()); if (ctx.rhythm && ctx.rhythm.duck) ctx.rhythm.duck(2.7, CONFIG.audio.foghorn.duck);
+  xrInput.pulse('right', 0.45, 2500); xrInput.pulse('left', 0.45, 2500); desktopInput.rumble(0.5, 0.1, 2500);
+});
 // The Fat Cat's jammer (run/bossTricks.js): your boost goes dead, comes back, or fizzles as you try it
 entities.on('jam', ({ on }) => { if (on) audio.misfire(); else audio.jam('boost'); xrInput.pulse('left', 0.7, on ? 300 : 120); desktopInput.rumble(0.4, 0.5, on ? 300 : 120); });
 // The Maestoso's volley (run/bossTricks.js): its guns lock, the count, all of them at once

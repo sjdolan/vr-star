@@ -13,7 +13,8 @@ const landed = () => until(() => !window.__vrstar.run.inMission && window.__vrst
 await p.goto('http://127.0.0.1:5199/?lobby&once'); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1000);
 await ev(() => {
   window.__fresh = (volume = 6, sector = 0) => {
-    const { run } = window.__vrstar; run.career.openVolume(volume); run.career.setVolume(volume); run.abandon(); run.newRun();
+    const { run } = window.__vrstar; run.career.meet(2); run.career.openVolume(volume);   // (scanned: nothing above 7 opens before that, test-oratorio.mjs)
+    run.career.setVolume(volume); run.abandon(); run.newRun();
     const d = run.data; d.story = []; d.pending = null; d.muster = false; d.sectorIdx = sector; run.save(); return d;
   };
   window.__fly = (kind, row = 0, id = 'x1') => { const c = window.__vrstar; c.runScreen.show('map'); c.run.startMission({ id, kind, row, next: [] }); };
@@ -61,7 +62,7 @@ await p.screenshot({ path: out + '/won.png' });
 r = await ev(() => { const { run } = window.__vrstar; return { victory: run.last.victory, louder: run.last.louder, open: run.career.volumeOpen, chosen: run.career.volume, wins: run.best.volumes }; });
 ok(r.victory && r.louder === 7 && r.open === 7 && r.chosen === 6 && r.wins[6] === 1, 'a win at the Core opens Volume 7, and counts: ' + J(r));
 // --- the Patchbay and the codex page ---
-await ev(() => { const c = window.__vrstar; localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 700, volumeOpen: 9 })); c.run.career.reload(); c.openPatchbay(); }); await wait(900);
+await ev(() => { const c = window.__vrstar; localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 700, volumeOpen: 9, oratorio: 2 })); c.run.career.reload(); c.openPatchbay(); }); await wait(900);
 const hold = async (k) => { await p.keyboard.down(k); await wait(350); await p.keyboard.up(k); await wait(250); };   // (this screen reads the keys once a frame)
 const sel = () => ev(() => window.__vrstar.patchbay.sel), go = async (id, key) => { for (let i = 0; i < 9 && (await sel()) !== id; i++) await hold(key); return (await sel()) === id; };
 ok(await go('volume', 'ArrowRight'), 'the VOLUME button can be reached'); await hold('Enter'); await hold('Enter'); await wait(300); await p.screenshot({ path: out + '/home.png' });

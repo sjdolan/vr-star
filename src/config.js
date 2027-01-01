@@ -1218,6 +1218,7 @@ export const CONFIG = {
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
     latencyHint: 'playback', prerender: true,
+    foghorn: { duck: 0.35 },   // the music drops to this share of its level while a carrier's foghorn sounds
     // Sounds come from where they happen: panned left / right, and duller from behind (audio.from). The nearest enemy's engine
     // can be heard within `range` metres, its pitch bending as it passes.
     direction: { pan: 0.9, behindHz: 1100 },
@@ -1468,9 +1469,12 @@ export const CONFIG = {
       jumpTime: 1.4, jumpFrom: 14000,
       arriveAt: 2400, leastAt: 1300, perKm: 25,   // how far away it should be, and at least is; a km more or less counts as much as this many degrees off your nose
       starSide: 0.2,                 // ...and a degree away from the black hole's side as much as this many: of the places ahead of you, rather one in front of it
-      warnAt: 1.6, gateAfter: 6, gateClear: 500, saySeconds: 5,   // after it has arrived: the warning, and the gate (that far from the hull while there is something to scan)
+      hornAt: 0.35, warnAt: 3.3, gateAfter: 6, saySeconds: 5,   // after it has arrived: its foghorn (2.7 s), the warning, and the gate (something to scan? then only after that)
       launch: { first: 0.6, every: 9, atOnce: 3, most: 5, off: 150, rest: 6 },   // fighters out of its bays: up to `atOnce` every so often, never more than `most` enemies in the air (the Quest's frame rate). rest = a fighter you shot down needs this long
-      scan: { range: 800, seconds: 15, showSeconds: 8 },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
+      // gateAfter = the gate opens this long after the scan. hunters = so many of the enemies go for you while you scan (from huntAfter s on), the others for your side.
+      // help = who jumps in for the scan, `at` seconds after the carrier (they fill up the shields of your side, and its hulls to at least `repair`): `fighters` fighters and a gunboat, from the Authority or the Syndicate, whichever likes you best
+      // (at least `standing`), otherwise from The Patch, with a corvette of Collective command. Fewer if the sky is full, but never under `least`.
+      scan: { range: 800, seconds: 15, showSeconds: 8, gateAfter: 2, hunters: 1, huntAfter: 12, help: { at: 4.6, repair: 0.5, standing: 1, fighters: 4, least: 3, level: 4, gunboats: { authority: 'tamburo', syndicate: 'hihat' } } },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
       adriftSeconds: 6,              // you ejected on the way out: picked up after this long
       track: 5,                      // its music: Neutron Vespers
     },
