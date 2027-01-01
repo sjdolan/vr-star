@@ -471,7 +471,7 @@ export const CONFIG = {
     aloneSeconds: 5,          // campaign: nobody left to fight for you for this long = the fight is lost
     muffled: 0.55,            // how dull everything sounds through your helmet (0..1)
     panelDeg: 44, panelDownDeg: 24,   // the choices, in VR: how wide, and how far below straight ahead
-    calls: ['I see you. Hold still, I am coming.', 'On my way. Save your breath, literally.', 'Hang on. I will bring the ship to you.'],
+    calls: ['I see you. Hold still, I\'m coming.', 'On my way. Save your breath, literally.', 'Hang on. I\'ll bring the ship to you.'],
   },
 
   // --- The canopy (src/ship/canopyDamage.js): with the hull nearly gone, hits crack the glass, and in the end it can blow out ---
@@ -1724,7 +1724,8 @@ export const CONFIG = {
     duck: 0.65,                      // the music drops to this share of its level under a voice in a fight
     // What your wingmen say (radio/chatter.js), in seconds. gap = quiet after any message before small talk; urgentGap = before a warning.
     chatter: { on: true, seconds: 2.6, hello: 5, gap: 13, urgentGap: 5, tailEvery: 18, hurtEvery: 45, killChance: 0.55, praiseChance: 0.45, tailRange: 450, tailDeg: 110, lowHull: 0.35,
-      arriveWait: 2.2 },   // enemies arriving are ALWAYS called out, whatever `gap` says: only a message that began less than this many seconds ago is let finish first
+      arriveWait: 2.2, arriveOld: 10,   // enemies arriving are ALWAYS called out, whatever `gap` says: only a wingman's message that began less than this many seconds ago, or anybody else's line, is let finish first. Older than arriveOld: old news
+      hitAge: 5, ramRange: 60 },        // "you are badly hit" only this soon after a hit; an enemy that crashes nearer to you than this (m) hit YOU
   },
 
   // --- Maps (src/maps.js): the arena picked in the lobby (your choice is then remembered) ---

@@ -318,7 +318,12 @@ export function createObjectives(ctx, { scene, ship }) {
   // ---------------- BOSS (phase 5b: a faction boss, or the finale) ----------------
   // The ships with role 'boss' must all go down to win (the rest then break off). Waves come in from the far side (from: 'boss', see arrivalSpot).
   // Standing (run/missions.js) may already have thinned the escort, and turned some to your side: say so at the start.
-  const HELP_CALL = { collective: 'You did not think we would leave you alone with that thing?', syndicate: 'The Fat Cat sent us. Which one do we shoot?', authority: 'Authority patrol, on your wing. Hold your formation.' };
+  const HELP_CALL = {   // (the first time in a fight, and after that)
+    collective: ["You didn't think we'd leave you alone with that thing?", 'Still here? Good. So are we.'],
+    syndicate: ['The Fat Cat sent us. Which one do we shoot?', 'Us again. The Fat Cat is keeping a tab.'],
+    authority: ['Authority patrol, on your wing. Hold your formation.', 'Second patrol, arriving on schedule.'],
+  };
+  function helpCall(fac = 'collective') { const n = cur.helped[fac] || 0; cur.helped[fac] = n + 1; return HELP_CALL[fac][Math.min(n, 1)]; }
   // The Oratorio alone (SINGLE MISSION): the boss before it counts as beaten. It is built while the mission loads, here and in the last boss fight.
   function startOratorio() { later = ctx.oratorio.steps(); if (!(ctx.loading && ctx.loading.busy)) drain(finishBegin()); }
   function updateOratorio() { drawPanel('THE CORE', ['', ''], ''); if (cur.t > 1.5) finish('win'); }
@@ -326,7 +331,7 @@ export function createObjectives(ctx, { scene, ship }) {
   function startBoss(s) {
     cur.bosses = ctx.fighters.all.filter((f) => f.active && f.role === 'boss');
     cur.waves = (s.waves || []).map((w) => ({ ...w, fired: false }));
-    cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.longDone = false; for (const f of ctx.fighters.all) f.overEven = false; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
+    cur.helped = {}; cur.turnLine = null; cur.kills = 0; cur.launchedAt = -Infinity; cur.downAt = new Map(); cur.aloneT = 0; cur.longDone = false; for (const f of ctx.fighters.all) f.overEven = false; cur.standby = ctx.fighters.all.filter((f) => f.held && f.held.group === 'alone').map((f) => [f, f.held.slot]);
     cur.help = ((cur.spec && cur.spec.help) || []).map((h) => ({ ...h })); cur.helpAt = CONFIG.run.standing.bossHelp.first;
     cur.bench = ((cur.spec && cur.spec.bench) || []).length; cur.called = 0; cur.toCome = CONFIG.run.bossLaunch.total + cur.bench;
     const hailed = hail.begin(cur.bosses, bossFight);   // (they jump in after you, and talk first: bossFight() when they are done)
@@ -339,11 +344,15 @@ export function createObjectives(ctx, { scene, ship }) {
     ctx.bossTricks.begin(s, cur.bosses);
     // friends who have come for the last fight say so (story.js: the lines after the boss's own two)
     const sec = ctx.run && ctx.run.data ? ctx.run.sectorDef : null, friends = sec ? storyLines('boss_' + sec.id, ctx.run.data).slice(2) : [];
-    friends.forEach((line, i) => { const [who, text] = line.split(/: (.*)/s); setTimeout(() => { if (cur && !cur.over && cur.script === s) ctx.entities.emit('radio', { speaker: who, text, color: '#7dff9a', voice: 'wing' }); }, 1500 + i * 4500); });
     const sp = cur.spec;
     const now = sp ? sp.defectors - (sp.lateDefectors || 0) : 0;   // (the rest come with the waves: releaseGroup)
+    // ...but only if they are there: an allied WING flies under that name; the PILOT speaks for the ships that changed sides, when the first of them does
+    const here = friends.map((l) => l.split(/: (.*)/s)).filter(([who]) => (who.endsWith(' WING') ? ctx.fighters.all.some((f) => f.active && f.name.includes(who)) : now > 0));
+    here.forEach((l, i) => setTimeout(() => { if (cur && !cur.over && cur.script === s) friendSays(l); }, 1500 + i * 4500));
+    if (!now) cur.turnLine = friends.map((l) => l.split(/: (.*)/s)).find(([who]) => !who.endsWith(' WING')) || null;
     if (sp && (now || sp.helpers)) setTimeout(() => { if (cur && !cur.over) say(sp.helpers && !now ? 'ALLIED WING JOINS YOU' : `${now} SHIP${now === 1 ? '' : 'S'} DEFECT${now === 1 ? 'S' : ''} TO YOU`, '#7dff9a', 4); }, 4200);
   }
+  const friendSays = ([speaker, text]) => ctx.entities.emit('radio', { speaker, text, color: '#7dff9a', voice: 'wing' });
   // You are behind in numbers: friends in other factions first (CONFIG.run.standing.bossHelp; each one that has not come yet may send its fighters, and the
   // first who does, comes). Nobody? Then your own reserve comes in, one for each ship your side has lost. Neither goes past even numbers.
   function bossHelp() {
@@ -356,7 +365,7 @@ export function createObjectives(ctx, { scene, ship }) {
       releaseGroup(h.group, 'help', '', n);
       const F = CONFIG.factions[h.faction];
       say(`${n} ${F.short} SHIP${n === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);
-      ctx.entities.emit('radio', { speaker: `${F.short} RELIEF`, text: HELP_CALL[h.faction], color: '#7dff9a', voice: 'wing' });
+      ctx.entities.emit('radio', { speaker: `${F.short} RELIEF`, text: helpCall(h.faction), color: '#7dff9a', voice: 'wing' });
       return;
     }
     callReserve(-lead());
@@ -392,7 +401,7 @@ export function createObjectives(ctx, { scene, ship }) {
     releaseGroup('alone', 'help', '', Infinity, pick.map(([f]) => f));
     const short = faction ? CONFIG.factions[faction].short : 'COLLECTIVE';
     say(`${pick.length} ${short} SHIP${pick.length === 1 ? ' JOINS' : 'S JOIN'} YOU`, '#7dff9a', 4);
-    ctx.entities.emit('radio', { speaker: `${short} RESCUE`, text: HELP_CALL[faction || 'collective'], color: '#7dff9a', voice: 'wing' });
+    ctx.entities.emit('radio', { speaker: `${short} RESCUE`, text: helpCall(faction || 'collective'), color: '#7dff9a', voice: 'wing' });
   }
   const weigh = (list) => list.reduce((a, s) => a + shipCount(s === ctx.player ? ctx.shipClass : s.cls, s.role), 0);
   const lead = () => weigh((ctx.ships || []).filter((s) => !s.out && !s.adrift && !s.overEven && s.team === playerTeam())) - weigh(enemies());   // how many more ships you have than they do (you and the boss count; not if you are out in your ejector seat)
@@ -523,6 +532,7 @@ export function createObjectives(ctx, { scene, ship }) {
     });
     const turned = from === 'boss' ? fs.filter((f) => f.team === playerTeam()).length : 0;   // (defectors in the boss's wave)
     if (msg) say(!turned ? msg : turned === fs.length ? 'THEIR WAVE JOINS YOU' : `WAVE: ${turned} OF ${fs.length} JOIN YOU`, turned ? '#7dff9a' : '#ff5a4a', 3.5);   // (short: the panel is narrow)
+    if (turned && cur.turnLine) { friendSays(cur.turnLine); cur.turnLine = null; }
     const foes = fs.filter((f) => f.team !== playerTeam());
     if (joins) cur.toCome -= foes.length;
     if (foes.length && from !== 'home' && from !== 'deck') ctx.entities.emit('foesArrive', { foes });   // (a wingman calls them out: radio/chatter.js)

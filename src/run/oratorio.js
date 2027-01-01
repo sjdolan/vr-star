@@ -38,9 +38,9 @@ import { chapterAt } from './single.js';
 const SKIP = /[?&]once\b/.test(location.search) && !/[?&]gate\b/.test(location.search);
 const Y = new THREE.Vector3(0, 1, 0), NONE = new THREE.Vector3(), AWAY = 1e6;
 const SAYS = {
-  escape: ['That is a Choir carrier! Our guns will not even scratch it. Get out of here!', 'There is a ring opening. Fly for it!'],
+  escape: ['That is a Choir carrier! Our guns won\'t even scratch it. Get out of here!', 'There\'s a ring opening. Fly for it!'],
   scan: ['The Oratorio again. Get in close and scan it. The gate opens when we have the scan!', 'The ring is open. Jump!'],
-  again: ['The Oratorio again! We cannot hurt it like this. Get out!', 'The ring is open. Go!'],
+  again: ['The Oratorio again! We can\'t hurt it like this. Get out!', 'The ring is open. Go!'],
 };
 
 const RELIEF = {
