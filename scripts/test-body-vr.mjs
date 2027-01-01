@@ -40,6 +40,11 @@ for (const [name, o] of Object.entries({
   side: { head: [[-0.1, 0, 0], [-30, 50, 0]], left: [[-0.45, -0.3, -0.2], [20, 40, 0]], right: [[0.3, -0.5, 0.05], [0, -30, 0]] },
 })) { await put(o); await frames(25); const s = await look(); ok(s.every((h) => h.off < 0.002 && h.wrist < 0.01 && h.stretch < 1.35 && !h.nan && !h.hold), `${name}: the gloves are at the controllers and the arms reach them ${JSON.stringify(s.map((h) => [h.off, h.wrist, h.stretch, h.elbow].map((x) => +x.toFixed(3))))}`); if (name === 'lap') ok(s.every((h) => h.elbow > 0.1), 'hands low: the elbows hang down'); await shot(name); }
 
+await p.evaluate(() => { window.__vrstar.body.mode = 'female'; });
+for (const [name, o] of Object.entries({ 'f-lap': { head: [[0, 0, 0], [-38, 0, 0]], ...LAP }, 'f-down': { head: [[0, -0.03, -0.05], [-70, 0, 0]] }, 'f-gloves': { head: [[0, 0, 0], [-20, 0, 0]], left: [[-0.14, -0.12, -0.36], [60, -60, 20]], right: [[0.14, -0.12, -0.36], [60, 50, -10]] } })) {
+  await put(o); await frames(25); const s = await look(); ok(s.every((h) => h.off < 0.002 && h.wrist < 0.01 && h.stretch < 1.35 && !h.nan), `${name}: the female body's gloves and arms fit too`); await shot(name); }
+await p.evaluate(() => { window.__vrstar.body.mode = 'male'; });
+
 const bend = () => p.evaluate(() => { const c = window.__vrstar.body.hand[1].curl; return [c[4] + c[5] + c[6], c[7] + c[8] + c[9]]; });
 await put({ head: [[0, 0, 0], [-20, 0, 0]], right: [[0.14, -0.1, -0.36], [30, 20, 0]] }); await frames(25); const open = await bend(); await btn('right', 'trigger', 1); await frames(25); const pulled = await bend(); await btn('right', 'trigger', 0);
 ok(pulled[0] < open[0] - 0.3 && Math.abs(pulled[1] - open[1]) < 0.05, `the trigger bends the index finger (${open[0].toFixed(2)} > ${pulled[0].toFixed(2)})`);
@@ -48,10 +53,10 @@ await put({ right: [[0, 0.36, -0.36], [60, 0, 90]] }); await btn('right', 'squee
 // what it costs: orders to the graphics card and triangles for the picture, and the time to work it out
 await put({ head: [[0, 0, 0], [0, 0, 0]], ...LAP }); await p.evaluate(() => { window.__vrstar.body.mode = 'gloves'; }); await shot('gloves-only');
 const C = await p.evaluate(() => { const c = window.__vrstar, i = c.renderer.info, out = {}; c.ink.scan(); i.autoReset = false;   // (all at one moment, so that only the body differs)
-  for (const m of ['off', 'gloves', 'full', 'off']) { c.body.mode = m; c.body.update(true); i.reset(); window.__draw(c.scene, c.camera); out[m] = [i.render.calls, i.render.triangles]; } i.autoReset = true; return out; });
+  for (const m of ['off', 'gloves', 'male', 'female', 'off']) { c.body.mode = m; c.body.update(true); i.reset(); window.__draw(c.scene, c.camera); out[m] = [i.render.calls, i.render.triangles]; } i.autoReset = true; return out; });
 await frames(); ok(await p.evaluate(() => !window.__vrstar.body.mesh.visible), 'OFF: gone');
-ok(C.full[0] - C.off[0] <= 2 * 2, 'the whole body is one drawing and one outline for each eye');
-await p.evaluate(() => { window.__vrstar.body.mode = 'full'; }); const ms = await p.evaluate(() => { const B = window.__vrstar.body, t = performance.now(); for (let i = 0; i < 2000; i++) B.update(true); return (performance.now() - t) / 2000; });
+ok(C.male[0] - C.off[0] <= 2 * 2 && C.female[0] - C.off[0] <= 2 * 2 && C.male[1] - C.off[1] < 2 * 30000, 'the whole body is one drawing and one outline for each eye');
+await p.evaluate(() => { window.__vrstar.body.mode = 'male'; }); const ms = await p.evaluate(() => { const B = window.__vrstar.body, t = performance.now(); for (let i = 0; i < 2000; i++) B.update(true); return (performance.now() - t) / 2000; });
 console.log(`     cost: ${JSON.stringify(C)} [drawings, triangles] for one picture; ${ms.toFixed(3)} ms of code a frame`);
 ok(!errs.length, `no page errors ${errs.slice(0, 3)}`);
 await b.close(); process.exit(fails ? 1 : 0);
