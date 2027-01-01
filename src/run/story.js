@@ -113,7 +113,7 @@ export const STORY = {
   arrive_core: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     'That\'s the core. A black hole, its jet swinging like a giant metronome. That swing is the beat.',
     'The Precentor got there first. Stop them before the last note.',
-    ...(d && d.carrier ? ['The Loop Station is whole, but its crew needs more time. When the Oratorio comes, get out of there.'] : []),   // (until the showdown is built: step 3 of the plan)
+    ...(d && d.carrier ? ['The Oratorio will come again. This time, so will we. Beat the Precentor, and hold on.'] : []),
     ...(d && d.oratorio === 1 ? [d.volume >= CONFIG.run.oratorio.scanVolume ? `The Oratorio will come again. We fitted a scanner this time: stay within ${CONFIG.run.oratorio.scan.range} metres of it for ${CONFIG.run.oratorio.scan.seconds} seconds.` : 'And watch out for the Oratorio. If you see it, run.'] : []),
     ...(d && d.oratorio === 2 && !d.carrier ? ['The Oratorio will come again. We know its weak points, but we can\'t break them yet. When you see it, run.'] : []),
   ] },
@@ -143,7 +143,13 @@ export const STORY = {
   ]) },
   core_again: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     d && d.encore && d.encore.fell ? 'We got you out. The Precentor is beaten once more, and the Oratorio still holds the core.' : 'Out in one piece. The Precentor is beaten once more, and the Oratorio still holds the core.',
-    d && d.carrier ? 'The Loop Station is ready, and its crew is getting there. Next time, it comes with you.' : d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
+    d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
+  ] },
+  core_showdown: { speaker: 'PATCHBAY', faction: 'collective', picture: 'carrier', lines: [
+    'The Oratorio is gone. Listen. No hymn, no march, nobody\'s price on it. Just the beat.',
+    'It\'s free, pilot. You set it free.',
+    'Every ship in the galaxy flies to its own rhythm tonight. And they\'re all playing your song.',
+    'Nobody owns the beat. But everybody knows who the Pulsar Superstar is.',
   ] },
   // Two players: the Oratorio does not come for them yet, so the beat is not free either
   ending: { speaker: 'PATCHBAY', faction: 'collective', lines: [

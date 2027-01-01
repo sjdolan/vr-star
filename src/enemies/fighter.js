@@ -1568,7 +1568,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
   function laneWanted(dt) {
     const N = AI.lanes, C = CONFIG.world.carriers;
     laneCool -= dt;
-    if (laneCool > 0 || f.lane || possess || !ctx.carriers || !C || confined || f.goto || f.route || f.guard) return;
+    if (laneCool > 0 || f.lane || possess || !ctx.carriers || !(C || (ctx.battle && ctx.battle.active)) || confined || f.goto || f.route || f.guard) return;
     laneCool = rand(0.8, 1.2);
     const own = f.team === 'team1' ? 0 : f.team === 'team2' ? 1 : -1;
     if (!ctx.carriers.list[own]) return;

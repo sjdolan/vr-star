@@ -106,7 +106,7 @@ export function createDeparture(ctx, { scene, ship }) {
   }
 
   const api = {
-    gate, foes, size: () => sizeOf(),
+    gate, foes, close, size: () => sizeOf(),
     get on() { return on; },
     get radius() { return radius; },
     get told() { return t > G.tellAfter; },   // time for the panel's words (the big message has had its moment)
@@ -115,6 +115,7 @@ export function createDeparture(ctx, { scene, ship }) {
       const run = ctx.run, m = run && run.inMission && run.mission;
       if (SKIP || !C.enabled || !m || m.two) return false;
       boss = m.node.kind === 'boss';
+      if (ctx.oratorio && ctx.oratorio.fought) return false;   // (the showdown is over: nothing left to run from)
       last = !!ctx.oratorio && ctx.oratorio.due();   // (the end of the campaign: the Oratorio first, then the gate)
       return last || !(boss && !run.data.trial && run.data.sectorIdx + 1 >= CONFIG.run.sectors.length);
     },

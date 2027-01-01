@@ -41,7 +41,7 @@ if (part('screens')) {
   r = await ev(async () => { await new Promise((f) => setTimeout(f, 900)); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' })); return window.__vrstar.runScreen.mode; }); ok(r === 'map', 'and back: ' + r);
   r = await ev(async () => { const c = window.__vrstar, { createCarrierPictures } = await import('/src/run/shipPicture.js'), pics = createCarrierPictures(c, 720, 440), t = performance.now(); pics.get([]); const first = performance.now() - t, u = performance.now(); pics.get(['engine']); return [Math.round(first), Math.round(performance.now() - u)]; }); console.log('     ms for the first picture, and for the next: ' + r);
   for (const [n, parts] of [['engine'], ['engine', 'domes'], ['engine', 'domes', 'guns']].entries()) { await ev((parts) => { const c = window.__vrstar, d = c.run.data; d.carrier = { parts, extras: { stock: parts.length - 1, domes: 1 } }; d.standing.authority = 2; c.runScreen.show('carrier'); }, parts); await shot(`4-page-${n + 1}`); }
-  await ev(() => { const c = window.__vrstar, d = window.__clean(), n = d.sector.rows[0][0]; n.haul = 'stock'; c.runScreen.show('map'); }); await shot('5-map-marked');
+  await ev(() => { const c = window.__vrstar, d = window.__clean(), n = d.sector.rows[0][0]; n.kind = 'skirmish'; n.haul = 'stock'; c.runScreen.show('map'); }); await shot('5-map-marked');
   await ev(() => { const c = window.__vrstar; c.runScreen.openCover(c.run.data.sector.rows[0][0], 0); }); await shot('6-cover'); ok(await ev(() => window.__vrstar.runScreen.cover.art.lines.some((l) => /Loop Station here/.test(l))), 'the cover says it');
   await ev(() => { const c = window.__vrstar; c.runScreen.openCover(c.run.data.sector.rows.at(-1)[0], 0); }); ok(await ev(() => window.__vrstar.runScreen.cover.art.lines.some((l) => /gets the engine/.test(l))), 'so does the boss\'s');
 }
@@ -55,6 +55,6 @@ if (part('bosses')) {
     r = await ev(() => ({ story: window.__vrstar.run.last.story, parts: window.__vrstar.run.data.carrier.parts, marks: window.__vrstar.run.data.sector.rows.flat().filter((n) => n.haul).length, sector: window.__vrstar.run.data.sectorIdx }));
     ok(r.story.at(-1) === 'part_' + id && r.parts.length === i + 1 && r.sector === i + 1 && r.marks === (i < 2 ? 3 : 1), `boss ${i + 1}: ` + J(r));
   }
-  r = await ev(async () => { const S = await import('/src/run/story.js'), { run } = window.__vrstar; return [run.carrier().whole, S.storyLines('arrive_core', run.data).join(' ')]; }); ok(r[0] && /whole/.test(r[1]), 'whole at the Core');
+  r = await ev(async () => { const S = await import('/src/run/story.js'), { run } = window.__vrstar; return [run.carrier().whole, S.storyLines('arrive_core', run.data).join(' ')]; }); ok(r[0] && /so will we/.test(r[1]), 'whole at the Core');
 }
 ok(!errs.length, 'no errors ' + [...new Set(errs)].slice(0, 3).join(' | ')); console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);

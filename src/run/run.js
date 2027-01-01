@@ -208,7 +208,7 @@ export function createRun(ctx) {
     const me = spec.lobby.slots[0];
     me.lives = R.playerLives + (run.hasTeleporter() ? spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
     spec.tempo = run.rules.tempo;
-    if (ctx.oratorio && ctx.oratorio.chapterFor(node, spec) === 'scan') {   // (the scan of the Oratorio: somebody will come and help)
+    if (ctx.oratorio && ['scan', 'showdown'].includes(ctx.oratorio.chapterFor(node, spec))) {   // (the scan of the Oratorio, or the last battle against it: somebody will come and help)
       const here = new Set(spec.lobby.slots.map((s) => s.name));
       spec.relief = scanRelief(data.standing, data.trial ? [] : run.people.roster.filter((w) => !w.out && !here.has(w.name)), () => run.makePilot(Math.random));
       spec.lobby.slots.push(...spec.relief.slots);
@@ -233,7 +233,7 @@ export function createRun(ctx) {
   function endSingle(result) {   // no pay, XP, codex, losses or standing: only what happened
     const m = mission, lost = [...m.lost].filter((t) => t !== 'ship:' + m.flag).map((t) => ctx.fighters.all.find((f) => f.runTag === t)).filter(Boolean).map((f) => f.name);
     run.people.missionEnd(m); data = null; mission = null;
-    ctx.entities.emit('singleOver', { outcome: result ? result.outcome : 'quit', detail: (m.encore && (m.encore.scanned ? `the Oratorio is scanned${m.encore.escaped ? ', and you got away' : ''}` : m.encore.fell ? 'you did not get away' : 'you got away')) || (result && (result.detail || (result.outcome === 'fail' && result.names))) || '', label: m.spec.label, kills: m.kills, lost, time: ctx.game.sortieTime });
+    ctx.entities.emit('singleOver', { outcome: result ? result.outcome : 'quit', detail: (m.encore && (m.encore.chapter === 'showdown' ? (m.encore.beaten ? 'the Oratorio is destroyed' : 'the Oratorio is still there') : m.encore.scanned ? `the Oratorio is scanned${m.encore.escaped ? ', and you got away' : ''}` : m.encore.fell ? 'you did not get away' : 'you got away')) || (result && (result.detail || (result.outcome === 'fail' && result.names))) || '', label: m.spec.label, kills: m.kills, lost, time: ctx.game.sortieTime });
   }
 
   // The second player is gone in the middle of a mission: back to the map as if it had never been flown (then call ctx.openMenu(null)).
@@ -245,7 +245,7 @@ export function createRun(ctx) {
     run.inMission = false;
     if (data.trial) { endSingle(result); return; }
     if (m.scrapped && !result) { run.people.missionStart([]); run.people.missionEnd(m); run.codex.missionStart(); mission = null; ctx.entities.emit('runScrapped', {}); return; }
-    if (!result && m.encore) { m.encore.fell = !m.encore.escaped; result = { outcome: 'win', names: '', core: true }; }   // (you quit, but the last boss is down: won)
+    if (!result && m.encore && m.encore.chapter !== 'showdown') { m.encore.fell = !m.encore.escaped; result = { outcome: 'win', names: '', core: true }; }   // (you quit, but the last boss is down: won)
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);
@@ -309,7 +309,7 @@ export function createRun(ctx) {
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       save();
     } else {                                                  // beaten (or a draw): the run is over
-      out.outcome = 'lose'; out.stranded = !!result.stranded;
+      out.outcome = 'lose'; out.stranded = !!result.stranded; out.showdown = !!(m.encore && m.encore.fought);
       data.over = true; data.money += m.money;
       const s = data.stats; s.kills += m.kills; s.hits += m.hits; s.onBeat += m.onBeat; s.perfect += m.perfect; s.earned += m.money;
       out.fleet.push(...finishRun(false));

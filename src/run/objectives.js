@@ -1324,7 +1324,7 @@ export function createObjectives(ctx, { scene, ship }) {
 
   // ---------------- per frame ----------------
   const missionOn = () => (cur ? !cur.over : !!roles) && ctx.game && ctx.game.state === 'playing' && ctx.match && ctx.match.active && !ctx.match.over;
-  const battleOn = () => !cur && !!ctx.battle && ctx.battle.active && ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over;   // (a carrier battle: world/carrierBattle.js)
+  const battleOn = () => (!cur || ctx.battle.final) && !!ctx.battle && ctx.battle.active && ctx.game && ctx.game.state === 'playing' && ctx.match.active && !ctx.match.over;   // (a carrier battle: world/carrierBattle.js)
   function update(dt) {
     direct(dt);
     arrows.show(leaving() ? api.marks() : battleOn() ? ctx.battle.aims() : missionOn() ? aims() : null);
