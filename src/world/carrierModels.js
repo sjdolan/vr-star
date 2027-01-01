@@ -11,7 +11,7 @@
 //   BIG GUNS  four on the side that faces the enemy
 //   DOMES     three shield domes: the hardpoints to come
 //
-//   carrierModel(faction, accent)  a generator (steps.js) that returns { root, parts, bays, tunnel }: two meshes (painted, lit), the boxes you
+//   carrierModel(faction, accent, without)  (without = main parts the Loop Station does not have yet, 'engine' | 'domes' | 'guns': run/carrierBuild.js)  a generator (steps.js) that returns { root, parts, bays, tunnel }: two meshes (painted, lit), the boxes you
 //                                  can hit (as in hulkDesigns.js), [{ x, y, z, len, h, depth }] and [z of the bow mouth, z of the stern mouth]
 // What you can hit is worked out from the shapes themselves (solidify.js), with the tunnel, the chamber and the bays cut out of it.
 // K.deco(...) = like K.add(...), but looks only. Sizes in metres; accent = the team colour. All four side by side: scripts/lineup/carriers.html.
@@ -151,7 +151,8 @@ function dome(K, x, y, z, r, key, light, up = 1) {
 const windows = (K, x, y, z0, z1, step, colour, h = 5, on = 0.72) => { let r = 7; for (let z = z0; z < z1; z += step) for (const s of [-1, 1]) { r = (r * 73 + 41) % 101; if (r / 101 < on) K.neon(box(1.5, h, step * 0.55), colour, s * (typeof x === 'function' ? x(z) : x), y, z); } };
 
 // ======== LOOP STATION: Synthwave Collective. A wedge flying through a giant loop ========
-function* loopStation(team) {
+function* loopStation(team, without) {
+  const has = (part) => !without || !without.includes(part);
   const K = kit({ hull: 0x8f82e6, deep: 0x5a4db4, dark: 0x2c2963 }, team), { add, neon } = K;
   add('hull', hollow([st(-900, 80, 130, 75, 78, 0, -78), st(-560, 115, 205, 105, 112, 0, -100), st(-60, 130, 250, 125, 128, 0, -118), st(620, 130, 250, 125, 128, 0, -118), st(900, 105, 180, 95, 98, 0, -92)]));
   inside(K, -905, 905, 'dark', C(0x35e0ff), C(0xff3f8e), [-885, 885]); mouth(K, -905, 'dark', 26, 40, 'team'); mouth(K, 905, 'dark', 26, 40, SUNSET[1]);
@@ -180,7 +181,7 @@ function* loopStation(team) {
   for (const s of [-1, 1]) neon(box(2, 9, 110), SUNSET[2], s * 74, 252, 440);
   yield;
   // engines: two great striped suns out on wings, two smaller ones on the hull
-  for (const s of [-1, 1]) {
+  for (const s of has('engine') ? [-1, 1] : []) {
     add('hull', plate([[200, 330], [420, 560], [420, 800], [200, 860]], 40, 8), 0, 0, 0, 0, 0, 0, s, 1, 1); for (let k = 0; k < 3; k++) neon(plate([[250, 440 + k * 44], [340, 535 + k * 44], [340, 555 + k * 44], [250, 460 + k * 44]], 44, 0), SUNSET[k], 0, 0, 0, 0, 0, 0, s, 1, 1);
     add('hull', turned([[0, 440], [70, 452], [104, 540], [118, 700], [112, 930], [0, 930]], 8).toNonIndexed(), s * 440, 0, 0); add('dark', turned([[122, 640], [124, 645], [124, 690], [122, 695]], 8), s * 440, 0, 0);
     add('dark', turned([[0, 434], [64, 436], [74, 456]], 8), s * 440, 0, 0); sunEngine({ b: K.b, neon }, s * 440, 0, 932, 98); sunEngine({ b: K.b, neon }, s * 122, -10, 905, 46);
@@ -188,8 +189,8 @@ function* loopStation(team) {
     add('deep', plate([[0, 700], [110, 830], [115, 900], [0, 890]], 14, 3), s * 440, -105, 0, 0, 0, s > 0 ? -PI / 2 + 0.3 : -PI / 2 - 0.3);
   }
   bay(K, 1, 290, 4, -755, 150, 80, 100, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 344, 0, -120, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]); bay(K, -1, 348, 0, 300, 130, 76, 92, 'deep', 'dark', C(0xffb060), SUNSET[0]);
-  for (const [z, x] of [[-560, 198], [-300, 228], [-60, 246], [370, 246]]) bigGun(K, x, 0, z, 1.15, 'deep', 'dark', SUNSET[1]);
-  dome(K, 0, 112, -735, 30, 'dark', SUNSET[2]); dome(K, 0, 208, 200, 34, 'dark', SUNSET[2]); dome(K, 0, -140, -120, 40, 'dark', SUNSET[2], -1);
+  if (has('guns')) for (const [z, x] of [[-560, 198], [-300, 228], [-60, 246], [370, 246]]) bigGun(K, x, 0, z, 1.15, 'deep', 'dark', SUNSET[1]);
+  if (has('domes')) { dome(K, 0, 112, -735, 30, 'dark', SUNSET[2]); dome(K, 0, 208, 200, 34, 'dark', SUNSET[2]); dome(K, 0, -140, -120, 40, 'dark', SUNSET[2], -1); }
   add('deep', loft([st(-640, 20, 44, 20, -90, -104, -122), st(-240, 60, 84, 60, -100, -120, -140), st(700, 60, 84, 60, -100, -120, -140), st(820, 30, 50, 30, -80, -100, -118)])); for (let k = 0; k < 3; k++) for (const s of [-1, 1]) neon(box(9, 3, 560), SUNSET[k], s * (18 + k * 17), -141, 330);
   windows(K, (z) => (z < -60 ? 205 + (z + 560) * 0.09 : 250) - 24, 62, -540, 600, 34, C(0xffd9a0)); windows(K, 238, -62, -40, 600, 34, C(0xff8fd0));
   return yield* K.finish();
@@ -342,4 +343,4 @@ function* oratorio(team) {
 }
 
 const BUILD = { collective: loopStation, authority: symphony, syndicate: jukebox, choir: oratorio };
-export function* carrierModel(faction, accent) { return yield* (BUILD[faction] || loopStation)(accent); }
+export function* carrierModel(faction, accent, without = null) { return yield* (BUILD[faction] || loopStation)(accent, without); }
