@@ -11,7 +11,7 @@ import { fontsReady } from './comic.js';
 import { setMultiview } from '../render/multiview.js';
 import { bindings } from '../input/bindings.js';
 
-const W = 1280, H = 960, COLS = 2, X = 60, Y = 156, GAP = 24, BW = (W - 2 * X - GAP) / COLS, BH = 122;
+const W = 1280, H = 960, COLS = 2, X = 60, Y = 156, GAP = 20, BW = (W - 2 * X - GAP) / COLS, BH = 103;
 const CYAN = '#35e0ff', PINK = '#ff8af0', GOLD = '#ffe27a', GREEN = '#5dff8a', DIM = '#7fb6d6';
 const DETAIL = { high: 'The sharpest picture in the headset', medium: 'A little softer, and runs smoother', low: 'The softest, for when big fights stutter' };
 
@@ -32,6 +32,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'controls', label: 'CONTROLS', sub: `Quest and Xbox buttons. Hands-on flying: ${bindings.handsOn ? 'ON' : 'OFF'}`, col: CYAN, do: () => { P.mesh.visible = false; ctx.controlsScreen.open(back); } },
       { id: 'vibration', label: `BEAT VIBRATION: ${ctx.rhythm.buzzLabel}`, sub: 'How hard the controllers tick on the beat', col: CYAN, do: () => ctx.rhythm.nextBuzz() },
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },
+      { id: 'body', label: `PILOT BODY: ${ctx.body.label}`, sub: { full: 'VR only: your hands, arms, chest and legs', gloves: 'VR only: just your hands', off: 'VR only: no hands or body' }[ctx.body.mode], col: PINK, do: () => ctx.body.next() },
       { id: 'renderer', label: `RENDERER: ${trial ? 'BOTH EYES (TEST)' : 'STANDARD'}`, sub: 'A test for the Quest. Changing it reloads the game', col: DIM, do: () => { note = 'Reloading...'; setTimeout(() => setMultiview(!trial), 50); } },
       { id: 'back', label: 'TITLE MENU', sub: 'Your settings are saved', col: GREEN, do: leave },
     ];

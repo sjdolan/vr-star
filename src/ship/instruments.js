@@ -424,6 +424,12 @@ export function createInstruments(ship) {
       P.pivot.updateMatrix(); P.root.updateMatrix();
       return out.copy(name === 'stick' ? STICK_HANDLE : THROTTLE_HANDLE).applyMatrix4(P.pivot.matrix).applyMatrix4(P.root.matrix);
     },
+    // ...and the whole lever: its own space (+Y along it, -Z ahead) in ship space (the pilot's hand on it: ship/pilotBody.js)
+    frame(name, out) {
+      const P = name === 'stick' ? stick : thr;
+      P.pivot.updateMatrix(); P.root.updateMatrix();
+      return out.multiplyMatrices(P.root.matrix, P.pivot.matrix);
+    },
     update(dt, ctx) {
       if (!root.visible) return;   // (in a turret, nobody can see any of it)
       const flight = ctx.flight.state, ctl = ctx.controls;

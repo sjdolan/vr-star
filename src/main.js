@@ -12,7 +12,8 @@ import { MULTIVIEW, noInk, standIns, directOutput } from './render/multiview.js'
 import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
-import { createCockpit, addHandModels, createSeatCalibration } from './ship/cockpit.js';
+import { createCockpit, createSeatCalibration } from './ship/cockpit.js';
+import { createPilotBody } from './ship/pilotBody.js';
 import { createInstruments } from './ship/instruments.js';
 import { createCockpitDetail } from './ship/cockpitDetail.js';
 import { createReticle } from './ship/reticle.js';
@@ -129,7 +130,7 @@ const xrInput = createXRInput(renderer.xr, rig);
 const desktopInput = createDesktopInput(renderer.domElement);
 const seat = createSeatCalibration(rig, camera);
 const cockpit = createCockpit(ship);
-addHandModels(xrInput.grips.map((g) => { rig.add(g); return g; }));
+for (const g of xrInput.grips) if (g) rig.add(g);
 
 // ctx is handed to every entity's update(dt, ctx). Future modules (weapons, enemies)
 // can read the ship, controls and flight state from here.
@@ -385,6 +386,8 @@ entities.on('bossSlam', ({ step }) => {
 });
 
 const eject = createEject(ctx, { scene, ship, rig, camera, element: renderer.domElement, xrInput, desktopInput, audio });   // the ejector seat: ctx.eject
+ctx.cockpitHandles = instruments;
+const body = createPilotBody(ctx, { ship, rig, camera, xrInput }); eject.keep(body.mesh);   // you, in your seat: gloves, arms, chest, legs (ctx.body)
 const perf = createPerf({ renderer, ship, ctx }); ctx.perf = perf;
 const pauseMenu = createPauseMenu({ ship, camera, element: renderer.domElement, ctx, audio });   // Esc / Start: pause, resume or quit to the lobby
 
@@ -477,7 +480,7 @@ window.addEventListener('resize', () => {
 });
 
 // --- Game loop ---
-const draw = () => eject.draw(() => renderer.render(scene, camera));
+const draw = () => { body.update(renderer.xr.isPresenting); eject.draw(() => renderer.render(scene, camera)); };
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 let mvScan = 0;
@@ -508,10 +511,9 @@ renderer.setAnimationLoop(() => {
   const thrWas = controls.throttle;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
-  if (inVR) for (const P of [xrInput.grab.stick, xrInput.grab.throttle]) { const g = xrInput.spaceOf(P.hand); if (g) g.userData.hand.visible = !P.held && !(seats.gunner && ctx.game && ctx.game.state === 'playing' && !ctx.paused); }   // (a hand on the stick is not drawn beside it; in a turret the two would look like short guns in front of you)
   vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   const busy = loading.update(dt); hyper.update(dt);
-  if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } loading.draw(); return; }   // a mission is loading: look around, nothing else moves
+  if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } body.update(inVR); loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas; if (!inVR) menuView(dt);   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; if (!inVR) menuView(dt); draw(); return; }   // paused: everything stands still
   if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // two players, and one of them paused: both games stand still
@@ -581,7 +583,7 @@ renderer.setAnimationLoop(() => {
 // Comic-book ink look (cel shading, hatching, outlines). Made last so it sees every model.
 const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer, ship);
 ctx.ink = ink;
-const loading = createLoading(ctx, { scene, camera, ship, rig, stars: stars.object, world, interior, cockpit, fade: match.fade, trial: MULTIVIEW, onDone() { if (MULTIVIEW) warmUp(); stateWas = ctx.game.state; } });
+const loading = createLoading(ctx, { scene, camera, ship, rig, body: body.mesh, stars: stars.object, world, interior, cockpit, fade: match.fade, trial: MULTIVIEW, onDone() { if (MULTIVIEW) warmUp(); stateWas = ctx.game.state; } });
 ctx.loading = loading;
 warmUp();
 prepaint();   // the other planets, on another core, while you are in the menus

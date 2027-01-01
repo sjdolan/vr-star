@@ -23,7 +23,7 @@ const AT_ONCE = /[?&]once\b/.test(location.search);   // ?once: launch in one go
 const drawable = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 const each = (m, f) => { if (Array.isArray(m)) m.forEach(f); else if (m) f(m); };
 
-export function createLoading(ctx, { scene, camera, ship, rig, stars, world, interior, cockpit, fade, onDone, trial }) {
+export function createLoading(ctx, { scene, camera, ship, rig, body, stars, world, interior, cockpit, fade, onDone, trial }) {
   const L = CONFIG.loading, renderer = ctx.renderer;
   let hyper = false, job = null, map = null, mine = [], t = 0, fill = 0, frames = 0, worst = 0, spent = 0, began = 0, took = null;
 
@@ -47,7 +47,7 @@ export function createLoading(ctx, { scene, camera, ship, rig, stars, world, int
   const all = () => { const list = []; scene.traverse((o) => { if (drawable(o)) list.push(o); }); return list; };
   function shown() {
     const set = new Set();
-    for (const r of [ctx.hyper.on ? ctx.hyper.object : stars, rig, sign, cockpit.object, ...interior, ...mine]) r.traverse((o) => set.add(o));
+    for (const r of [ctx.hyper.on ? ctx.hyper.object : stars, rig, body, sign, cockpit.object, ...interior, ...mine]) r.traverse((o) => set.add(o));
     return set;
   }
   // Draw with every drawable outside `keep` left out. (By layer, not by .visible: a hidden sun would mean other shaders.)
