@@ -7,7 +7,7 @@
 //            stick / throttle.
 //   Arms     the headset only knows your head and hands, so the elbow is worked out: two bones of a fixed length reach from shoulder to wrist, and the elbow goes
 //            where the back of the hand points, mostly down and outward (the usual way in VR games; three-avatar does it alike).
-//   Chest    leans with your head from a pelvis that stays in the seat. Legs rest with the feet on the pedals and move with them.
+//   Chest    leans with your head from a pelvis that stays in the seat. The feet rest on the pedals and push them when the ship rolls: shins and knees follow.
 //
 // It is ONE skinned mesh, so one drawing plus one for its ink outline, whatever moves. Its bones are not in the scene: they are worked out in the seat's own
 // space (0,0,0 = your eyes, as in cockpit.js) and the mesh carries them along, so nothing trembles however far out the ship flies.
@@ -20,15 +20,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { BONES, HAND } from './gloveData.js';
-import { HANDLE_AT } from './fittings.js';
+import { HANDLE_AT, PEDAL as PEDALS, setPedal } from './fittings.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const SUIT = 0x3f6fc4, SUIT_DARK = 0x2a3f86, PANEL = 0xe4e6f5, PIPE = 0xff3f8e, GOLD = 0xffb03a, GLOVE = 0x2b2b44, GLOVE_PAD = 0xe4e6f5, BOOT = 0x26263c, METAL = 0xb9c2dc;
 
 // ---- the bones, in this order in the mesh ----
-const PELVIS = 0, CHEST = 1, FOOT = [2, 3], UPPER = [4, 5], FORE = [6, 7], HANDS = [8, 8 + BONES.length], COUNT = 8 + BONES.length * 2;   // [left, right]
-const HIPS = V(0, -0.6, 0.29), NECK = V(0, -0.215, 0.125), PEDAL = V(0.15, -0.9, -0.31);
+const PELVIS = 0, CHEST = 1, FOOT = [2, 3], UPPER = [4, 5], FORE = [6, 7], HANDS = [8, 8 + BONES.length], SHIN = [8 + BONES.length * 2, 9 + BONES.length * 2], COUNT = 10 + BONES.length * 2;   // [left, right]
+const HIPS = V(0, -0.6, 0.29), NECK = V(0, -0.215, 0.125), PEDAL = PEDALS.at;
 const L1 = 0.285, L2 = 0.265;   // upper arm, forearm
 
 // The two figures. torso: rings from the hips (0) to the neck (1): [how far up, half width, half depth, shifted back]; side: where the dark side panels begin;
@@ -136,9 +136,8 @@ function buildBody(fig) {
   B.add(new THREE.TorusGeometry(0.088 * fig.collar, 0.016, 6, 18).rotateX(PI / 2 + lean * 0.5).translate(0, NECK.y + 0.004, NECK.z + 0.01), METAL, [CHEST, CHEST, 1]);
   front(0, 0.12, 0.122, 0.06, 0.036, 0.016, METAL);
   // ---- legs: thigh, knee pad, shin, boot on the pedal ----
-  const L = [PELVIS, PELVIS, 1];
-  for (const s of [-1, 1]) {
-    const hip = V(s * 0.09, -0.615, 0.25), knee = V(s * 0.16, -0.575, -0.185), heel = V(s * 0.152, -0.9, -0.255), foot = FOOT[s > 0 ? 1 : 0];
+    for (const s of [-1, 1]) {
+    const hip = V(s * 0.09, -0.615, 0.25), knee = V(s * 0.16, -0.575, -0.185), heel = V(s * 0.152, -0.9, -0.22), foot = FOOT[s > 0 ? 1 : 0];
     // one bent tube from hip to ankle, round over the knee; the knee pad and the stripes are paint, so nothing sticks out
     const path = new THREE.CatmullRomCurve3([hip.clone().lerp(knee, -0.1), hip.clone().lerp(knee, 0.3), hip.clone().lerp(knee, 0.72), V(knee.x, knee.y - 0.008, knee.z + 0.012), knee.clone().lerp(heel, 0.3).add(V(0, 0, 0.004)), knee.clone().lerp(heel, 0.65), heel], false, 'centripetal');
     const R = new THREE.SplineCurve([[0, 0.078], [0.15, 0.083], [0.35, 0.073], [0.5, 0.063], [0.6, 0.061], [0.7, 0.057], [0.85, 0.046], [1, 0.042]].map((p) => new THREE.Vector2(...p))), rings = [], N = 20;
@@ -146,9 +145,9 @@ function buildBody(fig) {
     B.loft(rings, (x, y, z, tri) => {
       const quad = tri >> 1, row = Math.floor(quad / 14), c = quad % 14, col = s > 0 ? c : (20 - c) % 14;   // (col: 0 = the outer side, 3 = the top of the thigh and the front of the shin)
       return z < 0 && y < knee.y - 0.2 ? BOOT : row > 9 && row < 14 && col > 0 && col < 6 ? SUIT_DARK : row === 9 && col > 0 && col < 6 ? PIPE : col === 0 && row < 9 ? PIPE : SUIT;
-    }, L, V(1, 0, 0), 14);
+    }, (x, y, z) => { const k = clamp(y < knee.y - 0.06 ? 0.45 + 0.55 * (knee.y - 0.06 - y) / 0.24 : 0.45 * (0.25 - z) / 0.41, 0, 1); return [SHIN[s > 0 ? 1 : 0], PELVIS, k * k * (3 - 2 * k)]; }, V(1, 0, 0), 14);   // (the ankle goes where the foot goes, the knee some of the way)
     // the boot, flat on the pedal (tilted like it)
-    const tilt = new THREE.Matrix4().makeRotationX(0.5).setPosition(s * PEDAL.x, PEDAL.y, PEDAL.z), b = (y, z, w, h) => { const p = V(0, y, z).applyMatrix4(tilt); return [p.x, p.y, p.z, w, h]; };
+    const tilt = new THREE.Matrix4().makeRotationX(PEDALS.tilt).setPosition(s * PEDAL.x, PEDAL.y, PEDAL.z), b = (y, z, w, h) => { const p = V(0, y, z).applyMatrix4(tilt); return [p.x, p.y, p.z, w, h]; };
     B.loft([b(0.05, 0.075, 0.03, 0.032), b(0.052, 0.06, 0.04, 0.041), b(0.05, 0.0, 0.043, 0.04), b(0.044, -0.06, 0.046, 0.033), b(0.038, -0.11, 0.042, 0.026), b(0.034, -0.135, 0.028, 0.018)], BOOT, [foot, foot, 1], V(1, 0, 0), 10);
   }
   // ---- arms (how thick: setArm) ----
@@ -205,7 +204,7 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
   // ---- skeleton: the corners of the torso, legs and hands are where they are at rest, those of the arms in the bone's own space (ASIDE) ----
   const bones = Array.from({ length: COUNT }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), inverse = bones.map(() => new THREE.Matrix4());
   inverse[PELVIS].makeTranslation(-HIPS.x, -HIPS.y, -HIPS.z); inverse[CHEST].makeTranslation(-NECK.x, -NECK.y, -NECK.z);
-  for (let h = 0; h < 2; h++) { inverse[FOOT[h]].makeTranslation((h ? -1 : 1) * PEDAL.x, -PEDAL.y, -PEDAL.z); REST[h].world.forEach((m, i) => inverse[HANDS[h] + i].copy(m).invert().multiply(new THREE.Matrix4().makeTranslation(...ASIDE(h, 2).map((x) => -x)))); }
+  for (let h = 0; h < 2; h++) { setPedal(inverse[FOOT[h]], h ? 1 : -1, 0).invert(); REST[h].world.forEach((m, i) => inverse[HANDS[h] + i].copy(m).invert().multiply(new THREE.Matrix4().makeTranslation(...ASIDE(h, 2).map((x) => -x)))); }
   for (let h = 0; h < 2; h++) { inverse[UPPER[h]].makeTranslation(...ASIDE(h, 0).map((x) => -x)); inverse[FORE[h]].makeTranslation(...ASIDE(h, 1).map((x) => -x)); }
   const mesh = new THREE.SkinnedMesh(all, mat); mesh.name = 'pilotBody';
   mesh.bindMode = THREE.DetachedBindMode; mesh.bind(new THREE.Skeleton(bones, inverse), new THREE.Matrix4());   // (its bones are in its own space, not the scene's)
@@ -294,8 +293,8 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
       hips.copy(HIPS); D.subVectors(neck, HIPS); const l = D.length(), l0 = HIPS.distanceTo(NECK); if (l > l0 * 1.18) hips.addScaledVector(D, 1 - l0 * 1.18 / l);   // (you stand up, or sit far out: the hips come along)
       D.normalize(); e.setFromQuaternion(headQ, 'YXZ'); chestQ.setFromUnitVectors(spine0, D).multiply(q.setFromAxisAngle(Y.set(0, 1, 0), clamp(e.y, -1.4, 1.4) * C.chestTurns));
       bones[PELVIS].matrixWorld.makeTranslation(hips.x, hips.y, hips.z); bones[CHEST].matrixWorld.compose(neck, chestQ, ONE);
-      const yaw = gunner ? 0 : ctx.controls.yaw || 0;
-      for (let h = 0; h < 2; h++) { bones[FOOT[h]].matrixWorld.makeRotationX((h ? 1 : -1) * yaw * 0.22).setPosition((h ? 1 : -1) * PEDAL.x, PEDAL.y, PEDAL.z); setHand(h, dt); setArm(h); }
+      const roll = gunner ? 0 : ctx.cockpitHandles.pedals;
+      for (let h = 0; h < 2; h++) { const s = h ? 1 : -1; setPedal(bones[FOOT[h]].matrixWorld, s, roll); bones[SHIN[h]].matrixWorld.makeTranslation(0, 0, -s * roll * PEDALS.push); setHand(h, dt); setArm(h); }
       last = now;
     },
   };

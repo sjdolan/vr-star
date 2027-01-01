@@ -256,6 +256,9 @@ export function dashTrimParts() {
 }
 
 // ---- A RUDDER PEDAL: a ribbed plate with a toe bar and a heel cup on a forked arm. Hinged at (0,0,0) ----
+// They do the roll: roll right = the right one goes ahead and the left one comes back. PEDAL.at: the right one at rest; setPedal(out, side, roll) puts a matrix where it is now.
+export const PEDAL = { at: V(0.15, -0.9, -0.275), tilt: 0.5, push: 0.04, turn: 0.2 };   // (push: metres; turn: how far it tips, radians. The toe bar stays just clear of the dash)
+export function setPedal(out, side, roll) { const k = side * roll; return out.makeRotationX(PEDAL.tilt - k * PEDAL.turn).setPosition(side * PEDAL.at.x, PEDAL.at.y, PEDAL.at.z - k * PEDAL.push); }
 export function pedalParts() {
   const K = kit();
   K.pad(0.115, 0.014, 0.17, 0.006, GRIP, 0, 0, -0.05);
