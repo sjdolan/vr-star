@@ -167,7 +167,7 @@ function buildShell(kind, hullMat, glowMat) {
     }
     // armoured skylight: a framed glass roof light ahead of the overhead panel, solid roof behind it
     hull.push(bass ? box([0, 0.60, 0.85], [1.15, 0.04, 0.24]) : box([0, 0.60, 0.61], [1.15, 0.04, 0.72]));   // solid roof (behind the skylight; the Bass Drop's is short: a second glass pane sits ahead of it)
-    for (const x of [-0.45, 0.45]) hull.push(box([x, 0.60, -0.03], [0.06, 0.05, 0.56]));  // skylight side frames
+    for (const x of [-0.45, 0.45]) hull.push(box([x, 0.60, -0.03], [0.06, 0.046, 0.56]));  // skylight side frames
     hull.push(box([0, 0.60, -0.29], [0.96, 0.05, 0.05]));
     glass.push(glassPane([0, 0.6, -0.03], 0.86, 0.52));
     if (bass) {   // twin glass roof: a second skylight pane behind the first, and a heavier brow
