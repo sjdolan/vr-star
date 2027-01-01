@@ -17,21 +17,27 @@ import { callLines } from './distress.js';
 const st = (d, k) => (d && d.standing ? d.standing[k] || 0 : 0);
 
 export const STORY = {
-  intro: { speaker: 'PATCHBAY', faction: 'collective', lines: [
-    'Patchbay to all Collective pilots. The galactic beat is fading.',
+  // Once you have won a run, the song has started over: everybody has forgotten you, except the Patchbay (Stephen, 1 Jan). d.again / d.oratorio: run.js fresh()
+  intro: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => (d && (d.again || d.oratorio) ? [
+    'Patchbay to all Collective pilots. The song has started over.',
+    'It always does, until somebody sets the beat free. They forget. We remember.',
+    d.oratorio ? 'The Oratorio is still out there, at the core.' : 'The Choir is racing for the core again. So are we.',
+    'Nobody owns the beat. Fly for the core.',
+  ] : [
+    'Patchbay to all Collective pilots. The galactic beat is fading, and every ship runs on it.',
     'Whoever reaches the core can reset it, and choose the rhythm for the next age.',
-    'The Authority wants to keep it. The Choir wants to worship it. The Syndicate wants to sell it.',
+    'The Authority wants to keep it. The Choir wants to turn it into one endless hymn. The Syndicate wants to sell it.',
     'We want it free. Nobody owns the beat. Fly for the core.',
-  ] },
+  ]) },
   arrive_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: [
     'Well, well. A Collective kid, flying through my reaches.',
     'Out here the beat costs money, kid. Pay-per-beat. Stop paying and your engines stutter.',
-    'Fly a job or two. Then we talk business.',
+    'Let\'s see how long you last out here. Then we talk business.',
   ] },
   offer_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', choice: 'offer', lines: () => [
-    'You fly alright, kid. So here is my offer.',
-    `${CONFIG.run.standing.offer.price} credits, and my crews treat you like family. Some of them might even fly for you.`,
-    'Refuse, and every gun in the Syndicate comes after you. The Authority will like it, mind.',
+    'You fly alright, kid. So here\'s my offer.',
+    `${CONFIG.run.standing.offer.price} credits, and the family remembers it. When it counts, some of my boys might even fly for you.`,
+    'Refuse, and every gun in the Syndicate comes after you. The Authority will like you for it, mind.',
   ] },
   offer_overlook: { speaker: 'THE FAT CAT', faction: 'syndicate', choice: 'overlook', lines: (d) => [
     ...((d && d.stats && d.stats.missions) % 2 ? ['Those were my ships, kid. My boys are upset.'] : ['You owe me some paint, kid. And some ships to put it on.']),
@@ -44,47 +50,48 @@ export const STORY = {
   // The four bosses hail you as the fight opens (run/bossHail.js): two messages, with a title card between them (hail = their ship, and a line about them).
   // Any lines after those two are friends of yours, on the radio once the fight is on.
   boss_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', hail: { ship: 'HONKY-TONK', tag: 'The beat costs extra!' }, lines: (d) => (st(d, 'syndicate') > 0 ? [
-    'Business is business, kid. The lane through my pulsar is not for sale.',
-    'Some of my boys like you, though. Do not count on all of them.',
+    'Business is business, kid. The lane through my pulsar isn\'t for sale.',
+    'Some of my boys like you, though. Don\'t count on all of them.',
   ] : [
-    d && d.flags && d.flags.paid ? 'You paid once, kid. Then you shot up my boys.' : 'You should have paid, kid.',
-    'Boys! Open the Honky-Tonk. Let us show this one what the beat really costs.',
+    d && d.flags && d.flags.paid ? 'You paid once, kid. Then you shot up my boys.' : 'You should\'ve paid, kid.',
+    'Boys! Open the Honky-Tonk. Let\'s show this one what the beat really costs.',
   ]) },
   beaten_syndicate: { speaker: 'THE FAT CAT', faction: 'syndicate', lines: [
     'Alright, alright! Take the lane, kid.',
-    'The Choir pulsar is next. And they do not take bribes.',
+    'The Choir pulsar is next. And they don\'t take bribes.',
   ] },
   arrive_choir: { speaker: 'THE PRECENTOR', faction: 'choir', lines: [
     'Little noise-maker. You come to our shrine without a hymn.',
     'The beat is holy. It is not yours to free.',
   ] },
   boss_choir: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'MAGNIFICAT', tag: 'Bow your head. Or lose it.' }, lines: [
-    'Little noise-maker. You have come to our shrine, and you are out of tune.',
+    'Still here, little noise-maker? You even fight out of tune.',
     'Magnificat, take up the hymn. Descant, sing this one to silence.',
   ] },
   beaten_choir: { speaker: 'THE PRECENTOR', faction: 'choir', lines: [
-    'You have broken the Magnificat. It does not matter.',
-    'I go ahead to the core, to sing the last note. Follow if you dare.',
+    'You have broken the Magnificat. I was never aboard.',
+    'I go ahead to the core, to sing the last note. The Authority lets hymns pass. It will not let you.',
   ] },
   arrive_authority: { speaker: 'IL MAESTRO', faction: 'authority', lines: [
     'Collective pilot. You are flying without a licence.',
-    'Garrison Orbit is closed. The core is closed. Turn back, or be corrected.',
+    'The Authority keeps the beat. It always has. The core is closed. Turn back, or be corrected.',
   ] },
   boss_authority: { speaker: 'IL MAESTRO', faction: 'authority', hail: { ship: 'MAESTOSO', tag: 'Strictly on time!' }, lines: (d) => [
     'Unlicensed pilot. The Maestoso holds this blockade. Nothing passes out of time.',
     'A battuta! In strict time, all of you. Correct this one.',
-    ...(st(d, 'authority') >= 2 ? ['AUTHORITY PILOT: some of us remember the pirates you broke. We fly with you.'] : []),
+    ...(st(d, 'authority') >= 2 ? ['AUTHORITY PILOT: Some of us remember the pirates you broke. We fly with you.'] : []),
   ] },
   beaten_authority: { speaker: 'IL MAESTRO', faction: 'authority', lines: [
     '...The blockade is broken. The core is open.',
     'Go, then. Before the Choir sings it shut.',
   ] },
   arrive_core: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
-    'That is the core. A black hole, its jet swinging like a giant metronome.',
-    'The Precentor\'s flagship got there first. Beat them to the jet.',
+    'That\'s the core. A black hole, its jet swinging like a giant metronome. That swing is the beat.',
+    'The Precentor got there first. Stop them before the last note.',
     ...(d && d.oratorio === 1 ? [d.volume >= CONFIG.run.oratorio.scanVolume ? `The Oratorio will come again. We fitted a scanner this time: stay within ${CONFIG.run.oratorio.scan.range} metres of it for ${CONFIG.run.oratorio.scan.seconds} seconds.` : 'And watch out for the Oratorio. If you see it, run.'] : []),
+    ...(d && d.oratorio === 2 && !d.carrier ? ['The Oratorio will come again. We know its weak points, but we can\'t break them yet. When you see it, run.'] : []),
   ] },
-  boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'CHOIR FLAGSHIP', tag: 'One last hymn!' }, lines: (d) => [
+  boss_core: { speaker: 'THE PRECENTOR', faction: 'choir', hail: { ship: 'THE AMEN', tag: 'One last hymn!' }, lines: (d) => [
     'You followed me to the end of the song, little noise-maker. Listen. This is the last hymn.',
     'When it ends, there will be no beat but ours. Sing with us, or be silent.',
     ...(st(d, 'authority') >= CONFIG.run.standing.finaleHelp ? ['AUTHORITY WING: Maestro\'s orders. We are with you to the end.'] : []),
@@ -95,16 +102,16 @@ export const STORY = {
   ] },
   // After the Oratorio (run/oratorio.js). d.encore = { chapter, escaped, scanned, fell }
   core_escape: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
-    d && d.encore && d.encore.fell ? 'We pulled you out of the wreckage just in time. The Precentor is gone. You did it.' : 'You are out. The Precentor is gone. You did it.',
-    'But that carrier, the Oratorio, sits at the core now, and the beat still is not free.',
+    d && d.encore && d.encore.fell ? 'We pulled you out of the wreckage just in time. The Precentor is gone. You did it.' : 'You\'re out. The Precentor is gone. You did it.',
+    'But the Oratorio holds the core now. Until that carrier is gone, the beat isn\'t free.',
     'Nothing we fired left a mark. Turn it up to volume 7 and go back. Next time we bring a scanner.',
   ] },
   core_scan: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => (d && d.encore && d.encore.scanned ? [
-    'The scan came through. Three shield domes, and behind them a reactor, deep inside the hull.',
-    'A fighter cannot do this alone. To crack a carrier, you need a carrier.',
-    'We do not have one. Yet.',
+    d.encore.fell ? 'We pulled you out just in time, and the scan came through. Three shield domes, and behind them a reactor, deep inside the hull.' : 'The scan came through. Three shield domes, and behind them a reactor, deep inside the hull.',
+    'A fighter can\'t do this alone. To crack a carrier, you need a carrier.',
+    'We don\'t have one. Yet.',
   ] : [
-    d && d.encore && d.encore.fell ? 'We got you out, but the scan was not finished.' : 'You are out, but the scan was not finished.',
+    d && d.encore && d.encore.fell ? 'We got you out, but the scan wasn\'t finished.' : 'You\'re out, but the scan wasn\'t finished.',
     `We need ${CONFIG.run.oratorio.scan.seconds} seconds close to its hull. Go back and get them.`,
     `Volume ${CONFIG.run.oratorio.scanVolume + 1} has to wait until then.`,
   ]) },
@@ -112,9 +119,10 @@ export const STORY = {
     d && d.encore && d.encore.fell ? 'We got you out. The Precentor is beaten once more, and the Oratorio still holds the core.' : 'Out in one piece. The Precentor is beaten once more, and the Oratorio still holds the core.',
     d && d.oratorio === 2 ? 'We know its weak points. What we need now is a carrier of our own.' : 'Turn it up to volume 7, and we can scan it for weak points.',
   ] },
+  // Two players: the Oratorio does not come for them yet, so the beat is not free either
   ending: { speaker: 'PATCHBAY', faction: 'collective', lines: [
-    'The beat is reset. And it is free. Nobody owns it now.',
-    'Every ship in the galaxy runs on your rhythm tonight. Good flying, Superstar.',
+    'The Precentor is beaten. The way to the core is open.',
+    'Good flying, both of you.',
   ] },
 };
 

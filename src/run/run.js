@@ -76,7 +76,7 @@ export function createRun(ctx) {
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;
-    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null, volume: run.career.volume, oratorio: run.career.oratorio,
+    return { v: VERSION, seed, rs: 1, sectorIdx: 0, sector: null, current: null, ship: run.career.starter, money: 0, hullFrac: 1, over: false, pending: null, volume: run.career.volume, oratorio: run.career.oratorio, again: run.best.victories > 0,
       standing: run.people.standing(), acesOut: [], story: [], flags: {}, sectorWins: 0,
       stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } };
   }
@@ -279,7 +279,7 @@ export function createRun(ctx) {
           data.story.push('offer_overlook');
         }
       }
-      out.story = [];
+      out.story = []; out.place = sec.name;   // (a beaten boss's page belongs to the sector you have just won, not to the next one)
       if (node.kind === 'boss') {
         const e = out.encore = m.encore || null;   // (the Oratorio came: run/oratorio.js)
         if (e) { data.encore = { ...e }; run.career.meet(e.scanned ? 2 : 1); out.story.push('core_' + e.chapter); } else out.story.push('beaten_' + sec.id);
