@@ -21,7 +21,7 @@
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
-import { missionSpec, missionDef } from './missions.js';
+import { missionSpec, missionDef, scanRelief } from './missions.js';
 import { placeFor } from './places.js';
 import { ITEM_IDS, fits, priceOf, creditMult, maxLevel } from './items.js';
 import { createFleet } from './fleet.js';
@@ -204,6 +204,11 @@ export function createRun(ctx) {
     const me = spec.lobby.slots[0];
     me.lives = R.playerLives + (run.hasTeleporter() ? spec.joined.filter((e) => e.tag.startsWith('ship:')).length : 0);
     spec.tempo = run.rules.tempo;
+    if (ctx.oratorio && ctx.oratorio.chapterFor(node, spec) === 'scan') {   // (the scan of the Oratorio: somebody will come and help)
+      const here = new Set(spec.lobby.slots.map((s) => s.name));
+      spec.relief = scanRelief(data.standing, data.trial ? [] : run.people.roster.filter((w) => !w.out && !here.has(w.name)), () => run.makePilot(Math.random));
+      spec.lobby.slots.push(...spec.relief.slots);
+    }
     return spec;
   }
   function begin(node, spec, two = false) {

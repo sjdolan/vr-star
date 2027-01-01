@@ -496,6 +496,7 @@ export function createObjectives(ctx, { scene, ship }) {
         else if (from === 'home') arrivalSpot(h.slot.cls, true, pos, k, fs, cur.arrive.dir);   // (crossfire: from its own side of the battle)
         else if (from === 'beacon') pos.copy(ctx.ship.position).lerp(cur.beacons[cur.nextB].pos, 0.5).add(tmp2.set(rand(-1, 1), rand(-0.5, 0.5), rand(-1, 1)).multiplyScalar(220));   // across your way to the next beacon
         else if (from === 'deck') pos.copy(deck[i % deck.length].pos).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(20 + k * 8));
+        else if (from === 'relief') { reliefAt(i, pos); pos.add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(k * 25)); }
         else if (from === 'chase') pos.copy(chaseAt).add(tmp2.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).multiplyScalar(80 + k * 40));
         else if (from === 'wreck' && cur.hulk) pos.copy(cur.hulk).add(tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(80, 130)));
         else if (from === 'front') pos.copy(cen).addScaledVector(back, -O.frontDistance).add(tmp2.set(rand(-1, 1), rand(-0.4, 0.6), rand(-1, 1)).multiplyScalar(60 + k * 25));
@@ -537,6 +538,14 @@ export function createObjectives(ctx, { scene, ship }) {
     deck = spots.slice().sort(() => Math.random() - 0.5);
     releaseGroup('deck', 'deck', '', Infinity, pick);
     for (const f of pick) f.noPay = f.noRecall = true;
+    return pick.length;
+  };
+  // Help for the scan of the Oratorio (run/oratorio.js): up to n of the ships put aside for it (missions.js scanRelief) jump in at at(i, out).
+  let reliefAt = null;
+  api.relief = (at, n) => {
+    const pick = ctx.fighters.all.filter((f) => f.held && f.held.group === 'relief').slice(0, n); if (!pick.length) return 0;
+    reliefAt = at; releaseGroup('relief', 'relief', '', Infinity, pick);
+    for (const f of pick) { f.noRecall = true; f.jumpIn(CONFIG.run.oratorio.jumpTime, CONFIG.run.oratorio.jumpFrom / 2); ctx.entities.emit('bossJump', { boss: false, position: f.position }); }
     return pick.length;
   };
   api.exit = () => (cur && cur.exit) || null;   // where the jump gate should open, if the mission has a place for it (the asteroid run)

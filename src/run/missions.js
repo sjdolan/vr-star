@@ -84,6 +84,20 @@ export function bossHelpText(sectorDef, sectorIdx, standing) {
   return hs.length ? `May send you help, once each: ${hs.map((h) => `${CONFIG.factions[h.faction].short} (${Math.round(100 * h.chance)}%)`).join(', ')}` : '';
 }
 
+// Who jumps in to help with the scan of the Oratorio (run/oratorio.js; CONFIG.run.oratorio.scan.help): { faction (null = The Patch and Collective command), ships, slots }.
+// pilots = the wingmen who wait at the Patchbay: they come first, in their own ships. Nobody of these is yours, so nobody is lost for good.
+export function scanRelief(standing, pilots = [], makePilot = () => ({ name: 'PATCH' })) {
+  const H = CONFIG.run.oratorio.scan.help, L = CONFIG.classes.list;
+  const faction = ['authority', 'syndicate'].filter((f) => ((standing && standing[f]) || 0) >= H.standing).sort((a, b) => standing[b] - standing[a])[0] || null;
+  const slot = (ship, fac, name) => ({ on: true, ship, faction: fac || undefined, team: 1, pilot: 'ace', lives: 1, level: H.level, defector: true, hold: 'relief', name });
+  const slots = [faction ? slot(H.gunboats[faction], faction, `${CONFIG.factions[faction].short} GUNBOAT`) : slot('corvette', null, 'COLLECTIVE COMMAND')];   // (the big one first)
+  const mates = pilots.filter((w) => L[w.ship] && shipCount(w.ship) === 1);
+  for (let i = 0; i < H.fighters; i++) {
+    if (faction) { const x = factionShip('talon', faction); slots.push(slot(x.ship, x.faction, `${CONFIG.factions[faction].short} RELIEF ${i + 1}`)); } else slots.push(slot(mates[i] ? mates[i].ship : 'talon', null, (mates[i] || makePilot()).name));
+  }
+  return { faction, ships: slots.length, slots };
+}
+
 // How many ships one counts for when the sides of a boss fight are compared (CONFIG.run.bossLaunch.counts; the boss itself is always 1)
 export const shipCount = (cls, role = '') => (role === 'boss' ? 1 : CONFIG.run.bossLaunch.counts[(CONFIG.classes.list[cls] || {}).gunboat ? 'corvette' : baseClass(cls)] || 1);
 
