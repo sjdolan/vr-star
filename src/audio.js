@@ -434,14 +434,13 @@ export function createAudio() {
         tone.connect(d).connect(f).connect(g).connect(master);
       }
     },
-    // Your own carrier arrives: the answer to that foghorn, in the same key but brighter. kind 0 = a rising synth horn (D, then the A above it), 1 = a train horn's chord, short and long, 2 = three pulses.
-    ourHorn(kind = CONFIG.audio.foghorn.ours) {
+    // Your own carrier arrives: the answer to that foghorn, in the same key but brighter. A rising synth horn: D, then the A above it.
+    ourHorn() {
       if (!ready()) return;
       const t = ac.currentTime, growl = ac.createWaveShaper(), sum = ac.createGain(), level = ac.createGain();
       const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) curve[i] = Math.tanh(1.7 * (i / 512 - 1)); growl.curve = curve;
-      const D = [[73.4, 0.2], [146.8, 0.26], [220, 0.14], [293.7, 0.16]], A = [[110, 0.2], [220, 0.26], [329.6, 0.15], [440, 0.18]], train = [[146.8, 0.2], [220, 0.2], [261.6, 0.17], [349.2, 0.17], [440, 0.1]], low = [[110, 0.3], [165, 0.16], [220, 0.26]];
-      const [notes, bright, bend] = [[[[0, 0.62, D], [0.6, 2.0, A]], 3600, 0.97], [[[0, 0.5, train], [0.72, 1.9, train]], 2400, 0.985], [[[0, 0.42, low], [0.62, 0.42, low], [1.24, 1.3, low]], 2000, 0.93]][kind];
-      for (const [at, len, tones] of notes) {
+      const D = [[73.4, 0.2], [146.8, 0.26], [220, 0.14], [293.7, 0.16]], A = [[110, 0.2], [220, 0.26], [329.6, 0.15], [440, 0.18]], bright = 3600, bend = 0.97;
+      for (const [at, len, tones] of [[0, 0.62, D], [0.6, 2.0, A]]) {
         const s = t + at, end = s + len, env = ac.createGain(), tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.Q.value = 2;
         tone.frequency.setValueAtTime(300, s); tone.frequency.exponentialRampToValueAtTime(bright, s + Math.min(0.3, len / 2)); tone.frequency.exponentialRampToValueAtTime(bright * 0.45, end);
         env.gain.setValueAtTime(0.0001, t); env.gain.setValueAtTime(0.0001, s); env.gain.exponentialRampToValueAtTime(1, s + 0.05); env.gain.setValueAtTime(1, end - Math.min(0.3, len / 3)); env.gain.exponentialRampToValueAtTime(0.0001, end);

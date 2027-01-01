@@ -1218,7 +1218,7 @@ export const CONFIG = {
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.
     latencyHint: 'playback', prerender: true,
-    foghorn: { duck: 0.35, ours: 0 },   // ours = which horn your own carrier has (audio.js ourHorn). The music drops to this share of its level while a carrier's foghorn sounds
+    foghorn: { duck: 0.35 },   // the music drops to this share of its level while a carrier's foghorn sounds
     // Sounds come from where they happen: panned left / right, and duller from behind (audio.from). The nearest enemy's engine
     // can be heard within `range` metres, its pitch bending as it passes.
     direction: { pan: 0.9, behindHz: 1100 },
