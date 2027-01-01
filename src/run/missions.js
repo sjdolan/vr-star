@@ -110,12 +110,29 @@ export function helpShips(room, h, rnd = Math.random) {
   return n;
 }
 
+// How many ships of your squad fly: you, your own ships and wingmen, and the one the mission lends you (not the ship you protect, or rescue).
+const squadSize = (slots) => slots.filter((s, i) => i === 0 || (s.on && s.team === 1 && !s.hold && !s.role && (s.own || (!s.paint && (s.ship === 'talon' || s.ship === 'kestrel'))))).length;
+
+// A mission with `perWave`: every group of enemies (the ones there at the start, and each wave) has at least as many fighters as your squad has
+// ships, plus perWave (-1 = one fewer). The mission's own list is the least that comes.
+function growWaves(slots, M, level, owner, max, out) {
+  const S = CONFIG.run.scaling, want = squadSize(slots) + M.perWave, groups = [undefined, ...((M.script && M.script.waves) || []).map((w) => w.group)];
+  for (let n = 1; n <= want; n++) for (const g of groups) {   // (one more for each group in turn: if the room runs out, no wave is left behind)
+    if (slots.filter((s) => s.team === 2 && s.hold === g && s.ship !== 'freighter' && !(M.roles && M.roles.escort === 'foe' && baseClass(s.ship) === 'bassdrop')).length >= n || slots.length >= max) continue;
+    const [s, pilot] = S.ships[out.moreFoes % S.ships.length], fs = factionShip(s, owner);
+    slots.push({ on: true, ship: fs.ship, faction: fs.faction || undefined, team: 2, pilot, lives: CONFIG.run.enemyLives, level, hold: g, extra: true });
+    out.moreFoes++;
+  }
+  return out;
+}
+
 const clampLv = (v) => Math.max(1, Math.min(CONFIG.difficulty.levels.length, v));
 
 // The mission grows with the squad you bring (CONFIG.run.scaling): more enemy fighters, spread over the start and the mission's own waves.
 // Returns { moreFoes, tougher, squadPay }: enemies added, steps the boss got tougher because there was no room for more, and the extra win bonus.
 function growFoes(slots, M, joined, given, level, owner, max, mate) {
   const S = CONFIG.run.scaling, out = { moreFoes: 0, tougher: 0, squadPay: 0 };
+  if (M.perWave !== undefined) return growWaves(slots, M, level, owner, max, out);
   const points = joined.reduce((a, e) => a + (S.weight[e.ship] || 1), 0) - given;
   if (M.neutral || (M.solo && !mate) || !M.foes.length || (points <= 0 && !M.escorts)) return out;
   const want = M.solo ? S.duoFoes : M.escorts ? M.escorts[Math.min(joined.length, M.escorts.length - 1)] : Math.round(points * (M.growBy || S.foes)), waves = ((M.script && M.script.waves) || []).map((w) => w.group);

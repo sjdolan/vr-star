@@ -42,21 +42,20 @@ R.sectors.forEach((sec, si) => {
   }
   for (const id of ['arrive_' + sec.id, 'boss_' + sec.id]) storyLines(id, { standing: { authority: 3, syndicate: 3 } });
 });
-// The convoy's escorts keep up with your squad: one more or so for every ship you add, and never more than your own ships at the start (freighters not counted). Destroyer Strike: the numbers in its own list
+// Every wave (and the enemies there at the start) has at least your squad's ships less one: Hold the Line, Cargo Escort, Convoy Raid, and a bomber's escorts. Destroyer Strike: the numbers in its own list
 R.sectors.forEach((sec, si) => {
-  for (const kind of ['raid', 'strike']) {
+  for (const kind of ['holdline', 'escort', 'raid', 'bomber', 'strike']) {
     const row = [];
-    for (let n = kind === 'strike' ? 0 : 1; n <= R.fleet.squad - 1; n++) {
+    for (let n = 0; n <= R.fleet.squad - 1; n++) {
       const sp = missionSpec(kind, 'talon', sec, 2, si, null, () => 0.99, Array.from({ length: n }, (_, i) => ({ ship: i % 2 ? 'kestrel' : 'talon', name: 'S' + i, tag: 'ship:' + i })));
-      const on = sp.lobby.slots.filter((x) => x.on), us = on.filter((x) => x.team === 1).length, esc = on.filter((x) => x.team === 2 && x.ship !== 'freighter' && x.ship !== 'lance').length;
-      if (kind === 'strike') { if (esc !== [0, 1, 2, 2, 3, 3][n]) fail(`strike, ${sec.id}: ${esc} escorts for ${us} of yours`); row.push(esc); continue; }
-      if (row.length && (esc < row.at(-1) || esc > row.at(-1) + 1)) fail(`${kind}, ${sec.id}: ${us} of yours meet ${esc} escorts, one fewer met ${row.at(-1)}`);
-      const first = on.filter((x) => x.team === 2 && !x.hold && x.ship !== 'freighter' && x.ship !== 'lance').length;
-      if (first > us) fail(`${kind}, ${sec.id}: ${first} escorts at the start for ${us} of yours`);
-      row.push(esc);
+      const esc = sp.lobby.slots.filter((x) => x.on && x.team === 2 && !['freighter', 'lance', 'bassdrop', 'lowdown', 'requiem', 'sforzando'].includes(x.ship)), us = Math.max(2, n + 1);
+      if (kind === 'strike') { if (esc.length !== [0, 1, 2, 2, 3, 3][n]) fail(`strike, ${sec.id}: ${esc.length} escorts for ${us} of yours`); row.push(esc.length); continue; }
+      const waves = {}; for (const x of esc) waves[x.hold || 'start'] = (waves[x.hold || 'start'] || 0) + 1;
+      const all = kind === 'bomber' ? ['start'] : kind === 'holdline' || kind === 'escort' ? ['first', 'a', 'b', 'c'] : ['start', 'a'];
+      for (const g of all) if (!(waves[g] >= us - 1) && !(kind === 'escort' && g === 'c' && waves[g] === us - 2)) fail(`${kind}, ${sec.id}: wave ${g} has ${waves[g]} for a squad of ${us}`);
+      row.push(all.map((g) => waves[g]).join('+'));
     }
-    if (kind === 'raid' && row.at(-1) < row[0] + 3) fail(`${kind}, ${sec.id}: escorts hardly grow with a full squad: ${row}`);
-    console.log(`${kind}, ${sec.id}: escorts for a squad of ${kind === 'strike' ? 1 : 2} to ${R.fleet.squad}: ${row.join(' ')}`);
+    console.log(`${kind}, ${sec.id}: enemies for a squad of 1 to ${R.fleet.squad}: ${row.join('  ')}`);
   }
 });
 // A full squad: everybody you chose flies, nothing the mission itself has is dropped, and it grows (or its boss does)
@@ -69,9 +68,9 @@ R.sectors.forEach((sec, si) => {
     if (sp.lobby.slots.length !== ((R.missions[kind] || {}).maxShips || R.maxShips) + sp.help.reduce((a, h) => a + h.ships, 0) + (sp.alone ? R.bossAlone.ships + R.bossLaunch.reserve : 0)) fail(`squad: ${kind} has ${sp.lobby.slots.length} slots`);
     if (M.solo ? sp.joined.length || sp.squadPay : sp.joined.length !== 5) fail(`squad: ${kind} joined ${sp.joined.length}`);
     if (foes(sp).length !== foes(bare).length + sp.moreFoes) fail(`squad: ${kind} lost foes`);
-    if (!M.solo && !sp.squadPay && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
+    if (!M.solo && !sp.moreFoes && !sp.tougher && on.length < R.maxShips) fail(`squad: ${kind} did not grow`);
     const one = missionSpec(kind, 'talon', sec, 2, si, null, Math.random, squad.slice(2, 3));
-    if (one.moreFoes + one.tougher > 1) fail(`one wingman: ${kind} grew by ${one.moreFoes}`);
+    if (one.moreFoes + one.tougher > 1 && M.perWave === undefined) fail(`one wingman: ${kind} grew by ${one.moreFoes}`);
     if (!M.solo) lines.push(`${kind} ${on.length} (+${sp.moreFoes}${sp.tougher ? ` boss x${(1 + R.scaling.bossTough * sp.tougher).toFixed(2)}` : ''})`);
   }
   console.log(`squad of six, ${sec.id}: ${lines.join(', ')}`);
