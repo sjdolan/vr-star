@@ -249,7 +249,7 @@ export function createMusic({ ac, master, noise }) {
   const baked = new Map();
   let bakedBytes = 0;
   const ROLL = (n) => 52 - n * 2;            // the toms of the drum roll into the next song
-  const BAKE_MAX_BYTES = 64e6;
+  const BAKE_MAX_BYTES = 80e6;
   function voice(name, body, dests, secs) {
     const keyOf = (args) => name + '|' + args.map(String).join('|');
     const play = (t, ...args) => {
@@ -342,7 +342,7 @@ export function createMusic({ ac, master, noise }) {
     const keep = [track, sixteenth];
     const dry = { dry: true };
     for (const k of Object.keys(V)) dry[k] = (t, ...args) => V[k].bake(...args);
-    const loops = trk.combo ? 5 : 4;   // (and once round with every part the combo can add)
+    const loops = trk.combo ? (trk.faction ? 8 : 5) : 4;   // (and again with every part the combo can add: the boss songs change over four times round)
     for (let step = 0; step < 16 * trk.bars.length * loops; step++) {
       track = trk; sixteenth = 60 / trk.bpm / 4; dry.combo = step >= 16 * trk.bars.length * 4 ? 3 : null;
       try { schedule(step, 0, dry); } catch (e) { return; /* live fallback */ } finally { [track, sixteenth] = keep; }

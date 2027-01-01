@@ -100,7 +100,8 @@ for (const tr of TRACKS.filter((t) => t.combo)) {
   const by = [0, 1, 2, 3].map((n) => new Set(notes(n, 0)));
   check(`${tr.name}: each combo step adds to the one below`, [1, 2, 3].every((n) => by[n].size > by[n - 1].size && [...by[n - 1]].every((x) => by[n].has(x))), by.map((x) => x.size).join(' < '));
   check(`${tr.name}: the harmony has a note for every note of the tune`, tr.harmony.length === tr.bars.length && tr.harmony.every((l, i) => l.length === tr.melody[i].length));
-  check(`${tr.name}: with a combo it is the same every time round`, notes(1, 0).join() === notes(1, 3).join());
+  if (tr.faction) check(`${tr.name}: no combo is the song as it always was, and every time round keeps it all`, [0, 1, 2, 3].every((l) => { const full = notes(null, l), top = new Set(notes(3, l)); return notes(0, l).join() === full.join() && full.every((x) => top.has(x)); }));
+  else check(`${tr.name}: with a combo it is the same every time round`, notes(1, 0).join() === notes(1, 3).join());
 }
 check('the four campaign songs follow the combo', CONFIG.run.songs.every((i) => TRACKS[i].combo));
 process.exit(failures ? 1 : 0);
