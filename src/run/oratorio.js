@@ -38,9 +38,9 @@ import { chapterAt } from './single.js';
 const SKIP = /[?&]once\b/.test(location.search) && !/[?&]gate\b/.test(location.search);
 const Y = new THREE.Vector3(0, 1, 0), NONE = new THREE.Vector3(), AWAY = 1e6;
 const SAYS = {
-  escape: ['That is a Choir carrier! Our guns will not even scratch it. Get out of here!', 'There is a ring opening. Fly for it!'],
+  escape: ['That is a Choir carrier! Our guns won\'t even scratch it. Get out of here!', 'There\'s a ring opening. Fly for it!'],
   scan: ['The Oratorio again. Get in close and scan it. The gate opens when we have the scan!', 'The ring is open. Jump!'],
-  again: ['The Oratorio again! We cannot hurt it like this. Get out!', 'The ring is open. Go!'],
+  again: ['The Oratorio again! We can\'t hurt it like this. Get out!', 'The ring is open. Go!'],
 };
 
 const RELIEF = {
@@ -183,7 +183,7 @@ export function createOratorio(ctx, { scene }) {
     if (!came) return;
     for (const s of ctx.ships) if (s.team === ctx.player.team && !s.out && !s.dead && !s.held && s.defenses) { const d = s.defenses; d.shield = d.maxShield; d.hull = Math.max(d.hull, d.maxHull * C.scan.help.repair); }   // (and they patch you up)
     if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships with you   shields full, hull patched` : 'The Patch is with you   shields full, hull patched');
-    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds + 1 };
+    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: R.faction ? 'wing' : 'patchbay', seconds: C.saySeconds + 1 };
   }
   const scanning = () => !!cur && cur.chapter === 'scan' && cur.scan < C.scan.seconds;
   const m = (d) => `${Math.round(d / 20) * 20} m`;

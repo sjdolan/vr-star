@@ -34,6 +34,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { callSign } from '../radio/chatter.js';
 import { nearStation } from '../world/keepout.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
 import { handleParts, handleBoxParts, seatParts, fittingMat, HANDLE_AT, HANDLE_TOP } from './fittings.js';
@@ -341,7 +342,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
       const f = rescuers()[0];
       if (!f) { say(inRun() ? 'Nobody out here has a free seat' : 'Nobody on your side can fetch you'); return; }
       want = 'help'; call(f); say(`${f.name} is coming for you`);
-      ctx.entities.emit('radio', { speaker: f.name, text: E.calls[Math.floor(Math.random() * E.calls.length)], color: '#7dff9a', voice: 'wing' });
+      ctx.entities.emit('radio', { speaker: callSign(f), text: E.calls[Math.floor(Math.random() * E.calls.length)], color: '#7dff9a', voice: 'wing' });
     }
     audio.select();
   }

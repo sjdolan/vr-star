@@ -92,5 +92,15 @@ r = await p.evaluate(async () => {
 });
 L = r.log.filter((x) => x.friends); console.log(J(r));
 ok(L.length === 1 && L[0].friends === 1 && L[0].t >= r.after && L[0].t < r.after + 5 && /AUTHORITY/.test(L[0].who[0]), 'a long fight: nobody comes while the sides are even, then one ally for sure ' + J(L.map((x) => [x.t, x.who, x.before, x.after])));
+// friends on the radio (story.js, the lines after the boss's own two): only if they are really there. And a faction that comes twice says something else the second time
+r = await p.evaluate(async () => { const T = window.__t, c = window.__vrstar, out = [], R = []; c.entities.on('radio', (e) => R.push(`${e.speaker}: ${e.text}`)); const nap = (ms) => new Promise((f) => setTimeout(f, ms));
+  for (const [sector, st] of [[2, { authority: 2, syndicate: 0 }], [2, { authority: 5, syndicate: 0 }], [3, { authority: 3, syndicate: 3 }], [3, { authority: 0, syndicate: 0 }]]) for (let i = 0; i < (sector === 2 ? 2 : 1); i++) {
+    const none = () => { const x = c.objective.state.spec; return x.defectors - (x.lateDefectors || 0) === 0; };   // (the first of the four: a fight in which nobody changes sides)
+    let n = 0; do { R.length = 0; T.start(sector, ['talon'], st); } while (sector === 2 && st.authority === 2 && !i && !none() && ++n < 60);
+    const sp = c.objective.state.spec, now = sp.defectors - (sp.lateDefectors || 0), wings = c.fighters.all.filter((f) => f.active && / WING \d/.test(f.name)).map((f) => f.name);
+    await nap(sector === 2 ? 1800 : 6300); out.push({ sector, now, late: sp.lateDefectors || 0, wings, pilot: R.filter((x) => /^AUTHORITY PILOT/.test(x)).length, said: R.filter((x) => / WING: /.test(x)) }); }
+  return out; });
+console.log(J(r)); ok(r.some((x) => x.sector === 2 && !x.now) && r.some((x) => x.now) && r.filter((x) => x.sector === 2).every((x) => x.pilot === (x.now > 0 ? 1 : 0)), 'the Authority pilot speaks only if somebody changed sides');
+ok(r.filter((x) => x.sector === 3).every((x) => x.said.length === new Set(x.wings.map((n) => n.replace(/^\S+ (\w+ WING) \d$/, '$1'))).size), 'an allied wing speaks only if it is there');
 ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'all ok'); await b.close(); process.exit(fails ? 1 : 0);
