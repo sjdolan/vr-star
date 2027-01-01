@@ -18,7 +18,7 @@ const pad = async (...ids) => { await p.evaluate((ids) => { for (const i of ids)
 const buzz = () => p.evaluate(() => window.__buzz.splice(0));   // (what the pad was told to shake since last asked)
 const shot = async (n) => { if (!out) return; const u = await p.evaluate(() => { const c = window.__vrstar; window.__step(3); window.__draw.call(c.renderer, c.scene, c.camera); return c.renderer.domElement.toDataURL('image/png'); }); (await import('fs')).writeFileSync(`${out}/${n}.png`, Buffer.from(u.split(',')[1], 'base64')); };
 // click the middle of button i of the settings screen (canvas 1280 x 960)
-const click = async (i) => { const at = await p.evaluate((i) => { const c = window.__vrstar; let m = null; c.scene.traverseVisible((o) => { if (o.isMesh && o.renderOrder === 5000 && o.material.map && o.material.map.image && o.material.map.image.width === 1280) m = o; }); const x = 60 + (i % 2) * 592 + 284, y = 156 + Math.floor(i / 2) * 146 + 61, v = m.position.clone().set(x / 1280 - 0.5, (0.5 - y / 960) * 0.75, 0); m.updateWorldMatrix(true, false); m.localToWorld(v).project(c.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, i); await p.mouse.move(...at); await p.mouse.down(); await p.mouse.up(); await p.evaluate(() => window.__step(4)); return look(); };
+const click = async (i) => { const at = await p.evaluate((i) => { const c = window.__vrstar; let m = null; c.scene.traverseVisible((o) => { if (o.isMesh && o.renderOrder === 5000 && o.material.map && o.material.map.image && o.material.map.image.width === 1280) m = o; }); const x = 60 + (i % 2) * 590 + 284, y = 156 + Math.floor(i / 2) * 123 + 51, v = m.position.clone().set(x / 1280 - 0.5, (0.5 - y / 960) * 0.75, 0); m.updateWorldMatrix(true, false); m.localToWorld(v).project(c.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, i); await p.mouse.move(...at); await p.mouse.down(); await p.mouse.up(); await p.evaluate(() => window.__step(4)); return look(); };
 
 await p.goto('http://127.0.0.1:5199/?once'); await boot(); await shot('title');
 let s = await key('ArrowRight'); await shot('title-settings'); s = await key('Enter'); ok(s.state === 'settings' && s.sel === 'look', 'SETTINGS opens from the title');
@@ -44,13 +44,13 @@ s = await pad(15, 0); ok(s.state === 'settings', 'the pad opens it');
 ok(JSON.stringify(s.l) === JSON.stringify(want), 'everything is remembered after a reload ' + JSON.stringify(s.l));
 s = await pad(0); ok(s.l[0] === 'LOOK: COMIC INK', 'pad A changes the look back');
 s = await click(1); ok(s.l[1] === 'VR DETAIL: LOW', 'a mouse click changes VR detail');
-s = await click(9); ok(s.state === 'title', 'a click on TITLE MENU goes back');
-s = await key('Enter', 'ArrowUp', 'Enter');   // (the title still has SETTINGS chosen)
+s = await click(8); ok(s.l[8] === 'PILOT BODY: GLOVES ONLY', 'and the pilot body'); s = await click(10); ok(s.state === 'title', 'a click on TITLE MENU goes back');
+s = await key('Enter', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'Enter');   // (the title still has SETTINGS chosen)
 ok(s.state === 'settings' && s.sel === 'renderer', 'the renderer switch');
 await p.waitForTimeout(400); await p.waitForLoadState(); await boot();
 ok(await p.evaluate(() => window.__vrstar.multiview && localStorage.getItem('vrstar.renderer') === 'multiview'), '...reloads the game with the test renderer');
 await p.evaluate(() => window.__vrstar.openSettings()); s = await key('Enter'); ok(s.l[0] === 'LOOK: CLASSIC', 'the look cannot change with it');
-s = await key('ArrowUp', 'Enter'); await p.waitForTimeout(400); await p.waitForLoadState(); await boot();
+s = await key('ArrowUp', 'ArrowUp', 'ArrowRight', 'Enter'); await p.waitForTimeout(400); await p.waitForLoadState(); await boot();
 ok(await p.evaluate(() => !window.__vrstar.multiview), 'and back to the standard renderer');
 ok(!errs.length, `no page errors ${errs.slice(0, 2)}`);
 await b.close(); process.exit(fails ? 1 : 0);

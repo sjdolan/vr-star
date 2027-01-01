@@ -7,7 +7,7 @@
 // Nothing is placed straight ahead of the eyes, so the view is clear.
 //
 // Also here: seat calibration (moves the VR play-space so your real head sits in
-// the seat) and simple hand models that follow the controllers.
+// the seat). Your hands and body: pilotBody.js.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { createBeamLog } from './litStrip.js';
@@ -280,21 +280,6 @@ function cladding(a, b, sx) {
   const out = V(sx * 0.06, 0.02, -0.05);
   g.applyMatrix4(new THREE.Matrix4().compose(A.clone().lerp(B, 0.5).add(out), q, V(1, 1, 1)));
   return g;
-}
-
-// Little stylised "hands" that follow the controllers (stick / throttle grips).
-export function addHandModels(grips) {
-  const mat = new THREE.MeshLambertMaterial({ color: 0x8794a8 });
-  const knob = new THREE.MeshLambertMaterial({ color: 0xff8c1a });
-  for (const grip of grips) {
-    const g = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.12, 10), mat);
-    handle.rotation.x = Math.PI / 2; // lie along the pointing direction
-    const top = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), knob);
-    top.position.z = -0.065;
-    g.add(handle, top);
-    grip.add(g); grip.userData.hand = g;   // (main.js hides it while it holds the stick or the throttle)
-  }
 }
 
 // In VR the player's real head position is wherever they sit. This slides the

@@ -186,6 +186,9 @@ export function createInkStyle(scene, renderer, cockpit = null) {
         #ifdef USE_INSTANCING
           n = mat3( instanceMatrix ) * n;
         #endif
+        #ifdef USE_SKINNING
+          n = mat3( bindMatrixInverse ) * mat3( skinMatrix ) * mat3( bindMatrix ) * n;
+        #endif
         vec3 vn = normalize( normalMatrix * n );
         mvPosition.xyz *= 1.0 + uInkPush + uInkFar * length( mvPosition.xyz );   // tuck the hull slightly behind the real surface; more from afar, where depth is coarse
         gl_Position = projectionMatrix * mvPosition;
@@ -204,6 +207,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
   outlineMat.onBeforeCompile = drawOutline(NORMAL_DEPTH); outlineMat.customProgramCacheKey = () => 'ink-outline';
   // Things drawn many at a time (InstancedMesh) need another shader: with a material of their own three.js does not have to look the right one up at every change.
   const outlineMany = outlineMat.clone(); outlineMany.onBeforeCompile = outlineMat.onBeforeCompile; outlineMany.customProgramCacheKey = outlineMat.customProgramCacheKey;
+  const outlineSkin = outlineMat.clone(); outlineSkin.onBeforeCompile = outlineMat.onBeforeCompile; outlineSkin.customProgramCacheKey = outlineMat.customProgramCacheKey;   // (and one for shapes with bones: ship/pilotBody.js)
   // (a carrier has a depth of its own (world/carrierDepth.js), so its outline is a material of its own)
   function matFor(mesh) {
     const near = mesh.material.userData.ownDepth; if (!near) return outlineMat;
@@ -239,6 +243,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     g.setAttribute('position', pos);
     g.setAttribute('normal', nrm);
     g.setAttribute('inkNormal', new THREE.BufferAttribute(out, 3));
+    if (geo.attributes.skinIndex) { g.setAttribute('skinIndex', geo.attributes.skinIndex); g.setAttribute('skinWeight', geo.attributes.skinWeight); }
     // One corner for each spot is enough for a line in one colour: every triangle points at the first corner there. (Not on the carriers: what is
     // shot off them is folded away corner by corner, and they share theirs already.)
     if (geo.userData.cuts) g.setIndex(geo.index);
@@ -262,6 +267,8 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       line.instanceMatrix = mesh.instanceMatrix;
       line.onBeforeRender = () => { line.count = mesh.count; };
       line.frustumCulled = !!mesh.userData.inkCull;   // (inkCull: its parts never move, so it can be skipped when it is out of view)
+    } else if (mesh.isSkinnedMesh) {
+      line = new THREE.SkinnedMesh(og, outlineSkin); line.bindMode = mesh.bindMode; line.bind(mesh.skeleton, mesh.bindMatrix); line.frustumCulled = mesh.frustumCulled;
     } else {
       line = new THREE.Mesh(og, matFor(mesh));
     }

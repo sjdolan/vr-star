@@ -16,7 +16,7 @@ import { setMultiview } from '../render/multiview.js';
 
 const DEG = Math.PI / 180;
 const W = 800, H = 994;
-const ITEMS = ['RESUME', 'CALIBRATE SOUND', 'MIXING DECK', 'CONTROLS', 'BEAT VIBRATION', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
+const ITEMS = ['RESUME', 'CALIBRATE SOUND', 'MIXING DECK', 'CONTROLS', 'BEAT VIBRATION', 'LOOK', 'VR DETAIL', 'PERFORMANCE', 'PILOT BODY', 'QUIT TO MAIN MENU', 'RENDERER'];   // RENDERER: the both-eyes-at-once trial (src/render/multiview.js), reloads the page   // LOOK switches the comic ink style, VR DETAIL the headset resolution (main.js ctx.vrDetail), PERFORMANCE the FPS readout (src/perf.js)
 
 export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const L = CONFIG.launch;
@@ -28,7 +28,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
   ship.add(panel); hangOutside(panel);
 
-  const rects = ITEMS.map((_, i) => ({ x: 120, y: 160 + i * 75, w: 560, h: 63 }));
+  const rects = ITEMS.map((_, i) => ({ x: 120, y: 158 + i * 68, w: 560, h: 57 }));
   let shared = false;   // (this pause holds up the other player too)
   let paused = false, sel = 0, armed = false, lastToggle = true, lastNav = 0, lastSel = true, wasAc = false;
 
@@ -38,6 +38,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
   const face = (label) => (label === 'LOOK' ? `LOOK: ${ctx.ink && !ctx.ink.on ? 'CLASSIC' : 'COMIC INK'}`
     : label === 'VR DETAIL' ? `VR DETAIL: ${ctx.vrDetail ? ctx.vrDetail.label : 'HIGH'}${ctx.vrDetail && ctx.vrDetail.pending ? ' *' : ''}`
       : label === 'BEAT VIBRATION' ? `BEAT VIBRATION: ${ctx.rhythm.buzzLabel}`
+      : label === 'PILOT BODY' ? `PILOT BODY: ${ctx.body ? ctx.body.label : 'ON'}`
       : label === 'RENDERER' ? `RENDERER: ${ctx.multiview ? 'BOTH EYES (TEST)' : 'STANDARD'}`
         : label === 'MIXING DECK' ? `MIXING DECK: ${deckMode() ? ctx.mix.word(deckMode()) : live() ? 'NOT WITH 2 PLAYERS' : 'NOT IN THE TUTORIAL'}`
           : label === 'PERFORMANCE' ? `PERF READOUT: ${ctx.perf && ctx.perf.on ? 'ON' : 'OFF'}` : label);
@@ -76,6 +77,7 @@ export function createPauseMenu({ ship, camera, element, ctx, audio }) {
     else if (ITEMS[i] === 'MIXING DECK') { if (deckMode()) { panel.visible = false; ctx.deck.open(deckMode(), () => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); } }
     else if (ITEMS[i] === 'CONTROLS') { panel.visible = false; ctx.controlsScreen.open(() => { panel.visible = paused; armed = false; lastSel = lastToggle = true; }); }
     else if (ITEMS[i] === 'BEAT VIBRATION') { ctx.rhythm.nextBuzz(); draw(); }
+    else if (ITEMS[i] === 'PILOT BODY') { ctx.body.next(); draw(); }
     else if (ITEMS[i] === 'LOOK') { if (ctx.ink) ctx.ink.toggle(); draw(); }
     else if (ITEMS[i] === 'VR DETAIL') { if (ctx.vrDetail) ctx.vrDetail.next(); draw(); }
     else if (ITEMS[i] === 'RENDERER') { draw('Reloading...'); setTimeout(() => setMultiview(!ctx.multiview), 50); }

@@ -559,6 +559,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     get phase() { return phase; }, get leaving() { return leaving; }, get air() { return air; }, set air(s) { air = s; }, get want() { return want; }, get helper() { return helper; }, get pull() { return pull; }, get locked() { return locked; }, get sel() { return sel; },
     go, choose, choices, rescuers, forfeit, verdict, canEject, handle, post,   // (go .. rescuers: for the tests too)
     pointerTarget: panel.pointerTarget,
+    holds: (side) => hands[side].held, keep(o) { mine.add(o); },   // (the pilot's hands and body: pilotBody.js)
     lastChance() {
       if (!canEject() || !(E.lastChance > 0)) return false;
       killer = P.hitAge < 4 ? P.lastHitBy : null; P.critical = E.lastChance; bangT = 0;
