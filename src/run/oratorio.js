@@ -3,7 +3,7 @@
 //
 //   calm   a few quiet seconds: it feels like the end
 //   jump   the carrier streaks in a few km away
-//   here   its hull guns are awake and fighters come out of its bays, again and again. Nothing can hurt it. A wingman (or Collective command) tells you
+//   here   its hull guns are awake and fighters come out of its bays, again and again. Nothing can hurt it. A wingman (or the Patchbay) tells you
 //          to run; a jump gate opens (departure.js), and through it you are out. If there is something to scan, the gate only opens once that is done,
 //          and help jumps in first (missions.js scanRelief): Stephen's rule, the scan moves the story on and is not where you should fail.
 //
@@ -117,7 +117,7 @@ export function createOratorio(ctx, { scene }) {
   // ---------------- who tells you ----------------
   function tell(text) {
     const mate = ctx.ships.filter((s) => s !== ctx.player && s.team === ctx.player.team && s.active && !s.held && !s.dead && !s.out && !s.mount && !(s.jumping > 0)).sort((a, b) => a.position.distanceTo(ctx.ship.position) - b.position.distanceTo(ctx.ship.position))[0];
-    ctx.entities.emit('radio', { speaker: mate ? callSign(mate) : 'COLLECTIVE COMMAND', text, color: '#7dff9a', voice: mate ? 'wing' : 'patchbay', seconds: C.saySeconds });
+    ctx.entities.emit('radio', { speaker: mate ? callSign(mate) : 'PATCHBAY', text, color: '#7dff9a', voice: mate ? 'wing' : 'patchbay', seconds: C.saySeconds });
   }
   const note = () => ctx.run.mission.encore;
 
@@ -183,7 +183,7 @@ export function createOratorio(ctx, { scene }) {
     if (!came) return;
     for (const s of ctx.ships) if (s.team === ctx.player.team && !s.out && !s.dead && !s.held && s.defenses) { const d = s.defenses; d.shield = d.maxShield; d.hull = Math.max(d.hull, d.maxHull * C.scan.help.repair); }   // (and they patch you up)
     if (ctx.rhythm && ctx.rhythm.say) ctx.rhythm.say('HELP IS HERE', '#7dff9a', R.faction ? `${CONFIG.factions[R.faction].short} ships with you   shields full, hull patched` : 'The Patch is with you   shields full, hull patched');
-    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'COLLECTIVE COMMAND', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds + 1 };
+    cur.word = { speaker: R.faction ? `${CONFIG.factions[R.faction].short} RELIEF` : 'PATCHBAY', text: RELIEF[R.faction || 'collective'], color: '#7dff9a', voice: 'wing', seconds: C.saySeconds + 1 };
   }
   const scanning = () => !!cur && cur.chapter === 'scan' && cur.scan < C.scan.seconds;
   const m = (d) => `${Math.round(d / 20) * 20} m`;

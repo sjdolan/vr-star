@@ -10,7 +10,7 @@
 //
 // THE CLUE: every message has a slip of the tongue, or none. A trap is set by the sector's owner, and its caller, who says they are one of
 // yours, uses a word only the owner's people use: "kid" and money for the Syndicate, "hymn" and "holy" for the Choir, "licence" and "strict time"
-// for the Authority. A real Collective pilot talks about the Patchbay and a free beat. A faction ship says straight out who it is.
+// for the Authority (and the Choir and the Authority never use short forms: "I am", not "I'm"). A real Collective pilot talks about the Patchbay and a free beat. A faction ship says straight out who it is.
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 
@@ -18,8 +18,8 @@ export const CALL_KINDS = { pilot: 'sosPilot', ship: 'sosShip', trap: 'sosTrap' 
 
 const PILOT = [
   ['Mayday, mayday. Collective fighter, engines dead, drifting near a wreck.', 'I was on my way back to the Patchbay when they jumped me.', 'If you can hear the beat, come and get me.'],
-  ['Is anybody on this channel? My ship has gone quiet. No beat, no guns.', 'I can give you a jump-start point. Just fly through my beacon.', 'I would really like to see the Patchbay again.'],
-  ['Collective pilot here. I lost my wing and most of my hull.', 'They think I am scrap. Please do not prove them right.', 'Nobody owns the beat, remember? I could use some of it.'],
+  ['Is anybody on this channel? My ship has gone quiet. No beat, no guns.', 'My beacon is lit. Fly through it, and you jump-start my engines.', 'I\'d really like to see the Patchbay again.'],
+  ['Collective pilot here. I lost my wing and most of my hull.', 'They think I\'m scrap. Please don\'t prove them right.', 'Nobody owns the beat, remember? I could use some of it.'],
 ];
 const SHIP = {
   authority: [
@@ -27,14 +27,14 @@ const SHIP = {
     ['This is a licensed Authority transport requesting assistance.', 'I know what you think of us. My crew did not write the rules.', 'Our gate is one minute away. Please.'],
   ],
   syndicate: [
-    ['Hey, hey! Syndicate hauler here, and I am having a very bad day.', 'No tricks, kid. I have a hold full of cargo and a tail full of trouble.', 'Get me to my gate and the Fat Cat hears your name. In a good way.'],
-    ['Any ship, any flag. This is a Bootleg with one engine and no friends.', 'I would offer you money, but they are shooting at it.', 'Walk me to the gate and the family owes you one.'],
+    ['Hey, hey! Syndicate hauler here, and I\'m having a very bad day.', 'No tricks, kid. I have a hold full of cargo and a tail full of trouble.', 'Get me to my gate and the Fat Cat hears your name. In a good way.'],
+    ['Any ship, any flag. This is a Bootleg with one engine and no friends.', 'I\'d offer you money, but they\'re shooting at it.', 'Walk me to the gate and the family owes you one.'],
   ],
 };
 const TRAP = {
   syndicate: [
-    ['Mayday! Collective pilot, engines dead, all on my own out here.', 'Fly through my beacon and I am back in business.', 'Hurry up, kid. Time is money.'],
-    ['Collective fighter calling. I am hit, I am drifting, I am all alone.', 'It is perfectly safe. Nobody else around at all.', 'Come and get me, kid. I will make it worth what you pay for it.'],
+    ['Mayday! Collective pilot, engines dead, all on my own out here.', 'Fly through my beacon and I\'m back in business.', 'Hurry up, kid. Time is money.'],
+    ['Collective fighter calling. I\'m hit, I\'m drifting, I\'m all alone.', 'It\'s perfectly safe. Nobody else around at all.', 'Come and get me, kid. I\'ll make it worth your money.'],
   ],
   choir: [
     ['Mayday. Collective pilot, adrift, and the silence is so very deep.', 'Fly through my beacon. Come in slowly, and alone.', 'Your kindness is holy to me.'],

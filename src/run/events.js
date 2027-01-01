@@ -40,9 +40,9 @@ const FOUND = {
   vault: (l) => [l === 'a relic' ? 'The vault is open. I do not know what this is. I do not think anybody does.' : 'The vault is open. This is military grade, and nobody has ever used it.', 'That was the last door. I am coming home.'],
 };
 const FAVOUR = [
-  (w) => ['The pilot who shot down my old wing is close by. I know that engine sound.', 'I am going after them.', 'Are you coming?'],
-  (w) => [`${w} here. Somebody out there still owes me for my last ship.`, 'They fly with two friends. I would like to bring one.', 'What do you say?'],
-  (w) => ['I just heard a voice on the radio that I hoped never to hear again.', 'I have to finish this. It will not take long.', 'Fly with me?'],
+  (w) => ['The pilot who shot down my old wing is close by. I know that engine sound.', 'I\'m going after them.', 'Are you coming?'],
+  (w) => [`${w} here. Somebody out there still owes me for my last ship.`, 'They fly with two friends. I\'d like to bring one.', 'What do you say?'],
+  (w) => ['I just heard a voice on the radio that I hoped never to hear again.', 'I have to finish this. It won\'t take long.', 'Fly with me?'],
 ];
 
 const deckNote = (d) => (d.risk ? `${d.name}: ${d.finds}. Risk of trouble: ${pct(d.risk)}` : `${d.name}: ${d.finds}, no risk`);
@@ -58,16 +58,16 @@ export function eventPage(data) {
     if (e.step === 'boom') return { ...DRONE, lines: ['Something is overheating in here. Get back!', `KABOOM! The blast tore into our hull: ${pct(E.derelict.blast)} of it is gone.`, e.loot.length ? 'The search is over, but I held on to what we found.' : 'The search is over.'], note: e.loot.length ? `you keep ${listed(lootWords(e.loot))}` : '', buttons: ['CONTINUE'] };
     return { ...DRONE, pulse, lines: ['Something moved. We are not alone in here.', 'They are powering up their fighters!'], note: e.loot.length ? `win and you keep ${listed(lootWords(e.loot))}   |   leave the fight and it is lost` : '', buttons: ['FIGHT!'] };
   }
-  if (e.id === 'crate') return { ...CAT, lines: ['I have a little job for you, kid. Carry this crate for me.', 'Do not open it. Do not ask why it hums.', 'The Authority may ask. With guns.'], buttons: ['TAKE IT', 'REFUSE'],
+  if (e.id === 'crate') return { ...CAT, lines: ['I\'ve got a little job for you, kid. Carry this crate for me.', 'Don\'t open it. Don\'t ask why it hums.', 'The Authority may ask. With guns.'], buttons: ['TAKE IT', 'REFUSE'],
     note: `${e.pay} credits and Syndicate ${sgn(E.crate.standing)} after ${E.crate.fights} fights   |   in each, ${E.crate.hunters.length} hunters jump in   |   refuse: no change` };
   if (e.id === 'open') return e.step === 'start' ? { ...DRONE, speaker: 'THE CRATE', ship: 'talon', dead: false, voice: 'caller', lines: ['Hmmmmmm.', 'It hums louder when you put your hand on the lid.'], buttons: ['OPEN IT', 'LEAVE IT SHUT'], note: `inside: a Mk II upgrade or a relic   |   you lose the ${data.crate ? data.crate.pay : 0} credits, and Syndicate ${sgn(E.crate.opened)}` }
     : { ...CAT, lines: ['Funny thing, kid. The humming stopped.', 'I notice when the humming stops.'], note: `Syndicate standing ${sgn(E.crate.opened)}   |   the hunters will leave you alone now`, buttons: ['CONTINUE'] };
-  if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority cannot find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'I count you in: four, three, two, one. Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
+  if (e.id === 'sound') return { ...DJ, lines: ['You are listening to Dead Air, the station the Authority can\'t find!', 'I play a beat, you play it back. Fire, boost, target: three buttons, three sounds.', 'I count you in: four, three, two, one. Or are you all lasers and no rhythm?'], buttons: ['PLAY', 'FLY ON'],
     note: `${e.pay} credits from ${pct(CONFIG.run.missions.evSound.script.pass)}, and an upgrade from ${pct(E.sound.upgrade)}. Flawless: ${e.relic ? 'a relic' : 'a Mk II'}   |   play badly: nothing happens` };
   if (e.id === 'favour') {
     const me = { speaker: e.name, faction: 'collective', ship: e.ship, voice: 'wing' };
     return e.step === 'start' ? { ...me, lines: FAVOUR[e.text % FAVOUR.length](e.name), buttons: ['GO WITH THEM', 'NOT NOW'], note: `go: you two against three   |   not now: ${e.name} sits out your next mission, and may not come back` }
-      : { ...me, lines: ['I see. Then I will deal with it myself.', 'Do not wait up for me.'], buttons: ['CONTINUE'], note: `${e.name} sits out your next mission` };
+      : { ...me, lines: ['I see. Then I\'ll deal with it myself.', 'Don\'t wait up for me.'], buttons: ['CONTINUE'], note: `${e.name} sits out your next mission` };
   }
   return { ...DRONE, lines: [], buttons: ['CONTINUE'] };
 }

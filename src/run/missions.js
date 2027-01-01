@@ -27,7 +27,10 @@ export const missionKey = (kind, sectorDef) => (kind === 'boss' && sectorDef && 
 export function missionDef(kind, sectorDef = null) {
   const M = CONFIG.run.missions[missionKey(kind, sectorDef)];
   if (M && M.boss && sectorDef && sectorDef.bossWave) return louderBoss(M, sectorDef);
-  return M && M.easy && sectorDef && sectorDef.easy ? { ...M, ...M.easy } : M;
+  const D = M && M.easy && sectorDef && sectorDef.easy ? { ...M, ...M.easy } : M;
+  if (!D || !/\{damaged\}/.test(D.info || '')) return D;
+  const share = (D.scaleBySector || [])[CONFIG.run.sectors.findIndex((s) => sectorDef && s.id === sectorDef.id)] ?? 1;   // (its strength in this sector: said only where it is less than all of it)
+  return { ...D, info: D.info.replace('{damaged}', share < 1 ? ' (already damaged)' : '') };
 }
 // Volume 10 and up (run/volume.js): the boss launches one more wave after its own last one.
 function louderBoss(M, sectorDef) {
@@ -91,7 +94,7 @@ export function scanRelief(standing, pilots = [], makePilot = () => ({ name: 'PA
   const H = CONFIG.run.oratorio.scan.help, L = CONFIG.classes.list;
   const faction = reliefFaction(standing);
   const slot = (ship, fac, name) => ({ on: true, ship, faction: fac || undefined, team: 1, pilot: 'ace', lives: 1, level: H.level, defector: true, hold: 'relief', name });
-  const slots = [faction ? slot(H.gunboats[faction], faction, `${CONFIG.factions[faction].short} GUNBOAT`) : slot('corvette', null, 'COLLECTIVE COMMAND')];   // (the big one first)
+  const slots = [faction ? slot(H.gunboats[faction], faction, `${CONFIG.factions[faction].short} GUNBOAT`) : slot('corvette', null, 'PATCHBAY')];   // (the big one first)
   const mates = pilots.filter((w) => L[w.ship] && shipCount(w.ship) === 1);
   for (let i = 0; i < H.fighters; i++) {
     if (faction) { const x = factionShip('talon', faction); slots.push(slot(x.ship, x.faction, `${CONFIG.factions[faction].short} RELIEF ${i + 1}`)); } else slots.push(slot(mates[i] ? mates[i].ship : 'talon', null, (mates[i] || makePilot()).name));
