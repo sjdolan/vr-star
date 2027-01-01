@@ -9,8 +9,9 @@ import { MAPS } from '../maps.js';
 import { createMenuPanel } from '../ui/menuPanel.js';
 import { fontsReady } from '../ui/comic.js';
 import { missionDef, difficultyFor, factionText } from './missions.js';
+import { loudSector } from './volume.js';
 import { createShipPictures } from './shipPicture.js';
-import { KINDS, SHIPS, UPGRADES, kindLabel, rowFor, placesOf, fliesAlone, loadSetup, saveSetup } from './single.js';
+import { KINDS, SHIPS, UPGRADES, VOLUMES, chapterAt, volumeNotes, kindLabel, rowFor, placesOf, fliesAlone, loadSetup, saveSetup } from './single.js';
 
 const W = 1280, H = 960, X = 40, GAP = 12;
 
@@ -19,11 +20,11 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
   let setup = loadSetup(), sel = 0, key = '', up = false, last = null;
 
   // --- the buttons: { id, i, r } ---
-  const third = (W - 2 * X - 2 * GAP) / 3, sixth = (W - 2 * X - 5 * GAP) / 6;
+  const quarter = (W - 2 * X - 3 * GAP) / 4, sixth = (W - 2 * X - 5 * GAP) / 6;
   const rowStep = Math.min(66, 462 / Math.ceil(KINDS.length / 3));   // the mission rows squeeze up to stay above the row of SECTOR
   const items = [
     ...KINDS.map((kind, i) => ({ id: 'kind', i, r: { x: X + (i % 3) * 270, y: 146 + Math.floor(i / 3) * rowStep, w: 258, h: rowStep - 10 } })),
-    ...['sector', 'place', 'upgrades'].map((id, i) => ({ id, i, r: { x: X + i * (third + GAP), y: 620, w: third, h: 74 } })),
+    ...['sector', 'volume', 'place', 'upgrades'].map((id, i) => ({ id, i, r: { x: X + i * (quarter + GAP), y: 620, w: quarter, h: 74 } })),
     ...setup.fleet.map((_, i) => ({ id: 'ship', i, r: { x: X + i * (sixth + GAP), y: 710, w: sixth, h: 134 } })),
     { id: 'back', i: 0, r: { x: X, y: 862, w: 270, h: 66 } }, { id: 'launch', i: 0, r: { x: X + 282, y: 862, w: W - 2 * X - 282, h: 66 } },
   ];
@@ -52,6 +53,7 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
     if (e.id === 'back') { P.mesh.visible = false; ctx.openTitle(); return; }
     if (e.id === 'kind') { if (setup.kind === KINDS[e.i]) { if (!clicked) sel = at('launch'); } setup.kind = KINDS[e.i]; }
     else if (e.id === 'sector') setup.sector = (setup.sector + 1) % R.sectors.length;
+    else if (e.id === 'volume') setup.volume = next(VOLUMES, setup.volume);
     else if (e.id === 'place') setup.place = next([null, ...placesOf(setup.kind, setup.sector)], setup.place);
     else if (e.id === 'upgrades') setup.upgrades = (setup.upgrades + 1) % UPGRADES.length;
     else if (e.id === 'ship') setup.fleet[e.i] = next(e.i ? [null, ...SHIPS] : SHIPS, setup.fleet[e.i]);
@@ -78,7 +80,7 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
     const k = [sel, JSON.stringify(setup), last && last.at].join('|');
     if (k === key) return;
     key = k;
-    const S = P.S, sec = R.sectors[setup.sector], M = missionDef(setup.kind, sec), alone = fliesAlone(setup), row = rowFor(setup.kind, setup.sector);
+    const S = P.S, sec = loudSector(R.sectors[setup.sector], setup.sector, setup.volume), M = missionDef(setup.kind, sec), alone = fliesAlone(setup), row = rowFor(setup.kind, setup.sector);
     S.page('lobby'); S.heading('SINGLE MISSION', W / 2, 64, 84);
     S.note(result(), W / 2, 122, 21);
     // what you picked
@@ -87,13 +89,17 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
     let y = lines(factionText(M.blurb, sec.faction) + '.', x + 22, 232, 21, w - 44, '#ffffff') + 12;
     if (M.info) y = lines(factionText(M.info, sec.faction) + '.', x + 22, y, 19, w - 44, '#a9c4ff') + 12;
     if (M.foes.length) y = lines(`Enemy pilots: level ${difficultyFor(setup.kind, row, sec)} of ${CONFIG.difficulty.levels.length}.`, x + 22, y, 19, w - 44, '#ff9a7a') + 12;
-    lines(alone ? 'You fly this one alone: your wingmen stay at home.' : 'Your wingmen take the places of the mission\'s own first. A bigger squad meets more enemies.', x + 22, y, 19, w - 44, alone ? '#ffc72e' : '#7dff9a');
+    const notes = volumeNotes(setup);
+    if (setup.volume > VOLUMES[0]) y = lines(`Volume ${setup.volume}: ${notes.join(', ') || 'changes nothing in this mission'}.`, x + 22, y, 19, w - 44, '#ffb0e0') + 12;
+    if (setup.kind === 'boss') y = lines(setup.sector + 1 < R.sectors.length ? 'Pick sector 4 for the Precentor and the carrier after him.' : `Then the carrier comes: ${{ escape: 'get away from it', scan: 'scan it, and get away', again: 'get away from it again' }[chapterAt(setup.volume)]}.`, x + 22, y, 19, w - 44, '#ffc72e') + 12;
+    if (alone || y < 530) lines(alone ? 'You fly this one alone: your wingmen stay at home.' : 'Your wingmen take the places of the mission\'s own first. A bigger squad meets more enemies.', x + 22, y, 19, w - 44, alone ? '#ffc72e' : '#7dff9a');
     items.forEach((e, i) => {
       const on = i === sel;
       if (e.id === 'kind') S.button(e.r, kindLabel(KINDS[e.i]), { on, tint: KINDS[e.i] === setup.kind ? '#ff3b9a' : null, px: 32 });
-      else if (e.id === 'sector') S.button(e.r, `SECTOR ${setup.sector + 1}`, { on, sub: `${sec.name}: ${CONFIG.factions[sec.faction].label || sec.faction}`, px: 40 });
-      else if (e.id === 'place') S.button(e.r, setup.place ? MAPS[setup.place].label : 'ANY PLACE', { on, sub: `where it is flown (${placesOf(setup.kind, setup.sector).length} to choose from)`, px: 40 });
-      else if (e.id === 'upgrades') S.button(e.r, `UPGRADES: ${UPGRADES[setup.upgrades].label}`, { on, sub: 'on every ship of yours', px: 40 });
+      else if (e.id === 'sector') S.button(e.r, `SECTOR ${setup.sector + 1}`, { on, sub: `${sec.name}: ${CONFIG.factions[sec.faction].label || sec.faction}`, px: 36 });
+      else if (e.id === 'volume') S.button(e.r, `VOLUME ${setup.volume}`, { on, sub: 'how hard, and how far the story is', px: 36 });
+      else if (e.id === 'place') S.button(e.r, setup.place ? MAPS[setup.place].label : 'ANY PLACE', { on, sub: `where it is flown (${placesOf(setup.kind, setup.sector).length} to choose from)`, px: 36 });
+      else if (e.id === 'upgrades') S.button(e.r, `UPGRADES: ${UPGRADES[setup.upgrades].label}`, { on, sub: 'on every ship of yours', px: 36 });
       else if (e.id === 'ship') {
         const s = setup.fleet[e.i], pic = s && pictures.has(s) && pictures.get(s), r = e.r, idle = alone && e.i > 0;
         S.button(r, '', { on, usable: !idle });
