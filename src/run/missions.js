@@ -87,11 +87,6 @@ export function bossHelpText(sectorDef, sectorIdx, standing) {
 // Who jumps in to help with the scan of the Oratorio (run/oratorio.js; CONFIG.run.oratorio.scan.help): { faction (null = The Patch and Collective command), ships, slots }.
 // pilots = the wingmen who wait at the Patchbay: they come first, in their own ships. Nobody of these is yours, so nobody is lost for good.
 export const reliefFaction = (standing, H = CONFIG.run.oratorio.scan.help) => ['authority', 'syndicate'].filter((f) => ((standing && standing[f]) || 0) >= H.standing).sort((a, b) => standing[b] - standing[a])[0] || null;
-// ...as the mission's cover says it beforehand
-export function scanReliefText(standing) {
-  const f = reliefFaction(standing);
-  return f ? `The ${CONFIG.factions[f].short} (standing +${standing[f]}) will jump in and help you` : 'The Patch and Collective command will jump in and help you';
-}
 export function scanRelief(standing, pilots = [], makePilot = () => ({ name: 'PATCH' })) {
   const H = CONFIG.run.oratorio.scan.help, L = CONFIG.classes.list;
   const faction = reliefFaction(standing);

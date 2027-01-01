@@ -93,10 +93,10 @@ if (part('relief')) {   // no gate before the scan, and help jumps in: who it is
     if (who === 'COLLECTIVE') { await ev(() => { window.__mortal = true; window.__vrstar.openMenu(null); }); const a = await after(); ok(a.out === 'win' && a.open === 7 && a.locked === 8, 'you quit: won, volume 8 stays locked'); } else await ev(() => { clearInterval(window.__safe); window.__vrstar.openMenu(null); }); await wait(300);
   }
 }
-if (part('told')) {   // what you are told beforehand: the sector's story, and the mission's cover
-  for (const [standing, who] of [[{ authority: 2, syndicate: 0 }, /The AUTHORITY \(standing \+2\) will jump in/], [{ authority: -2, syndicate: -2 }, /The Patch and Collective command/]]) {
+if (part('told')) {   // beforehand: the scan opens the gate; that help comes is a surprise (Stephen)
+  for (const standing of [{ authority: 2, syndicate: 0 }, { authority: -2, syndicate: -2 }]) {
     const r = await ev(async (standing) => { const c = window.__vrstar; c.run.abandon(); localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 0, starter: 'talon', volume: 7, volumeOpen: 7, oratorio: 1 })); c.run.career.reload(); c.run.newRun(); Object.assign(c.run.data, { story: [], pending: null, muster: false, sectorIdx: 3 }); Object.assign(c.run.data.standing, standing); c.runScreen.show('map'); c.runScreen.openCover({ id: 'last', kind: 'boss', row: 3, col: 0, next: [] }, 0); const S = await import('/src/run/story.js'); return { cover: c.runScreen.cover.art.lines, story: S.storyLines('arrive_core', c.run.data) }; }, standing);
-    await wait(2500); await shot('14-cover-' + (standing.authority > 0 ? 'authority' : 'patch')); ok(r.cover.some((l) => who.test(l) && /gate opens/.test(l)) && r.story.some((l) => /not be alone/.test(l)), JSON.stringify(r));
+    await wait(2500); await shot('14-cover-' + (standing.authority > 0 ? 'authority' : 'patch')); ok(r.cover.some((l) => /gate opens/.test(l)) && ![...r.cover, ...r.story].some((l) => /jump in|not be alone|send help/.test(l)), JSON.stringify(r));
   }
   await ev(() => window.__vrstar.openMenu(null));
 }
