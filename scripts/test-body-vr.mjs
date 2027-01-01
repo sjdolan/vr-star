@@ -64,6 +64,14 @@ for (const paused of [false, true]) {
 await p.evaluate(() => { window.__vrstar.paused = false; });
 await put({ right: [[0, 0.36, -0.36], [60, 0, 90]] }); await btn('right', 'squeeze', 1); await frames(25); ok((await look())[1].hold === 'loop', 'a hand on the ejection handle holds it'); await put({ head: [[0, 0, 0], [25, 0, 0]] }); await shot('handle'); await btn('right', 'squeeze', 0);
 
+// the pedals do the roll, the stick the turn: the feet push along, whichever control scheme
+const roll = (r, y) => p.evaluate(async ([r, y]) => { const c = window.__vrstar; if (!c.__feed) { c.__feed = [0, 0]; for (const k of ['roll', 'yaw']) Object.defineProperty(c.controls, k, { configurable: true, get: () => c.__feed[k === 'roll' ? 0 : 1], set() {} }); } c.__feed = [r, y]; }, [r, y]);
+const feet = () => p.evaluate(() => { const B = window.__vrstar.body.bones, n = B.length; let st = null; window.__vrstar.ship.traverse((o) => { if (o.name === 'instruments') st = o; }); return { l: B[2].matrixWorld.elements[14], r: B[3].matrixWorld.elements[14], lean: window.__vrstar.cockpitHandles.frame('stick', st.matrix.clone()).elements[4] }; });
+await put({ head: [[0, 0.02, -0.12], [-62, 0, 0]], left: [[-0.45, -0.3, -0.2], [20, 40, 0]], right: [[0.45, -0.3, -0.2], [20, -40, 0]] });
+await roll(0, 0); await frames(40); const f0 = await feet(); await roll(1, 0); await frames(40); const fr = await feet(); await shot('roll-right'); await roll(-1, 0); await frames(40); const fl = await feet(); await shot('roll-left'); await roll(0, 1); await frames(40); const fy = await feet(); await shot('turn-right'); await roll(0, 0); await frames(20);
+ok(fr.r < f0.r - 0.03 && fr.l > f0.l + 0.03 && fl.l < f0.l - 0.03 && Math.abs(fr.lean - f0.lean) < 0.01, 'rolling right pushes the right pedal, rolling left the left one; the stick stays');
+ok(Math.abs(fy.r - f0.r) < 0.002 && fy.lean > f0.lean + 0.2, 'turning leans the stick and leaves the pedals');
+
 // what it costs: orders to the graphics card and triangles for the picture, and the time to work it out
 await put({ head: [[0, 0, 0], [0, 0, 0]], ...LAP }); await p.evaluate(() => { window.__vrstar.body.mode = 'gloves'; }); await shot('gloves-only');
 const C = await p.evaluate(() => { const c = window.__vrstar, i = c.renderer.info, out = {}; c.ink.scan(); i.autoReset = false;   // (all at one moment, so that only the body differs)

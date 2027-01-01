@@ -218,7 +218,7 @@ export function createInstruments(ship) {
   // --- Sticks ---
   const stickRing = handleRing(stick.pivot, STICK_HANDLE, 0.06, true), thrRing = handleRing(thr.pivot, THROTTLE_HANDLE, 0.085, false);
   fixed(new THREE.Mesh(mergeGeometries([stick.base, thr.base, dashTrimParts()]), fittingMat()));   // everything that does not move: one mesh
-  const sm = { pitch: 0, roll: 0 };
+  const sm = { pitch: 0, yaw: 0, pedals: 0 };
 
   // --- Target hologram holder: sits just above the target panel glass ---
   const holo = new THREE.Group();
@@ -430,15 +430,16 @@ export function createInstruments(ship) {
       P.pivot.updateMatrix(); P.root.updateMatrix();
       return out.multiplyMatrices(P.root.matrix, P.pivot.matrix);
     },
+    get pedals() { return sm.pedals; },   // -1 left pedal down .. 1 right pedal down
     update(dt, ctx) {
       if (!root.visible) return;   // (in a turret, nobody can see any of it)
       const flight = ctx.flight.state, ctl = ctx.controls;
       // ---- stick + throttle follow the input ----
       const k = 1 - Math.exp(-dt * 16);
       sm.pitch += (ctl.pitch - sm.pitch) * k;
-      sm.roll += ((ctl.handsOn ? ctl.yaw : ctl.roll) - sm.roll) * k;   // (hands-on flying: sideways turns the ship)
+      sm.yaw += (ctl.yaw - sm.yaw) * k; sm.pedals += (Math.max(-1, Math.min(1, ctl.roll)) - sm.pedals) * (1 - Math.exp(-dt * 12));   // (the stick turns the ship, the pedals roll it: Stephen, 1 Jan 2027)
       stick.pivot.rotation.x = sm.pitch * C.stickThrow;   // pull back (nose up) = the stick leans toward you
-      stick.pivot.rotation.z = -sm.roll * C.stickThrow;   // roll right = the stick leans right
+      stick.pivot.rotation.z = -sm.yaw * C.stickThrow;   // turn right = the stick leans right
       stick.hatMat.color.copy(ctl.fire ? glowHot : glowDim);
       thr.pivot.rotation.x = C.throttleIdle + (C.throttleFull - C.throttleIdle) * flight.throttle; // idle = lever back toward you, full = forward
       thr.hatMat.color.copy(flight.boosting ? glowHot : glowDim);

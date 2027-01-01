@@ -9,7 +9,7 @@
 //   walls           panel plates with rivets, hazard stripes, stencilled labels, pipes and a glowing
 //                   coolant conduit whose stripes flow faster with the throttle
 //   rear            vent grille with a spinning fan, fire extinguisher, fuse rack with lamps, cable looms
-//   feet            floor grating and rudder pedals that move with your yaw
+//   feet            floor grating and pedals that move with your roll
 //   little life     drifting dust motes
 //
 // Everything reads from ctx (flight, controls, player defences). Rhythm mode: the accent lights
@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
-import { pedalParts, fittingMat } from './fittings.js';
+import { pedalParts, setPedal, fittingMat } from './fittings.js';
 import { metalTexture, uvBox, onCockpitPalette, cockpitPalette } from './textures.js';
 
 const COL = CONFIG.cockpit.colors;
@@ -326,12 +326,12 @@ export function createCockpitDetail(ship, glowMat) {
     fan.add(new THREE.Mesh(mergeGeometries(blades), new THREE.MeshLambertMaterial({ color: 0x8794a8 }))); }
   root.add(fan);
 
-  // ===== RUDDER PEDALS ==========================================================================
+  // ===== PEDALS: they do the roll ==========================================================================
   const pedals = [], pedalGeo = pedalParts();
   for (const sx of [-1, 1]) {
-    const g = new THREE.Group(); g.position.set(sx * 0.15, -0.9, -0.31);
+    const g = new THREE.Group(); g.matrixAutoUpdate = false; setPedal(g.matrix, sx, 0);
     g.add(new THREE.Mesh(pedalGeo, fittingMat()));
-    g.rotation.x = 0.5; root.add(g); pedals.push({ g, sx });
+    root.add(g); pedals.push({ g, sx });
   }
 
   // ===== LIT BARS ON THE BIG A-PILLARS: left = boost left, right = shields ===========================
@@ -485,7 +485,7 @@ export function createCockpitDetail(ship, glowMat) {
 
       // ---- fan + pedals ----
       fan.rotation.z += dt * (5 + thr * 12 + boost * 18);
-      for (const p of pedals) p.g.rotation.x = 0.5 + p.sx * ctl.yaw * 0.22;
+      for (const p of pedals) { setPedal(p.g.matrix, p.sx, ctx.cockpitHandles.pedals); p.g.matrixWorldNeedsUpdate = true; }
 
       // ---- dust motes drift slowly, and sway a little ----
       const pos = dg.attributes.position;
