@@ -23,7 +23,7 @@ const KEY = 'vrstar.career';
 // share = how much of it this difficulty mix earns (src/mix.js: under 1 only when the game was made easier).
 export function missionXp(outcome, kind, last, m, C = CONFIG.run.career.xp, share = 1) {
   const parts = [];
-  const e = m.encore; if (e && e.escaped) parts.push(['escape', C.escape]); if (e && e.scanned) parts.push(['scan', C.scan]);   // (run/oratorio.js)
+  const e = m.encore; if (e && e.escaped) parts.push(['escape', C.escape]); if (e && e.scanned) parts.push(['scan', C.scan]); if (e && e.beaten) parts.push(['showdown', C.showdown]);   // (run/oratorio.js)
   if (outcome === 'win') parts.push(kind !== 'boss' ? ['mission', C.mission] : last ? ['the Core', C.core] : ['sector boss', C.boss]);
   const s = m.shots, pressed = s.perfect + s.good + s.fair + m.misses;
   const quality = pressed ? (s.perfect + s.good * C.good + s.fair * C.fair) / pressed : 0;

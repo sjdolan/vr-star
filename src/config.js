@@ -1232,7 +1232,7 @@ export const CONFIG = {
     // XP is kept however a run ends. Ranks only add things: 'item:' joins the upgrade cards, 'ship:' is a free ship to start in,
     // 'offers' = more cards for the free starting upgrade, 'paint:' = a cockpit colour in the hangar, 'wingman:' = start with one from your roster.
     career: {
-      xp: { mission: 10, boss: 50, core: 150, escape: 30, scan: 40,   // a won mission; a sector boss; the last boss; out through the gate after it, and the Oratorio scanned
+      xp: { mission: 10, boss: 50, core: 150, escape: 30, scan: 40, showdown: 80,   // a won mission; a sector boss; the last boss; out through the gate after it, and the Oratorio scanned
         timing: 10, good: 0.7, fair: 0.4, timingShots: 12 },   // up to `timing` per mission for being on the beat: PERFECT counts 1, a miss 0; in full from this many trigger presses
       starters: ['talon', 'kestrel', 'bassdrop'],
       rankOffers: 5,
@@ -1475,6 +1475,11 @@ export const CONFIG = {
       // help = who jumps in for the scan, `at` seconds after the carrier (they fill up the shields of your side, and its hulls to at least `repair`): `fighters` fighters and a gunboat, from the Authority or the Syndicate, whichever likes you best
       // (at least `standing`), otherwise from The Patch, with a corvette of Collective command. Fewer if the sky is full, but never under `least`.
       scan: { range: 800, seconds: 15, showSeconds: 8, gateAfter: 2, hunters: 1, huntAfter: 12, help: { at: 4.6, repair: 0.5, standing: 1, fighters: 4, least: 3, level: 4, gunboats: { authority: 'tamburo', syndicate: 'hihat' } } },   // range = to its hull; it pauses while you are further away. Then its weak points are marked for a while
+      // The showdown: once you bring a carrier of your own (loopStation below), it jumps in `at` seconds after the Oratorio, `from` metres from it, in front of its guns. They close in: the big guns open fire at `range` metres, after `closing` seconds, and they end up `apart`
+      // (the lane between them is free of rocks: maps.js). Of the places there are, rather one that puts your carrier near you too (perKm, as above).
+      // It keeps at least `least` from you, and the battle (carrierBattle.js) begins `join` seconds later. side = ships on your side by then, you included (help fills it up; `most` of theirs).
+      // stocks and refills = the Oratorio's fighters, and seconds for a new one, with 2, 1 and 0 of its bays left.
+      showdown: { at: 7, from: 4400, range: 3200, apart: 1600, closing: 45, least: 500, perKm: 30, join: 6.5, side: 5, stocks: [12, 8, 4], refills: [60, 90, 120] },
       adriftSeconds: 6,              // you ejected on the way out: picked up after this long
       track: 5,                      // its music: Neutron Vespers
     },
@@ -1705,6 +1710,8 @@ export const CONFIG = {
                   allies: [], foes: [['chorister', 'ace', null, { hold: 'a' }], ['chorister', 'hunter', null, { hold: 'a' }], ['cantor', 'hunter', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }], ['cantor', 'ace', null, { hold: 'a' }]], script: { type: 'oratorio', chapter: 'escape' } },
       oratorio2: { danger: 5, label: 'THE ORATORIO: SCAN', blurb: 'the end of a volume 7 campaign, without the boss: stay close to the Choir carrier for 15 seconds to find its weak points, then get out through the ring', info: 'Choir CARRIER + its fighters', bonus: 0,
                   allies: [], foes: [['chorister', 'ace', null, { hold: 'a' }], ['chorister', 'hunter', null, { hold: 'a' }], ['cantor', 'hunter', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }], ['cantor', 'ace', null, { hold: 'a' }]], script: { type: 'oratorio', chapter: 'scan' } },
+      oratorio3: { danger: 5, label: 'THE SHOWDOWN', blurb: 'the end of a volume 8 campaign, without the boss: the Choir carrier jumps in, and then yours. Break its three shield domes, fly in, destroy the reactor and get out', info: 'Choir CARRIER + its fighters', bonus: 0,
+                  allies: [], foes: [['chorister', 'ace', null, { hold: 'a' }], ['chorister', 'hunter', null, { hold: 'a' }], ['cantor', 'hunter', null, { hold: 'a' }], ['chorister', 'ace', null, { hold: 'a' }], ['cantor', 'ace', null, { hold: 'a' }]], script: { type: 'oratorio', chapter: 'showdown' } },
       finale:   { danger: 5, label: 'THE PRECENTOR', blurb: 'the Precentor has reached the core first, in THE AMEN, and can steal your music: keep the beat, and destroy them both', info: 'THE AMEN battleship + THE PRECENTOR + Descant aces', boss: true, bonus: 1050,
                   roles: { escort: 'foe', focus: 'ally' }, allies: [['talon', 'ace'], ['talon', 'ace']],
                   foes: [['bastion', 'ace', 1, { role: 'boss', name: 'THE AMEN', mark: 'B1', scale: 1.43, faction: 'choir', guns: 0.6 }], ['chorister', 'hunter', 1, { role: 'boss', name: 'THE PRECENTOR', level: 2, scale: 1.98 }],
@@ -1752,7 +1759,7 @@ export const CONFIG = {
     sunDistance: 4300,
     sunDir: [-0.5, 0.35, -0.75],   // where the sun (or the neutron star) is
     light: { sun: 0xfff2dd, sunIntensity: 2.6, sky: 0x6677aa, ground: 0x151018, hemi: 0.7, glow: 0xffffff, glowSize: 1100 },
-    visitor: null,           // room kept free of rocks for a carrier that jumps in later (run/oratorio.js): { at, yawDeg, size, keepOut }, as for `carriers`. Only the Core has it
+    visitor: null,           // room kept free of rocks for a carrier that jumps in later (run/oratorio.js), and beside it for yours: { at, yawDeg, size, keepOut }, as for `carriers`. Only the Core has it
     carriers: null,          // two 2 km carriers (src/world/carriers.js); only the carrier battle map has them
     sky: [],                 // things hanging in the sky: moons, suns, a nebula (src/world/sky.js; see src/maps.js)
     faceStar: false,        // a map with a neutron star or black hole: you start looking straight at it, the other side between you and it (spawns.js)

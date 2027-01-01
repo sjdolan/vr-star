@@ -170,6 +170,7 @@ export function createFleet(ctx, run) {
 
   // --- during a mission ---
   // m = run.mission: m.flag (the ship you are in), m.lost (tags gone), m.recruits (wingmen won), m.spec.joined
+  const showdown = () => !!(ctx.battle && ctx.battle.final);   // (the last battle: whoever is shot down launches again from your carrier, and no ship is lost)
   const fighterOf = (tag) => ctx.fighters.all.find((f) => f.active && f.runTag === tag);
   run.fleetBegin = (m) => {
     m.squad = run.squad().length;
@@ -198,18 +199,18 @@ export function createFleet(ctx, run) {
     }
     return out.sort((a, b) => (kept(a.f) - kept(b.f)) || a.dist - b.dist);
   }
-  ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost) { m.lost.add('ship:' + m.flag); m.adrift = false; } });
+  ctx.entities.on('playerDestroyed', () => { const m = run.mission; if (run.inMission && m && m.lost && !showdown()) { m.lost.add('ship:' + m.flag); m.adrift = false; } });
   ctx.entities.on('shipOut', (e) => {
     run.shipLost(e.ship && e.ship.runTag);
   });
   run.shipLost = (tag) => {
     const m = run.mission;
-    if (!run.inMission || !m || !m.lost || !tag || m.lost.has(tag)) return;
+    if (!run.inMission || !m || !m.lost || !tag || m.lost.has(tag) || showdown()) return;
     m.lost.add(tag);
     if (tag.startsWith('ship:') && run.hasTeleporter() && !ctx.player.out) ctx.player.lives = Math.max(1, ctx.player.lives - 1);   // one ship fewer to jump into
   };
   ctx.teleport = {
-    active: () => !!(run.inMission && run.mission && run.mission.lost && run.hasTeleporter()),
+    active: () => !!(run.inMission && run.mission && run.mission.lost && run.hasTeleporter() && !showdown()),
     canJump: () => candidates().length > 0,
     jump() { const c = candidates()[0]; if (!c) return null; run.mission.jumped = true; return takeOver(c); },
     arrived(tp) { const d = ctx.player.defenses; d.hull = Math.max(1, Math.min(d.maxHull, d.maxHull * tp.hull)); },
@@ -229,7 +230,7 @@ export function createFleet(ctx, run) {
   }
 
   // --- the ejector seat (ship/eject.js) ---
-  ctx.entities.on('playerEjected', () => { const m = run.mission; if (run.inMission && m && m.lost) { m.lost.add('ship:' + m.flag); m.adrift = true; } });
+  ctx.entities.on('playerEjected', () => { const m = run.mission; if (run.inMission && m && m.lost && !showdown()) { m.lost.add('ship:' + m.flag); m.adrift = true; } });
   run.rescuers = () => candidates().filter((c) => !kept(c.f)).map((c) => c.f);   // your own ships that the AI flies: the only ones with a seat for you
   run.board = (f) => {
     const c = candidates().find((x) => x.f === f); if (!c) return null;

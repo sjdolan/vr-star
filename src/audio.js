@@ -434,6 +434,27 @@ export function createAudio() {
         tone.connect(d).connect(f).connect(g).connect(master);
       }
     },
+    // Your own carrier arrives: the answer to that foghorn, in the same key but brighter. A rising synth horn: D, then the A above it.
+    ourHorn() {
+      if (!ready()) return;
+      const t = ac.currentTime, growl = ac.createWaveShaper(), sum = ac.createGain(), level = ac.createGain();
+      const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) curve[i] = Math.tanh(1.7 * (i / 512 - 1)); growl.curve = curve;
+      const D = [[73.4, 0.2], [146.8, 0.26], [220, 0.14], [293.7, 0.16]], A = [[110, 0.2], [220, 0.26], [329.6, 0.15], [440, 0.18]], bright = 3600, bend = 0.97;
+      for (const [at, len, tones] of [[0, 0.62, D], [0.6, 2.0, A]]) {
+        const s = t + at, end = s + len, env = ac.createGain(), tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.Q.value = 2;
+        tone.frequency.setValueAtTime(300, s); tone.frequency.exponentialRampToValueAtTime(bright, s + Math.min(0.3, len / 2)); tone.frequency.exponentialRampToValueAtTime(bright * 0.45, end);
+        env.gain.setValueAtTime(0.0001, t); env.gain.setValueAtTime(0.0001, s); env.gain.exponentialRampToValueAtTime(1, s + 0.05); env.gain.setValueAtTime(1, end - Math.min(0.3, len / 3)); env.gain.exponentialRampToValueAtTime(0.0001, end);
+        for (const [hz, vol] of tones) for (const det of [-9, 8]) {
+          const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth'; o.detune.value = det; g.gain.value = vol * 0.6;
+          o.frequency.setValueAtTime(hz * bend, t); o.frequency.setValueAtTime(hz * bend, s); o.frequency.exponentialRampToValueAtTime(hz, s + 0.14); o.connect(g).connect(env); o.start(s); o.stop(end + 0.02);
+        }
+        env.connect(tone).connect(sum);
+      }
+      sum.connect(growl).connect(level).connect(master); level.gain.value = 1.45;
+      for (const [late, vol, hz] of [[0.45, 0.26, 1800], [0.9, 0.15, 1200], [1.45, 0.08, 800]]) {
+        const d = ac.createDelay(2), f = ac.createBiquadFilter(), g = ac.createGain(); d.delayTime.value = late; f.type = 'lowpass'; f.frequency.value = hz; g.gain.value = vol; growl.connect(d).connect(f).connect(g).connect(master);
+      }
+    },
     // The hailing screen opens (two rising blips) or closes (two falling ones).
     hail(on = true) {
       if (!ready()) return;
@@ -674,6 +695,7 @@ export function createAudio() {
     explosion: [1.05, () => 'explosion', () => 1, () => []],
     jumpIn: [1.9, () => 'jumpIn', (k = 1) => k, () => [1], undefined, 0.02],
     foghorn: [4.8, () => 'foghorn', () => 1, () => []],
+    ourHorn: [4.4, () => 'ourHorn', () => 1, () => []],
     hail: [0.4, (on = true) => 'hail:' + on, () => 1, (on = true) => [on]],
     steal: [1.3, () => 'steal', () => 1, () => []],
     volley: [1.0, (i = 0) => 'volley:' + i, () => 1, (i = 0) => [i]],

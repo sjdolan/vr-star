@@ -61,17 +61,20 @@ export function createMatch(ctx, camera) {
   }
   function wayOut() {
     const p = ctx.player;
-    if (p.adrift) { end(); return; }   // (you are out in your ejector seat: the fight is won, ship/eject.js)
-    if (match.phase !== 'alive' || p.dead || p.critical > 0) return;   // (your ship is going down: first see how that ends)
+    if (p.adrift && !showdown()) { end(); return; }   // (you are out in your ejector seat: the fight is won, ship/eject.js)
+    if (!(showdown() && p.adrift) && (match.phase !== 'alive' || p.dead || p.critical > 0)) return;   // (your ship is going down: first see how that ends)
     won = false;
     if (ctx.departure.open()) match.leaving = true; else end();
   }
   // The last boss is down and the Oratorio has come, or is about to (run/oratorio.js): from here on the run is won, whatever happens to you.
-  const core = () => (won || match.leaving) && !!ctx.oratorio && ctx.oratorio.due();
+  // Not when your own carrier comes too: that fight has to be won as well (match.fightOn).
+  const showdown = () => !!ctx.oratorio && ctx.oratorio.final;
+  const core = () => (won || match.leaving) && !!ctx.oratorio && ctx.oratorio.due() && !showdown();
   const lost = () => (core() ? ctx.oratorio.fell() : { outcome: 'lose', names: '' });
   function end() {
     if (match.result.outcome === 'win' && ctx.player.adrift && core()) match.result = ctx.oratorio.fell();
     match.over = true; match.leaving = won = false;
+    if (ctx.battle && ctx.battle.final) match.result.core = true;   // (the showdown: won or lost, wherever you are)
     if (ctx.eject) ctx.eject.verdict(match.result);
     ctx.entities.emit('matchOver', match.result);
     if (match.phase === 'dying') finishAfterDeath = true; else { match.phase = 'ending'; t = 0; }   // (let the death fade play out first)
@@ -83,6 +86,9 @@ export function createMatch(ctx, camera) {
     if ((won || match.leaving) && outcome === 'win') return;   // (known)
     decide({ outcome, names });
   };
+
+  // The last boss is down, but it goes on: carrier against carrier (run/oratorio.js). From here on you launch again from your own (world/carrierBattle.js).
+  match.fightOn = () => { won = match.leaving = false; match.result = null; match.scripted = true; match.endOnPlayerOut = false; };
 
   // You were only watching, and there is a ship for you after all (src/net/coop.js): ctx.teleport puts you in it.
   match.rejoin = () => {

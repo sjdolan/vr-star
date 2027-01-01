@@ -19,10 +19,11 @@ import { ITEM_IDS, fits, maxLevel } from './items.js';
 import { RELIC_IDS } from './relics.js';
 import { readSave, writeSave } from './saves.js';
 import { volumeRules, VOLUME_MAX } from './volume.js';
+import { PART_IDS } from './carrierBuild.js';
 
 const R = CONFIG.run, KEY = 'vrstar.single';
-export const KINDS = ['patrol', 'skirmish', 'ambush', 'elite', 'aceduel', 'crossfire', 'bomber', 'holdline', 'strike', 'hardpoints', 'trench', 'escort', 'raid', 'rescue', 'salvage', 'mining', 'timetrial', 'asteroidrun', 'dive', 'sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'evSound', 'boss', 'oratorio1', 'oratorio2'];
-const LABELS = { sosPilot: 'DISTRESS: PILOT', sosShip: 'DISTRESS: FREIGHTER', sosTrap: 'DISTRESS: TRAP', evFavour: 'OLD SCORES', boss: 'SECTOR BOSS', oratorio1: 'CARRIER: ESCAPE', oratorio2: 'CARRIER: SCAN' };
+export const KINDS = ['patrol', 'skirmish', 'ambush', 'elite', 'aceduel', 'crossfire', 'bomber', 'holdline', 'strike', 'hardpoints', 'trench', 'escort', 'raid', 'rescue', 'salvage', 'mining', 'timetrial', 'asteroidrun', 'dive', 'sosPilot', 'sosShip', 'sosTrap', 'evDerelict', 'evFavour', 'evSound', 'boss', 'oratorio1', 'oratorio2', 'oratorio3'];
+const LABELS = { sosPilot: 'DISTRESS: PILOT', sosShip: 'DISTRESS: FREIGHTER', sosTrap: 'DISTRESS: TRAP', evFavour: 'OLD SCORES', boss: 'SECTOR BOSS', oratorio1: 'CARRIER: ESCAPE', oratorio2: 'CARRIER: SCAN', oratorio3: 'CARRIER: SHOWDOWN' };
 export const kindLabel = (kind) => LABELS[kind] || R.missions[kind].label;
 export const SHIPS = Object.keys(R.fleet.ships);
 
@@ -48,8 +49,8 @@ export function placesOf(kind, sectorIdx) {
 }
 
 export const VOLUMES = Array.from({ length: VOLUME_MAX - R.volume.base + 1 }, (_, i) => R.volume.base + i);
-// What the Oratorio does after the last boss at this volume, as in a campaign where every volume before it was finished: you meet it, you scan it, and from then on it is there again
-export const chapterAt = (v) => (v < R.oratorio.scanVolume ? 'escape' : v === R.oratorio.scanVolume ? 'scan' : 'again');
+// What the Oratorio does after the last boss at this volume, as in a campaign where every volume before it was finished: you meet it, you scan it, and from then on you bring a carrier of your own
+export const chapterAt = (v) => (v < R.oratorio.scanVolume ? 'escape' : v === R.oratorio.scanVolume ? 'scan' : 'showdown');
 // What this volume changes in this mission (traders, prices and repairs do not count here)
 export function volumeNotes({ kind, sector, volume }) {
   const r = volumeRules(volume), M = missionDef(kind, R.sectors[sector]), out = [];
@@ -76,6 +77,7 @@ export function singleData(setup) {
   if (s.kind === 'sosShip') node.caller = ['authority', 'syndicate'].find((f) => f !== sec.faction);   // (whoever calls is not the sector's owner)
   const fleet = s.fleet.filter(Boolean).map((ship, i) => ({ id: `f${i + 1}`, ship, hull: 1, items: UPGRADES[s.upgrades].items(ship) }));
   return { node, data: { trial: true, place: s.place, seed, rs: 1, sectorIdx: s.sector, sector: { rows: [[node]] }, current: null, ship: fleet[0].ship, fleet, flag: 'f1', money: 0, hullFrac: 1, over: false, pending: null, relics: UPGRADES[s.upgrades].relics || {},
-    volume: s.volume, standing: { authority: 0, syndicate: 0 }, acesOut: [], story: [], flags: {}, sectorWins: 0, stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } } };
+    volume: s.volume, carrier: { parts: PART_IDS, extras: { stock: 1, domes: 1, refill: 1 } },   // (your own carrier, as a run would typically have built it)
+    standing: { authority: 0, syndicate: 0 }, acesOut: [], story: [], flags: {}, sectorWins: 0, stats: { missions: 0, kills: 0, hits: 0, onBeat: 0, perfect: 0, earned: 0 } } };
 }
 export const fliesAlone = (setup) => !!missionDef(setup.kind, R.sectors[setup.sector]).solo;

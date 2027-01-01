@@ -165,6 +165,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
   const base = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);   // the way your seat hangs; the look-round (yaw, pitch) goes on top
   const wreck = new THREE.Vector3(), away = new THREE.Vector3(), contact = { normal: new THREE.Vector3(), depth: 0 };
   const inRun = () => !!(run() && run().inMission);
+  const home = () => !!(ctx.battle && ctx.battle.final);   // (the showdown: your own carrier has another fighter for you, world/carrierBattle.js)
   const say = (s, secs = 5) => { toast = s; toastT = secs; };
 
   function go() {
@@ -473,7 +474,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     if (air <= 0) { forfeit(); return; }
     // nobody left to fight for you: the fight is lost (a skirmish goes on until the match says otherwise)
     const due = ctx.objective && ctx.objective.reserveDue && ctx.objective.reserveDue();   // (a boss fight: a reserve ship may still fly in)
-    if (inRun() && !mates().length && !due) { aloneT += dt; if (aloneT > E.aloneSeconds) { ctx.match.conclude('lose', 'Nobody was left to fight'); return; } } else aloneT = 0;
+    if (inRun() && !home() && !mates().length && !due) { aloneT += dt; if (aloneT > E.aloneSeconds) { ctx.match.conclude('lose', 'Nobody was left to fight'); return; } } else aloneT = 0;
     // the ship that is coming
     if (want === 'help') {
       if (!helper || helper.dead || !rescuers().includes(helper)) {
@@ -495,7 +496,7 @@ export function createEject(ctx, { scene, ship, rig, camera, element, xrInput, d
     onClick: (p) => { const i = at(p); if (i >= 0) { sel = i; choose(choices()[i].id); } }, onHover: (p) => { const i = at(p); if (i >= 0) sel = i; },
   });
   function choices() {
-    const camp = inRun() || lesson(), can = rescuers().length > 0;
+    const camp = (inRun() && !home()) || lesson(), can = rescuers().length > 0;
     const quit = { id: 'quit', label: sure > 0 ? 'SURE?' : camp ? 'EXIT MISSION' : 'GIVE UP', sub: sure > 0 ? 'Press again' : camp ? 'As if you had been shot down' : `Lose a life (${Math.max(0, P.lives - 1)} left)`, tint: '#ff7a6a' };
     const wait = { id: 'wait', label: 'WAIT', sub: 'Watch until the fight is over', tint: '#35e0ff', on: want === 'wait' };
     const help = { id: 'help', label: 'HELP ME', sub: want === 'help' ? 'On the way' : can ? 'A ship comes to fetch you' : 'Nobody can fetch you', tint: '#7dff6b', usable: can || want === 'help', on: want === 'help' };

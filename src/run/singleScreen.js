@@ -91,7 +91,7 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
     if (M.foes.length) y = lines(`Enemy pilots: level ${difficultyFor(setup.kind, row, sec)} of ${CONFIG.difficulty.levels.length}.`, x + 22, y, 19, w - 44, '#ff9a7a') + 12;
     const notes = volumeNotes(setup);
     if (setup.volume > VOLUMES[0]) y = lines(`Volume ${setup.volume}: ${notes.join(', ') || 'changes nothing in this mission'}.`, x + 22, y, 19, w - 44, '#ffb0e0') + 12;
-    if (setup.kind === 'boss') y = lines(setup.sector + 1 < R.sectors.length ? 'Pick sector 4 for the Precentor and the carrier after him.' : `Then the carrier comes: ${{ escape: 'get away from it', scan: 'scan it, and get away', again: 'get away from it again' }[chapterAt(setup.volume)]}.`, x + 22, y, 19, w - 44, '#ffc72e') + 12;
+    if (setup.kind === 'boss') y = lines(setup.sector + 1 < R.sectors.length ? 'Pick sector 4 for the Precentor and the carrier after him.' : `Then the carrier comes: ${{ escape: 'get away from it', scan: 'scan it, and get away', showdown: 'yours comes too, and you fight it', again: 'get away from it again' }[chapterAt(setup.volume)]}.`, x + 22, y, 19, w - 44, '#ffc72e') + 12;
     if (alone || y < 530) lines(alone ? 'You fly this one alone: your wingmen stay at home.' : 'Your wingmen take the places of the mission\'s own first. A bigger squad meets more enemies.', x + 22, y, 19, w - 44, alone ? '#ffc72e' : '#7dff9a');
     items.forEach((e, i) => {
       const on = i === sel;

@@ -15,6 +15,9 @@
 //
 //   ctx.battle = { active, phase, sides, lines() + title() + aims() for the HUD, launch(pos, quat) the way back in for you, takeOff(f) for an AI ship,
 //                  jobFor(f) what an AI pilot could attack now: { kind: a lane (enemies/lanes.js), part, mark } or null, raids(ship, team) is it attacking that team's carrier? }
+//   THE SHOWDOWN at the end of a campaign (run/oratorio.js) is the same battle in the middle of a mission, with a shorter phase 1:
+//     stage(list, { forces, tempo, top, seconds, range, on })   while the mission loads: the two carriers (carriers.js list), and per side { stocks, refills (with 2, 1, 0 bays left), dome (x their health) }; seconds = how long they close in before the big guns fire, range = how far along their way they are then; on(key) = tell me: phase2, phase3, phase4, defend, blown, over
+//     join()   it begins (ctx.carriers has to be there by now)           final = it is that one
 //   sides[i] = { team, h: its carrier, stock, refill, shield, hull, guns, lost, kills }     All numbers: CONFIG.carrierBattle.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -30,9 +33,9 @@ const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 6
 export function createCarrierBattle(ctx, { scene }) {
   const B = CONFIG.carrierBattle, G = B.guns;
   const v = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), sc = new THREE.Vector3(), eye = new THREE.Vector3(), col = new THREE.Color();
-  const api = { active: false, phase: 0, sides: [], salvos: 0, title, lines, aims, launch, takeOff, sideOf, jobFor, raids };
+  const api = { active: false, phase: 0, sides: [], salvos: 0, title, lines, aims, launch, takeOff, sideOf, jobFor, raids, stage, join, get plan() { return plan; }, get final() { return api.active && !!plan; } };
   ctx.battle = api;
-  let t = 0, beats = 0, lastBeat = 0, moved = 0, waiting = false, repair = null, wasOut = true, sinking = null, boom = 0, escape = null;
+  let t = 0, beats = 0, lastBeat = 0, moved = 0, waiting = false, repair = null, wasOut = true, sinking = null, boom = 0, escape = null, plan = null;   // (plan: the showdown, as staged)
   const parts = api.parts = createParts(ctx, { scene, onDown }), cards = api.cards = createPhaseCards(ctx);
 
   // shots = the lines of fire that warn you, one instanced mesh. flying = the bolts on their way: drawn by effects/beams.js like every laser bolt, only far bigger.
@@ -53,20 +56,28 @@ export function createCarrierBattle(ctx, { scene }) {
     const teams = new Set((ctx.ships || []).map((s) => s.team));
     return teams.size === 2 && teams.has('team1') && teams.has('team2');
   }
-  function begin() {
-    if (!wanted()) return;
-    api.active = true; api.phase = 1; api.salvos = 0; t = beats = moved = 0; hush(); lastBeat = beatNow(); waiting = false; repair = null; wasOut = true; sinking = null; escape = null;
-    api.sides = ctx.carriers.list.map((h, i) => ({ team: 'team' + (i + 1), h, stock: B.bays.stock[0], refill: B.bays.refill[0], shield: 1, hull: 1, lost: 0, guns: [] }));
+  function setUp(list, forces = []) {
+    api.sides = list.map((h, i) => { const { stocks = B.bays.stock, refills = B.bays.refill, color } = forces[i] || {}; return { team: 'team' + (i + 1), h, color, stocks, refills, stock: stocks[0], refill: refills[0], shield: 1, hull: 1, lost: 0, guns: [] }; });
     for (const s of api.sides) s.h.guns.forEach((g, k) => s.guns.push(makeGun(s, g, k)));
     parts.start(api.sides);
+    api.sides.forEach((s, i) => { const k = (forces[i] && forces[i].dome) || 1; for (const d of s.domes) d.health = d.maxHealth = B.domes.health * k; });
+  }
+  function fresh(phase) { api.active = true; api.phase = phase; api.salvos = 0; t = beats = moved = 0; hush(); lastBeat = beatNow(); waiting = false; repair = null; wasOut = true; sinking = null; escape = null; }
+  function stage(list, how) { plan = how; setUp(list, how.forces); parts.sealed = true; cards.clear(); cards.prepare(how.top); }
+  function join() { fresh(1); parts.sealed = false; parts.awake = false; cards.show('closing'); say('CLOSING IN', '#ffd34a', 5); }
+  const closing = () => (plan ? plan.seconds : B.scrapSeconds);   // (phase 1)
+  const note = (key) => { if (plan && plan.on) plan.on(key); };
+  function begin() {
+    if (!wanted()) return;
+    plan = null; fresh(1); setUp(ctx.carriers.list);
     for (const s of ctx.ships) s.lives = MANY;   // (nobody is ever out: the stock decides who comes back, and when)
-    cards.clear(); cards.prepare(); cards.show('phase1'); say('WIN THE SCRAP', '#ffd34a', 5);
+    cards.clear(); cards.prepare(''); cards.show('phase1'); say('WIN THE SCRAP', '#ffd34a', 5);
   }
   function stop() {
-    if (!api.active) return;
+    if (!api.active) { if (plan) { parts.stop(); api.sides = []; plan = null; } return; }
     api.active = false; api.phase = 0; hush(); beams.visible = false; cards.clear();
     for (const s of api.sides) for (const g of s.guns) { show(g, false); if (g.dead) s.h.setGun(g.k, true); }
-    parts.stop(); api.sides = []; escape = null;
+    parts.stop(); api.sides = []; escape = null; plan = null;
     if (ctx.carriers) ctx.carriers.moveTo(0);
   }
   ctx.entities.on('matchStart', begin);
@@ -141,7 +152,7 @@ export function createCarrierBattle(ctx, { scene }) {
   }
   const SHIELD = new THREE.Color(0x66ccff), TEAM = CONFIG.lobby.teamColors.slice(0, 2).map((c) => new THREE.Color(c));
   function shieldsDown() {
-    api.phase = 3; parts.awake = true; cards.show('phase3'); song(2); say('BREAK THE DOMES', '#ff8a5a', 5);
+    api.phase = 3; parts.awake = true; cards.show('phase3'); note('phase3'); song(2); say('BREAK THE DOMES', '#ff8a5a', 5);
     for (const s of api.sides) for (let k = 0; k < 4; k++) ctx.explosions.spawn(world(s.h, v, 0, 150, -600 + 400 * k), 5);
   }
   function drawShots() {   // the lines of fire: they swell until the shot
@@ -159,11 +170,11 @@ export function createCarrierBattle(ctx, { scene }) {
     if (x.kind === 'dome') {
       s.hull = Math.max(0.01, s.hull - B.domes.hull); const left = s.domes.filter((d) => !d.dead).length;
       if (left) say(us ? `WE LOST A DOME: ${left} LEFT` : `DOME DESTROYED: ${left} LEFT`, good, 3);
-      else { parts.openUp(s); ctx.entities.emit('reactorOpen', { ours: us }); cards.show(us ? 'defend' : 'phase4'); song(3); say(us ? 'DEFEND OUR REACTOR!' : 'HIT THE REACTOR', us ? '#ff6a5a' : '#ffd34a', 5); }
+      else { parts.openUp(s); ctx.entities.emit('reactorOpen', { ours: us }); cards.show(us ? 'defend' : 'phase4'); note(us ? 'defend' : 'phase4'); song(3); say(us ? 'DEFEND OUR REACTOR!' : 'HIT THE REACTOR', us ? '#ff6a5a' : '#ffd34a', 5); }
     } else if (x.kind === 'bay') { s.stock = Math.min(s.stock, cap(s)); say(us ? 'WE LOST A LAUNCH BAY' : 'LAUNCH BAY DESTROYED', good, 3); }
     else if (x.kind === 'reactor') {
       parts.blow(s); for (let i = 0; i < 4; i++) ctx.explosions.spawn(v.copy(x.position).add(w.set((Math.random() - 0.5) * 80, -Math.random() * 60, (Math.random() - 0.5) * 80)).clone(), 6);
-      sinking = [s]; escape = { t: 0, s, in: !us && inTunnel(s) }; hush(); if (escape.in) { cards.clear(); cards.show('escape'); } ctx.entities.emit('reactorBlown', { ours: us });
+      sinking = [s]; escape = { t: 0, s, in: !us && inTunnel(s) }; hush(); if (escape.in) { cards.clear(); cards.show('escape'); } ctx.entities.emit('reactorBlown', { ours: us }); note(us ? 'lost' : 'blown');
       say(us ? 'OUR REACTOR IS GONE' : escape.in ? 'GET OUT OF THERE!' : 'REACTOR DESTROYED!', good, 5);
     }
   }
@@ -197,7 +208,7 @@ export function createCarrierBattle(ctx, { scene }) {
   }
 
   // ---------------- fighters: stock, launching, repairs ----------------
-  const lostBays = (s) => s.bays.filter((x) => x.dead).length, cap = (s) => B.bays.stock[lostBays(s)], rate = (s) => B.bays.refill[lostBays(s)];
+  const lostBays = (s) => s.bays.filter((x) => x.dead).length, cap = (s) => s.stocks[lostBays(s)], rate = (s) => s.refills[lostBays(s)];
   function use(s) { s.stock--; if (s.stock === cap(s) - 1) s.refill = rate(s); }
   // An AI ship wants to come back: null (nothing in stock, or every bay busy: ask again), or { lane } = out of that bay (no lane: too big for a bay)
   function takeOff(f) {
@@ -227,7 +238,7 @@ export function createCarrierBattle(ctx, { scene }) {
     const s = mine(), P = ctx.player;
     if (waiting && s.stock > 0 && ctx.match.phase === 'spectating') { waiting = false; use(s); ctx.match.fade.set(1); ctx.match.rejoin(); }
     if (ctx.match.phase === 'alive' && !P.dead) P.lives = s.stock + 1;   // (what the instruments show: yours, and the ones in the hangar)
-    for (const f of ctx.fighters.all) if (f.active) f.lives = MANY;
+    for (const f of ctx.fighters.all) if (f.active && !f.out && !(plan && f.radius >= 12)) f.lives = MANY;   // (the showdown: a gunboat or a destroyer that goes down is gone)
   }
   // Fly into one of your bays: a short fade, all repaired, and you are at the door again, facing out.
   function repairs(dt) {
@@ -250,14 +261,14 @@ export function createCarrierBattle(ctx, { scene }) {
   }
 
   // ---------------- every frame ----------------
-  function song(n) { const [i, bpm] = B.songs[n]; ctx.rhythm.change(i, bpm / TRACKS[i].bpm * ctx.mix.value('skirmish', 'tempo')); }   // (from the next bar line; the same one again: nothing happens)
+  function song(n) { const [i, bpm] = B.songs[n]; ctx.rhythm.change(i, bpm / TRACKS[i].bpm * (plan ? plan.tempo : ctx.mix.value('skirmish', 'tempo'))); }   // (from the next bar line; the same one again: nothing happens)
   // The beat we are in, counted from the start of the music. Without Rhythm mode the guns keep a beat of their own.
   function beatNow() { const c = ctx.rhythm && ctx.rhythm.enabled && ctx.rhythm.started ? ctx.rhythm.clock() : null; return c && c.started ? (c.m - c.t0) / c.spb : ctx.elapsed / 0.7; }
   function guns(dt) {
     const b = beatNow(), N = B.salvos * B.salvoBeats, half = Math.floor(b * 2), d = b - lastBeat, step = d > 0 && d < 4 ? d : 0, bar = Math.floor(b / 4) !== Math.floor(lastBeat / 4), fresh = step > 0 && half !== Math.floor(lastBeat * 2);   // (another song: the count starts somewhere else)
     lastBeat = b;
-    const range = CONFIG.world.carriers.gunRange || 0;   // (how far along their way they are when the guns open fire)
-    if (api.phase === 1) { moved = range * Math.min(1, t / B.scrapSeconds); ctx.carriers.moveTo(moved); if (bar && t >= B.scrapSeconds) { api.phase = 2; beats = 0; cards.show('phase2'); song(1); say('BIG GUNS', '#ff8a5a', 5); } return; }
+    const range = plan ? plan.range : CONFIG.world.carriers.gunRange;   // (how far along their way they are when the guns open fire)
+    if (api.phase === 1) { moved = range * Math.min(1, t / closing()); ctx.carriers.moveTo(moved); if (bar && t >= closing()) { api.phase = 2; beats = 0; cards.show('phase2'); note('phase2'); song(1); say('BIG GUNS', '#ff8a5a', 5); } return; }
     beats += step;
     if (api.phase === 2) { moved = Math.min(1, range + (1 - range) * beats / N); ctx.carriers.moveTo(moved); for (const s of api.sides) s.shield = Math.max(0, 1 - beats / N); if (beats >= N) shieldsDown(); }
     if (fresh) aim(half);
@@ -267,7 +278,8 @@ export function createCarrierBattle(ctx, { scene }) {
     const [a, b] = api.sides; if (a.hull > 0 && b.hull > 0) return;
     const loser = a.hull !== b.hull ? (a.hull < b.hull ? a : b) : a.lost !== b.lost ? (a.lost > b.lost ? a : b) : null;   // (both at once: the side that lost more fighters)
     sinking = loser ? [loser] : [a, b];
-    const d = ctx.player.adrift; ctx.match.conclude(!loser ? 'draw' : loser === mine() ? 'lose' : 'win', d ? '' : 'CARRIER DESTROYED');
+    note(loser && loser !== mine() ? 'sunk' : 'lost');
+    const d = ctx.player.adrift; ctx.match.conclude(!loser ? (plan ? 'lose' : 'draw') : loser === mine() ? 'lose' : 'win', d ? '' : 'CARRIER DESTROYED');
   }
   function sink(dt) { boom -= dt; if (boom > 0) return; boom = 0.14; for (const s of sinking) ctx.explosions.spawn(world(s.h, v, (Math.random() - 0.3) * 260, (Math.random() - 0.5) * 220, (Math.random() - 0.5) * 1700), 6 + Math.random() * 6); }
 
@@ -288,18 +300,20 @@ export function createCarrierBattle(ctx, { scene }) {
   };
 
   // ---------------- the HUD (run/objectives.js draws it) ----------------
-  function title() { return api.phase === 1 ? `PHASE 1: SCRAP  ${clock(B.scrapSeconds - t)}` : api.phase === 2 ? 'PHASE 2: BIG GUNS' : escape ? (escape.in ? `GET OUT  ${clock(B.reactor.escape - escape.t)}` : 'REACTOR DESTROYED') : (mine() && other(mine()).open) ? 'PHASE 4: HIT THE REACTOR' : 'PHASE 3: BREAK THE DOMES'; }
+  function title() { const s = phaseTitle(); return plan ? s.replace(/^PHASE \d: /, '') : s; }
+  function phaseTitle() { return api.phase === 1 ? `PHASE 1: ${plan ? 'CLOSING IN' : 'SCRAP'}  ${clock(closing() - t)}` : api.phase === 2 ? 'PHASE 2: BIG GUNS' : escape ? (escape.in ? `GET OUT  ${clock(B.reactor.escape - escape.t)}` : 'REACTOR DESTROYED') : (mine() && other(mine()).open) ? 'PHASE 4: HIT THE REACTOR' : 'PHASE 3: BREAK THE DOMES'; }
   function lines() {
     const a = mine(), b = other(a), pc = (x) => `${Math.ceil(x * 100)}%`;
     if (!a) return ['', '', ''];
     return [`FIGHTERS ${a.stock} v ${b.stock}`, api.phase < 3 ? `SHIELD ${pc(a.shield)} v ${pc(b.shield)}` : `HULL ${pc(a.hull)} v ${pc(b.hull)}`,
-      waiting ? `YOUR NEXT FIGHTER: ${clock(a.refill)}` : api.phase === 1 ? 'you v them' : api.phase === 2 ? `BIG GUNS ${alive(a).length} v ${alive(b).length}` : `${core(a)} v ${core(b)}`];
+      waiting ? `YOUR NEXT FIGHTER: ${clock(a.refill)}` : api.phase === 1 ? (plan ? 'then the big guns fire' : 'you v them') : api.phase === 2 ? `BIG GUNS ${alive(a).length} v ${alive(b).length}` : `${core(a)} v ${core(b)}`];
   }
   function core(s) { return s.open ? `REACTOR ${Math.max(0, Math.ceil(100 * s.reactor.health / s.reactor.maxHealth))}%` : `DOMES ${s.domes.filter((x) => !x.dead).length}`; }
   function aims() {
     const a = mine(), P = ctx.player, d = P.defenses; if (!a || P.dead || P.spectator) return [];
     const out = [];
     if (d.hull < d.maxHull * B.repair.hint && !ctx.classes.big()) out.push(nearest(a.h.bays.filter((y) => !y.dead).map((y) => ({ pos: world(a.h, new THREE.Vector3(), y.s * y.x, y.y, y.z), label: 'REPAIR', color: '#5dff8a' }))));
+    if (plan && api.phase === 1) out.push({ pos: world(a.h, new THREE.Vector3(), 0, 0, 0), label: 'LOOP STATION', color: '#66e0ff' });
     const foe = other(a), at = (x, label) => ({ pos: x.position, label, color: '#ffd34a', ship: x });
     if (escape) return escape.in && inTunnel(escape.s) ? [nearest(foe.h.tunnel.map((z) => ({ pos: world(foe.h, new THREE.Vector3(), 0, 0, z), label: 'OUT', color: '#5dff8a' })))] : [];
     if (api.phase >= 3) {
