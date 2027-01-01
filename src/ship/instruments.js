@@ -82,9 +82,9 @@ function mountPanel(parent, { pos, yaw = 0, tilt = -0.5, w, h, cw, ch, pod = tru
     const parts = [new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.05).translate(0, 0, -0.026)];
     // a chunky bevelled frame around the glass, with corner screws (X3-style armoured display)
     const fb = 0.028, fd = 0.045, fh = 0.05;
-    const bars = [
-      [0, h / 2 + fb / 2 - 0.004, w + fb * 2, fb, fd], [0, -h / 2 - fb / 2 + 0.004, w + fb * 2, fb, fd],
-      [-w / 2 - fb / 2 + 0.004, 0, fb, h, fd], [w / 2 + fb / 2 - 0.004, 0, fb, h, fd],
+    const bars = [   // (the side bars end where the top and bottom ones begin: where two bars overlap in one plane, they flicker)
+      [0, h / 2 + fb / 2 - 0.004, w + fb * 2 - 0.008, fb, fd], [0, -h / 2 - fb / 2 + 0.004, w + fb * 2 - 0.008, fb, fd],
+      [-w / 2 - fb / 2 + 0.004, 0, fb, h - 0.008, fd], [w / 2 + fb / 2 - 0.004, 0, fb, h - 0.008, fd],
     ];
     for (const [x, y, bw, bh, bd] of bars) parts.push(uvBox(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 0.2).translate(x, y, bd / 2 - 0.012));
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
@@ -209,7 +209,8 @@ export function createInstruments(ship) {
   // --- Panels ---
   const right = mountPanel(root, { pos: [0.543, -0.355, -0.647], yaw: -0.55, w: 0.27, h: 0.27, cw: 384, ch: 384 });
   const left = mountPanel(root, { pos: [-0.543, -0.355, -0.647], yaw: 0.55, w: 0.27, h: 0.27, cw: 384, ch: 384 });
-  const targetP = mountPanel(root, { pos: [-0.11, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
+  const targetP = mountPanel(root, { pos: [-0.128, -0.385, -0.735], w: 0.33, h: 0.22, cw: 384, ch: 256 });
+  // (these two stand 5 mm apart, frames included: where the frames overlapped, they flickered. Check: scripts/test-cockpit-overlaps.mjs)
   const radarP = mountPanel(root, { pos: [0.2, -0.385, -0.735], w: 0.22, h: 0.22, cw: 256, ch: 256 });
 
   fixed(new THREE.Mesh(mergeGeometries(pods.splice(0)), bezelMat));

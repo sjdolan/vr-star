@@ -80,7 +80,7 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
     const P = whole(hoopPoints(H)), [, , , , wide, thick] = H;
     for (let i = 0; i < P.length - 1; i++) band(P[i], P[i + 1], wide, thick, hull, glow);
     for (let i = 1; i < P.length - 1; i++) hull.push(flat(new THREE.CylinderGeometry(thick * 0.75, thick * 0.75, wide * 1.15, 8).rotateX(Math.PI / 2)).translate(P[i].x, P[i].y, P[i].z));
-    for (const s of [0, P.length - 1]) block(P[s].x, SILL, P[s].z, thick * 2, 0.1, wide * 1.6);
+    for (const s of [0, P.length - 1]) block(P[s].x, SILL, P[s].z, thick * 2.1, 0.1, wide * 1.6);   // (a hair wider than the armrest ledge: level with it, the two flicker)
   }
   // ---- the sill: a rail round the foot of the glass, light along the inside, meeting ahead of the dash ----
   const w0 = S.hoops[0][1], tip = S.tip;
