@@ -106,6 +106,7 @@ export const STORY = {
   ] : [
     d && d.encore && d.encore.fell ? 'We got you out, but the scan was not finished.' : 'You are out, but the scan was not finished.',
     `We need ${CONFIG.run.oratorio.scan.seconds} seconds close to its hull. Go back and get them.`,
+    `Volume ${CONFIG.run.oratorio.scanVolume + 1} has to wait until then.`,
   ]) },
   core_again: { speaker: 'PATCHBAY', faction: 'collective', lines: (d) => [
     d && d.encore && d.encore.fell ? 'We got you out. The Precentor is beaten once more, and the Oratorio still holds the core.' : 'Out in one piece. The Precentor is beaten once more, and the Oratorio still holds the core.',

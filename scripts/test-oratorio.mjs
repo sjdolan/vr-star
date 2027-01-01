@@ -1,5 +1,5 @@
 // The end of the campaign: the Oratorio jumps in after the last boss (src/run/oratorio.js): escape, scan, and every way of not getting out.
-// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early unscanned oratorio1 oratorio2 places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
+// node scripts/test-oratorio.mjs [escape scan shot shotAlone quit eject early locks shotScanned unscanned oratorio1 oratorio2 places]   (needs vite on :5199 or PORT, and PW_PATH; SHOTS = a folder for pictures)
 const pw = await import(process.env.PW_PATH || 'playwright'); const chromium = pw.chromium || pw.default.chromium;
 const out = process.env.SHOTS, want = process.argv.slice(2), part = (x) => !want.length || want.includes(x);
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -11,20 +11,20 @@ const until = async (f, ms = 90000) => { const t0 = Date.now(); while (Date.now(
 await p.goto(`http://127.0.0.1:${process.env.PORT || 5199}/?lobby`); await ev(() => localStorage.clear()); await p.reload(); await until(() => window.__vrstar && window.__vrstar.runScreen); await wait(1500);
 await ev(() => { window.__radio = []; window.__vrstar.entities.on('radio', (e) => window.__radio.push(e.speaker + ': ' + e.text)); });
 // the last boss of a campaign, with the career as it would be; `win` = both bosses go down
-async function finale({ met = 0, volume = 6, mate = true, more = 0 } = {}) {
-  await ev(({ met, volume, mate, more }) => {
-    const c = window.__vrstar, k = c.run.career; c.run.abandon(); localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 0, starter: 'talon', volume, volumeOpen: volume, oratorio: met })); k.reload();
+async function finale({ met = 0, volume = 6, open = volume, mate = true, more = 0 } = {}) {
+  await ev(({ met, volume, open, mate, more }) => {
+    const c = window.__vrstar, k = c.run.career; c.run.abandon(); localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 0, starter: 'talon', volume, volumeOpen: open, oratorio: met })); k.reload();
     c.run.newRun(); const d = c.run.data; Object.assign(d, { story: [], pending: null, muster: false, sectorIdx: 3 }); window.__radio.length = 0;
     if (mate) c.run.addWingman({ name: 'TESTER', ship: 'talon', pilot: 'ace' }); for (let i = 0; i < more; i++) c.run.addWingman({ name: 'MATE' + i, ship: 'talon', pilot: 'ace' });
     c.CONFIG.run.bossHail.on = false; c.runScreen.show('map'); c.run.flyMission({ id: 'last', kind: 'boss', row: 3, col: 0, next: [] });
-  }, { met, volume, mate, more });
+  }, { met, volume, open, mate, more });
   await until(() => window.__vrstar.game.state === 'playing' && !window.__vrstar.loading.busy && !window.__vrstar.arrival.active); await wait(300);
   await ev(() => { const c = window.__vrstar; window.__safe = setInterval(() => { if (!window.__mortal && c.player && !c.player.dead) c.player.protect = 9; }, 50); window.__mortal = false; });
 }
 const beat = () => ev(() => { const c = window.__vrstar; for (const f of c.objective.state.bosses) { f.lives = 1; c.objective.state.bosses.forEach((x) => { x.defenses.floor = 0; x.defenses.shield = 0; x.hit(99999, x.position.clone()); }); } });
 const arrived = () => until(() => window.__vrstar.oratorio.here);
 const results = () => until(() => window.__vrstar.game.state === 'run', 90000);
-const after = () => ev(() => { const c = window.__vrstar; clearInterval(window.__safe); clearInterval(window.__fly); return { out: c.run.last && c.run.last.outcome, victory: c.run.last && c.run.last.victory, story: c.run.last && c.run.last.story, encore: c.run.last && c.run.last.encore, met: c.run.career.oratorio, open: c.run.career.volumeOpen, xp: c.run.last.xp.parts.map((x) => x[0]).join(), left: !!c.oratorio.hull, providers: c.solids.providers.length, sealed: c.battle.parts.sealed }; });
+const after = () => ev(() => { const c = window.__vrstar; clearInterval(window.__safe); clearInterval(window.__fly); return { out: c.run.last && c.run.last.outcome, victory: c.run.last && c.run.last.victory, story: c.run.last && c.run.last.story, encore: c.run.last && c.run.last.encore, met: c.run.career.oratorio, louder: c.run.last.louder, locked: c.run.last.locked, open: c.run.career.volumeOpen, xp: c.run.last.xp.parts.map((x) => x[0]).join(), left: !!c.oratorio.hull, providers: c.solids.providers.length, sealed: c.battle.parts.sealed }; });
 // fly to a spot that moves: 'gate', or 'hull' (400 m off the side of the carrier)
 const fly = (to) => ev((to) => { const c = window.__vrstar; clearInterval(window.__fly); window.__fly = setInterval(() => {
   const O = c.oratorio; if (!O.on || c.game.state !== 'playing') { clearInterval(window.__fly); return; }
@@ -73,8 +73,17 @@ if (part('eject')) {
 if (part('early')) {
   await finale({ mate: false }); await kill(); await results(); const r = await after(); ok(r.out === 'lose' && !r.encore, 'shot down before the Precentor is: lost ' + r.out);
 }
+if (part('locks')) {
+  const r = await ev(() => { const k = window.__vrstar.run.career, load = (o) => { localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 0, ...o })); k.reload(); }, now = () => [k.volumeOpen, k.volume].join();
+    load({ volume: 8, volumeOpen: 8, oratorio: 1 }); const a = now(), no = k.openVolume(9); k.meet(2); const b = now(); load({ volume: 10, volumeOpen: 10 }); const c = now(); load({ volume: 6, volumeOpen: 7, oratorio: 2 }); return { a, no, b, c, next: k.openVolume(8), d: now() }; });
+  ok(r.a === '7,7' && !r.no && r.b === '8,8' && r.c === '7,7' && r.next && r.d === '8,6', 'volume 8 and up wait for the scan, also where they were open already ' + JSON.stringify(r));
+}
+if (part('shotScanned')) {   // volume 8 was open from before; the scan is done, then you are shot down
+  await finale({ met: 1, volume: 7, open: 8 }); await beat(); await arrived(); await ev(() => { window.__vrstar.oratorio.state.scan = 14.9; }); await fly('hull'); await until(() => window.__vrstar.run.mission.encore.scanned, 120000); await kill(); await results(); const r = await after(); await wait(800); await shot('8-opened');
+  ok(r.out === 'win' && r.encore.fell && r.met === 2 && r.open === 8 && r.louder === 8, 'scanned, then shot down: volume 8 is open, and it says so ' + JSON.stringify(r));
+}
 if (part('unscanned')) {
-  await finale({ met: 1, volume: 7 }); await beat(); await arrived(); await until(() => window.__vrstar.departure.gate.visible); ok(await ev(() => window.__vrstar.oratorio.apart(window.__vrstar.departure.gate.position)), 'the gate is not on your way to the hull'); await fly('gate'); await results(); const r = await after(); ok(r.out === 'win' && r.met === 1 && r.encore.escaped, 'out without a scan: you can try again ' + JSON.stringify(r));
+  await finale({ met: 1, volume: 7 }); await beat(); await arrived(); await until(() => window.__vrstar.departure.gate.visible); ok(await ev(() => window.__vrstar.oratorio.apart(window.__vrstar.departure.gate.position)), 'the gate is not on your way to the hull'); await fly('gate'); await results(); const r = await after(); ok(r.out === 'win' && r.met === 1 && r.encore.escaped && r.open === 7 && r.locked === 8 && !r.louder, 'out without a scan: won, but volume 8 stays locked ' + JSON.stringify(r)); await wait(800); await shot('9-locked');
 }
 for (const [kind, ship] of [['oratorio1', 'talon'], ['oratorio2', 'lance']]) if (part(kind)) {
   {

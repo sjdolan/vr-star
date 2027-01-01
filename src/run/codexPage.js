@@ -114,7 +114,7 @@ export function createCodexPage({ P, ctx, run, W, fit, box }) {
     [{ at: V.base, text: 'a normal run' }, ...V.levels].forEach((l, i) => {
       const cy = y + 100 + i * 88, got = l.at <= open;
       g.globalAlpha = got ? 1 : 0.55;
-      text(`VOLUME ${l.at}`, vx + 26, cy, 25, got ? '#ffffff' : '#9fc0d2', 'left'); text(got ? `${wins[l.at] || 0} won` : 'locked', vx + vw - 26, cy, 22, wins[l.at] ? GREEN : DIM, 'right');
+      text(`VOLUME ${l.at}`, vx + 26, cy, 25, got ? '#ffffff' : '#9fc0d2', 'left'); text(got ? `${wins[l.at] || 0} won` : run.career.oratorio === 1 && l.at === run.career.volumeCap + 1 ? 'scan the Oratorio first' : 'locked', vx + vw - 26, cy, 22, wins[l.at] ? GREEN : DIM, 'right');
       const s = (i > 1 ? 'also: ' : '') + l.text; text(s, vx + 26, cy + 32, fit(s, vw - 52, 19, 'normal'), '#c4dcea', 'left', 'normal');
       g.globalAlpha = 1;
     });

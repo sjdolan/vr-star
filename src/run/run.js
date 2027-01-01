@@ -240,6 +240,7 @@ export function createRun(ctx) {
     const def = missionDef(node.kind, run.sectorDef), sec = run.sectorDef;
     const lastBoss = node.kind === 'boss' && data.sectorIdx + 1 >= R.sectors.length;   // (read before a win moves you on to the next sector)
     m.money = Math.round(m.money);
+    const openWas = run.career.volumeOpen;
     const out = { node, kind: node.kind, label: def.label, earned: m.money, bonus: 0, kills: m.kills, hits: m.hits, onBeat: m.onBeat, perfect: m.perfect, repaired: 0, victory: false, fleet: [] };
     endCall();   // (a distress call is dealt with, however it went)
     if (!result && ctx.player.dead) endHull = run.leaveWreck(m);   // you quit while waiting to teleport: you are in that ship now
@@ -306,7 +307,11 @@ export function createRun(ctx) {
     out.fleet.push(...run.codex.missionEnd());
     out.xp = run.career.earn(out.outcome, kind, lastBoss, m, ctx.mix.missionXp);   // (an easier mix earns less)
     out.total = data.money; out.volume = run.volume;
-    if (out.victory && run.career.openVolume(run.volume + 1)) out.louder = run.volume + 1;
+    if (out.victory) {
+      run.career.openVolume(run.volume + 1);
+      if (run.career.volumeOpen > openWas) out.louder = run.career.volumeOpen;
+      else if (run.volume >= run.career.volumeCap && run.career.oratorio < 2) out.locked = run.career.volumeCap + 1;   // (won, but the Oratorio is not scanned yet)
+    }
     run.last = out; mission = null;
     ctx.entities.emit('runMissionEnd', out);
   };
