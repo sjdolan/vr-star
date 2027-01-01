@@ -1861,8 +1861,8 @@ export const CONFIG = {
     stickThrow: 0.38,        // radians the 3D flight stick leans at full deflection
     throttleIdle: 0.2,       // throttle lever angle at zero throttle (radians, + = leaning toward you)
     throttleFull: -0.6,      // ...and at full throttle (leaning away from you)
-    stickPos: [0.28, -0.5, -0.5],     // base of the flight stick (right hand)
-    throttlePos: [-0.28, -0.5, -0.5], // base of the throttle (left hand)
+    stickPos: [0.3, -0.5, -0.37],     // base of the flight stick (right hand). 13 cm closer since 1 Jan 2027: holding it, Stephen had to lean forward
+    throttlePos: [-0.3, -0.5, -0.37], // base of the throttle (left hand)
     wireRadius: 0.05,        // size (metres) of the target hologram
     colors: { main: '#ff9d2e', dim: '#7a4210', shield: '#58d8ff', warn: '#ff4a3a', friend: '#3affb0' },
     // see-through glass above and below the seat in every cockpit (src/ship/glass.js), for spatial awareness in VR

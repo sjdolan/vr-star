@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // pilotBody.js - YOU: a seated pilot in a flight suit and gloves, seen when you look down. Only in VR, never on a PC (Stephen, 1 Jan 2027). No head: that is where your eyes are.
 //
-//   Hands    follow the controllers, and close: the index finger with the trigger, the others with the grip. A hand that holds something
+//   Hands    follow the controllers, and your fingers show on both: the index finger lies on the trigger, pulls it, or points when you lift it off;
+//            the thumb lies on the buttons or sticks up; the others close with the grip (xrInput.fingers). A hand that holds something
 //            (hands-on flying: the stick or the throttle; the ejection handle) sits on that instead. A controller that is not there: that hand rests on the
 //            stick / throttle.
 //   Arms     the headset only knows your head and hands, so the elbow is worked out: two bones of a fixed length reach from shoulder to wrist, and the elbow goes
@@ -186,13 +187,14 @@ const pose = (r, index, thumb, closed) => { const o = wrap(r, closed); if (index
 const HOLD = { stick: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(1, 0, 0), V(0, 0, 1), V(0, -1, 0))), throttle: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0))) };
 const TH = [-0.1, -0.35, -0.6];
 const POSES = {
-  loose: pose(0.02, [-0.7, -0.75, -0.4], [-0.03, -0.25, -0.3], 0.95),   // round a controller, finger off the trigger
+  loose: pose(0.02, [-0.7, -0.75, -0.4], [-0.03, -0.25, -0.3], 0.62),   // round a controller, the finger resting on the trigger
   fist: pose(0.016, null, TH, 1),
-  point: pose(0.016, [-0.08, -0.1, -0.08], TH, 1),        // in the menus: a pointing finger
   stick: pose(0.022, [-0.85, -0.75, -0.35], [-0.05, -0.3, -0.35], 1),
   throttle: pose(0.027, null, [0.05, -0.25, -0.3], 1),
   loop: pose(0.0125, null, [-0.15, -0.5, -0.7], 1),
 };
+
+const INDEX_UP = [-0.08, -0.1, -0.08], THUMB_UP = [0.3, 0.12, 0.1];   // off the trigger: pointing; off the buttons and the thumbstick
 
 export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
   const C = CONFIG.body, KEY = 'vrstar.body', MODES = ['male', 'female', 'gloves', 'off'];
@@ -229,7 +231,7 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
   }
 
   function setHand(h, dt) {
-    const H = hand[h], side = h ? 'right' : 'left', space = xrInput.spaceOf(side), pad = ctx.controls.xr, playing = !!ctx.game && ctx.game.state === 'playing' && !ctx.paused;
+    const H = hand[h], side = h ? 'right' : 'left', space = xrInput.spaceOf(side), F = xrInput.fingers(side);
     const held = ctx.grab && ctx.grab[h ? 'stick' : 'throttle'].held, loop = ctx.eject.holds(side);
     const hold = loop ? 'loop' : held || !space || !space.visible ? (h ? 'stick' : 'throttle') : null;
     if (hold !== H.hold) { H.hold = hold; H.k = last ? 0 : 1; H.fromP.copy(H.pos); H.fromQ.copy(H.quat); }   // (it glides there and back)
@@ -244,10 +246,10 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
     const G = H.goal;
     if (hold) { G.set(POSES[hold]); if (hold === 'stick' && ctx.controls.fire) { G[4] -= 0.12; G[5] -= 0.35; G[6] -= 0.2; } }
     else {
-      const trig = pad ? (h ? pad.rt : pad.lt) : 0, grip = pad ? (h ? pad.rg : pad.lg) : 0;
-      if (h && !playing) { G.set(POSES.point); if (trig) for (let i = 4; i < 7; i++) G[i] -= 0.35; }
-      else { mix(G, POSES.loose, POSES.fist, grip); for (let i = 4; i < 7; i++) G[i] = POSES.loose[i] + (POSES.fist[i] - POSES.loose[i]) * (trig ? 0.75 : 0); }
+      mix(G, POSES.loose, POSES.fist, F.grip);
+      for (let i = 0; i < 3; i++) G[4 + i] = F.index ? POSES.loose[4 + i] + (POSES.fist[4 + i] - POSES.loose[4 + i]) * F.trigger : INDEX_UP[i];
     }
+    if (!F.thumb && hold !== 'loop') for (let i = 0; i < 3; i++) G[1 + i] = THUMB_UP[i];
     mix(H.curl, H.curl, G, 1 - Math.exp(-dt * 22));
     // ...and its bones
     H.M.compose(H.pos, H.quat, v.setScalar(fig.hand));

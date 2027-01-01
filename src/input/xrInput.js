@@ -83,6 +83,7 @@ export function createXRInput(xr, rig) {
 
   let tap = null;     // the turret gun button being pressed right now: let go = swap, held = next seat
   let chord = null;   // the stick clicks being pressed right now (see update)
+  const fingers = { trigger: 0, grip: 0, index: true, thumb: true };
   const raw = { a: false, b: false, x: false, y: false, ls: false, rs: false, lt: false, rt: false, lg: 0, rg: 0 };
 
   function update(controls, dt) {
@@ -186,6 +187,14 @@ export function createXRInput(xr, rig) {
     pulse,
     byHand,
     grab, spaceOf,
+    // What your fingers do on a controller, for the gloves: trigger and grip 0..1, and whether the index finger / the thumb touches anything (true where the headset cannot tell).
+    fingers(hand) {
+      const gp = padOf(hand), on = (i) => { const b = gp.buttons[i]; return !!b && (b.touched !== false || b.pressed || b.value > 0); }, F = fingers;
+      if (!gp || !gp.buttons) { F.trigger = F.grip = 0; F.index = F.thumb = true; return F; }
+      F.trigger = readValue(gp, 0); F.grip = readValue(gp, 1); F.index = on(0);
+      const at = readStick(gp); F.thumb = on(3) || on(4) || on(5) || on(6) || Math.hypot(at.x, at.y) > 0.1;
+      return F;
+    },
     grips: gripSpaces,
     // Where the right controller points, in ship space. False if there is no right controller.
     pointer(out) {
