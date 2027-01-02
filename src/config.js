@@ -1158,6 +1158,42 @@ export const CONFIG = {
     },
   },
 
+  // --- The hangar the game starts in, and the flight out of it (src/deck/) ---
+  deck: {
+    enabled: true,
+    // metres, from your eyes (you sit on the deck): half = half the width; back / mouth = the wall behind you and the open end; lane = half the runway
+    room: { half: 48, floor: -1.2, roof: 31.3, back: 14, mouth: -190, lane: 8 },
+    menu: { distance: 15, upDeg: 20, fov: 1.15 },   // the menus hang this far away in here, just clear of the deck; fov: a PC's view closes in a little less on them
+    // where you can sit (SETTINGS: HANGAR SEAT): at = your eyes, turn = degrees to the left, under = what the chair stands on (deckModel.js), upDeg = how high the menus hang there
+    seat: 'walkway',   // ...until you choose another
+    seats: [
+      { id: 'deck', label: 'DECK', sub: 'Down among the ships', at: [0, 0, 0], turn: 0, under: 'ring' },
+      { id: 'balcony', label: 'BALCONY', sub: 'Above the end of the runway', at: [0, 4.3, 0], turn: 0, under: 'balcony', upDeg: 15 },
+      { id: 'walkway', label: 'WALKWAY', sub: 'High on the wall, over the ships', at: [-44.7, 11.7, -12], turn: -60, under: 'step', upDeg: 20 },
+      { id: 'edge', label: 'OPEN END', sub: 'At the edge of space', at: [4, 0, -174], turn: 22, under: 'ring' },
+    ],
+    seatPanelDeg: 50, seatPause: 0.7,      // the "take a seat" panel; how long it says ALL SET (s)
+    // parked: class, place, turn (degrees; 0 = nose to the open end), legs = how high the hull stands, feet = [x, z] of its legs, which reach this far up into it
+    ships: [
+      { cls: 'talon', x: -18.5, z: -20, turn: -24, legs: 2.6, reach: 0.8, leg: 1, feet: [[0, -6], [-2.5, 3], [2.5, 3]] },
+      { cls: 'bassdrop', x: 20.5, z: -10, turn: 30, legs: 2.6, reach: 1.6, leg: 1.3, feet: [[0, -5], [-3, 3], [3, 3]] },
+      { cls: 'kestrel', x: -19, z: 1, turn: -38, legs: 2.2, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
+      { cls: 'corvette', x: 31, z: -47, turn: 14, legs: 3, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
+    ],
+    // a song of the campaign next door: hz = what comes through the wall, beatHz = the same for the kick, beat = how much louder it is, bodyHz / bodyDb = its
+    // thump on small speakers; level = beside the music of a fight; leave = it dies away over this long as you fly out (s)
+    music: { hz: 650, beatHz: 800, beat: 1.5, bodyHz: 120, bodyDb: 5, level: 0.5, leave: 3.5 },
+    flight: {
+      enabled: true,
+      hum: [0.15, 0.45],                   // the engine, standing and at full speed (1 = flat out in a fight)
+      fade: 0.45, rest: 2.2, lift: 1.6,    // to black and back (s); then it lifts this far (m) off the floor until `rest` (s)
+      accel: 17, soft: 1.2, top: 95,       // down the runway: m/s2 (building up over `soft` s), m/s at most. Straight ahead only, which is easy on the stomach
+      room: 13,                            // the parked ships stand further out when the one you fly is wider than this to each side (m): a destroyer
+      stand: 1.2, tail: 7,                 // at the start: height of the belly over the floor, and of its tail from your chair (m)
+      beyond: 150, flash: 0.35,            // the flash comes this far (m) outside, and takes this long (s)
+    },
+  },
+
   // --- Sound calibration (src/ui/calibrate.js): tap along to a click to measure how late your sound arrives ---
   calibrate: {
     interval: 0.75,         // seconds between clicks (80 a minute)
@@ -1214,6 +1250,7 @@ export const CONFIG = {
 
   audio: {
     enabled: true, volume: 0.35,
+    hangar: 0.07,             // the air of the hangar behind the menus (deck/flightDeck.js)
     // How big a buffer the browser's sound thread works ahead with. 'interactive' = the smallest (least delay, but on a busy
     // headset any hiccup is an audible crackle), 'playback' = the largest (most robust). Rhythm mode's timing already allows for
     // the delay (rhythm.js uses the context's outputLatency). URL ?audioLatency=interactive|balanced|playback overrides it.

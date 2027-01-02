@@ -31,13 +31,13 @@ await p.addInitScript(() => {
   };
 });
 await p.goto('http://127.0.0.1:5199/?lobby&once'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.CONFIG && window.__vrstar.patchbay);
-await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; const c = window.__vrstar; c.CONFIG.audio.enabled = false; const real = c.renderer.render.bind(c.renderer); c.renderer.render = (s, cam) => { if (s !== c.scene) real(s, cam); }; window.__step(60); });
+await p.evaluate(async () => { await (await import('/src/ui/comic.js')).fontsReady; const c = window.__vrstar; c.CONFIG.audio.enabled = false; const real = c.renderer.render.bind(c.renderer); c.renderer.render = (s, cam) => { if (s !== c.scene && s !== c.flightDeck.scene) real(s, cam); }; window.__step(60); });
 
 const press = async (k) => { await p.evaluate(() => window.__step(60)); await p.keyboard.down(k); await p.evaluate(() => window.__step(3)); await p.keyboard.up(k); await p.evaluate(() => window.__step(3)); };
 async function look(name, set, arg) {   // set the screen up, draw it, check its words, keep a picture
   const r = await p.evaluate(async ({ set, arg }) => {
     window.__step(2); window.__words = []; await (0, eval)(`(${set})`)(window.__vrstar, arg); window.__step(4);
-    let u = null; window.__vrstar.scene.traverseVisible((o) => { const i = o.isMesh && o.renderOrder >= 5000 && o.material && o.material.map && o.material.map.image; if (i && i.width >= 800 && i.height >= 700) u = i.toDataURL('image/jpeg', 0.88); });
+    let u = null; window.__vrstar.ship.traverseVisible((o) => { const i = o.isMesh && o.renderOrder >= 5000 && o.material && o.material.map && o.material.map.image; if (i && i.width >= 800 && i.height >= 700) u = i.toDataURL('image/jpeg', 0.88); });
     return { u, words: window.__words };
   }, { set: String(set), arg });
   if (out && r.u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(r.u.split(',')[1], 'base64'));

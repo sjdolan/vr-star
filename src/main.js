@@ -51,12 +51,13 @@ import { createPerf } from './perf.js';
 import { createStars, createDust } from './world/stars.js';
 import { prepaint } from './world/surfaces.js';
 import { createLoading } from './loading.js';
+import { createFlightDeck } from './deck/flightDeck.js';
 import { createWorld } from './world/world.js';
 import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
-import { menuFov } from './ui/menuPanel.js';
+import { menuFov, menuUpDeg } from './ui/menuPanel.js';
 import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
 import { createSettingsScreen } from './ui/settingsScreen.js';
@@ -435,7 +436,8 @@ const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTar
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
 // A first-time shader build can freeze a PC for a noticeable moment.
-function warmUp() {
+function warmUp() { if (ctx.flightDeck) ctx.flightDeck.lend(buildShaders); else buildShaders(); }
+function buildShaders() {
   if (MULTIVIEW) standIns(scene);
   if (ctx.ink) ctx.ink.scan();   // patch new models for the ink look FIRST, or their shaders are built twice (now, and again mid-fight)
   const saved = [];
@@ -480,7 +482,7 @@ window.addEventListener('resize', () => {
 });
 
 // --- Game loop ---
-const draw = () => { body.update(renderer.xr.isPresenting); eject.draw(() => renderer.render(scene, camera)); };
+const draw = () => { body.update(renderer.xr.isPresenting); eject.draw(deckHall.draw); };   // (the hangar, or the arena)
 const look = { yaw: 0, pitch: 0 }; // current head turn from the d-pad (radians)
 let last = performance.now(), inkWas = false, stateWas = null;
 let mvScan = 0;
@@ -489,7 +491,7 @@ let gaze = 0, tilt = 0, gazeFov = CONFIG.render.desktopFov;   // gaze: 0 = strai
 function gazeAtMenu(dt) {
   const fov = menuFov(), to = fov ? 1 : 0, k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing), ease = (v, goal, near) => (Math.abs(goal - v) < near ? goal : v + (goal - v) * k);
   gaze = ease(gaze, to, 0.001); gazeFov = ease(gazeFov, fov || CONFIG.render.desktopFov, 0.02);
-  tilt = gaze * CONFIG.launch.space.upDeg * Math.PI / 180;
+  tilt = gaze * menuUpDeg() * Math.PI / 180;
   if (camera.fov !== gazeFov) { camera.fov = gazeFov; camera.updateProjectionMatrix(); }
 }
 // The view while the game itself stands still behind a menu. (A gunner's view stays along the barrels.)
@@ -511,9 +513,11 @@ renderer.setAnimationLoop(() => {
   const thrWas = controls.throttle;
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
-  vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
+  if (!deckHall.sitting) vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
   const busy = loading.update(dt); hyper.update(dt);
   if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } body.update(inVR); loading.draw(); return; }   // a mission is loading: look around, nothing else moves
+  if (deckHall.update(dt, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } controls.throttle = thrWas; ink.update(dt, camera); draw(); return; }   // in the hangar: taking your seat, or flying out
+  if (deckHall.docked) audio.hangarAir();
   if (controlsScreen.update(dt, controls, inVR) || calibrate.update(dt, controls, inVR) || deck.update(dt, controls, inVR)) { controls.throttle = thrWas; if (!inVR) menuView(dt);   /* (moving through a menu does not move the throttle) */ if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // measuring the sound delay, or at the mixing deck: everything waits
   if (pauseMenu.update(dt, controls, inVR)) { controls.throttle = thrWas; if (!inVR) menuView(dt); draw(); return; }   // paused: everything stands still
   if (duel.frozen) { controls.throttle = thrWas; duel.still(dt); if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } draw(); return; }   // two players, and one of them paused: both games stand still
@@ -548,7 +552,7 @@ renderer.setAnimationLoop(() => {
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (duel.holding) { controls.fire = false; controls.throttle = thrWas; audio.engine(0, false, false); }   // (waiting for the other player: everything stands still)
-  else if (inMenu) { controls.fire = false; audio.engine(0, false, false); }
+  else if (inMenu) { controls.fire = false; audio.engine(0, false, deckHall.docked); }   // (in the hangar: engines off)
   else {
     if (ctx.player.adrift) eject.drift(dt); else if (seats.autopilot) seats.drive(dt); else flight.update(dt, controls);   // (in a turret the AI flies)
     reverseCue();
@@ -585,7 +589,9 @@ const ink = MULTIVIEW ? noInk() : createInkStyle(scene, renderer, ship);
 ctx.ink = ink;
 const loading = createLoading(ctx, { scene, camera, ship, rig, body: body.mesh, stars: stars.object, world, interior, cockpit, fade: match.fade, trial: MULTIVIEW, onDone() { if (MULTIVIEW) warmUp(); stateWas = ctx.game.state; } });
 ctx.loading = loading;
-warmUp();
+const deckHall = createFlightDeck(ctx, { scene, ship, rig, camera, body: body.mesh, cockpit, interior, fade: match.fade, audio, seat, xrInput, desktopInput, element: renderer.domElement, trial: MULTIVIEW });   // where the game starts: ctx.flightDeck
+deckHall.rescaling = () => liveScale.busy;
+warmUp(); if (!MULTIVIEW) { deckHall.update(0, false); renderer.compile(deckHall.scene, camera); }
 prepaint();   // the other planets, on another core, while you are in the menus
 // Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
 ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(); };

@@ -3,7 +3,7 @@
 //
 //   You enter it through the jump gate at the end of a mission (run/departure.js), it stays round your cockpit behind the results, the sector map and
 //   the loading of the next mission (loading.js), and you drop out of it where that mission starts.
-//   ctx.hyper = { on, object, enter(), update(dt) }   update decides every frame from what the game is doing; only enter() is called by hand.
+//   ctx.hyper = { on, object, travelling(), enter(), update(dt) }   update decides every frame from what the game is doing; only enter() is called by hand.
 //   ctx.arrival.active = you are still in it, or just dropping out of it.
 //
 // It hangs on the ship and never turns against it, so your cockpit and the tunnel's middle stand still (VR comfort): only the streaks move, straight past.
@@ -49,12 +49,12 @@ export function createHyperspace(ctx, { ship, fade, audio }) {
 
   const hyper = {
     object,
-    get on() { return on; },
+    get on() { return on; }, travelling,
     get leaving() { return leaving; },
     enter() { if (on) return; show(true); leaving = 0; speed = T.speed.jump; audio.hyperspace(true); },
     update(dt) {
       const loading = ctx.loading && ctx.loading.busy, state = ctx.game && ctx.game.state;
-      const want = C.enabled && (loading ? ctx.loading.hyper : state === 'run' && travelling());
+      const want = C.enabled && (loading ? ctx.loading.hyper : state === 'run' && travelling() && !(ctx.flightDeck && ctx.flightDeck.docked));
       if (want && !on) {
         if (loading) { hyper.enter(); fade.set(1, C.veil.color); fade.go({ alpha: 0, color: C.veil.color, seconds: C.veil.out }); } else { show(true); leaving = 0; speed = T.speed.menu; }
       } else if (!want && on) {

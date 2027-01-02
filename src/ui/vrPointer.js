@@ -32,7 +32,7 @@ export function createVRPointer({ xrInput, targets }) {
       const target = targets.find((t) => t.active());
       if (!c || !target) { hide(); rtWas = true; return false; }
       if (host !== c) { if (host) host.remove(line); c.add(line); host = c; }
-      if (!scene) { let o = c; while (o.parent) o = o.parent; scene = o; scene.add(dot); }
+      let top = c; while (top.parent) top = top.parent; if (scene !== top) { scene = top; scene.add(dot); }   // (the arena, or the hangar)
       c.updateMatrixWorld(true);
       target.panel.updateMatrixWorld(true);
       c.getWorldPosition(origin);
