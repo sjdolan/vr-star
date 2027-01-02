@@ -28,19 +28,20 @@ await p.evaluate(async () => {
     }
     const root = c.ship.parent; root.updateMatrixWorld(true);   // (the hangar, or the arena)
     const eye = cam.getWorldPosition(new V()), ray = new T.Raycaster(), solid = []; let hidden = 0;
-    c.ship.traverseVisible((o) => { if (o.isMesh && o !== m && o.renderOrder < 900 && o.material.depthWrite && !o.material.transparent) solid.push(o); });
+    const gather = () => (c.flightDeck.docked ? root : c.ship).traverseVisible((o) => { if (o.isMesh && o !== m && o.renderOrder < 900 && o.material.depthWrite && !o.material.transparent) solid.push(o); });
+    if (c.flightDeck.docked) { const r = c.renderer.render; c.renderer.render = gather; c.flightDeck.draw(); c.renderer.render = r; } else gather();   // (in the hangar the cockpit is left out of the picture, and the deck and the ships must not be in the way)
     if (m.material.depthTest) for (let i = 0; i < 196; i++) {
       ray.set(eye, m.localToWorld(new V((i % 14 + 0.5) / 14 - 0.5, (0.5 - (Math.floor(i / 14) + 0.5) / 14) * m.geometry.parameters.height, 0)).sub(eye).normalize()); ray.near = 0.06; ray.far = c.CONFIG.launch.space.behind;
       if (ray.intersectObjects(solid, false).length) hidden++;
     }
-    const r = { hidden, solid: solid.length, inside: !m.material.depthTest, pic: null };
+    const r = { hidden, solid: solid.length, docked: c.flightDeck.docked, inside: !m.material.depthTest, pic: null };
     if (pic) { draw(root, cam); r.pic = c.renderer.domElement.toDataURL('image/jpeg', 0.85); }
     cam.position.copy(P); cam.quaternion.copy(Q); cam.fov = fov; cam.updateProjectionMatrix(); return r;
   };
 });
 const check = async (name, inside = false) => { for (const vr of [false, true]) {
   const r = await p.evaluate(([vr, pic]) => window.__look(vr, pic), [vr, !!out]);
-  ok(r && r.solid > 3 && !r.hidden && r.inside === inside, `${name}, ${vr ? 'headset' : 'PC'}: ${!r ? 'no menu is up' : inside ? 'inside, over everything' : r.hidden ? r.hidden + ' of 196 spots hidden' : 'in full view'}`);
+  ok(r && r.solid > (r.docked ? 0 : 3) && !r.hidden && r.inside === inside, `${name}, ${vr ? 'headset' : 'PC'}: ${!r ? 'no menu is up' : inside ? 'inside, over everything' : r.hidden ? r.hidden + ' of 196 spots hidden' : 'in full view'}`);
   if (r && r.pic) fs.writeFileSync(`${out}/${name.replace(/\W+/g, '-')}-${vr ? 'vr' : 'pc'}.jpg`, Buffer.from(r.pic.split(',')[1], 'base64'));
 } };
 if (!only || only === 'menus') {

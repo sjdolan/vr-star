@@ -91,9 +91,8 @@ export function buildDeck() {
   A(HULL, new THREE.ExtrudeGeometry(loop, { depth: 44, bevelEnabled: false, curveSegments: 40 }), 0, midY, Z0 - 60);
   SUNSET.slice(0, 3).forEach((c, k) => N(c, new THREE.RingGeometry(165 + k * 8, 169 + k * 8, 64), 0, midY, Z0 - 60.5, 0, PI));
 
-  // ---- your seat: a chair at the edge of a small balcony over the deck ----
-  A(DARK, box(4.4, 0.25, 3.6), 0, -1.32, 0.35); N(CYAN, box(4.4, 0.08, 0.08), 0, -1.2, -1.45); for (const s of [-1, 1]) N(CYAN, box(0.08, 0.08, 3.6), s * 2.2, -1.2, 0.35);
-  A(HULL, box(1.6, -F - 1.4, 1.6), 0, (F - 1.4) / 2, 0.8); A(DEEP, box(3, 0.5, 2.6), 0, -1.7, 0.4);
+  // ---- your seat: a chair on the deck, at the end of the runway, in a ring of light ----
+  N(CYAN, new THREE.RingGeometry(1.5, 1.6, 40).rotateX(-PI / 2), 0, F + 0.14, 0.2); A(DARK, new THREE.CylinderGeometry(0.42, 0.5, 0.1, 16), 0, F + 0.17, 0.15);
   A(DEEP, box(0.62, 0.14, 0.62), 0, -0.78, 0.12); A(DEEP, box(0.6, 0.85, 0.14), 0, -0.34, 0.5, 0.14); A(HULL, box(0.34, 0.2, 0.12), 0, 0.17, 0.57, 0.14); A(DARK, box(0.24, 0.4, 0.24), 0, -1.02, 0.15);
 
   // ---- clutter: crates, fuel tanks, a tug ----
@@ -117,7 +116,7 @@ export function buildDeck() {
     const pw = w / 2 + 1.5, pd = d / 2 + 1.5;
     for (const q of [-1, 1]) { put(N, AMBER, box(w * 0.3, 0.08, 0.3), q * (pw - w * 0.15), F + 0.06, pd); put(N, AMBER, box(w * 0.3, 0.08, 0.3), q * (pw - w * 0.15), F + 0.06, -pd); for (const e of [-1, 1]) put(N, AMBER, box(0.3, 0.08, d * 0.25), q * pw, F + 0.06, e * (pd - d * 0.125)); }
     const sh = new THREE.CircleGeometry(1, 24).rotateX(-PI / 2).scale(w * 0.46, 1, d * 0.46); sh.rotateY(g.rotation.y); sh.translate(s.x, F + 0.03, s.z); shade.push(sh);
-    ships.push({ cls: s.cls, root: g });
+    const span = new THREE.Box3().setFromObject(g, true); ships.push({ cls: s.cls, root: g, x: s.x, spare: Math.max(0, X - 1 - Math.max(-span.min.x, span.max.x)) });   // (spare: how far it can move out towards its wall)
   }
 
   // ---- as meshes ----

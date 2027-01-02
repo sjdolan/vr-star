@@ -57,7 +57,7 @@ import { MAPS } from './maps.js';
 import { createLaunchScreen } from './ui/launchScreen.js';
 import { createRun } from './run/run.js';
 import { createItems } from './run/items.js';
-import { menuFov } from './ui/menuPanel.js';
+import { menuFov, menuUpDeg } from './ui/menuPanel.js';
 import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
 import { createSettingsScreen } from './ui/settingsScreen.js';
@@ -491,7 +491,7 @@ let gaze = 0, tilt = 0, gazeFov = CONFIG.render.desktopFov;   // gaze: 0 = strai
 function gazeAtMenu(dt) {
   const fov = menuFov(), to = fov ? 1 : 0, k = 1 - Math.exp(-dt * CONFIG.desktop.lookSmoothing), ease = (v, goal, near) => (Math.abs(goal - v) < near ? goal : v + (goal - v) * k);
   gaze = ease(gaze, to, 0.001); gazeFov = ease(gazeFov, fov || CONFIG.render.desktopFov, 0.02);
-  tilt = gaze * CONFIG.launch.space.upDeg * Math.PI / 180;
+  tilt = gaze * menuUpDeg() * Math.PI / 180;
   if (camera.fov !== gazeFov) { camera.fov = gazeFov; camera.updateProjectionMatrix(); }
 }
 // The view while the game itself stands still behind a menu. (A gunner's view stays along the barrels.)

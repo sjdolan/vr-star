@@ -1161,21 +1161,22 @@ export const CONFIG = {
   // --- The hangar the game starts in, and the flight out of it (src/deck/) ---
   deck: {
     enabled: true,
-    // metres, from your eyes: half = half the width; back / mouth = the wall behind you and the open end; lane = half the runway
-    room: { half: 48, floor: -5.5, roof: 27, back: 14, mouth: -190, lane: 8 },
-    menu: { distance: 15, fov: 1.15 },     // the menus hang this far away in here; fov: a PC's view closes in a little less on them
+    // metres, from your eyes (you sit on the deck): half = half the width; back / mouth = the wall behind you and the open end; lane = half the runway
+    room: { half: 48, floor: -1.2, roof: 31.3, back: 14, mouth: -190, lane: 8 },
+    menu: { distance: 15, upDeg: 20, fov: 1.15 },   // the menus hang this far away in here, just clear of the deck; fov: a PC's view closes in a little less on them
     seatPanelDeg: 50, seatPause: 0.7,      // the "take a seat" panel; how long it says ALL SET (s)
     // parked: class, place, turn (degrees; 0 = nose to the open end), legs = how high the hull stands, feet = [x, z] of its legs, which reach this far up into it
     ships: [
-      { cls: 'talon', x: -17, z: -17, turn: 215, legs: 1.5, reach: 0.8, leg: 1, feet: [[0, -6], [-2.5, 3], [2.5, 3]] },
-      { cls: 'bassdrop', x: 23, z: -11, turn: 128, legs: 1.5, reach: 1.6, leg: 1.3, feet: [[0, -5], [-3, 3], [3, 3]] },
-      { cls: 'kestrel', x: -28, z: -3, turn: 262, legs: 1.5, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
-      { cls: 'corvette', x: 31, z: -47, turn: 150, legs: 2, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
+      { cls: 'talon', x: -18.5, z: -20, turn: 215, legs: 2.6, reach: 0.8, leg: 1, feet: [[0, -6], [-2.5, 3], [2.5, 3]] },
+      { cls: 'bassdrop', x: 20.5, z: -10, turn: 128, legs: 2.6, reach: 1.6, leg: 1.3, feet: [[0, -5], [-3, 3], [3, 3]] },
+      { cls: 'kestrel', x: -19, z: 1, turn: 262, legs: 2.2, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
+      { cls: 'corvette', x: 31, z: -47, turn: 166, legs: 3, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
     ],
     flight: {
       enabled: true,
       fade: 0.45, rest: 2.2, lift: 1.6,    // to black and back (s); then it lifts this far (m) off the floor until `rest` (s)
       accel: 17, soft: 1.2, top: 95,       // down the runway: m/s2 (building up over `soft` s), m/s at most. Straight ahead only, which is easy on the stomach
+      room: 13,                            // the parked ships stand further out when the one you fly is wider than this to each side (m): a destroyer
       stand: 1.2, tail: 7,                 // at the start: height of the belly over the floor, and of its tail from your chair (m)
       beyond: 150, flash: 0.35,            // the flash comes this far (m) outside, and takes this long (s)
     },

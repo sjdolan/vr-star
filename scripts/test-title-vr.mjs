@@ -27,7 +27,7 @@ const aim = async (x, y) => {
 const spots = [[250, 480], [250, 560], [250, 640], [250, 722], [250, 803], [250, 884], [1050, 790], [1050, 880]];
 let s; const got = []; for (const [x, y] of spots) { s = await aim(x, y); got.push(s.sel); }
 ok(got.join() === '0,1,2,3,4,5,6,7', 'the laser finds every button: ' + got.join());
-ok(s.far > 10 && s.up > 10 && s.up < 20, `it is over the runway of the hangar, a little above the nose: ${s.far.toFixed(0)} m, ${s.up.toFixed(0)} degrees`);
+ok(s.far > 10 && s.up > 10 && s.up < 24, `it is over the runway of the hangar, a little above the nose: ${s.far.toFixed(0)} m, ${s.up.toFixed(0)} degrees`);
 // a line of sight from the seat to each button: nothing solid of the cockpit in the way
 const hidden = await p.evaluate(async (spots) => {
   const { Raycaster } = await import('/node_modules/three/build/three.module.js');

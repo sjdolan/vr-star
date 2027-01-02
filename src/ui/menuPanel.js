@@ -20,12 +20,14 @@ const DEG = Math.PI / 180;
 //   hangOutside(mesh, { fov })   once; fov: how far a PC's view closes in on it (degrees)
 //   placeOutside(mesh, { H, W, widthDeg, camera, inVR })   every frame while it is up
 //   menuFov()   the fov of the menu that is up, or 0 (main.js tilts a PC's view up to it)
+//   menuUpDeg()   how far above straight ahead the menus hang (degrees)
 //   hungPanels()   every such mesh   hangAt({ distance, upDeg, fov } | null)   another place for all of them: in the hangar (deck/flightDeck.js)
 const hung = [];
 let place = null;
 export const hungPanels = () => hung.map((h) => h.mesh);
 export function hangAt(p) { place = p; }
 export function menuFov() { const p = hung.find((h) => h.mesh.visible); return p ? p.fov * (place ? place.fov : 1) : 0; }
+export const menuUpDeg = () => (place || CONFIG.launch.space).upDeg;
 export function outsideMaterial(mat) {
   mat.depthTest = true;
   // To the depth test the whole panel is `behind` metres away.
@@ -48,7 +50,7 @@ export function placeOutside(mesh, { H, W, widthDeg = CONFIG.launch.panelWidthDe
     mesh.position.set(0, 0, -d).applyQuaternion(mesh.quaternion).add(inVR ? s : camera.position);
     return;
   }
-  const a = CONFIG.launch.space.upDeg * DEG; mesh.userData.tall = H / W;
+  const a = menuUpDeg() * DEG; mesh.userData.tall = H / W;
   mesh.position.set(0, Math.sin(a) * d, -Math.cos(a) * d); mesh.rotation.set(a, 0, 0);
 }
 

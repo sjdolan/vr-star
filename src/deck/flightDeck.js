@@ -2,7 +2,7 @@
 // flightDeck.js - where the game starts: the hangar of your own carrier (deck/deckModel.js), with the title menu and every other menu hanging in it.
 //
 //   1. In VR it first asks you to sit down and get comfortable, and to press any button: that press sets your seat (the way you face, and your height).
-//   2. You look round the hangar from a chair on a balcony, with the Collective's ships in front of you and the menus on a board over the runway.
+//   2. You look round the hangar from a chair on the deck, with the Collective's ships standing round you and the menus on a board over the runway.
 //   3. Whatever you choose to fly, the picture fades out and in again in that ship's cockpit, on the runway. It lifts, runs out of the hangar into the
 //      open, and a flash takes it into hyperspace, where the mission loads (loading.js). You can look around all the way. Any button skips it.
 //
@@ -74,7 +74,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   // ---- where you are ----
   function dock(v) {
     if (docked === v) return; docked = v; if (sitting && !v) { sitting = null; P.mesh.visible = false; } hangAt(v ? D.menu : null); audio.hangar(v);
-    if (v) { ship.position.set(0, 0, 0); ship.quaternion.identity(); for (const s of model.ships) s.root.visible = true; }
+    if (v) { ship.position.set(0, 0, 0); ship.quaternion.identity(); for (const s of model.ships) { s.root.visible = true; s.root.position.x = s.x; } }
   }
   const inside = () => docked || (flying && flying.phase !== 'off');
   const settle = () => { const to = inside() ? own : scene; if (ship.parent !== to) to.add(ship); };
@@ -108,6 +108,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
     C.show(me.ship, me.faction); yield 'frame';
     for (const s of model.ships) s.root.visible = s.cls !== me.ship;   // (it is the one you are in)
     if (hull) box.setFromObject(hull.root); else box.set(new THREE.Vector3(-8, -3, -12), new THREE.Vector3(8, 3, 8));
+    const aside = Math.max(0, box.max.x - F.room); for (const s of model.ships) { s.root.position.x = s.x + Math.sign(s.x) * Math.min(aside, s.spare); if (aside - s.spare > 7) s.root.visible = false; }   // (nobody sees it: it is dark. No room for it at all: it is away)
     flying.y0 = R.floor + F.stand - box.min.y; flying.z = -F.tail - box.max.z; flying.clear = -F.beyond - Math.max(0, box.max.z);
     flying.cockpit = true; pose(); ctx.renderer.compile(own, camera);
   }
