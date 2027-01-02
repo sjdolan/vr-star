@@ -28,7 +28,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'detail', label: `VR DETAIL: ${V.label}`, sub: V.pending ? 'Starts fully the next time you enter VR' : DETAIL[V.level] || 'Resolution in the headset', col: PINK, do: () => V.next() },
       { id: 'campaign', label: `CAMPAIGN: ${ctx.mix.word('campaign')}`, sub: 'How hard it is: opens the mixing deck', col: GOLD, do: () => deck('campaign') },
       { id: 'skirmish', label: `SKIRMISH: ${ctx.mix.word('skirmish')}`, sub: 'How hard it is: opens the mixing deck', col: GOLD, do: () => deck('skirmish') },
-      { id: 'sound', label: 'CALIBRATE SOUND', sub: `For your headphones. Now ${ms > 0 ? '+' : ''}${ms} ms`, col: CYAN, do: () => { P.mesh.visible = false; ctx.calibrate.open(back); } },
+      { id: 'sound', label: 'CALIBRATE SOUND', sub: ctx.rhythm.timed ? `Done: set to ${ms > 0 ? '+' : ''}${ms} ms` : 'Do this once for your headphones', col: CYAN, do: () => { P.mesh.visible = false; ctx.calibrate.open(back); } },
       { id: 'controls', label: 'CONTROLS', sub: `Quest and Xbox buttons. Hands-on flying: ${bindings.handsOn ? 'ON' : 'OFF'}`, col: CYAN, do: () => { P.mesh.visible = false; ctx.controlsScreen.open(back); } },
       { id: 'vibration', label: `BEAT VIBRATION: ${ctx.rhythm.buzzLabel}`, sub: 'How hard the controllers tick on the beat', col: CYAN, do: () => ctx.rhythm.nextBuzz() },
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },

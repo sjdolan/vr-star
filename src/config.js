@@ -1202,6 +1202,7 @@ export const CONFIG = {
     earliest: 0.2,          // a tap up to this many seconds before a click belongs to it; anything later than that belongs to the click before
     minTaps: 10,            // fewer than this: try again
     spread: 0.05,           // half of the taps must be within this many seconds of the middle one, or they are too uneven to use
+    pause: 0.9,             // seconds before the buttons of the result work: a tap too many must not press one
     stepMs: 5,              // left / right on the screen changes the setting by this much
   },
 

@@ -32,7 +32,7 @@ if (process.argv[2] !== 'unit') {
       if (k) { out = k.reported; const i = Math.floor((k.now - k.t0 - late) / C.interval); if (i > tapped && i >= C.leadIn) { tapped = i; key('keydown', 'KeyF'); setTimeout(() => key('keyup', 'KeyF'), 90); } }
       await wait(4);
     }
-    const phase = c.calibrate.phase; await wait(200); key('keydown', 'Enter'); await wait(60); key('keyup', 'Enter'); await wait(100);
+    const phase = c.calibrate.phase; await wait(1300); key('keydown', 'Enter'); await wait(60); key('keyup', 'Enter'); await wait(100);
     return { reported: Math.round(out * 1000), phase, open: c.calibrate.isOpen, ms: c.rhythm.latencyMs, saved: localStorage.getItem('vrstar.rhythmLatency') };
   }, LATE);
   console.log(JSON.stringify(got));
