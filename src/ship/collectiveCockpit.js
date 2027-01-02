@@ -129,9 +129,9 @@ export function buildCollectiveShell(kind, frameMat, glowMat, tub) {
     }
     else neon.push(geo);
   });
-  const paint = own.children[0].material.clone(); paint.color.setHex(0xffffff); paint.vertexColors = true;
+  const paint = own.children[0].material.clone(); paint.color.setHex(0xffffff); paint.vertexColors = true; paint.userData.paint = 'own'; paint.userData.paints = own.children.slice(0, 2).map((m) => m.material.color.getHex());
   mesh(skinParts, paint).name = 'ownHull';
-  const nm = mesh(neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); nm.name = 'neon';
+  const nm = mesh(neon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); nm.name = 'neon'; nm.material.userData.paint = 'neon';
   group.userData.panes = panes;
   return group;
 }

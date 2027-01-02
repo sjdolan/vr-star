@@ -28,13 +28,19 @@ export const COCKPIT_PALETTES = {
   arctic: { base: ['#cfe0ee', '#c0d4e6', '#dbe8f3', '#b4cadf'], chip: '#ffffff', stripe: 'rgba(40,130,210,0.7)', tint: 0xffffff, glow: 0x56718f, classic: ['#a9c0d6', '#9db5cc', '#b7cce0', '#92aac3', '#c2d4e5'] },
   teal: { base: ['#6fd0c4', '#62c4b8', '#7edcd0', '#58b8ac'], chip: '#e6fff9', stripe: 'rgba(255,200,40,0.8)', tint: 0xffffff, glow: 0x2f7a70, classic: ['#4fa89e', '#479c92', '#59b4a9', '#40918a', '#62bdb2'] },
   lilac: { base: ['#c9b8e6', '#bda9dc', '#d6c8ee', '#b09bd2'], chip: '#fff5ff', stripe: 'rgba(255,110,160,0.75)', tint: 0xffffff, glow: 0x65559a, classic: ['#9c8bc0', '#9180b6', '#a899cb', '#8574aa', '#b3a5d4'] },
+  crimson: { base: ['#d8606c', '#c95964', '#e76774', '#ba535d'], chip: '#fff0e8', stripe: 'rgba(255,216,74,0.8)', tint: 0xffffff, glow: 0x5b282d, classic: ['#ad4d56', '#a24851', '#ba535d', '#97434c', '#c75863'] },
+  rose: { base: ['#f0a0cc', '#df95be', '#ffabda', '#ce8aaf'], chip: '#fff4fa', stripe: 'rgba(141,61,255,0.7)', tint: 0xffffff, glow: 0x654356, classic: ['#c080a3', '#b47899', '#ce8aaf', '#a8708f', '#dd93bc'] },
+  lime: { base: ['#a8d468', '#9cc561', '#b4e36f', '#90b659'], chip: '#f8ffe8', stripe: 'rgba(30,90,160,0.7)', tint: 0xffffff, glow: 0x47592c, classic: ['#86aa53', '#7e9f4e', '#90b659', '#769449', '#9bc360'] },
+  midnight: { base: ['#5468b4', '#4e61a7', '#5a6fc1', '#48599b'], chip: '#d8e4ff', stripe: 'rgba(53,224,255,0.8)', tint: 0xffffff, glow: 0x232c4c, classic: ['#435390', '#3f4e87', '#48599b', '#3b497e', '#4d60a6'] },
+  graphite: { base: ['#8a90a2', '#808697', '#949aad', '#777c8b'], chip: '#f2f4fa', stripe: 'rgba(255,143,58,0.85)', tint: 0xffffff, glow: 0x3a3c44, classic: ['#6e7382', '#686c7a', '#777c8b', '#616571', '#7f8495'] },
   gold: { base: ['#f0c850', '#e2b83e', '#f8d76c', '#d2a52e'], chip: '#fff8d8', stripe: 'rgba(255,60,200,0.75)', tint: 0xffffff, glow: 0x7a5a18, classic: ['#d0a840', '#c29a34', '#deb84e', '#b08a2a', '#e6c460'] },   // (the top rank's: run/career.js)
 };
-export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac', 'gold'];
-export const COCKPIT_PALETTE_LABELS = { default: 'SHIP COLOURS', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC', gold: 'SUPERSTAR GOLD' };
-let paletteName = 'default';
-try { paletteName = new URLSearchParams(location.search).get('cockpit') || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
+export const COCKPIT_PALETTE_NAMES = ['default', 'sand', 'arctic', 'teal', 'lilac', 'crimson', 'rose', 'lime', 'midnight', 'graphite', 'gold'];
+export const COCKPIT_PALETTE_LABELS = { default: 'SHIP COLOURS', sand: 'SAND AND BRASS', arctic: 'ARCTIC STEEL', teal: 'TEAL POP', lilac: 'LILAC', crimson: 'CRIMSON', rose: 'ROSE', lime: 'LIME', midnight: 'MIDNIGHT', graphite: 'GRAPHITE', gold: 'SUPERSTAR GOLD' };
+let paletteName = 'default', forced = null;   // (forced: ?cockpit= in the address, for the test scripts)
+try { forced = new URLSearchParams(location.search).get('cockpit'); paletteName = forced || localStorage.getItem('vrstar.cockpitPalette') || 'default'; } catch (e) {}
 if (!(paletteName in COCKPIT_PALETTES)) paletteName = 'default';
+let common = paletteName;   // the scheme of every ship without one of its own
 const paletteListeners = [];
 // Each Collective ship's own inside paint, like its hull (used while the scheme is 'default'). frame = the canopy hoops, dash = the dash body.
 const SHIP_PAINTS = {
@@ -53,12 +59,21 @@ export function cockpitPaletteName() { return paletteName; }
 export function onCockpitPalette(fn) { paletteListeners.push(fn); fn(cockpitPalette()); }
 // A clone of the plate texture (the dash has its own repeat) does not notice a repaint by itself.
 export function refreshPlate(tex) { tex.needsUpdate = true; const tw = inkTwins.get(tex); if (tw) tw.needsUpdate = true; }
-// Switch scheme live: repaint the shared plate textures in place and tell the materials. Remembered in the browser.
+// Switch scheme live: repaint the shared plate textures in place and tell the materials. This one is for every ship without a scheme of its own, remembered in the browser.
 export function setCockpitPalette(name) {
-  if (!(name in COCKPIT_PALETTES) || name === paletteName) return;
-  paletteName = name;
-  try { localStorage.setItem('vrstar.cockpitPalette', name); } catch (e) {}
-  repaint();
+  if (!(name in COCKPIT_PALETTES)) return;
+  common = name; try { localStorage.setItem('vrstar.cockpitPalette', name); } catch (e) {}
+  showCockpitPalette(name);
+}
+export const commonCockpitPalette = () => common;
+export const cockpitSwatch = (id, cls) => (COCKPIT_PALETTES[id] || SHIP_PAINTS[cls] || SHIP_PAINTS.talon).base[0];   // the colour that stands for it in a menu
+export const schemeOf = (id) => (id in COCKPIT_PALETTES ? id : common);   // the scheme a ship really has
+// Only show it: the scheme of the ship you sit in now (ship/style.js). null or unknown = the one for every ship
+export function showCockpitPalette(name) {
+  if (!(name in COCKPIT_PALETTES)) name = common;
+  if (forced in COCKPIT_PALETTES) name = forced;
+  if (name === paletteName) return;
+  paletteName = name; repaint();
 }
 function repaint() {
   const cached = metalCache.cockpit;

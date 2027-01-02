@@ -1172,6 +1172,7 @@ export const CONFIG = {
       { id: 'walkway', label: 'WALKWAY', sub: 'High on the wall, over the ships', at: [-44.7, 11.7, -12], turn: -60, under: 'step', upDeg: 20 },
       { id: 'edge', label: 'OPEN END', sub: 'At the edge of space', at: [4, 0, -174], turn: 22, under: 'ring' },
     ],
+    tryOn: { distance: 15, upDeg: 11, fov: 1 },   // trying a cockpit on (run/garage.js): where the strip with the colours hangs, over the dashboard
     seatPanelDeg: 50, seatPause: 0.7,      // the "take a seat" panel; how long it says ALL SET (s)
     // parked: class, place, turn (degrees; 0 = nose to the open end), legs = how high the hull stands, feet = [x, z] of its legs, which reach this far up into it
     ships: [

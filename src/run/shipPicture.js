@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { buildShipModel } from '../enemies/buildShip.js';
+import { paintShip } from '../ship/paint.js';
 import { carrierModel } from '../world/carrierModels.js';
 
 const VIEWS = { front: new THREE.Vector3(-0.62, 0.4, -0.85).normalize(), behind: new THREE.Vector3(0.6, 0.6, 0.75).normalize(), carrier: new THREE.Vector3(0.8, 0.42, 0.55).normalize() };   // from a little to one side and above
@@ -62,15 +63,15 @@ function photograph(ctx, w, h, root, view, frame = null) {
 
 export function createShipPictures(ctx, w, h) {
   const cache = new Map();
-  const shoot = (cls, faction, view) => photograph(ctx, w, h, buildShipModel(cls, { ally: true, color: CONFIG.ally.boltColor, faction: faction && faction !== 'collective' ? faction : null, paint: faction }).root, view);
-  const keyOf = (cls, faction, view) => `${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}|${view}`;
+  const shoot = (cls, faction, view, look) => { const { root } = buildShipModel(cls, { ally: true, color: CONFIG.ally.boltColor, faction: faction && faction !== 'collective' ? faction : null, paint: faction }); if (look) paintShip(root, look); return photograph(ctx, w, h, root, view); };   // (look: your own colours, ship/style.js)
+  const keyOf = (cls, faction, view, look) => `${look || ''}|${cls}|${faction || ''}|${ctx.ink && ctx.ink.on ? 'ink' : ''}|${view}`;
   return {
-    has: (cls, faction = null, view = 'front') => cache.has(keyOf(cls, faction, view)),   // taken already? (get takes it on the spot: a few milliseconds)
-    get(cls, faction = null, view = 'front') {
-      const key = keyOf(cls, faction, view);
+    has: (cls, faction = null, view = 'front', look = null) => cache.has(keyOf(cls, faction, view, look)),   // taken already? (get takes it on the spot: a few milliseconds)
+    get(cls, faction = null, view = 'front', look = null) {
+      const key = keyOf(cls, faction, view, look);
       if (!cache.has(key)) {
         let pic = null;
-        try { pic = shoot(cls, faction, view); } catch (e) { console.warn('no picture of', cls, e); }
+        try { pic = shoot(cls, faction, view, look); } catch (e) { console.warn('no picture of', cls, e); }
         cache.set(key, pic);
       }
       return cache.get(key);

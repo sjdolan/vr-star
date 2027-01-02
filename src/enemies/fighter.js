@@ -12,6 +12,7 @@
 //   EVADE   when YOU sit on ITS tail, throw the ship about with a weaving break
 // All the numbers live in CONFIG.enemy and CONFIG.ai (see config.js).
 // ---------------------------------------------------------------------------
+import { paintShip } from '../ship/paint.js';
 import * as THREE from 'three';
 import { CONFIG, factionOf } from '../config.js';
 import { buildShipModel } from './buildShip.js';
@@ -157,7 +158,7 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     // Called when a game mode starts: slot = { team, name } to take part, or null to sit this one out.
     configure(slot) {
       f.active = !!slot; f.slot = slot || null; f.noPay = false; f.out = false; f.remote = slot ? slot.remote || null : null; f.onShot = null; f.guard = null; f.guardClose = false; f.focus = null; f.focusMul = 0;
-      f.guns = (slot && slot.guns) || 1; f.volley = null; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.lane = null; f.inBay = 0; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
+      f.guns = (slot && slot.guns) || 1; f.volley = null; f.route = null; f.arrived = false; f.jumping = 0; f.jumped = false; f.offstage = false; f.arriving = 0; f.goto = null; f.rescue = false; f.docked = false; f.lane = null; f.inBay = 0; f.gotoMul = 0; f.mount = null; f.inner = false; f.noRecall = false; f.aimLoose = undefined; f.floorAlt = 0; f.cargo = slot ? slot.cargo || null : null; f.paint = slot ? slot.paint || null : null; f.look = slot && typeof slot.look === 'string' ? slot.look : null; f.role = slot ? slot.role || null : null; root.scale.set(1, 1, 1);
       f.tune = slot && slot.items ? aiTune(slot.items) : NO_TUNE; defenses.delayMul = f.tune.delayMul; defenses.rateMul = f.tune.rateMul;
       f.faction = slot ? factionOf(slot.cls, slot.faction || null) : null;   // whose ship (phase 5a): its look and its pilots' flavour (CONFIG.factions)
       f.sideColor = null; f.dead = true; f.setSelected(false); root.visible = false; lasers.clear(); respawnIn = 1.5; tgt = null; f.target = null;
@@ -190,10 +191,10 @@ export function createFighter(scene, ctx, { kind = 'foe', accent = E0.boltColor,
     if (!possess) {
       for (const m of Object.values(models)) m.root.visible = false;
       const col = isAlly ? CONFIG.ally.boltColor : accent, fac = f.faction && f.faction !== 'collective' ? f.faction : null;
-      const key = cls + '|' + (isAlly ? 'ally' : accent) + '|' + (fac || '') + (cls === 'freighter' ? '|' + (f.paint || '') : '');   // (one model per class, colour and faction (and paint), built the first time it is needed)
+      const key = cls + '|' + (isAlly ? 'ally' : accent) + '|' + (fac || '') + (cls === 'freighter' ? '|' + (f.paint || '') : '') + (f.look && !fac ? '|' + f.look : '');   // (one model per class, colour and faction (and paint), built the first time it is needed)
       let m = models[key];
       if (!m) {
-        m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint });
+        m = buildShipModel(cls, { ally: isAlly, color: col, faction: fac, paint: f.paint }); if (f.look && !fac) paintShip(m.root, f.look);   // (one of yours, in your colours: ship/style.js)
         models[key] = m; root.add(m.root);
         if (m.turrets) m.turretSys = createTurretSystem({ parts: m.turrets, host: f, ctx, waitReady: isBig(cls) && !CONFIG.classes.list[cls].npcOnly, fire: (o, d, inh, dmg, sc) => { dmg *= CONFIG.turrets.rhythmDamage * f.tune.dmg * f.guns; if (f.cls === 'freighter') dmg *= skill().dmg * skill().beat;   /* (its gunner is as good as the mission's AI level: it out-gunned the escorts in the early sectors) */ f.stats.turretShots = (f.stats.turretShots || 0) + 1; lasers.fire(o, d, inh, dmg, sc); if (f.onShot) f.onShot(o, d, inh, dmg, sc); }, shotScale: () => CONFIG.rhythm.boltScale * 0.9,
           fireHeavy: (o, d, inh, dmg) => { f.stats.turretShots = (f.stats.turretShots || 0) + 1; if (ctx.turretGuns) ctx.turretGuns.fireAI(o, d, inh, dmg * f.tune.shells * f.guns, f); } });

@@ -2,7 +2,7 @@
 // patchbay.js - THE PATCHBAY: the campaign's home screen between runs (design doc phase 7).
 //
 //   ctx.openPatchbay() shows it (the title's CAMPAIGN, the sector map's and the results screen's PATCHBAY button); ctx.game.state is
-//   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in, the volume (how hard the next
+//   'patchbay' while it is up. On it: your rank and what the next ones bring, the ships in storage, the free ship to start in and its looks (run/garage.js), the volume (how hard the next
 //   run is: run/volume.js), the people who remember you, the codex (run/codexPage.js), the mixing deck (difficulty: ui/mixingDeck.js),
 //   continue / new run, the backup file and RESET PROGRESS (run/saves.js).
 //   Up / down / left / right and Enter / A / trigger, or click / point at a button. Esc / B: the title screen.
@@ -12,6 +12,7 @@ import { createMenuPanel } from '../ui/menuPanel.js';
 import { SPEECH, fontsReady } from '../ui/comic.js';
 import { ITEMS, CAT_COL } from './items.js';
 import { shipLabel } from './fleet.js';
+import { ownLabel } from '../ship/style.js';
 import { createCodexPage } from './codexPage.js';
 import { volumeText } from './volume.js';
 import { protect, downloadBackup, chooseBackup, applyBackup } from './saves.js';
@@ -37,12 +38,12 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   // --- the buttons: rows of { id, label, sub, col, do } ---
   function rows() {
     if (page === 'codex') return codex.rows(goHome);
-    const save = run.summary(), career = run.career, more = career.starters.length > 1;
+    const save = run.summary(), career = run.career;
     const sector = save && CONFIG.run.sectors[save.sectorIdx];
     const top = [];
     if (save) top.push({ id: 'go', label: 'CONTINUE RUN', sub: `${sector.name || 'Sector ' + (save.sectorIdx + 1)}, ${save.stats.missions} missions won${save.volume > V.base ? `, volume ${save.volume}` : ''}`, col: GREEN, do: () => leave(() => ctx.openRun()) });
     top.push({ id: save ? 'new' : 'go', label: save && sure === 'new' ? 'END IT AND START AGAIN?' : 'NEW RUN', sub: save ? (sure === 'new' ? 'Press again: the run in progress is lost' : 'Ends the run in progress') : 'From the galaxy\'s rim to its core', col: save ? (sure === 'new' ? RED : CYAN) : GREEN, do: startNew });
-    top.push({ id: 'ship', label: `START IN: ${shipLabel(career.starter)}`, sub: more ? 'Press to change your free ship' : 'More free ships come with your rank', col: more ? VIOLET : DIM, do: nextStarter });
+    top.push({ id: 'ship', label: 'SHIP AND PILOT', sub: `You start in the ${ownLabel(career.starter)}`, col: VIOLET, do: () => leave(() => ctx.openGarage()) });
     top.push({ id: 'volume', label: `VOLUME ${career.volume}`, sub: career.volumeOpen > V.base ? 'Press to change how hard it is' : 'Win at the Core to turn it up', col: career.volumeOpen > V.base ? GOLD : DIM, do: nextVolume });
     const low = [
       { id: 'people', label: page === 'people' ? 'RANKS AND SHIPS' : 'PEOPLE', col: PINK, do: () => { page = page === 'people' ? 'home' : 'people'; } },
@@ -65,11 +66,6 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   function startNew() {
     if (run.hasSave() && sure !== 'new') { sure = 'new'; return; }
     leave(() => { run.abandon(); ctx.openRun(); });
-  }
-  function nextStarter() {
-    const s = run.career.starters;
-    if (s.length > 1) run.career.setStarter(s[(s.indexOf(run.career.starter) + 1) % s.length]);
-    else note = { text: `The ${shipLabel(C.starters[1])} is yours at ${C.ranks[1].xp} XP.`, col: VIOLET };
   }
   function nextVolume() {
     const c = run.career;
@@ -98,7 +94,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   }
   // Start again from nothing: everything a backup would hold goes. Settings (sound delay, mixing deck, detail) stay.
   function resetAll() {
-    if (sure !== 'reset') { sure = 'reset'; sureAt = performance.now(); note = { text: 'Wipes your rank, stored ships, wingmen, codex and any run, for good. Press again to do it.', col: RED }; return; }
+    if (sure !== 'reset') { sure = 'reset'; sureAt = performance.now(); note = { text: 'Wipes your rank, stored ships, wingmen, codex, colours and any run, for good. Press again to do it.', col: RED }; return; }
     if (performance.now() - sureAt < 700) { note = { text: 'Take a moment: press once more to wipe everything, for good.', col: RED }; return; }   // (a double click is not a yes)
     const done = applyBackup({});
     if (done) run.reload();
@@ -172,7 +168,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
     }
     ships.slice(0, 6).forEach((s, i) => {
       const cy = y + 88 + i * 51, items = Object.entries(s.items || {});
-      text(shipLabel(s.ship), x + 26, cy - 8, 22, '#ffffff', 'left');
+      text(ownLabel(s.ship), x + 26, cy - 8, 22, '#ffffff', 'left');
       if (s.out) text('away on a run', x + w - 26, cy - 8, 17, GOLD, 'right', 'normal');
       const what = items.length ? items.map(([id, l]) => ITEMS[id].name.toLowerCase() + (l > 1 ? ' II' : '')).join(', ') : 'no upgrades';
       text(cut(what, w - 52, 17), x + 26, cy + 15, 17, items.length ? CAT_COL[ITEMS[items[0][0]].cat] : '#8aa8b8', 'left', 'normal');

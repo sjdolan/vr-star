@@ -218,7 +218,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
     for (const e of extras) if (!list.includes(e)) benched.push(e);
     const generic = (sl, i) => i > 0 && sl.team === 1 && !sl.hold && !sl.role && !sl.scale && !sl.paint && !sl.defector && !sl.name && !sl.own && !sl.keep && (sl.ship === 'talon' || sl.ship === 'kestrel');
     for (const e of list) {
-      const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: slots[0].team, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true };
+      const slot = { on: true, ship: e.ship, faction: e.faction || undefined, team: slots[0].team, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true, look: e.look };
       const gi = slots.findIndex(generic);
       if (gi > 0) { slots[gi] = slot; joined.push(e); }
       else if (slots.length < N) { slots.splice(1 + joined.length, 0, slot); joined.push(e); }
@@ -248,7 +248,7 @@ export function missionSpec(kind, ship, sectorDef, row = 0, sectorIdx = 0, stand
   }
   // Your own reserve, waiting to take the place of ships you lose
   const bench = M.boss ? rest : [];
-  for (const e of bench) slots.push({ on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true, hold: 'bench' });
+  for (const e of bench) slots.push({ on: true, ship: e.ship, faction: e.faction || undefined, team: 1, pilot: e.pilot || 'ace', lives: e.lives || 1, level: e.level, name: e.name, tag: e.tag, order: e.order || null, items: e.items, own: true, look: e.look, hold: 'bench' });
   // The boss's reserve (CONFIG.run.bossLaunch): light fighters of its own that never change sides, launched when it is outnumbered (objectives.js bossLaunches)
   if (M.boss) {
     const x = factionShip('kestrel', owner);

@@ -22,6 +22,7 @@
 //   Xbox:     d-pad / left stick choose, A fly it / continue, Start or B back to the lobby.
 //   Quest:    stick choose, A or trigger fly it, B back; or point the right controller and pull the trigger.
 // ---------------------------------------------------------------------------
+import { ownLabel } from '../ship/style.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { MAPS } from '../maps.js';
@@ -127,7 +128,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // --- Fleet (phase 6) ---
   function fleetLine() {
     const d = run.data, sq = run.squad().length + 1, rest = run.reserves().length + d.loans.length + d.patch.length + 1 - sq;
-    const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${shipLabel(d.ship)}`, `SQUAD ${sq}/${R.fleet.squad}${rest ? `, ${rest} in reserve` : ''}`];
+    const parts = [`FLEET ${R.fleet.slots.map((s) => `${run.shipsInSlot(s).length}/${s.max}`).join(' + ')}: ${ownLabel(d.ship)}`, `SQUAD ${sq}/${R.fleet.squad}${rest ? `, ${rest} in reserve` : ''}`];
     if (d.patch.length) parts.push(`PATCH ${d.patch.map((w) => w.name + (w.away ? ' (away)' : '')).join(', ')}`);
     if (d.loans.length) parts.push(`LOAN ${d.loans.length} (${d.loans[0].left} mission${d.loans[0].left === 1 ? '' : 's'})`);
     parts.push(run.hasTeleporter() ? 'TELEPORTER' : 'no teleporter: eject or the run ends');
@@ -255,7 +256,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   }
 
   // ---- another player ----
-  const mateLine = (short) => { const m = run.mate(); return !m ? (short ? 'has no ship' : 'There is no fighter in your squad for them to fly.') : short ? `flies ${(m.name || shipLabel(m.ship)).toLowerCase()}` : `They fly ${m.name ? `${m.name}'s ` : 'your '}${shipLabel(m.ship)}. The HANGAR has a button to change that.`; };
+  const mateLine = (short) => { const m = run.mate(); return !m ? (short ? 'has no ship' : 'There is no fighter in your squad for them to fly.') : short ? `flies ${(m.name || ownLabel(m.ship)).toLowerCase()}` : `They fly ${m.name ? `${m.name}'s ${shipLabel(m.ship)}` : `your ${ownLabel(m.ship)}`}. The HANGAR has a button to change that.`; };
   const inviteText = () => { const D = ctx.duel; return D ? [D.role, D.code, D.note, !!run.party, D.campaign.news, (run.mate() || {}).id].join() : ''; };
   let guest = null;   // the INVITE card over the map: { sel: 0 = close, 1 = end it }
   const guestClose = { x: 650, y: 600, w: 320, h: 84 }, guestEnd = { x: 310, y: 600, w: 310, h: 84 };
@@ -304,9 +305,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     S.panel(60, 182, W - 120, 610, col); if (o.label) S.note(o.label, W / 2, 172, 26);
     if (o.xp && o.xp.total) drawXp(o.xp);
     if (o.outcome === 'retired') {
-      text(`Your ${shipLabel(o.stored)} is in storage, repaired, with its upgrades.`, W / 2, 330, 32, '#ffffff');
+      text(`Your ${ownLabel(o.stored)} is in storage, repaired, with its upgrades.`, W / 2, 330, 32, '#ffffff');
       text('It is waiting for you at the start of your next run, with any ships you had brought from storage.', W / 2, 385, 26, '#d6ecfa', 'center', 'normal');
-      text(`Ships in storage: ${run.vault.ships.map((s) => shipLabel(s.ship)).join(', ')}`, W / 2, 470, 26, '#b59bff', 'center', 'normal');
+      text(`Ships in storage: ${run.vault.ships.map((s) => ownLabel(s.ship)).join(', ')}`, W / 2, 470, 26, '#b59bff', 'center', 'normal');
       wrap(o.fleet.join('   |   '), W - 160, 22).slice(0, 2).forEach((ln, i) => text(ln, W / 2, 620 + i * 28, 22, '#d8ccff', 'center', 'normal'));
       const s = d.stats; text(`This run:  ${s.missions} missions  |  ${s.kills} kills  |  ${s.earned} credits earned   (best ${run.best.money})`, W / 2, 560, 24, '#bcd6ea', 'center', 'normal');
     } else if (o.outcome === 'retreat') {
@@ -432,27 +433,27 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     const C = e.ship && CONFIG.classes.list[e.ship];
     if (e.type === 'give') {
       const s = e.own, hull = run.hullOf(s), flag = s.id === d.flag, shop = ask.from === 'shop';
-      return { ...shipCat(s), name: shipLabel(s.ship), ...condition(hull),
-        lines: [...(shop ? [`trade-in value ${run.tradeIn(s)} cr`] : []), flag ? `you will fly the ${shipLabel(ask.ship)} instead` : 'leaves your fleet for good', `goes with it: ${fitted(s)}`],
+      return { ...shipCat(s), name: ownLabel(s.ship), ...condition(hull),
+        lines: [...(shop ? [`trade-in value ${run.tradeIn(s)} cr`] : []), flag ? `you will fly the ${ownLabel(ask.ship)} instead` : 'leaves your fleet for good', `goes with it: ${fitted(s)}`],
         price: !shop ? 'SWAP THIS' : e.price >= 0 ? `PAY ${e.price} cr` : `GET ${-e.price} cr`, priceCol: broke ? '#ff7a6a' : '#ffe27a', dim: broke };
     }
     if (e.type === 'fit') {
       const s = e.own, it = ITEMS[ask.id], no = !e.can, max = e.level > maxLevel(ask.id);
-      return { ...shipCat(s), name: shipLabel(s.ship), sub: no ? (max ? 'already at the top level' : ask.overhaul ? 'not fitted' : 'no forward guns') : (s.items || {})[ask.id] ? `${levelName(s.items[ask.id])}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: no ? '#9aa8b0' : e.level > 1 ? '#ffd34a' : '#7dff9a',
+      return { ...shipCat(s), name: ownLabel(s.ship), sub: no ? (max ? 'already at the top level' : ask.overhaul ? 'not fitted' : 'no forward guns') : (s.items || {})[ask.id] ? `${levelName(s.items[ask.id])}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: no ? '#9aa8b0' : e.level > 1 ? '#ffd34a' : '#7dff9a',
         lines: [...(no ? [] : [it.blurb(e.level)]), ...(!no && !it.ai && s.id !== d.flag ? ['only works while YOU fly this ship'] : []), `has: ${fitted(s)}`],
         price: no ? '-' : ask.from === 'shop' ? `${e.price} cr` : 'FIT IT', priceCol: broke ? '#ff7a6a' : '#ffe27a', dim: no || broke };
     }
-    if (e.type === 'store') { const s = e.own, sure = ask && ask.sure === s.id; return { ...shipCat(s), name: shipLabel(s.ship), sub: s.vault ? 'from storage: goes home anyway' : run.vault.full(s.ship) ? 'storage full: replaces one' : 'goes into storage', subCol: !s.vault && run.vault.full(s.ship) ? '#ffd34a' : '#d8ccff', lines: [fitted(s)], price: sure ? 'SURE? PRESS AGAIN' : s.vault ? (d.over ? 'GOES HOME' : 'JUST RETIRE') : d.over ? 'STORE' : 'STORE + RETIRE', priceCol: sure ? '#ff7a6a' : '#ffe27a', dim: false }; }
-    if (e.type === 'unstore') return { cat: 'IN STORAGE', col: FLEET_COL, name: shipLabel(e.own.ship), lines: [fitted(e.own), 'is given up for good'], price: 'REPLACE', priceCol: '#ff7a6a', dim: false };
+    if (e.type === 'store') { const s = e.own, sure = ask && ask.sure === s.id; return { ...shipCat(s), name: ownLabel(s.ship), sub: s.vault ? 'from storage: goes home anyway' : run.vault.full(s.ship) ? 'storage full: replaces one' : 'goes into storage', subCol: !s.vault && run.vault.full(s.ship) ? '#ffd34a' : '#d8ccff', lines: [fitted(s)], price: sure ? 'SURE? PRESS AGAIN' : s.vault ? (d.over ? 'GOES HOME' : 'JUST RETIRE') : d.over ? 'STORE' : 'STORE + RETIRE', priceCol: sure ? '#ff7a6a' : '#ffe27a', dim: false }; }
+    if (e.type === 'unstore') return { cat: 'IN STORAGE', col: FLEET_COL, name: ownLabel(e.own.ship), lines: [fitted(e.own), 'is given up for good'], price: 'REPLACE', priceCol: '#ff7a6a', dim: false };
     if (e.type === 'mate') { const w = e.mate, full = !e.taken && takers().mates.length >= run.people.startMates; return { cat: 'WINGMAN', col: CARD_COL.wingman, name: w.name, sub: `${shipLabel(w.ship)}  |  ${w.pilot.toUpperCase()}`, subCol: '#c8ffd4', lines: [`${w.runs} run${w.runs === 1 ? '' : 's'} survived`, e.taken ? 'starts the run with you' : full ? `your rank lets you bring ${run.people.startMates}` : 'waits at the Patchbay'], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: full }; }
-    if (e.type === 'take') return { cat: 'IN STORAGE', col: e.taken ? '#7dff9a' : FLEET_COL, name: shipLabel(e.own.ship), sub: e.taken ? (e.taken === 1 ? 'comes along: you fly it' : 'comes along') : 'stays safe in storage', subCol: e.taken ? '#7dff9a' : '#9fd8ee', lines: [fitted(e.own)], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: false };
+    if (e.type === 'take') return { cat: 'IN STORAGE', col: e.taken ? '#7dff9a' : FLEET_COL, name: ownLabel(e.own.ship), sub: e.taken ? (e.taken === 1 ? 'comes along: you fly it' : 'comes along') : 'stays safe in storage', subCol: e.taken ? '#7dff9a' : '#9fd8ee', lines: [fitted(e.own)], price: e.taken ? 'TAKING' : 'TAKE', priceCol: e.taken ? '#7dff9a' : '#ffe27a', dim: false };
     if (e.type === 'item' && d.fleet.length > 1) { const it = ITEMS[e.id]; return { ...itemKind(it), name: it.name, sub: e.overhaul ? `to ${levelName(e.level)}` : `${levelName(e.level)}: for one ship`, subCol: '#d8ccff', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
     if (e.type === 'item') { const it = ITEMS[e.id], owned = d.items[e.id] || 0; return { ...itemKind(it), name: it.name, sub: owned ? `${levelName(owned)}  \u2192  ${levelName(e.level)}` : `NEW  ${levelName(e.level)}`, subCol: owned ? '#ffd34a' : '#ffffff', lines: [it.blurb(e.level), ...yours(it)], price: priceOf(), priceCol, dim }; }
     if (e.type === 'carrier') { const l = run.extraLevel(e.extra) + 1, c = extraCard(e.extra, l); return { cat: 'FOR YOUR CARRIER', col: '#35e0ff', tint: true, name: c.name, sub: `level ${l} of ${maxExtra(e.extra)}`, subCol: '#ffffff', lines: [c.text], price: 'PICK', priceCol, dim }; }
     if (e.type === 'repair') return { cat: 'REPAIR', col: CARD_COL.other, tint: true, name: e.label, lines: e.lines, plain: true, price: priceOf(), priceCol, dim };
     if (e.type === 'ship') {   // (its slot is full: the price can come down by a trade-in, so only grey it out when even that is not enough)
       const slot = run.slotOf(e.ship), inSlot = run.shipsInSlot(slot), poor = mode === 'shop' && e.swap && !e.sold && inSlot.every((s) => e.price - run.tradeIn(s) > d.money);
-      return { cat: 'NEW SHIP', col: CARD_COL.ship, tint: true, name: C.label, sub: e.swap && !e.sold ? (slot.max > 1 ? `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}: swap one` : `swap for your ${inSlot.length === 1 ? shipLabel(inSlot[0].ship) : slot.label.toLowerCase()}`) : `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}`, subCol: e.swap && !e.sold ? '#ffd34a' : '#d8ccff',
+      return { cat: 'NEW SHIP', col: CARD_COL.ship, tint: true, name: C.label, sub: e.swap && !e.sold ? (slot.max > 1 ? `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}: swap one` : `swap for your ${inSlot.length === 1 ? ownLabel(inSlot[0].ship) : slot.label.toLowerCase()}`) : `${slot.label.toLowerCase()} ${inSlot.length}/${slot.max}`, subCol: e.swap && !e.sold ? '#ffd34a' : '#d8ccff',
         lines: [C.blurb.replace(/^Corvette\. /, 'Corvette: ')], price: priceOf(), priceCol: e.swap && !e.sold ? (poor ? '#ff7a6a' : '#ffe27a') : priceCol, dim: e.swap && !e.sold ? poor : dim };
     }
     if (e.type === 'relic' && e.id) return { cat: 'RELIC', col: CARD_COL.other, tint: true, name: RELICS[e.id].name, sub: 'yours for the whole run', subCol: '#ffffff', lines: [RELICS[e.id].blurb], price: priceOf(), priceCol, dim };
@@ -476,7 +477,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
       shop: `click a card to select it, click again (or Enter / A) to buy${Math.abs(pm - 1) > 0.001 ? `   |   ${CONFIG.factions[own].short} standing: prices ${pm < 1 ? '-' : '+'}${Math.round(Math.abs(1 - pm) * 100)}%` : ''}${run.rules.price > 1 ? `   |   VOLUME ${run.volume}: prices +${Math.round((run.rules.price - 1) * 100)}%` : ''}`,
       fit: mode === 'fit' && `${ITEMS[ask.id].name}: pick the ship that gets it. It stays on that ship`,
       camp: d.over ? 'your run is complete: store ONE of the ships you gained, with its upgrades, for later runs' : 'carry on, or retire: the run ends and ONE ship you gained goes into storage for later runs, with its upgrades',
-      stored: mode === 'stored' && `storage holds ${R.fleet.slots.map((s) => `${s.max} ${s.label.toLowerCase()}`).join(', ')}: which stored ship makes way for your ${shipLabel(ask.ship)}?`,
+      stored: mode === 'stored' && `storage holds ${R.fleet.slots.map((s) => `${s.max} ${s.label.toLowerCase()}`).join(', ')}: which stored ship makes way for your ${ownLabel(ask.ship)}?`,
       muster: 'ships and wingmen who wait for you. One that is shot down is gone. The others come home when the run ends',
       swap: mode === 'swap' && `new ship: ${shipLabel(ask.ship)}${ask.from === 'shop' ? `, ${ask.price} cr before trade-in` : ', free'}   |   no place left in your fleet: pick the ship it replaces`,
       dock: 'one free choice: repair (every ship you own), or take an upgrade you own to the next level',

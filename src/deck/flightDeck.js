@@ -28,7 +28,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   const D = CONFIG.deck, R = D.room, F = D.flight, V = CONFIG.hyperspace.veil, xr = ctx.renderer.xr;
   const own = new THREE.Scene(); own.background = new THREE.Color(0x05030f);
   const on = D.enabled && !trial, model = on ? buildDeck() : null;
-  let docked = false, sitting = null, flying = null, heading = null, wasPressed = true, pinched = false, late = 0;
+  let trying = null, docked = false, sitting = null, flying = null, heading = null, wasPressed = true, pinched = false, late = 0;
   if (on) for (const r of [model.root, model.lamps, ...Object.values(model.chairs)]) { own.add(r); drain(ctx.ink.scanSteps(r)); }
 
   // ---- where you sit (remembered). You stay at (0, 0, 0): the hangar is put round you. ----
@@ -83,7 +83,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
 
   // ---- where you are ----
   function dock(v) {
-    if (docked === v) return; docked = v; if (!v && !flying && ctx.rhythm) ctx.rhythm.nextDoor(false); if (sitting && !v) { sitting = null; P.mesh.visible = false; } if (v) sit(place); else hangAt(null); audio.hangar(v);
+    if (docked === v) return; docked = v; trying = null; if (!v && !flying && ctx.rhythm) ctx.rhythm.nextDoor(false); if (sitting && !v) { sitting = null; P.mesh.visible = false; } if (v) sit(place); else hangAt(null); audio.hangar(v);
     if (v) { ship.position.set(0, 0, 0); ship.quaternion.identity(); for (const s of model.ships) { s.root.visible = true; s.root.position.x = s.x; } }
   }
   const inside = () => docked || (flying && flying.phase !== 'off');
@@ -98,13 +98,14 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   // ---- drawing: only what belongs here. The rest of the ship is left out. ----
   function shown() {
     if (flying && flying.cockpit) return new Set([rig, body, cockpit.object, ...interior, ...flying.mine]);
+    if (trying) return new Set([rig, body, cockpit.object, ...interior, ...hungPanels().filter((m) => m !== P.mesh), ...ship.children.filter((o) => o.userData.overlay)]);
     return new Set([rig, body, ...(sitting ? [P.mesh] : hungPanels().filter((m) => m !== P.mesh)), ...ship.children.filter((o) => o.userData.overlay)]);
   }
   function draw() {
     if (!inside()) { ctx.renderer.render(scene, camera); return; }
     const keep = shown(), hid = [];
     for (const o of ship.children) if (o.visible && !keep.has(o)) { hid.push(o); o.visible = false; }
-    frame(flying && flying.cockpit ? null : sitting ? P.mesh : hungPanels().find((m) => m.visible));
+    frame(trying || (flying && flying.cockpit) ? null : sitting ? P.mesh : hungPanels().find((m) => m.visible));
     try { ctx.renderer.render(own, camera); } finally { for (const o of hid) o.visible = true; }
   }
 
@@ -147,8 +148,19 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
     }
   }
 
+  // ---- trying a cockpit on (run/garage.js): you sit in that ship, over the start of the runway, with the menus beyond its glass. null: back to your chair ----
+  function tryOn(cls) {
+    if (!docked || trying === cls) return !!trying;
+    trying = cls;
+    if (!cls) { ctx.classes.show(CONFIG.classes.default); ship.position.set(0, 0, 0); for (const s of model.ships) s.root.visible = true; sit(place); return false; }
+    sit(null); hangAt(D.tryOn); drain(ctx.classes.build(cls)); ctx.classes.show(cls);
+    for (const s of model.ships) s.root.visible = s.cls !== cls;
+    box.setFromObject(ctx.classes.wreckOf(cls).root); ship.position.set(0, R.floor + F.stand - box.min.y, -F.tail - box.max.z);
+    return true;
+  }
+
   const api = {
-    scene: own, draw,
+    scene: own, draw, ships: model ? model.ships : [], tryOn, get trying() { return trying; },
     get docked() { return docked; }, get sitting() { return !!sitting; }, get launching() { return flying ? flying.phase : null; }, get inside() { return !!inside(); },
     get seat() { return on ? place : null; },   // (SETTINGS)
     nextSeat() { if (!on) return; place = D.seats[(D.seats.indexOf(place) + 1) % D.seats.length]; try { localStorage.setItem('vrstar.hangarSeat', place.id); } catch (e) { /* fine */ } if (docked) sit(place); },

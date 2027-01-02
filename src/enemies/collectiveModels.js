@@ -25,12 +25,14 @@ const PAINT = {
   bastion: { hull: 0x6d60cc, dark: 0x282556, emi: 0x171532 },
   sustain: { hull: 0xc4ccf2, dark: 0x3a3c7c, emi: 0x1a1c34 },
 };
+export const builtIn = (cls) => PAINT[{ kestrel: 'arp', talon: 'sawtooth' }[cls] || cls];   // { hull, dark } of a ship as built
 // 0..1 down the sunset
 export const sunset = (t) => { const k = THREE.MathUtils.clamp(t, 0, 1) * (SUNSET.length - 1), i = Math.min(SUNSET.length - 2, Math.floor(k)); return SUNSET[i].clone().lerp(SUNSET[i + 1], k - i); };
 
 export function kit(paint, accent, panel = 0) {   // panel: size of the painted hull panels in metres (0 = a fighter's)
   const P = PAINT[paint], L = (color) => new THREE.MeshLambertMaterial({ map: tex, color, emissive: P.emi });
-  const M = { hull: L(P.hull), dark: L(P.dark) }, b = makeBuilder(), lit = [];
+  const M = { hull: L(P.hull), dark: L(P.dark) }; M.hull.userData.paint = 'hull'; M.dark.userData.paint = 'dark';   // (ship/paint.js)
+  const b = makeBuilder(), lit = [];
   const team = new THREE.Color(accent), m = new THREE.Matrix4(), q = new THREE.Quaternion();
   // a lit part. colour: a THREE.Color, a number, 'team', or a function (x, y, z) -> THREE.Color in the part's own space
   const neon = (geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
@@ -47,7 +49,8 @@ export function kit(paint, accent, panel = 0) {   // panel: size of the painted 
     const parts = [b.build('hull', M.hull), b.build('dark', M.dark)];
     if (panel) for (const m of parts) projectUV(m.geometry, panel);
     body.add(...parts);
-    body.add(new THREE.Mesh(mergeGeometries(lit), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })));
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }); glow.userData.paint = 'neon';
+    body.add(new THREE.Mesh(mergeGeometries(lit), glow));
     return { root, body, hullMats: [M.hull, M.dark] };
   };
   return { b, neon, finish, M };

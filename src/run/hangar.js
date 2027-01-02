@@ -9,6 +9,7 @@
 //   Up / down pick a ship (or move between the rows on the right), right goes into its orders, left comes back to the list.
 //   api: reset() draw() move(dx, dy) ok() click(p) hover(p), get key (changes when it needs drawing again)
 // ---------------------------------------------------------------------------
+import { style, STYLED, ownLabel } from '../ship/style.js';
 import { CONFIG } from '../config.js';
 import { SPEECH, INK, rays, dots } from '../ui/comic.js';
 import { ORDERS, shipLabel } from './fleet.js';
@@ -20,9 +21,7 @@ const LIST = { x: 40, y: 146, w: 372, bottom: 800 }, X = 436, RW = 804;   // the
 const PIC = { x: X, y: 226, w: 470, h: 300 };
 const hullCol = (v) => (v > 0.6 ? '#7dff6b' : v > 0.3 ? '#ffd34a' : '#ff5a4a');
 
-import { COCKPIT_PALETTE_NAMES, cockpitPaletteName, setCockpitPalette } from '../ship/textures.js';
-const COCKPIT_SHORT = { default: 'GREEN', sand: 'SAND', arctic: 'ARCTIC', teal: 'TEAL', lilac: 'LILAC', gold: 'GOLD' };
-const COCKPIT_COL = { default: '#7fa08c', sand: '#e0c890', arctic: '#9cc4e8', teal: '#5fd8c8', lilac: '#b8a0e8', gold: '#ffd34a' };
+import { COCKPIT_PALETTES, COCKPIT_PALETTE_NAMES, schemeOf, setCockpitPalette } from '../ship/textures.js';
 
 export function createHangar({ ctx, run, ui, act, backLabel }) {
   const { g, W, S, text, button, rrect, wrap, inR } = ui, R = CONFIG.run;
@@ -34,8 +33,8 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
     const d = run.data, out = [], badge = (e) => (e.away ? 'AWAY' : e.rest ? 'IN RESERVE' : 'FLIES WITH YOU');
     const ups = (s) => { const n = Object.values(s.items || {}).reduce((a, b) => a + b, 0); return n ? `, +${n}` : ''; };   // (+3 = three levels of upgrades)
     const F = run.flagship();
-    out.push({ id: F.id, ship: F.ship, name: shipLabel(F.ship), type: `your ship${ups(F)}`, col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
-    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: shipLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: badge(s), order: s.order });
+    out.push({ id: F.id, ship: F.ship, name: ownLabel(F.ship), type: `your ship${ups(F)}`, col: CYAN, hull: d.hullFrac, flag: true, own: true, badge: 'YOU FLY THIS' });
+    for (const s of run.reserves()) out.push({ id: s.id, ship: s.ship, name: ownLabel(s.ship), type: `your ship, AI pilot${ups(s)}`, col: VIOLET, hull: s.hull, own: true, badge: badge(s), order: s.order });
     for (const l of d.loans) out.push({ id: l.id, ship: l.ship, faction: l.faction, name: l.name, type: `on loan, ${l.left} mission${l.left === 1 ? '' : 's'} left`, col: factionColour(l.faction), badge: badge(l), order: l.order });
     for (const w of d.patch) out.push({ id: w.id, ship: w.ship, name: w.name, type: `The Patch, ${shipLabel(w.ship)}${w.level ? `, level ${w.level}` : ''}${w.lives > 1 ? ', a spare life' : ''}`, col: GREEN, badge: badge(w), order: w.order });
     return out;
@@ -50,8 +49,8 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
     if (!c.flag) { const flies = c.badge === 'FLIES WITH YOU', full = !flies && run.squadFull(); bottom.push({ do: () => run.setRest(c.id, flies), label: flies ? 'TO RESERVE' : full ? 'SQUAD IS FULL' : 'JOIN SQUAD', col: full ? '#6a7c88' : flies ? VIOLET : GREEN }); }
     const mate = run.mate();   // another player is here: whom do they fly?
     if (run.party && !c.flag && c.badge === 'FLIES WITH YOU' && run.matesCanFly(c.ship)) bottom.push({ do: () => run.setMate(c.id), label: mate && mate.id === c.id ? 'PLAYER 2 FLIES IT' : 'CONNECT PLAYER 2', col: '#ff8af0' });
-    const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = cockpitPaletteName();   // cockpit colour: each press picks the next scheme
-    bottom.push({ do: () => setCockpitPalette(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${COCKPIT_SHORT[cur]}`, col: COCKPIT_COL[cur] },
+    const pal = COCKPIT_PALETTE_NAMES.filter((n) => run.career.has('paint:' + n)), cur = schemeOf(c.own ? style.ship(c.ship).cockpit : null), paintIt = (v) => (STYLED.includes(c.ship) && c.own ? style.setShip(c.ship, 'cockpit', v) : setCockpitPalette(v));   // cockpit colour: each press picks the next scheme (the three fighters have one each: garage.js)
+    bottom.push({ do: () => paintIt(pal[(pal.indexOf(cur) + 1) % pal.length]), label: `COCKPIT: ${cur === 'default' ? 'AS BUILT' : cur.toUpperCase()}`, col: cur === 'default' ? '#7fa08c' : COCKPIT_PALETTES[cur].base[0] },
       { do: () => act('upgrades'), label: 'UPGRADES', col: '#7fb6d6' }, { do: () => act('back'), label: backLabel(), col: '#7fb6d6' });
     const w = (W - 80 - (bottom.length - 1) * 16) / bottom.length;
     bottom.forEach((b, i) => { b.rect = { x: 40 + i * (w + 16), y: 824, w, h: 68 }; });
@@ -124,7 +123,7 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
     const mx = PIC.x + PIC.w / 2, my = PIC.y + PIC.h / 2;
     g.fillStyle = '#ffc72e'; g.fillRect(PIC.x, PIC.y, PIC.w, PIC.h); rays(g, mx, my, '#ffe88a', 22, 320);
     dots(g, PIC.x, PIC.y, PIC.w, PIC.h, 14, '#ff7a3a', (x, y) => (Math.hypot(x - mx, y - my) - 120) / 230); g.restore();
-    const pic = pictures.get(c.ship, c.faction);
+    const pic = pictures.get(c.ship, c.faction, 'front', c.own ? style.look(c.ship) : null);
     if (pic) g.drawImage(pic, PIC.x, PIC.y);
     g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(PIC.x, PIC.y, PIC.w, PIC.h);
     // the stats beside it
@@ -162,7 +161,7 @@ export function createHangar({ ctx, run, ui, act, backLabel }) {
   }
 
   const api = {
-    get key() { return `${cockpitPaletteName()}|${picked}|${focus.row}${focus.i}|${hovered}|${ctx.ink && ctx.ink.on}|${(run.mate() || {}).id}${!!run.party}|${run.data ? JSON.stringify([run.data.fleet, run.data.patch, run.data.loans]) : ''}`; },
+    get key() { return `${JSON.stringify(STYLED.map(style.ship))}|${schemeOf(null)}|${picked}|${focus.row}${focus.i}|${hovered}|${ctx.ink && ctx.ink.on}|${(run.mate() || {}).id}${!!run.party}|${run.data ? JSON.stringify([run.data.fleet, run.data.patch, run.data.loans]) : ''}`; },
     get focus() { return focus; }, get picked() { return picked; }, rows: () => rows(chosen()), list: crew,   // (for the tests)
     reset() { focus = { row: 'list', i: 0 }; hovered = null; picked = run.data.flag; },
     draw() {

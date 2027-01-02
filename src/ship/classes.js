@@ -10,6 +10,7 @@
 // A destroyer has no forward guns: from its bridge you fly it and lock targets (its turrets focus on your lock).
 // All numbers are multipliers on the CURRENT values, so Rhythm mode's slower pacing still applies.
 // ---------------------------------------------------------------------------
+import { wear } from './paint.js';
 import * as THREE from 'three';
 import { CONFIG, factionOf, baseClass } from '../config.js';
 import { buildCorvette } from '../enemies/corvetteModel.js';
@@ -86,7 +87,7 @@ export function createClasses(ctx, { ship, cockpit, lasers }) {
         m.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(m);
         if (F) { m.scale.setScalar(F.scale); m.position.set(...F.eye).multiplyScalar(-F.scale); }   // (its canopy round your head, as in the cockpit)
         else m.position.set(0, -box.min.y - (box.max.y - box.min.y) * 0.8, 0);
-        root.name = 'wreck'; root.add(m); root.visible = false; ship.add(root); wrecks[k] = { root };
+        root.name = 'wreck'; root.add(m); root.visible = false; ship.add(root); if (!paintOf(key, faction)) wear(m, key); wrecks[k] = { root };
         yield; return;
       }
       const bk = bridgeKey(key, faction);

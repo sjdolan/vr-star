@@ -13,6 +13,9 @@ import { CONFIG } from './config.js';
 import { createEntities } from './entities.js';
 import { createFlight } from './ship/flight.js';
 import { createCockpit, createSeatCalibration } from './ship/cockpit.js';
+import { showCockpitPalette } from './ship/textures.js';
+import { style } from './ship/style.js';
+import { wear } from './ship/paint.js';
 import { createPilotBody } from './ship/pilotBody.js';
 import { createInstruments } from './ship/instruments.js';
 import { createCockpitDetail } from './ship/cockpitDetail.js';
@@ -60,6 +63,7 @@ import { createItems } from './run/items.js';
 import { menuFov, menuUpDeg } from './ui/menuPanel.js';
 import { createTitleScreen } from './ui/titleScreen.js';
 import { createPatchbay } from './run/patchbay.js';
+import { createGarage } from './run/garage.js';
 import { createSettingsScreen } from './ui/settingsScreen.js';
 import { createCalibrate } from './ui/calibrate.js';
 import { createRunScreen } from './run/runScreen.js';
@@ -170,7 +174,11 @@ const interior = [instruments.object];   // things hidden while you sit in a cor
 let detail = null;
 if (CONFIG.cockpit.detail) { detail = createCockpitDetail(ship, cockpit.glowMat); entities.add(detail); interior.push(detail.object); }
 // each fighter has its own canopy (Talon: armoured; Kestrel: bubble). The corvette swaps in its bridge (classes.js).
-entities.on('shipClass', ({ key, base, faction }) => { cockpit.setVariant(base || key, !faction || faction === 'collective'); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key, !faction || faction === 'collective'); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
+// ...and each of your own ships its own colours in there (ship/style.js)
+let inShip = null;
+const cockpitColours = () => showCockpitPalette(inShip && style.ship(inShip).cockpit);
+style.on(cockpitColours);
+entities.on('shipClass', ({ key, base, faction }) => { inShip = !faction || faction === 'collective' ? base || key : null; cockpitColours(); cockpit.setVariant(base || key, !faction || faction === 'collective'); cockpit.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); if (detail) { detail.setVariant(base || key, !faction || faction === 'collective'); detail.setTint(faction && faction !== 'collective' ? CONFIG.factions[faction].cockpit : null); } });   // (a faction fighter: its base class's cockpit, tinted)   // small lived-in details: switches, dials, screens, fan, dog tag...
 
 // --- Weapons, targets, effects ---
 const audio = createAudio();
@@ -426,12 +434,13 @@ const titleScreen = createTitleScreen({ ship, camera, element: renderer.domEleme
 ctx.titleScreen = titleScreen;
 const settingsScreen = createSettingsScreen({ ship, camera, element: renderer.domElement, ctx, audio });   // look, VR detail, sound, difficulty (from the title screen)
 const patchbay = createPatchbay({ ship, camera, element: renderer.domElement, ctx, audio, run });   // the home screen between runs
+const garage = createGarage({ ship, camera, element: renderer.domElement, ctx, audio, run, fade: match.fade });   // the ship you start in, its colours and name, and your suit: ctx.openGarage
 const singleScreen = createSingleScreen({ ship, camera, element: renderer.domElement, ctx, audio, run }); ctx.singleScreen = singleScreen;   // any one mission, with any fleet
 ctx.profiles = createProfiles(ctx);   // several players on one device, each with their own campaign
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
-const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, eject.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
+const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, ...garage.pointerTargets, pauseMenu.pointerTarget, eject.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the
 // first time an explosion, a laser bolt or the enemy's shield bubble appears mid-fight.
@@ -549,6 +558,7 @@ renderer.setAnimationLoop(() => {
   if (playersScreen.update(dt, inVR)) inMenu = true;         // ...or the players
   if (duelScreen.update(dt, inVR)) inMenu = true;            // ...or the duel screen
   if (patchbay.update(dt, inVR)) inMenu = true;              // ...or the Patchbay
+  if (garage.update(dt, inVR)) inMenu = true;                // ...or the ships and the pilot
   if (runScreen.update(dt, inVR)) inMenu = true;             // ...or the campaign's sector map / results
   if (!inMenu) seats.update(dt, controls, inVR, xrInput);    // corvette: seat swaps, turret aim
   if (duel.holding) { controls.fire = false; controls.throttle = thrWas; audio.engine(0, false, false); }   // (waiting for the other player: everything stands still)
@@ -591,7 +601,11 @@ const loading = createLoading(ctx, { scene, camera, ship, rig, body: body.mesh, 
 ctx.loading = loading;
 const deckHall = createFlightDeck(ctx, { scene, ship, rig, camera, body: body.mesh, cockpit, interior, fade: match.fade, audio, seat, xrInput, desktopInput, element: renderer.domElement, trial: MULTIVIEW });   // where the game starts: ctx.flightDeck
 deckHall.rescaling = () => liveScale.busy;
-warmUp(); if (!MULTIVIEW) { deckHall.update(0, false); renderer.compile(deckHall.scene, camera); }
+warmUp();
+// Your colours go on now: the ink look has been over every model (it looks for corners that are alike, which paint could make of two that are not)
+for (const s of cockpit.object.children) if (s.name.startsWith('shell-collective-')) wear(s, s.name.slice(17));
+for (const s of deckHall.ships) wear(s.root, s.cls);
+if (!MULTIVIEW) { deckHall.update(0, false); renderer.compile(deckHall.scene, camera); }
 prepaint();   // the other planets, on another core, while you are in the menus
 // Swap the arena (lobby map picker). Rebuilds the world, then pre-builds its shaders.
 ctx.setMap = (id) => { if (id === world.current) return; world.load(id); warmUp(); };

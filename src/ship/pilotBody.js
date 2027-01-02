@@ -20,11 +20,23 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { BONES, HAND } from './gloveData.js';
+import { PILOT, pick, style } from './style.js';
 import { HANDLE_AT, PEDAL as PEDALS, setPedal } from './fittings.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SUIT = 0x3f6fc4, SUIT_DARK = 0x2a3f86, PANEL = 0xe4e6f5, PIPE = 0xff3f8e, GOLD = 0xffb03a, GLOVE = 0x2b2b44, GLOVE_PAD = 0xe4e6f5, BOOT = 0x26263c, METAL = 0xb9c2dc;
+// The suit is painted by its parts, so that the player can choose the colours (ship/style.js): every corner belongs to one of these, and has that part's colour.
+const PARTS = ['torso', 'side', 'yoke', 'chest', 'centre', 'shoulder', 'arm', 'fore', 'leg', 'knee', 'pipe', 'gold', 'pad', 'glove', 'boot', 'metal'];
+const [TORSO, SIDE, YOKE, CHEST_BAND, CENTRE, SHOULDER, ARM, FOREARM, LEG, KNEE, PIPE, GOLD, PANEL, GLOVE, BOOT, METAL] = PARTS.map((_, i) => i), GLOVE_PAD = PANEL;
+// what each cut of the suit gives its second colour, and its piping's colour. The rest is the first colour.
+const CUTS = { classic: [['side', 'shoulder', 'knee']], plain: [[]], jacket: [['leg', 'side']], sleeves: [['shoulder', 'arm', 'fore', 'yoke']], stripe: [['side', 'knee'], ['centre']], band: [['side', 'knee', 'yoke'], ['chest']] };
+function suitColours() {
+  const P = style.pilot, of = (k) => pick(PILOT[k], P[k]).color, [second, bright = []] = CUTS[P.cut];
+  return PARTS.map((p, i) => {
+    const c = p === 'pad' ? 0xe4e6f5 : p === 'metal' ? 0xb9c2dc : p === 'glove' || p === 'boot' ? of('gloves') : p === 'gold' ? (P.piping === 'pink' ? 0xffb03a : of('piping')) : p === 'pipe' || bright.includes(p) ? of('piping') : of(second.includes(p) ? 'second' : 'suit');
+    const col = new THREE.Color(c); col.b += i * 1e-5; return col;   // (never quite the same colour twice: shareCorners.js would take two parts for one)
+  });
+}
 
 // ---- the bones, in this order in the mesh ----
 const PELVIS = 0, CHEST = 1, FOOT = [2, 3], UPPER = [4, 5], FORE = [6, 7], HANDS = [8, 8 + BONES.length], SHIN = [8 + BONES.length * 2, 9 + BONES.length * 2], COUNT = 10 + BONES.length * 2;   // [left, right]
@@ -45,18 +57,18 @@ const ASIDE = (h, part) => [h ? 3 : -3, part * 3, 0];   // part: 0 upper arm, 1 
 
 // ---- a kit for shapes that follow bones: every corner has a colour and two bones ----
 function kit() {
-  const list = [], col = new THREE.Color();
-  // paint(x, y, z, number of the triangle) -> colour; weigh(x, y, z) -> [bone, bone, share of the first]
+  const list = [], colours = suitColours();
+  // paint(x, y, z, number of the triangle) -> which of PARTS; weigh(x, y, z) -> [bone, bone, share of the first]
   const add = (geo, paint, weigh) => {
     const g = geo.index ? geo.toNonIndexed() : geo; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    const P = g.attributes.position, n = P.count, c = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
+    const P = g.attributes.position, n = P.count, c = new Float32Array(n * 3), pt = new Uint8Array(n), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       // a triangle has one colour: that of its middle
       const t = i - i % 3, m = (f) => { const a = P[f](t), b = P[f](t + 1), d = P[f](t + 2); return (Math.min(a, b, d) + Math.max(a, b, d)) / 2; };   // (so that both halves of a square agree)
-      col.set(typeof paint === 'function' ? paint(m('getX'), m('getY'), m('getZ'), t / 3) : paint).toArray(c, i * 3);
+      pt[i] = typeof paint === 'function' ? paint(m('getX'), m('getY'), m('getZ'), t / 3) : paint; colours[pt[i]].toArray(c, i * 3);
       const [a, b, k] = Array.isArray(weigh) ? weigh : weigh(P.getX(i), P.getY(i), P.getZ(i)); si[i * 4] = a; si[i * 4 + 1] = b; sw[i * 4] = k; sw[i * 4 + 1] = 1 - k;
     }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); list.push(g);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('part', new THREE.BufferAttribute(pt, 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); list.push(g);
   };
   // a tube through rings [x, y, z, half width, half depth]; `across`: which way the width runs; shape(p) may move a corner. Ends are closed.
   const loft = (rings, paint, weigh, across = V(1, 0, 0), seg = 10, shape = null) => {
@@ -127,7 +139,7 @@ function buildBody(fig) {
   const line = (t, y = HIPS.y + (NECK.y - HIPS.y) * t) => [0, y, HIPS.z + (NECK.z - HIPS.z) * t];
   const ring = (t, w, d, dz = 0) => { const p = line(t); p[2] += dz; return [...p, w, d]; };
   B.loft(fig.torso.map((r) => ring(...r)),
-    (x, y) => { const t = (y - HIPS.y) / (NECK.y - HIPS.y); return t > 0.085 && t < 0.16 ? BOOT : Math.abs(x) > fig.side ? SUIT_DARK : SUIT; }, spine, V(1, 0, 0), fig.bust ? 56 : 16, fig.bust && ((p) => {
+    (x, y) => { const t = (y - HIPS.y) / (NECK.y - HIPS.y); return t > 0.085 && t < 0.16 ? BOOT : Math.abs(x) > fig.side ? SIDE : t > 0.86 ? YOKE : Math.abs(x) < 0.05 ? CENTRE : t > 0.67 && t < 0.83 ? CHEST_BAND : TORSO; }, spine, V(1, 0, 0), fig.bust ? 56 : 16, fig.bust && ((p) => {
       const b = fig.bust, c = line(b.at); if (p.z < c[2]) p.z -= b.out * (Math.exp(-(((p.x - b.x) / b.wide) ** 2)) + Math.exp(-(((p.x + b.x) / b.wide) ** 2))) * Math.exp(-(((p.y - c[1]) / b.high) ** 2));
     }));
   const lean = Math.atan2(NECK.z - HIPS.z, NECK.y - HIPS.y);   // (the chest tips forward by this)
@@ -144,7 +156,7 @@ function buildBody(fig) {
     for (let k = 0; k <= N; k++) { const t = k / N, p = path.getPointAt(t); let r = 0; for (let q = 0; q < 1; q += 0.01) { const c = R.getPoint(q); if (c.x <= t) r = c.y; } r *= fig.leg; rings.push([p.x, p.y, p.z, r, r]); }
     B.loft(rings, (x, y, z, tri) => {
       const quad = tri >> 1, row = Math.floor(quad / 14), c = quad % 14, col = s > 0 ? c : (20 - c) % 14;   // (col: 0 = the outer side, 3 = the top of the thigh and the front of the shin)
-      return z < 0 && y < knee.y - 0.2 ? BOOT : row > 9 && row < 14 && col > 0 && col < 6 ? SUIT_DARK : row === 9 && col > 0 && col < 6 ? PIPE : col === 0 && row < 9 ? PIPE : SUIT;
+      return z < 0 && y < knee.y - 0.2 ? BOOT : row > 9 && row < 14 && col > 0 && col < 6 ? KNEE : row === 9 && col > 0 && col < 6 ? PIPE : col === 0 && row < 9 ? PIPE : LEG;
     }, (x, y, z) => { const k = clamp(y < knee.y - 0.06 ? 0.45 + 0.55 * (knee.y - 0.06 - y) / 0.24 : 0.45 * (0.25 - z) / 0.41, 0, 1); return [SHIN[s > 0 ? 1 : 0], PELVIS, k * k * (3 - 2 * k)]; }, V(1, 0, 0), 14);   // (the ankle goes where the foot goes, the knee some of the way)
     // the boot, flat on the pedal (tilted like it)
     const tilt = new THREE.Matrix4().makeRotationX(PEDALS.tilt).setPosition(s * PEDAL.x, PEDAL.y, PEDAL.z), b = (y, z, w, h) => { const p = V(0, y, z).applyMatrix4(tilt); return [p.x, p.y, p.z, w, h]; };
@@ -154,8 +166,8 @@ function buildBody(fig) {
   for (let h = 0; h < 2; h++) {
     const s = h ? 1 : -1, U = [UPPER[h], UPPER[h], 1], F = [FORE[h], FORE[h], 1], r = along, first = B.list.length;
     const dome = (a, b) => [[a - b * 0.94, b * 0.36], [a - b * 0.7, b * 0.72], [a - b * 0.3, b * 0.95]];   // a round start
-    B.loft([...dome(0, 0.072).map(([y, w]) => r(y, w)), r(0.03, 0.071), r(0.1, 0.06), r(0.108, 0.064), r(0.122, 0.064), r(0.13, 0.058), r(0.22, 0.051), r(L1, 0.049), r(L1 + 0.034, 0.034)], (x, y) => (y < -0.107 && y > -0.123 ? PIPE : s * x > 0.03 && y > -0.1 ? SUIT_DARK : SUIT), U, V(1, 0, 0), 12);
-    B.loft([...dome(0, 0.05).map(([y, w]) => r(y, w)), r(0.02, 0.0505), r(0.08, 0.05), r(0.13, 0.045), r(0.136, 0.048), r(0.15, 0.048), r(0.156, 0.043), r(L2 - 0.09, 0.041), r(L2 - 0.05, 0.037), r(L2 - 0.01, 0.031)], (x, y) => (y < -0.135 && y > -0.151 ? GOLD : SUIT), F, V(1, 0, 0), 12);
+    B.loft([...dome(0, 0.072).map(([y, w]) => r(y, w)), r(0.03, 0.071), r(0.1, 0.06), r(0.108, 0.064), r(0.122, 0.064), r(0.13, 0.058), r(0.22, 0.051), r(L1, 0.049), r(L1 + 0.034, 0.034)], (x, y) => (y < -0.107 && y > -0.123 ? PIPE : s * x > 0.03 && y > -0.1 ? SHOULDER : ARM), U, V(1, 0, 0), 12);
+    B.loft([...dome(0, 0.05).map(([y, w]) => r(y, w)), r(0.02, 0.0505), r(0.08, 0.05), r(0.13, 0.045), r(0.136, 0.048), r(0.15, 0.048), r(0.156, 0.043), r(L2 - 0.09, 0.041), r(L2 - 0.05, 0.037), r(L2 - 0.01, 0.031)], (x, y) => (y < -0.135 && y > -0.151 ? GOLD : FOREARM), F, V(1, 0, 0), 12);
     B.box(0, 0.005, 0.045, 0.05, 0.07, 0.02, PANEL, F);   // elbow pad, on the outside of the bend (+Z)
     for (const [i, g] of B.list.slice(first).entries()) g.translate(...ASIDE(h, i ? 1 : 0));
   }
@@ -199,7 +211,9 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
   const C = CONFIG.body, KEY = 'vrstar.body', MODES = ['male', 'female', 'gloves', 'off'];
   let mode = C.mode; try { const s = localStorage.getItem(KEY); if (MODES.includes(s)) mode = s; } catch (e) { /* fine */ }
 
-  const { all, ranges } = buildAll();
+  const { all, ranges } = buildAll(), parts = all.attributes.part.array; all.deleteAttribute('part');
+  const wear = (colors, from = 0) => { const cs = suitColours(); for (let i = 0; i < colors.count; i++) cs[parts[from + i]].toArray(colors.array, i * 3); colors.needsUpdate = true; };
+  style.on(() => wear(all.attributes.color));
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1d2a });
   // ---- skeleton: the corners of the torso, legs and hands are where they are at rest, those of the arms in the bone's own space (ASIDE) ----
   const bones = Array.from({ length: COUNT }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }), inverse = bones.map(() => new THREE.Matrix4());
@@ -229,10 +243,10 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
     outQ.setFromRotationMatrix(m.makeBasis(X.set(0, 0, h ? 1 : -1), Y.set(0, -1, 0), Z.set(h ? 1 : -1, 0, 0)));
   }
 
-  function setHand(h, dt) {
+  function setHand(h, dt, still = false) {   // still: for the portrait, at rest on the stick and the throttle
     const H = hand[h], side = h ? 'right' : 'left', space = xrInput.spaceOf(side), F = xrInput.fingers(side);
     const held = ctx.grab && ctx.grab[h ? 'stick' : 'throttle'].held, loop = ctx.eject.holds(side);
-    const hold = loop ? 'loop' : held || !space || !space.visible ? (h ? 'stick' : 'throttle') : null;
+    const hold = still ? (h ? 'stick' : 'throttle') : loop ? 'loop' : held || !space || !space.visible ? (h ? 'stick' : 'throttle') : null;
     if (hold !== H.hold) { H.hold = hold; H.k = last ? 0 : 1; H.fromP.copy(H.pos); H.fromQ.copy(H.quat); }   // (it glides there and back)
     if (hold === 'loop') onLoop(h, T, tq); else if (hold) onHandle(h, T, tq);
     else {
@@ -279,6 +293,27 @@ export function createPilotBody(ctx, { ship, rig, camera, xrInput }) {
     get mode() { return mode; }, set mode(x) { mode = MODES.includes(x) ? x : 'male'; fig = FIGURES[mode] || fig; try { localStorage.setItem(KEY, mode); } catch (er) { /* fine */ } },
     get label() { return { male: 'MALE', female: 'FEMALE', gloves: 'GLOVES ONLY', off: 'OFF' }[mode]; },
     next() { api.mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]; },
+    wear, ranges,
+    // You as others see you, in both figures (run/garage.js): { male, female } shapes in the seat's space, hands on the stick and the throttle; hands = where those are
+    portrait() {
+      const was = fig, out = {}, M = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Matrix4(), B2 = new THREE.Matrix4();
+      for (const who of ['male', 'female']) {
+        fig = FIGURES[who]; head.set(0, 0, 0); headQ.identity(); neck.copy(NECK); hips.copy(HIPS); chestQ.identity();
+        bones[PELVIS].matrixWorld.makeTranslation(hips.x, hips.y, hips.z); bones[CHEST].matrixWorld.makeTranslation(neck.x, neck.y, neck.z);
+        for (let h = 0; h < 2; h++) { setPedal(bones[FOOT[h]].matrixWorld, h ? 1 : -1, 0); bones[SHIN[h]].matrixWorld.identity(); setHand(h, 1, true); setArm(h); }
+        // (the gloves lie between the two bodies: PILOT's ranges)
+        const [from, n] = ranges[who], A = all.attributes, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), I = A.skinIndex, W4 = A.skinWeight;
+        for (let i = 0; i < n; i++) {
+          const k = from + i, a = I.getX(k), b = I.getY(k), w = W4.getX(k);
+          B.multiplyMatrices(bones[a].matrixWorld, inverse[a]); if (b !== a) { B2.multiplyMatrices(bones[b].matrixWorld, inverse[b]); for (let q = 0; q < 16; q++) B.elements[q] = B.elements[q] * w + B2.elements[q] * (1 - w); }
+          M.fromBufferAttribute(A.position, k).applyMatrix4(B).toArray(P, i * 3); N.fromBufferAttribute(A.normal, k).transformDirection(B).toArray(Q, i * 3);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        out[who] = { geo: g, from, wear: () => wear(g.attributes.color, from) }; out[who].wear();
+      }
+      out.hands = hand.map((H) => H.pos.clone()); fig = was; last = 0; for (const H of hand) H.hold = null;
+      return out;
+    },
     update(inVR) {
       const now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       const gunner = !!(ctx.seats && ctx.seats.gunner);

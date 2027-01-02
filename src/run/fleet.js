@@ -18,6 +18,7 @@
 //   run.fleetExtras()   the pilots to add to a mission (run/missions.js missionSpec extras), in priority order
 //   ctx.teleport        the hook match.js calls when your ship dies: { active(), canJump(), jump(), arrived(tp) }
 // ---------------------------------------------------------------------------
+import { style, ownLabel } from '../ship/style.js';
 import { CONFIG } from '../config.js';
 import { factionShip } from './missions.js';
 import { cleanItems, priceOf } from './items.js';
@@ -162,7 +163,7 @@ export function createFleet(ctx, run) {
   // --- a mission's extra pilots: your squad (rest = the ones in reserve instead, who may join a boss fight later) ---
   run.fleetExtras = (rest = false) => {
     const d = D(), out = [], on = (e) => !!e.rest === rest;
-    for (const s of run.reserves()) if (on(s)) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${label(s.ship)}`, order: s.order, items: s.items, tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
+    for (const s of run.reserves()) if (on(s)) out.push({ ship: s.ship, pilot: 'ace', name: `YOUR ${ownLabel(s.ship)}`, order: s.order, items: s.items, look: style.look(s.ship), tag: 'ship:' + s.id, level: CONFIG.difficulty.default, lives: FL.escortLives });
     for (const l of d.loans) if (on(l)) out.push({ ship: l.ship, faction: l.faction, pilot: 'ace', name: l.name, order: l.order, tag: 'loan:' + l.id, level: R.loans.level, lives: R.loans.lives });
     for (const w of d.patch) if (on(w) && !w.away) out.push({ ship: w.ship, pilot: w.pilot, name: w.name, order: w.order, tag: 'wing:' + w.id, level: w.level || R.patch.level, lives: w.lives || R.patch.lives });   // (better after a favour, away after a refused one: run/events.js)
     return out;
@@ -226,7 +227,7 @@ export function createFleet(ctx, run) {
     if (ctx.items) ctx.items.restore();             // (your old ship's upgrades come off, the new class goes on, then that ship's own upgrades)
     ctx.classes.apply(c.s.ship);
     if (ctx.items) ctx.items.apply(c.s.items, D().relics);
-    return { placed: true, ship: c.s.ship, label: label(c.s.ship), hull, from: c.f };
+    return { placed: true, ship: c.s.ship, label: ownLabel(c.s.ship), hull, from: c.f };
   }
 
   // --- the ejector seat (ship/eject.js) ---
@@ -263,13 +264,13 @@ export function createFleet(ctx, run) {
     // escorts that made it home keep their damage
     for (const s of run.reserves()) { const f = ctx.fighters.all.find((x) => x.runTag === 'ship:' + s.id); if (f && !m.waiting.has('ship:' + s.id) && !m.lost.has('ship:' + s.id) && s.id !== m.flag && f.maxHull) s.hull = Math.max(0.05, f.hull / f.maxHull); }
     const old = d.flag;
-    if (m.flag !== old) { const L = label(run.flagship({ ...d, flag: m.flag }).ship); news.push(m.adrift ? `your ${L} brought you home: it is now your ship (the HANGAR lets you pick another)` : m.jumped ? `TELEPORTED into your ${L}: it is now your ship` : `your ${L} picked you up: it is now your ship`); d.flag = m.flag; }
+    if (m.flag !== old) { const L = ownLabel(run.flagship({ ...d, flag: m.flag }).ship); news.push(m.adrift ? `your ${L} brought you home: it is now your ship (the HANGAR lets you pick another)` : m.jumped ? `TELEPORTED into your ${L}: it is now your ship` : `your ${L} picked you up: it is now your ship`); d.flag = m.flag; }
     if (m.limped) {   // LAST STAND: the first of yours shot down came home after all
       const e = others(d).find((x) => run.tagOf(x) === m.limped) || d.fleet.find((x) => 'ship:' + x.id === m.limped);
       m.lost.delete(m.limped);
-      if (e) { if (d.fleet.includes(e)) e.hull = R.relics.laststand.hull; news.push(`LAST STAND: ${e.name || 'your ' + label(e.ship)} limped home`); }
+      if (e) { if (d.fleet.includes(e)) e.hull = R.relics.laststand.hull; news.push(`LAST STAND: ${e.name || 'your ' + ownLabel(e.ship)} limped home`); }
     }
-    for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${label(s.ship)} was destroyed: LOST`); }
+    for (const s of [...d.fleet]) if (m.lost.has('ship:' + s.id)) { d.fleet = d.fleet.filter((x) => x !== s); if (s.vault) run.vault.remove(s.vault); news.push(`your ${ownLabel(s.ship)} was destroyed: LOST`); }
     for (const w of [...d.patch]) if (m.lost.has('wing:' + w.id)) { d.patch = d.patch.filter((x) => x !== w); run.people.shotDown(w); news.push(`${w.name} was shot down: gone for this run`); }
     for (const l of [...d.loans]) if (m.lost.has('loan:' + l.id)) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} (on loan) was shot down`); }
     if (combat) for (const l of [...d.loans]) { l.left--; if (l.left <= 0) { d.loans = d.loans.filter((x) => x !== l); news.push(`${l.name} returns to the ${CONFIG.factions[l.faction].short}: loan over`); } }
@@ -278,7 +279,7 @@ export function createFleet(ctx, run) {
       const f = run.flagship(); d.ship = f.ship; delete f.rest;
       for (const e of others()) {   // reserves step up until the squad is as big as it was
         if (run.squad().length >= m.squad) break;
-        if (e.rest) { delete e.rest; news.push(`${e.name || 'your ' + label(e.ship)} steps up from reserve`); }
+        if (e.rest) { delete e.rest; news.push(`${e.name || 'your ' + ownLabel(e.ship)} steps up from reserve`); }
       }
     }
     return news;

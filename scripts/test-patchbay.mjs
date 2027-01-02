@@ -32,7 +32,7 @@ await ev(() => localStorage.clear()); await p.reload(); await ready(); await wai
 let s = await press('Enter');
 ok(s.state === 'patchbay' && s.sel === 'go' && s.buttons[0] === 'NEW RUN', 'CAMPAIGN opens the Patchbay on NEW RUN');
 await p.screenshot({ path: out + '/new.png' });
-s = await press('ArrowRight', 'Enter'); ok(s.sel === 'ship' && /100 XP/.test(s.note), 'one free ship so far: it says when the next comes: ' + s.note);
+s = await press('ArrowRight', 'Enter'); ok(s.state === 'garage', 'SHIP AND PILOT opens (test-garage.mjs)'); s = await press('Escape'); ok(s.state === 'patchbay' && s.sel === 'ship', 'and Esc comes back');
 s = await press('Escape'); ok(s.state === 'title', 'Esc: the title screen');
 s = await press('Enter', 'Enter'); ok(s.state === 'run' && s.mode === 'story' && s.ship === 'talon', 'NEW RUN starts a run in the Sawtooth');
 let r = await ev(() => { const run = window.__vrstar.run, seen = new Set(); for (let i = 0; i < 60; i++) { run.newRun(); run.data.pending.offers.forEach((o) => seen.add(o)); } return { n: run.data.pending.offers.length, seen: [...seen] }; });
@@ -60,7 +60,7 @@ ok(s.state === 'run' && r.find((x) => x.ship === 'corvette').items.armour === 1,
 
 // --- the free ship ---
 s = await open(); await ev(() => { localStorage.removeItem('vrstar.vault'); window.__vrstar.run.vault.reload(); });
-s = await click('ship'); ok(/ARP/.test(s.buttons[2]), 'a click changes the free ship: ' + s.buttons[2]);
+s = await click('ship'); ok(s.state === 'garage', 'a click opens SHIP AND PILOT'); await ev(() => { const g = window.__vrstar.garage; g.press('tab:kestrel'); g.press('done'); }); await frames(6); s = await st(); ok(s.state === 'patchbay', 'another free ship');
 s = await click('new'); s = await click('new'); ok(s.state === 'run' && s.ship === 'kestrel', 'the new run starts in it');
 // --- the top rank ---
 await ev(() => { const c = window.__vrstar; localStorage.setItem('vrstar.career', JSON.stringify({ v: 1, xp: 2600, starter: 'bassdrop' })); c.run.career.reload(); c.run.newRun(); c.run.data.story = []; c.run.data.pending.offers = ['stabiliser', 'reverb', 'encore', 'crowdsurfing', 'glasscannon']; c.runScreen.show('reward'); });
@@ -68,8 +68,8 @@ await wait(1200); await p.screenshot({ path: out + '/reward5.png' });
 r = await ev(() => { const c = window.__vrstar, run = c.run; const seen = new Set(); let n = 0; for (let i = 0; i < 80; i++) { run.newRun(); n = run.data.pending.offers.length; run.data.pending.offers.forEach((o) => seen.add(o)); } const items = {}; ['stabiliser', 'shieldcap', 'reverb', 'encore', 'lens', 'glasscannon', 'metronome', 'armour', 'rcs', 'nozzles'].forEach((k) => { items[k] = 1; }); run.data.items = items; run.data.story = []; run.data.pending = null; c.runScreen.show('ship'); return { n, seen: seen.size, ship: run.data.ship, title: run.career.title, next: run.career.next, paint: run.career.has('paint:gold') }; });
 ok(r.n === 5 && r.seen === 20 && r.ship === 'bassdrop' && r.next === null && r.paint, 'top rank: five offers, all 20 upgrades, the Bass Drop, the gold paint: ' + JSON.stringify(r));
 await wait(1200); await p.screenshot({ path: out + '/upgrades.png' });
-await ev(() => { const c = window.__vrstar; for (let i = 0; i < 8 && localStorage.getItem('vrstar.cockpitPalette') !== 'gold'; i++) c.runScreen.hangar.rows().bottom.find((x) => /COCKPIT/.test(x.label)).do(); c.runScreen.show('hangar'); }); await wait(1200);
-ok(await ev(() => localStorage.getItem('vrstar.cockpitPalette')) === 'gold', 'the hangar offers the gold paint'); await p.screenshot({ path: out + '/hangar.png' });
+await ev(() => { const c = window.__vrstar; for (let i = 0; i < 12 && !/GOLD/.test(c.runScreen.hangar.rows().bottom.find((x) => /COCKPIT/.test(x.label)).label); i++) c.runScreen.hangar.rows().bottom.find((x) => /COCKPIT/.test(x.label)).do(); c.runScreen.show('hangar'); }); await wait(1200);
+ok(await ev(() => JSON.parse(localStorage.getItem('vrstar.style')).ships[window.__vrstar.run.data.ship].cockpit) === 'gold', 'the hangar offers the gold paint'); await p.screenshot({ path: out + '/hangar.png' });
 
 // --- the backup file ---
 await ev(() => { const c = window.__vrstar; ['corvette', 'lance', 'talon', 'talon', 'kestrel', 'bassdrop'].forEach((k) => c.run.vault.add(k, { shieldcap: 2, reverb: 1, lens: 1, armour: 1, rcs: 1 })); c.run.save(); });

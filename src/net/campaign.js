@@ -14,6 +14,7 @@
 //   The rest is for the screens: seen (the picture), at (what the owner is doing), point(x, y), marker (where the wingman points), news (a line for the map)
 // Messages: { k: 'pic' a picture of the owner's screen | 'at' what they are doing | 'point' the wingman points | 'hp' the wingman's hit, to be paid for }
 // ---------------------------------------------------------------------------
+import { style } from '../ship/style.js';
 import { CONFIG } from '../config.js';
 import { missionDef } from '../run/missions.js';
 
@@ -33,7 +34,7 @@ export function createCampaign(ctx, { link, remote, puppet, begin }) {
   const api = {
     seen: null, at: null, marker: null, news: '',
     prepare(plan) {
-      const run = ctx.run, d = run.data, slots = plan.lobby.slots.map((x, i) => (i ? x : { ...x, items: d.items }));
+      const run = ctx.run, d = run.data, slots = plan.lobby.slots.map((x, i) => (i ? x : { ...x, items: d.items, look: style.look(x.ship) }));
       const hulls = Object.fromEntries(run.reserves().map((s) => ['ship:' + s.id, s.hull]));
       const seed = Math.floor(Math.random() * 2 ** 31), spec = { ...plan, seed, lobby: { ...plan.lobby, slots } };
       const s = { k: 'start', camp: 1, seed, map: spec.map, track: spec.track, lives: 1, spec, hulls, mix: ctx.mix.lent() };

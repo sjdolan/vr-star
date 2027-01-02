@@ -19,6 +19,7 @@
 //   Autosaved on the sector map (localStorage 'vrstar.run'), so reloading the page resumes the run at the map.
 // Emits: runStart, runMoney { amount, total }, runMissionEnd, runOver.
 // ---------------------------------------------------------------------------
+import { style } from '../ship/style.js';
 import { CONFIG } from '../config.js';
 import { makeRng, makeSector, nodeById } from './map.js';
 import { missionSpec, missionDef, scanRelief } from './missions.js';
@@ -74,7 +75,7 @@ export function createRun(ctx) {
     if (run.best.victories > 0) run.career.openVolume(R.volume.base + 1);   // (you won before there were volumes)
   };
   readBest();
-  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); run.people.reload(); run.codex.reload(); readBest(); };   // a backup was loaded: read everything again
+  run.reload = () => { data = null; run.last = null; run.vault.reload(); run.career.reload(); run.people.reload(); run.codex.reload(); style.reload(); readBest(); };   // a backup was loaded: read everything again
 
   function fresh() {
     const seed = (Math.random() * 4294967296) >>> 0;

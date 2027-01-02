@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // launchScreen.js - the title / lobby screen, and the game's simple state.
 //
-//   ctx.game.state is 'title' (title screen, titleScreen.js), 'menu' (this screen showing, ship parked), 'run' (the campaign's screens), 'patchbay', 'deck' (mixingDeck.js) or 'playing'.
+//   ctx.game.state is 'title' (title screen, titleScreen.js), 'menu' (this screen showing, ship parked), 'run' (the campaign's screens), 'patchbay', 'garage' (run/garage.js), 'deck' (mixingDeck.js) or 'playing'.
 //   This is the SKIRMISH lobby: Esc or the TITLE MENU button goes back to the title screen.
 //   The LOBBY (Smash-style): 10 pilot cards in two rows of five, you first and up to 9 AI. Each card has a ship (Talon or
 //   Kestrel fighter, corvette, or a Lance / Bastion destroyer) and a team (4 teams), or switch free-for-all on and everyone fights alone. Presets fill the cards.
@@ -457,7 +457,7 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
         game.sortieTime += dt;
         return false; // (match.js decides when the match is over and brings the menu back)
       }
-      if (game.state === 'title' || game.state === 'single' || game.state === 'duel' || game.state === 'players' || game.state === 'settings' || game.state === 'patchbay' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
+      if (game.state === 'title' || game.state === 'single' || game.state === 'duel' || game.state === 'players' || game.state === 'settings' || game.state === 'patchbay' || game.state === 'garage' || game.state === 'deck') { panel.visible = false; return false; }   // (titleScreen.js, run/patchbay.js, mixingDeck.js)
       if (game.state === 'run') { panel.visible = false; return false; }   // the campaign screens (run/runScreen.js) are up
       sinceMenu += dt;
       const c = ctx.controls;
