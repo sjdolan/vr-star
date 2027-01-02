@@ -30,7 +30,7 @@ export function createSingleScreen({ ship, camera, element, ctx, audio, run }) {
   ];
   const at = (id) => items.findIndex((e) => e.id === id && (id !== 'kind' || KINDS[e.i] === setup.kind));
   const hit = (p) => items.findIndex((e) => P.inR(e.r, p));
-  const P = createMenuPanel({
+  const P = createMenuPanel({ sharp: true,
     ship, camera, element, W, H, isOpen: () => game.state === 'single',
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; choose(true); } },
     onHover: (p) => { const i = hit(p); if (i >= 0) sel = i; },

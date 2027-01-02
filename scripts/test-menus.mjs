@@ -18,11 +18,12 @@ await p.addInitScript(() => {
   P.fillText = function (s, x, y, mw) {
     const px = parseFloat((/([\d.]+)px/.exec(this.font) || [])[1]);
     if (this.canvas.width >= 800 && this.canvas.height >= 700 && String(s).trim() && !this.getTransform().b) {
-      const w = Math.min(this.measureText(s).width, mw || 1e9), l = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x, W = this.canvas.width;
-      const e = { s: String(s).slice(0, 50), px, font: this.font, off: l < 14 || l + w > W - 14 || y > this.canvas.height - 14, c: 99 };
+      const w = Math.min(this.measureText(s).width, mw || 1e9), l = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x, k = this.getTransform().a || 1, W = this.canvas.width / k;   // (k: a menu has more dots than its layout says)
+      
+      const e = { s: String(s).slice(0, 50), px, font: this.font, off: l < 14 || l + w > W - 14 || y > this.canvas.height / k - 14, c: 99 };
       const c = /^#(..)(..)(..)$/.exec(this.fillStyle);
       if (c && this.globalAlpha === 1 && /Comic Neue/.test(this.font)) {
-        const d = this.getImageData(Math.max(0, l), Math.max(0, y - px * 0.4), Math.max(1, Math.min(w, W - l)), Math.max(1, px * 0.8)).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; }
+        const d = this.getImageData(Math.max(0, l) * k, Math.max(0, y - px * 0.4) * k, Math.max(1, Math.min(w, W - l) * k), Math.max(1, px * 0.8 * k)).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; }
         const n = d.length / 4, a = lum(r / n, g / n, bl / n), t = lum(...c.slice(1).map((h) => parseInt(h, 16))); e.c = (Math.max(a, t) + 0.05) / (Math.min(a, t) + 0.05);
       }
       window.__words.push(e);

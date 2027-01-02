@@ -25,6 +25,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OWN_DEPTH } from '../world/carrierDepth.js';
 import { inkTwin } from '../ship/textures.js';
 import { drain } from '../steps.js';
+import { inkStrips, fixedInkMaterial } from './fixedInk.js';
 import { shareCorners, indexOf } from './shareCorners.js';
 
 const STORE = 'vrstar.look';
@@ -106,7 +107,8 @@ export function createInkStyle(scene, renderer, cockpit = null) {
 
   // ---- 1. cel shading + hatching on lit materials -------------------------------------
   // dotRadius: the size of the whole ship this is a part of, so that all its parts get the same dots
-  function patchMaterial(mat, radius, dotRadius = radius) {
+  // still: seen from close by, in the hangar: only ink that stays put (no pen lines, dots or ink on what you see edge-on)
+  function patchMaterial(mat, radius, dotRadius = radius, still = false) {
     if (patched.has(mat)) { mat.userData.inkDotR.value = Math.max(mat.userData.inkDotR.value, dotRadius); if (radius > mat.userData.inkRadius) { mat.userData.inkRadius = radius; mat.userData.inkHatch.value = hatchScale(radius); } return; }
     patched.add(mat); lit.add(mat);
     mat.userData.inkRadius = radius;
@@ -116,10 +118,11 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     mat.userData.inkClassicMap = mat.map || null;
     mat.userData.inkMap = mat.map ? inkTwin(mat.map) : null;
     if (on && mat.userData.inkMap) mat.map = mat.userData.inkMap;
+    if (still) mat.userData.inkDotsOn = { value: 0 };
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = (sh, r) => {
       if (prev) prev(sh, r);
-      sh.uniforms.uInk = uInk;
+      sh.uniforms.uInk = uInk; sh.uniforms.uInkPen = { value: still ? 0 : 1 };
       sh.uniforms.uInkHatch = mat.userData.inkHatch;
       Object.assign(sh.uniforms, { uDotSize, uDotSpacing, uDotFade, uDotR: mat.userData.inkDotR, uDotsOn: mat.userData.inkDotsOn, uDotSeat: { value: mat.userData.inkDotsOn === uCockpit ? 1 : 0 }, uDotShip });
       sh.uniforms.uInkBands = { value: C.bands };
@@ -127,7 +130,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       sh.vertexShader = 'uniform float uDotR;\nuniform vec3 uDotSpacing;\nvarying vec3 vDotPos;\nvarying float vDotFade;\nvarying float vDotSize;\nuniform float uDotSeat;\nuniform mat4 uDotShip;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkPos = transformed; vInkN = objectNormal;')
         .replace('#include <project_vertex>', DOT_VERTEX);
       if (!THREE.ShaderChunk.lights_lambert_pars_fragment.includes('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );')) console.warn('inkStyle: three.js lambert chunk changed, cel shading off');
-      sh.fragmentShader = DOT_PARS + 'uniform float uInk;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
+      sh.fragmentShader = DOT_PARS + 'uniform float uInk;\nuniform float uInkPen;\nuniform float uInkHatch;\nuniform vec2 uInkBands;\nuniform float uInkPaint;\nvarying vec3 vInkPos;\nvarying vec3 vInkN;\nfloat inkNL = 0.0;\n'
         + sh.fragmentShader
           .replace('void main() {', DOT_FUNC + 'void main() {')
           .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment)
@@ -151,7 +154,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
                float l2 = smoothstep( 0.41 - w2, 0.41 + w2, abs( fract( c2 ) - 0.5 ) ) * ( 1.0 - smoothstep( 0.18, 0.4, w2 ) );
                float shade = 1.0 - smoothstep( uInkBands.y - 0.05, uInkBands.y + 0.05, inkNL );   // half-lit and dark side
                float deep = 1.0 - smoothstep( uInkBands.x - 0.05, uInkBands.x + 0.05, inkNL );   // dark side only
-               float h = max( l1 * shade, l2 * deep );
+               float h = max( l1 * shade, l2 * deep ) * uInkPen;
                if ( uDotsOn > 0.01 ) h *= 1.0 - vDotFade * min( uDotsOn * 1.4, 1.0 );   // dots take the place of the pen lines
                // comic palette: punchier sunlight, lifted cool shadows instead of murky dark
                reflectedLight.directDiffuse *= 1.15;
@@ -160,7 +163,7 @@ export function createInkStyle(scene, renderer, cockpit = null) {
                reflectedLight.indirectDiffuse *= 1.0 - h * 0.5;
                // thin ink where the surface turns away from the eye (inner contours on curved parts)
                float facing = abs( dot( normal, normalize( vViewPosition ) ) );
-               float rim = 1.0 - smoothstep( 0.1, 0.2, facing );
+               float rim = ( 1.0 - smoothstep( 0.1, 0.2, facing ) ) * uInkPen;
                reflectedLight.directDiffuse *= 1.0 - rim * 0.8;
                reflectedLight.indirectDiffuse *= 1.0 - rim * 0.8;
                totalEmissiveRadiance *= 1.0 - rim * 0.8;
@@ -280,6 +283,16 @@ export function createInkStyle(scene, renderer, cockpit = null) {
     outlines.push({ mesh, line, r: geo.boundingSphere.radius, inst: mesh.isInstancedMesh });
   }
 
+  // Lines that stay put on the model (fixedInk.js), for what you see from close by: userData.inkFixed on it or on a group it is in.
+  const fixedMat = fixedInkMaterial(C.outlineColor), isFixed = (o) => { for (let u = o; u; u = u.parent) if (u.userData.inkFixed) return true; return false; };
+  function* addFixed(mesh) {
+    mesh.updateWorldMatrix(true, false);
+    const g = yield* inkStrips(mesh.geometry, mesh.matrixWorld.getMaxScaleOnAxis()); if (!g) return;
+    const line = new THREE.Mesh(g, fixedMat);
+    line.name = 'inkOutline'; line.userData.inkOutline = true; line.raycast = () => {}; line.visible = on;
+    mesh.add(line); outlines.push({ mesh, line, r: g.boundingSphere.radius, inst: false });
+  }
+
   // Parts that never move against each other (userData.inkJoin on each: the cockpit you sit in) get one outline together: one drawing instead of one each.
   function* joinOutlines(holder, meshes) {
     const parts = [];
@@ -314,12 +327,13 @@ export function createInkStyle(scene, renderer, cockpit = null) {
       if (o.material.isMeshLambertMaterial) {
         let whole, mine = false;
         for (let u = o; u; u = u.parent) { if (u.userData.shipRadius) whole = u.userData.shipRadius; if (u === cockpit) mine = true; }
-        patchMaterial(o.material, geo.boundingSphere.radius, whole);
+        patchMaterial(o.material, geo.boundingSphere.radius, whole, isFixed(o));
         if (mine) o.material.userData.inkDotsOn = uCockpit;
       }
       const m = o.material;
       if (!C.outlines || m.transparent || m.opacity < 1 || o.userData.inkNoOutline) continue;   // inkNoOutline: shells you sit inside
-      if (o.parent && o.userData.inkJoin && !m.userData.ownDepth) { if (!joined.has(o.parent)) joined.set(o.parent, []); joined.get(o.parent).push(o); }
+      if (isFixed(o)) yield* addFixed(o);
+      else if (o.parent && o.userData.inkJoin && !m.userData.ownDepth) { if (!joined.has(o.parent)) joined.set(o.parent, []); joined.get(o.parent).push(o); }
       else yield* addOutline(o);
     }
     for (const [holder, meshes] of joined) if (holder.parent) yield* joinOutlines(holder, meshes);

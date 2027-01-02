@@ -131,7 +131,7 @@ export function createPatchbay({ ship, camera, element, ctx, audio, run }) {
   function choose(id) { if (id === sel) return; sel = id; if (sure === 'reset') note = null; sure = null; if (id !== 'load' && backup) { backup = null; note = null; } audio.select(); }
 
   const at = (p) => all().find((b) => P.inR(b.rect, p));
-  const P = createMenuPanel({
+  const P = createMenuPanel({ sharp: true,
     ship, camera, element, W, H, 
     isOpen: () => game.state === 'patchbay',
     onClick: (p) => { const b = at(p); if (b) press(b); },

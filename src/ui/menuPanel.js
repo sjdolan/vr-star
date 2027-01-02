@@ -14,6 +14,8 @@ import { CONFIG } from '../config.js';
 import { createComicMenu } from './comicMenu.js';
 
 const DEG = Math.PI / 180;
+// A menu's canvas: drawn on as if it were W x H, but with more dots, for the menus you read most (sharp: how many times as many each way)
+export function menuCanvas(W, H, sharp = CONFIG.launch.space.sharp) { const c = document.createElement('canvas'); c.width = W * sharp; c.height = H * sharp; c.getContext('2d').scale(sharp, sharp); return c; }
 
 // Every menu hangs out in space, seen through the canopy (CONFIG.launch.space); only the pause menu in a turret is inside. Three.js mesh in, 1 wide and H / W tall:
 //   outsideMaterial(mat)   its material hides behind the cockpit, but not behind the rocks and ships between here and there
@@ -54,10 +56,10 @@ export function placeOutside(mesh, { H, W, widthDeg = CONFIG.launch.panelWidthDe
   mesh.position.set(0, Math.sin(a) * d, -Math.cos(a) * d); mesh.rotation.set(a, 0, 0);
 }
 
-export function createMenuPanel({ ship, camera, element, W, H, widthDeg = CONFIG.launch.panelWidthDeg, fov, near = false, order = 5000, isOpen, onClick, onHover = () => {}, onDrag = null }) {
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+export function createMenuPanel({ ship, camera, element, W, H, widthDeg = CONFIG.launch.panelWidthDeg, fov, near = false, sharp = false, order = 5000, isOpen, onClick, onHover = () => {}, onDrag = null }) {
+  const canvas = menuCanvas(W, H, sharp ? undefined : 1);
   const g = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
   mesh.renderOrder = order; mesh.frustumCulled = false; mesh.visible = false;

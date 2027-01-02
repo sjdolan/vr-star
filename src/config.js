@@ -13,6 +13,7 @@ export const CONFIG = {
     // graphics chip, which is what limits big fights on the Quest. The resolution takes effect the next time you enter VR.
     xrDetail: {
       default: 'high',
+      hangar: { scale: 1.2, foveation: 0.3 },   // in the hangar there is time to spare: with HIGH, this many times the resolution, and sharper edges
       levels: { high: { label: 'HIGH', scale: 1.0, foveation: 0.8 }, medium: { label: 'MEDIUM', scale: 0.85, foveation: 1.0 }, low: { label: 'LOW', scale: 0.7, foveation: 1.0 } },
     },
     xrFrameRate: 90,           // ask the headset for this refresh rate (Hz) in VR (Stephen's target: 90 against motion sickness). null = headset default
@@ -40,6 +41,9 @@ export const CONFIG = {
       cockpit: 0.5,           // ...and inside the cockpit you sit in (0 = pen lines there)
       cockpitSize: 0.0125,    // spacing there, as an angle to the eye (radians)
     },
+    // Lines that stay put on the model, like paint (effects/fixedInk.js): in the hangar. angle = how sharp an edge must be (degrees); share = of the face beside
+    // it, least / most = how wide (m); shortest = no line on an edge shorter than this (m); open = also where a surface just ends; fade = gone / full at this width as an angle (radians)
+    fixed: { angle: 38, share: 0.05, least: 0.004, most: 0.03, shortest: 0.12, open: false, fade: [0.0004, 0.0014] },
     bands: [0.12, 0.5],       // cel shading: light levels step at these angles (0 = edge-on to the sun, 1 = facing it)
   },
 
@@ -1154,6 +1158,7 @@ export const CONFIG = {
       desktopFov: 50,       // on a PC the view tilts up to them by itself, and closes in to this many degrees so that they can be read
       titleFov: 60,         // ...for the title screen, which has less small print
       gunnerDistance: 2,    // the pause menu in a turret stays inside, this close (m): bars and barrels would cross it out there
+      sharp: 1.5,           // dots on a menu, as against its 1280 x 960 layout (each way)
       behind: 6,            // they hide behind anything nearer than this (m): the whole cockpit, but no passing rock or ship
     },
   },
@@ -1449,6 +1454,17 @@ export const CONFIG = {
       { id: 'authority', name: 'GARRISON ORBIT', faction: 'authority', map: 'garrison', bossMap: 'pulsar_authority', boss: 'bossAuthority', rows: 5, signals: 2, width: 3, kinds: [2, 3, 3, 4, 4], levels: [3, 3, 3, 4, 4], bossTrack: 6 },
       { id: 'core', name: 'THE CORE', faction: 'choir', map: 'core', bossMap: 'core', boss: 'finale', rows: 3, width: 3, kinds: [4], levels: [4], bossTrack: 7 },
     ],
+    // Where a campaign starts (run/arrival.js): you come out of hyperspace at `you`, near the Fat Cat and his ships. at = metres from the middle of the map, turn =
+    // degrees to the left, sway = up and down (m); circle = [x, z, radius, m/s]: it flies round that point
+    arrival: {
+      map: 'gas', you: [0, 0, 0], look: 2.5,   // look: seconds before the first message
+      ships: [
+        { cls: 'bastion', at: [-118, 20, -92], turn: -50, sway: 1.5 },
+        { cls: 'hihat', at: [95, 16, -95], turn: 48, sway: 1 },
+        { cls: 'shuffle', at: [0, 52, 0], turn: 0, sway: 2, circle: [-118, -92, 72, 26] }, { cls: 'shuffle', at: [0, 48, 0], turn: 0, sway: 2, circle: [-118, -92, 84, 26] },
+        { cls: 'shuffle', at: [58, 4, -52], turn: 58, sway: 0.8 },
+      ],
+    },
     // Where each sector's missions are flown (src/run/places.js; map names from src/maps.js): one list per row of the sector map, from
     // the way in to the boss. The run goes from the barren rim (ice, gas, dead moons, lava) by the pulsar and the first settled worlds
     // to cities and megastructures round the core. Bosses keep their own map (bossMap above).

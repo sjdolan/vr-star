@@ -32,7 +32,7 @@ await click('orders', 3); s = await st(); ok(s.orders.w1 === 'stay', 'clicking S
 await click('orders', 0); s = await st(); ok(s.orders.w1 === null, 'NO ORDERS takes it back');
 await click('orders', 1); s = await st(); ok(s.orders.w1 === 'attack', 'ATTACK OBJECTIVE');
 { // a real mouse click on the third row of the list
-  const at = await ev(() => { const c = window.__vrstar; let panel = null; c.ship.traverse((o) => { if (o.isMesh && o.visible && o.renderOrder === 5000 && o.parent === c.ship && o.material.map && o.material.map.image && o.material.map.image.width === 1280) panel = o; });
+  const at = await ev(() => { const c = window.__vrstar; let panel = null; c.ship.traverse((o) => { if (o.isMesh && o.visible && o.renderOrder === 5000 && o.parent === c.ship && o.material.map && o.material.map.image && o.material.map.image.width >= 1280) panel = o; });
     c.camera.updateMatrixWorld(); const v = new c.ship.position.constructor(200 / 1280 - 0.5, (0.5 - 330 / 960) * 960 / 1280, 0); panel.localToWorld(v); v.project(c.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; });
   await p.mouse.click(at.x, at.y); await wait(400); s = await st(); ok(s.picked === 'f3', 'a mouse click on the list picks that ship ' + JSON.stringify(s));
 }

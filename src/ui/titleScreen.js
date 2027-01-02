@@ -24,7 +24,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const RIGHT = { settings: { x: 880, y: 752, w: 350, h: 78 }, player: { x: 880, y: 844, w: 350, h: 78 } };   // (the boxes on the right)
   const rect = (i) => (RIGHT[ITEMS[i]] || { x: 46 + i * 6, y: 444 + i * 81, w: 410, h: 72 });
   const hit = (p) => ITEMS.findIndex((_, i) => P.inR(rect(i), p));
-  const P = createMenuPanel({
+  const P = createMenuPanel({ sharp: true,
     ship, camera, element, W, H, fov: L.space.titleFov,
     isOpen: () => game.state === 'title' && !(ctx.calibrate && ctx.calibrate.isOpen),
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; choose(); } },
@@ -39,7 +39,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
     const who = ctx.profiles.current.name, k = [sel, who, !!save, sector && sector.name, ms, timed, learnt, offline.state].join('|');
     if (k === key) return;
     key = k;
-    P.g.clearRect(0, 0, W, H); P.g.drawImage(art.canvas, 0, 0);
+    P.g.clearRect(0, 0, W, H); P.g.drawImage(art.canvas, 0, 0, W, H);
     const face = {
       campaign: ['CAMPAIGN', save ? `Continue${sector && sector.name ? ': ' + sector.name : ' your run'}` : 'Fight your way to the galaxy\'s core'],
       skirmish: ['SKIRMISH', 'Pick the ships, teams and map'],

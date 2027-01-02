@@ -24,7 +24,7 @@ import { CONFIG, factionOf, baseClass } from '../config.js';
 import { TRACKS } from '../rhythm/tracks.js';
 import { MAPS, MAP_KEYS } from '../maps.js';
 import { INK, LETTERS, fontsReady } from './comic.js';
-import { hangOutside, placeOutside } from './menuPanel.js';
+import { hangOutside, placeOutside, menuCanvas } from './menuPanel.js';
 import { createComicMenu } from './comicMenu.js';
 import { PERSONALITIES, personalityLabel } from '../enemies/brains.js';
 
@@ -90,12 +90,11 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   ctx.pickPreset = (key) => setPreset(presetKeys.indexOf(key));   // (test scripts)
 
   // --- The panel: a canvas texture on a plane, out in space (menuPanel.js) ---
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
+  const canvas = menuCanvas(W, H);
   const g = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
   panel.renderOrder = 5000;

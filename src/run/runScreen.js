@@ -39,7 +39,7 @@ import { createHangar } from './hangar.js';
 import { createStoryPage } from './storyPage.js';
 import { createMissionCover, coverCast, COVER_BLURB } from './missionCover.js';
 import { INK, LETTERS, SPEECH, fontsReady } from '../ui/comic.js';
-import { hangOutside, placeOutside } from '../ui/menuPanel.js';
+import { hangOutside, placeOutside, menuCanvas } from '../ui/menuPanel.js';
 import { createComicMenu } from '../ui/comicMenu.js';
 
 const DEG = Math.PI / 180;
@@ -50,9 +50,9 @@ const KIND_MARK = { crossfire: '\u2694', trench: '\u25CE', hardpoints: '\u25C6',
 export function createRunScreen({ ship, camera, element, ctx, audio, run, launchScreen }) {
   const L = CONFIG.launch, R = CONFIG.run;
   const game = ctx.game;
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const canvas = menuCanvas(W, H);
   const g = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, H / W), mat);
   panel.renderOrder = 5000; panel.frustumCulled = false; panel.visible = false;
@@ -719,6 +719,9 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
   // (a story card waiting? then a reward, shop or dock? else the map)
   const showNext = () => {
     if (run.data.muster) { taking = []; ask = null; show('muster'); return; }   // (ships in storage: who comes along?)
+    if (ctx.flightDeck.docked && !run.data.over) { panel.visible = false; ctx.meeting.leave(showCards); return; }   // (your ship is chosen: out of the hangar first, run/arrival.js)
+    showCards(); };
+  const showCards = () => {
     const id = run.nextStory(); if (id) { playStory([id], () => { run.doneStory(); showNext(); }); return; } if (!run.data.pending && run.data.crossroads) { openCamp(); return; } show(run.data.pending ? run.data.pending.type : 'map'); };
   function openDeck() { tick(); panel.visible = false; const at = sel; ctx.deck.open('campaign', () => { show('map'); sel = at; }); }
   function toLobby() { panel.visible = false; ctx.openPatchbay(); }   // (the home screen between runs)
@@ -902,6 +905,7 @@ export function createRunScreen({ ship, camera, element, ctx, audio, run, launch
     // Every frame, like the launch screen: returns true while these screens own the controls.
     update(dt, inVR) {
       if (game.state !== 'run') { panel.visible = false; return false; }
+      if (ctx.meeting.looking) { panel.visible = false; return true; }   // (just out of hyperspace: first a look round)
       sinceShow += dt;
       const c = ctx.controls, q = inVR && c.xr ? c.xr : null;
       if (sinceShow > L.armDelay && !c.menuA && !(inVR ? false : c.keyLaunch)) armed = true;   // let go of the buttons first
