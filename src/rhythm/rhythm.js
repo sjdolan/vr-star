@@ -44,13 +44,13 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   let trackChoice = 'shuffle', track = TRACKS[0], lastShuffled = -1;
 
   // --- Settings the player can nudge (remembered) ---
-  let latencyMs = R.latencyMs;
-  try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) latencyMs = v; } catch (e) { /* fine */ }
+  let latencyMs = R.latencyMs, timed = false;   // timed = it has been set on this device, not just the standard value
+  try { const v = parseFloat(localStorage.getItem('vrstar.rhythmLatency')); if (Number.isFinite(v)) { latencyMs = v; timed = true; } } catch (e) { /* fine */ }
 
   // --- State ---
   let buzzLevel = R.beatBuzzLevel;   // BEAT VIBRATION: percent, 0 = off
   try { const v = localStorage.getItem('vrstar.beatBuzz'); if (v !== null && R.beatBuzzLevels.includes(+v)) buzzLevel = +v; } catch (e) { /* fine */ }
-  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get combo() { return combo.hits; }, get comboStep() { return api.started ? comboStep(combo, R.combo) : 0; }, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; }, get buzzLabel() { return buzzLevel ? `${buzzLevel}%` : 'OFF'; } };
+  const api = { enabled: false, started: false, get spb() { return spb; }, get track() { return track; }, tracks: TRACKS, get combo() { return combo.hits; }, get comboStep() { return api.started ? comboStep(combo, R.combo) : 0; }, get listening() { return jukebox; }, cfg: R, get latencyMs() { return latencyMs; }, get timed() { return timed; }, get buzzLabel() { return buzzLevel ? `${buzzLevel}%` : 'OFF'; } };
   let blind = false;                         // no ring, no pips and no ticks in your hands: only the cockpit lights keep the beat (blindfold)
   let muted = false;                         // the song is off, the beat goes on (mute)
   let turn = null, wanted = null;            // the change of song under way { at, beat, track }, and the one asked for
@@ -199,7 +199,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
       tickHaptics(false);
     },
     setLatency(ms) {
-      latencyMs = Math.max(-R.latencyMax, Math.min(R.latencyMax, Math.round(ms)));
+      latencyMs = Math.max(-R.latencyMax, Math.min(R.latencyMax, Math.round(ms))); timed = true;
       try { localStorage.setItem('vrstar.rhythmLatency', String(latencyMs)); } catch (e) { /* fine */ }
     },
     // The launch screen calls this when a sortie starts (on = the switch is on).

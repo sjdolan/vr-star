@@ -7,6 +7,7 @@ const out = process.argv[2], b = await chromium.launch({ args: ['--use-gl=angle'
 const p = await b.newPage({ viewport: { width: 1200, height: 700 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+await p.addInitScript(() => localStorage.setItem('vrstar.welcome', '1'));   // (not the first time: run/welcome.js)
 await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.titleScreen);
 await p.evaluate(() => {
   const c = window.__vrstar; c.CONFIG.audio.enabled = false; window.__draw = c.renderer.render; window.__quick = (sc, cam) => { sc.updateMatrixWorld(); if (c.renderer.xr.isPresenting) c.renderer.xr.updateCamera(cam); };   // (nothing drawn, everything in its place) c.renderer.render = window.__quick;

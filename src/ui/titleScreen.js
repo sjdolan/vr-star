@@ -34,7 +34,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
   const art = createTitleArt(W, H, L.title, () => { key = ''; });   // the comic cover behind the buttons (redrawn when its pieces have loaded)
 
   function draw() {
-    const save = ctx.run && ctx.run.summary(), ms = ctx.rhythm.latencyMs, timed = load('vrstar.rhythmLatency') !== null, learnt = load('vrstar.tutorialDone') === '1';
+    const save = ctx.run && ctx.run.summary(), ms = ctx.rhythm.latencyMs, timed = ctx.rhythm.timed, learnt = load('vrstar.tutorialDone') === '1';
     const sector = save && CONFIG.run.sectors[save.sectorIdx || 0];
     const who = ctx.profiles.current.name, k = [sel, who, !!save, sector && sector.name, ms, timed, learnt, offline.state].join('|');
     if (k === key) return;
@@ -48,7 +48,7 @@ export function createTitleScreen({ ship, camera, element, ctx, audio }) {
       tutorial: ['TUTORIAL', learnt ? 'Fly, and fire on the beat' : 'New here? Start with this'],
       settings: ['SETTINGS', 'Look, sound, difficulty, VR detail'],
       player: [who, 'Playing now. Press to change player'],
-      calibrate: ['CALIBRATE SOUND', timed ? `Set to ${ms > 0 ? '+' : ''}${ms} ms. Redo for new headphones` : 'Do this once for your headphones'],
+      calibrate: ['CALIBRATE SOUND', timed ? `Done: set to ${ms > 0 ? '+' : ''}${ms} ms` : 'Do this once for your headphones'],
     };
     if (OFFLINE[offline.state]) art.tag(P.g, 674, 902, OFFLINE[offline.state]);
     ITEMS.forEach((id, i) => { if (i !== sel) art.box(P.g, rect(i), ...face[id], false, TILT[i]); });

@@ -67,6 +67,7 @@ import { createRadio } from './radio/radio.js';
 import { createChatter } from './radio/chatter.js';
 import { createSingleScreen } from './run/singleScreen.js';
 import { createProfiles } from './run/profiles.js';
+import { startWelcome } from './run/welcome.js';
 import { createPlayersScreen } from './run/playersScreen.js';
 import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
@@ -431,6 +432,7 @@ ctx.profiles = createProfiles(ctx);   // several players on one device, each wit
 const playersScreen = createPlayersScreen({ ship, camera, element: renderer.domElement, ctx, audio });
 const duel = createDuel(ctx, { lasers, world });   // one against one with another player: ctx.duel (src/net/)
 const duelScreen = createDuelScreen({ ship, camera, element: renderer.domElement, ctx, audio }); ctx.duelScreen = duelScreen;
+startWelcome(ctx);   // the first time ever: your name, and the sound delay
 const vrPointer = createVRPointer({ xrInput, targets: [controlsScreen.pointerTarget, calibrate.pointerTarget, deck.pointerTarget, titleScreen.pointerTarget, settingsScreen.pointerTarget, singleScreen.pointerTarget, duelScreen.pointerTarget, playersScreen.pointerTarget, patchbay.pointerTarget, pauseMenu.pointerTarget, eject.pointerTarget, launchScreen.pointerTarget, runScreen.pointerTarget] });
 
 // --- Warm-up: make the graphics card build every shader NOW (while loading) instead of the

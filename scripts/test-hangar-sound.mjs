@@ -6,6 +6,7 @@ const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftsha
 const p = await b.newPage({ viewport: { width: 480, height: 300 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const until = (f, ms = 30000) => p.waitForFunction(f, null, { timeout: ms, polling: 50 }).then(() => true, () => false);
+await p.addInitScript(() => localStorage.setItem('vrstar.welcome', '1'));   // (not the first time: run/welcome.js)
 await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.titleScreen);
 await p.evaluate(() => { const c = window.__vrstar, a = c.audio, e = a.engine.bind(a); c.renderer.render = () => {}; window.__eng = []; a.engine = (f, boost, cut) => { if (c.flightDeck.launching) window.__eng.push([f, boost]); e(f, boost, cut); }; });
 await p.mouse.click(5, 5); await p.evaluate(() => window.__vrstar.audio.start());
