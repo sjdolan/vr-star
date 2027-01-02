@@ -1165,6 +1165,7 @@ export const CONFIG = {
     room: { half: 48, floor: -1.2, roof: 31.3, back: 14, mouth: -190, lane: 8 },
     menu: { distance: 15, upDeg: 20, fov: 1.15 },   // the menus hang this far away in here, just clear of the deck; fov: a PC's view closes in a little less on them
     // where you can sit (SETTINGS: HANGAR SEAT): at = your eyes, turn = degrees to the left, under = what the chair stands on (deckModel.js), upDeg = how high the menus hang there
+    seat: 'walkway',   // ...until you choose another
     seats: [
       { id: 'deck', label: 'DECK', sub: 'Down among the ships', at: [0, 0, 0], turn: 0, under: 'ring' },
       { id: 'balcony', label: 'BALCONY', sub: 'Above the end of the runway', at: [0, 4.3, 0], turn: 0, under: 'balcony', upDeg: 15 },
@@ -1174,10 +1175,10 @@ export const CONFIG = {
     seatPanelDeg: 50, seatPause: 0.7,      // the "take a seat" panel; how long it says ALL SET (s)
     // parked: class, place, turn (degrees; 0 = nose to the open end), legs = how high the hull stands, feet = [x, z] of its legs, which reach this far up into it
     ships: [
-      { cls: 'talon', x: -18.5, z: -20, turn: 215, legs: 2.6, reach: 0.8, leg: 1, feet: [[0, -6], [-2.5, 3], [2.5, 3]] },
-      { cls: 'bassdrop', x: 20.5, z: -10, turn: 128, legs: 2.6, reach: 1.6, leg: 1.3, feet: [[0, -5], [-3, 3], [3, 3]] },
-      { cls: 'kestrel', x: -19, z: 1, turn: 262, legs: 2.2, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
-      { cls: 'corvette', x: 31, z: -47, turn: 166, legs: 3, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
+      { cls: 'talon', x: -18.5, z: -20, turn: -24, legs: 2.6, reach: 0.8, leg: 1, feet: [[0, -6], [-2.5, 3], [2.5, 3]] },
+      { cls: 'bassdrop', x: 20.5, z: -10, turn: 30, legs: 2.6, reach: 1.6, leg: 1.3, feet: [[0, -5], [-3, 3], [3, 3]] },
+      { cls: 'kestrel', x: -19, z: 1, turn: -38, legs: 2.2, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
+      { cls: 'corvette', x: 31, z: -47, turn: 14, legs: 3, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
     ],
     // a song of the campaign next door: hz = what comes through the wall, beatHz = the same for the kick, beat = how much louder it is, bodyHz / bodyDb = its
     // thump on small speakers; level = beside the music of a fight; leave = it dies away over this long as you fly out (s)

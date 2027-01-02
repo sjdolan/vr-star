@@ -44,7 +44,7 @@ s = await pad(15, 0); ok(s.state === 'settings', 'the pad opens it');
 ok(JSON.stringify(s.l) === JSON.stringify(want), 'everything is remembered after a reload ' + JSON.stringify(s.l));
 s = await pad(0); ok(s.l[0] === 'LOOK: COMIC INK', 'pad A changes the look back');
 s = await click(1); ok(s.l[1] === 'VR DETAIL: LOW', 'a mouse click changes VR detail');
-s = await click(8); ok(s.l[8] === 'PILOT BODY: FEMALE', 'and the pilot body'); s = await click(10); ok(s.l[10] === 'HANGAR SEAT: BALCONY', 'another seat in the hangar'); s = await click(11); ok(s.state === 'title', 'a click on TITLE MENU goes back');
+s = await click(8); ok(s.l[8] === 'PILOT BODY: FEMALE', 'and the pilot body'); s = await click(10); ok(s.l[10] === 'HANGAR SEAT: OPEN END', 'another seat in the hangar'); s = await click(11); ok(s.state === 'title', 'a click on TITLE MENU goes back');
 s = await key('Enter', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'Enter');   // (the title still has SETTINGS chosen)
 ok(s.state === 'settings' && s.sel === 'renderer', 'the renderer switch');
 await p.waitForTimeout(400); await p.waitForLoadState(); await boot();

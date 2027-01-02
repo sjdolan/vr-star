@@ -32,7 +32,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   if (on) for (const r of [model.root, model.lamps, ...Object.values(model.chairs)]) { own.add(r); drain(ctx.ink.scanSteps(r)); }
 
   // ---- where you sit (remembered). You stay at (0, 0, 0): the hangar is put round you. ----
-  let place = D.seats[0], roof = R.roof;
+  let place = D.seats.find((s) => s.id === D.seat) || D.seats[0], roof = R.roof;
   try { place = D.seats.find((s) => s.id === localStorage.getItem('vrstar.hangarSeat')) || place; } catch (e) { /* fine */ }
   function sit(s) {   // null: no chair, and the hangar where the flight out starts
     const at = s ? s.at : [0, 0, 0], q = model.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s ? -s.turn * Math.PI / 180 : 0);
