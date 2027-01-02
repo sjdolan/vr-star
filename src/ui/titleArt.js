@@ -12,11 +12,12 @@
 import sawtoothUrl from './title/sawtooth.webp?inline';
 import choristerUrl from './title/chorister.webp?inline';
 import { INK, LETTERS as FONT, fontsReady } from './comic.js';
+import { menuCanvas } from './menuPanel.js';
 
 const DEG = Math.PI / 180;
 
 export function createTitleArt(W, H, title, onReady = () => {}) {
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const canvas = menuCanvas(W, H), more = canvas.width / W;
   const g = canvas.getContext('2d'), cx = 760, cy = 400;
   let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -40,13 +41,13 @@ export function createTitleArt(W, H, title, onReady = () => {}) {
     if (!img.naturalWidth) return;
     const h = w * img.naturalHeight / img.naturalWidth;
     g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(deg * DEG);
-    if (shadow) { g.shadowColor = 'rgba(13,7,22,0.67)'; g.shadowOffsetX = 14; g.shadowOffsetY = 18; }
+    if (shadow) { g.shadowColor = 'rgba(13,7,22,0.67)'; g.shadowOffsetX = 14 * more; g.shadowOffsetY = 18 * more; }
     g.drawImage(img, -w / 2, -h / 2, w, h); g.restore();
   }
 
   function paint(sawtooth, chorister) {
     seed = 5;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.lineJoin = 'round';
+    g.setTransform(more, 0, 0, more, 0, 0); g.lineJoin = 'round';
     g.fillStyle = '#ff3b6b'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#ffc72e';
     for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2 + 0.05, w = Math.PI / 56; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 1500 * Math.cos(a - w), cy + 1500 * Math.sin(a - w)); g.lineTo(cx + 1500 * Math.cos(a + w), cy + 1500 * Math.sin(a + w)); g.fill(); }

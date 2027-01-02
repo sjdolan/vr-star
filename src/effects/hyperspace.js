@@ -42,8 +42,9 @@ export function createHyperspace(ctx, { ship, fade, audio }) {
   wall.visible = lights.visible = false;
   let on = false, speed = 0, leaving = 0;
 
-  // On your way between two missions of a campaign (not before the first, and not once it is over)?
-  function travelling() { const d = ctx.run && ctx.run.data; return !!d && !d.trial && !d.over && (d.stats.missions > 0 || !!d.current || d.sectorIdx > 0); }
+  // On your way between two missions of a campaign (from the moment you leave the hangar for the first, until it is over)?
+  const met = () => !!(ctx.meeting && ctx.meeting.here);   // (the Fat Cat's place, where a campaign starts: run/arrival.js)
+  function travelling() { const d = ctx.run && ctx.run.data; return !!d && !d.trial && !d.over && (met() || d.stats.missions > 0 || !!d.current || d.sectorIdx > 0); }
   function big() { const c = CONFIG.classes.list[ctx.shipClass] || {}; return c.capital ? T.bigScale.capital : ctx.shipClass === 'corvette' || c.base === 'corvette' ? T.bigScale.corvette : 1; }
   const show = (v) => { on = v; wall.visible = v; lights.visible = v; lights.material.opacity = 1; };
 
@@ -54,15 +55,15 @@ export function createHyperspace(ctx, { ship, fade, audio }) {
     enter() { if (on) return; show(true); leaving = 0; speed = T.speed.jump; audio.hyperspace(true); },
     update(dt) {
       const loading = ctx.loading && ctx.loading.busy, state = ctx.game && ctx.game.state;
-      const want = C.enabled && (loading ? ctx.loading.hyper : state === 'run' && travelling() && !(ctx.flightDeck && ctx.flightDeck.docked));
+      const want = C.enabled && (loading ? ctx.loading.hyper : state === 'run' && travelling() && !met() && !(ctx.flightDeck && ctx.flightDeck.docked));
       if (want && !on) {
         if (loading) { hyper.enter(); fade.set(1, C.veil.color); fade.go({ alpha: 0, color: C.veil.color, seconds: C.veil.out }); } else { show(true); leaving = 0; speed = T.speed.menu; }
       } else if (!want && on) {
         show(false);
-        if (state === 'playing') { leaving = C.arrive; lights.visible = true; speed = T.speed.load; audio.hyperspace(false); }
+        if (state === 'playing' || met()) { leaving = C.arrive; lights.visible = true; speed = T.speed.load; audio.hyperspace(false); }
       }
       if (leaving > 0) {
-        leaving = state === 'playing' ? Math.max(0, leaving - dt) : 0;
+        leaving = state === 'playing' || met() ? Math.max(0, leaving - dt) : 0;
         const k = leaving / C.arrive; speed = T.speed.load * k; lights.material.opacity = k * k; lights.visible = leaving > 0;
       }
       if (!on && !leaving) return;

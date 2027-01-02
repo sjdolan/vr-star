@@ -72,6 +72,7 @@ import { createDuel } from './net/duel.js';
 import { createDuelScreen } from './net/duelScreen.js';
 import { createDeparture } from './run/departure.js';
 import { createOratorio } from './run/oratorio.js';
+import { createArrival } from './run/arrival.js';
 import { createHyperspace } from './effects/hyperspace.js';
 import { createRunHud } from './run/runHud.js';
 import { createFormation } from './run/formation.js';
@@ -99,10 +100,11 @@ const XD = CONFIG.render.xrDetail;
 let vrDetail = XD.default;
 const liveScale = createLiveScale(renderer);
 try { const v = localStorage.getItem('vrstar.vrDetail'); if (v && XD.levels[v]) vrDetail = v; } catch (e) { /* fine */ }
+let roomy = false;   // in the hangar: little to draw, so it may be sharper (CONFIG.render.xrDetail.hangar)
 function applyVrDetail() {
-  const L = XD.levels[vrDetail];
-  liveScale.set(CONFIG.render.xrFramebufferScale * L.scale);
-  renderer.xr.setFoveation(L.foveation);
+  const L = XD.levels[vrDetail], more = roomy && vrDetail === 'high' ? XD.hangar : null;
+  liveScale.set(CONFIG.render.xrFramebufferScale * L.scale * (more ? more.scale : 1));
+  renderer.xr.setFoveation(more ? more.foveation : L.foveation);
 }
 applyVrDetail();
 document.body.appendChild(renderer.domElement);
@@ -142,6 +144,7 @@ const view = new THREE.Group(); view.name = 'view'; ship.add(view);
 const ctx = { renderer, multiview: MULTIVIEW, WGPU: MULTIVIEW ? WGPU : null, scene, camera, ship, view, rig, controls, flight, entities, elapsed: 0, targets: [], groundTargets: [] };
 ctx.vrDetail = {
   get level() { return vrDetail; },
+  get scale() { return liveScale.current; },   // (of the VR session now; for the tests)
   get label() { return XD.levels[vrDetail].label; },
   get pending() { return renderer.xr.isPresenting && !liveScale.works && vrDetail !== vrDetailSession; },   // (only where it can't change in VR: it waits for the next start)
   next() { const ks = Object.keys(XD.levels); vrDetail = ks[(ks.indexOf(vrDetail) + 1) % ks.length]; try { localStorage.setItem('vrstar.vrDetail', vrDetail); } catch (e) { /* fine */ } applyVrDetail(); },
@@ -418,6 +421,7 @@ entities.add(createCarrierBattle(ctx, { scene }));   // stock, big guns and phas
 createDeparture(ctx, { scene, ship });          // ...and the jump gate you leave a won one through: ctx.departure
 entities.add(createOratorio(ctx, { scene }));     // the end of the campaign: the Choir's carrier jumps in: ctx.oratorio
 const hyper = createHyperspace(ctx, { ship, fade: match.fade, audio });   // the tunnel between two missions: ctx.hyper
+const meeting = createArrival(ctx, { scene, ship, flight, fade: match.fade });   // how a campaign starts: ctx.meeting
 entities.add(createRunHud(ship, ctx));          // credits counter during a run mission
 const calibrate = createCalibrate({ ship, camera, element: renderer.domElement, ctx, audio });   // tap along to a click (title screen, pause menu)
 const deck = createMixingDeck({ ship, camera, element: renderer.domElement, ctx, audio });   // difficulty faders (lobby, Patchbay, sector map, pause menu)
@@ -514,7 +518,8 @@ renderer.setAnimationLoop(() => {
   if (inVR) xrInput.update(controls, dt); else desktopInput.update(controls, dt);
   if (!inVR) { if (controls.inkToggle && !inkWas) ink.toggle(); inkWas = !!controls.inkToggle; }
   if (!deckHall.sitting) vrPointer.update(controls, inVR);   // (Quest menus: the beam may take the trigger for a click)
-  const busy = loading.update(dt); hyper.update(dt);
+  if (roomy !== deckHall.roomy) { roomy = deckHall.roomy; applyVrDetail(); }   // (on the way out it changes behind the black)
+  const busy = loading.update(dt); meeting.update(dt); hyper.update(dt);
   if (busy) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } body.update(inVR); loading.draw(); return; }   // a mission is loading: look around, nothing else moves
   if (deckHall.update(dt, inVR)) { if (inVR) { seat.update(controls.recenterSeat); controls.recenterSeat = false; } else { turnHead(dt); gazeAtMenu(dt); camera.rotation.set(look.pitch + tilt, look.yaw, 0, 'YXZ'); } controls.throttle = thrWas; ink.update(dt, camera); draw(); return; }   // in the hangar: taking your seat, or flying out
   if (deckHall.docked) audio.hangarAir();

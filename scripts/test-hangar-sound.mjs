@@ -12,7 +12,7 @@ await p.mouse.click(5, 5); await p.evaluate(() => window.__vrstar.audio.start())
 ok(await until(() => window.__vrstar.rhythm.roomClock()), 'a song starts next door once sound is allowed');
 ok(!(await p.evaluate(() => window.__vrstar.rhythm.started || window.__vrstar.rhythm.enabled)), '...with no game behind it');
 await p.evaluate(() => { const c = window.__vrstar; c.openSettings(); c.calibrate.open(() => {}); }); ok(await until(() => !window.__vrstar.rhythm.roomClock(), 5000), 'SOUND TIMING: it stops');
-await p.keyboard.press('Escape'); ok(await until(() => !window.__vrstar.calibrate.isOpen && window.__vrstar.rhythm.roomClock()), '...and comes back after it');
+await p.keyboard.press('Escape', { delay: 150 }); ok(await until(() => !window.__vrstar.calibrate.isOpen && window.__vrstar.rhythm.roomClock()), '...and comes back after it');
 await p.evaluate(() => window.__vrstar.rhythm.listen(1)); ok(await until(() => !window.__vrstar.rhythm.roomClock(), 5000), "the jukebox takes its place"); await p.waitForTimeout(1500);
 await p.evaluate(() => window.__vrstar.rhythm.listen(null)); ok(await until(() => window.__vrstar.rhythm.roomClock()), '...and gives it back');
 await p.evaluate(() => { const c = window.__vrstar; c.openLobby(); window.__rest = null; window.__t = setInterval(() => { if (c.flightDeck.launching === 'rest') window.__rest = !!c.rhythm.roomClock(); }, 10); c.loadMission(null); });

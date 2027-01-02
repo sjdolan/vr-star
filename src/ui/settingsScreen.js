@@ -40,7 +40,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
   }
   const rect = (i) => ({ x: X + (i % COLS) * (BW + GAP), y: Y + Math.floor(i / COLS) * (BH + GAP), w: BW, h: BH });
   const hit = (p) => items().findIndex((_, i) => P.inR(rect(i), p));
-  const P = createMenuPanel({
+  const P = createMenuPanel({ sharp: true,
     ship, camera, element, W, H, 
     isOpen: () => game.state === 'settings' && !ctx.calibrate.isOpen && !ctx.controlsScreen.isOpen,   // (the mixing deck has a game.state of its own)
     onClick: (p) => { const i = hit(p); if (i >= 0) { sel = i; press(); } },

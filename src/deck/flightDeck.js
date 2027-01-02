@@ -29,14 +29,14 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   const own = new THREE.Scene(); own.background = new THREE.Color(0x05030f);
   const on = D.enabled && !trial, model = on ? buildDeck() : null;
   let docked = false, sitting = null, flying = null, heading = null, wasPressed = true, pinched = false, late = 0;
-  if (on) for (const r of [model.root, model.lamps, ...Object.values(model.chairs)]) { own.add(r); drain(ctx.ink.scanSteps(r)); }
+  if (on) for (const r of [model.root, model.lamps, ...Object.values(model.chairs)]) { r.userData.inkFixed = true; own.add(r); drain(ctx.ink.scanSteps(r)); }
 
   // ---- where you sit (remembered). You stay at (0, 0, 0): the hangar is put round you. ----
   let place = D.seats.find((s) => s.id === D.seat) || D.seats[0], roof = R.roof;
   try { place = D.seats.find((s) => s.id === localStorage.getItem('vrstar.hangarSeat')) || place; } catch (e) { /* fine */ }
   function sit(s) {   // null: no chair, and the hangar where the flight out starts
     const at = s ? s.at : [0, 0, 0], q = model.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s ? -s.turn * Math.PI / 180 : 0);
-    model.root.position.set(-at[0], -at[1], -at[2]).applyQuaternion(q); model.lamps.quaternion.copy(q); roof = R.roof - at[1];
+    model.root.position.set(-at[0], -at[1], -at[2]).applyQuaternion(q); model.lamps.quaternion.copy(q); roof = R.roof - at[1]; model.inkNear(s ? at[2] : null);
     for (const k in model.chairs) model.chairs[k].visible = !!s && s.under === k;
     if (s) hangAt({ ...D.menu, upDeg: s.upDeg || D.menu.upDeg });
   }
@@ -58,7 +58,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
 
   // ---- "sit down": the first thing you see in the headset ----
   const W = 1280, H = 720;
-  const P = createMenuPanel({ ship, camera, element, W, H, widthDeg: D.seatPanelDeg, isOpen: () => false, onClick() {} });
+  const P = createMenuPanel({ sharp: true, ship, camera, element, W, H, widthDeg: D.seatPanelDeg, isOpen: () => false, onClick() {} });
   function ask(done) {
     const { g, S } = P; S.page('pause');
     S.heading('TAKE A SEAT', W / 2, 130, 150);
@@ -150,6 +150,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   const api = {
     scene: own, draw,
     get docked() { return docked; }, get sitting() { return !!sitting; }, get launching() { return flying ? flying.phase : null; }, get inside() { return !!inside(); },
+    get roomy() { return docked && !(flying && flying.phase !== 'out'); },   // (main.js: time to spare, so a sharper picture)
     get seat() { return on ? place : null; },   // (SETTINGS)
     nextSeat() { if (!on) return; place = D.seats[(D.seats.indexOf(place) + 1) % D.seats.length]; try { localStorage.setItem('vrstar.hangarSeat', place.id); } catch (e) { /* fine */ } if (docked) sit(place); },
     lend(fn) { const was = ship.parent; if (was !== scene) scene.add(ship); try { return fn(); } finally { if (was !== scene) was.add(ship); } },

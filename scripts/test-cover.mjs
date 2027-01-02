@@ -22,12 +22,12 @@ const open = (si, kind, extra = false) => p.evaluate(({ si, kind, extra }) => { 
   if (extra) { r.addShip('kestrel'); r.addShip('bassdrop'); r.addShip('talon'); r.addShip('corvette'); d.patch.push(r.makePilot(Object.assign(() => Math.random(), { int: (n) => Math.floor(Math.random() * n), pick: (a) => a[0] }))); }
   d.sector.rows = [[{ id: 'a', kind: 'patrol', row: 0, col: 0, next: [] }, { id: 'b', kind, row: Math.min(2, si + 1), col: 1, next: [] }]]; d.current = null; c.game.state = 'run'; c.runScreen.show('map');
 }, { si, kind, extra });
-const grab = async (name) => { const u = await p.evaluate(() => { let u = null; window.__vrstar.scene.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width === 1280 && i.height === 960) u = i.toDataURL('image/jpeg', 0.85); }); return u; }); if (out && u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(u.split(',')[1], 'base64')); return !!u; };
+const grab = async (name) => { const u = await p.evaluate(() => { let u = null; window.__vrstar.ship.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width >= 1280 && i.width * 3 === i.height * 4) u = i.toDataURL('image/jpeg', 0.85); }); return u; }); if (out && u) fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from(u.split(',')[1], 'base64')); return !!u; };
 
 const all = await p.evaluate(() => { const R = window.__vrstar.CONFIG.run; return { kinds: Object.keys(R.missions).filter((k) => !/^boss.|^finale/.test(k)), sectors: R.sectors.map((s) => s.id) }; });
 if (process.env.KINDS) all.kinds = all.kinds.filter((k) => process.env.KINDS.split(',').includes(k));
 // how much of the white burst has something drawn on it (evSound has no cover in the game: run/events.js flies it at once)
-const drawn = () => p.evaluate(() => { let n = 0; window.__vrstar.scene.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width === 1280 && i.height === 960) { const d = i.getContext('2d').getImageData(460, 340, 360, 180).data; n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 255) + Math.abs(d[k + 1] - 251) + Math.abs(d[k + 2] - 232) > 30) n++; n /= d.length / 4; } }); return n; });
+const drawn = () => p.evaluate(() => { let n = 0; window.__vrstar.ship.traverseVisible((o) => { const i = o.material && o.material.map && o.material.map.image; if (i && i.width >= 1280 && i.width * 3 === i.height * 4) { const d = i.getContext('2d').getImageData(...[460, 340, 360, 180].map((v) => v * i.width / 1280)).data; n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 255) + Math.abs(d[k + 1] - 251) + Math.abs(d[k + 2] - 232) > 30) n++; n /= d.length / 4; } }); return n; });
 let small = [], bad = [], bare = [];
 for (let si = 0; si < all.sectors.length; si++) for (const kind of all.kinds) {
   await open(si, kind, si === 1); await p.evaluate(() => { window.__min = 99; });

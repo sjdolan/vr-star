@@ -38,8 +38,8 @@ function shade(color, share) {
 }
 
 export function createComicMenu(g, W, H) {
-  const back = document.createElement('canvas'); back.width = W; back.height = H;
-  const b = back.getContext('2d');
+  const back = document.createElement('canvas'), more = g.canvas.width / W; back.width = W * more; back.height = H * more;   // (as sharp as the menu itself)
+  const b = back.getContext('2d'); b.scale(more, more);
   let painted = '';
   const font = (px, weight = 'bold') => `${weight} ${px}px ${SPEECH}`;
   const rrect = (x, y, w, h, r) => { r = Math.max(0, Math.min(r, 5, w / 2, h / 2)); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -59,7 +59,7 @@ export function createComicMenu(g, W, H) {
         dots(b, 0, 0, W, H, 16, P[2], (x, y) => (Math.hypot(x - cx, y - cy) - near) / (W * 0.42));
         b.strokeStyle = INK; b.lineWidth = 14; b.lineJoin = 'miter'; b.strokeRect(7, 7, W - 14, H - 14);
       }
-      g.clearRect(0, 0, W, H); g.drawImage(back, 0, 0);
+      g.clearRect(0, 0, W, H); g.drawImage(back, 0, 0, W, H);
     },
     panel(x, y, w, h, edge = null, fill = DARK) {
       g.fillStyle = INK; g.fillRect(x + 7, y + 7, w, h);
