@@ -6,6 +6,7 @@ const PW = await import(process.env.PW_PATH || '/opt/node-tools/node_modules/pla
 const out = process.argv[2], b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 1200, height: 700 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript({ content: fs.readFileSync('/tmp/iw/iwer.js', 'utf8') });
+await p.addInitScript(() => localStorage.setItem('vrstar.welcome', '1'));   // (not the first start: no questions about your name and the sound)
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 await p.goto('http://127.0.0.1:5199/'); await p.waitForFunction(() => window.__vrstar && window.__vrstar.titleScreen);
 await p.evaluate(() => {
