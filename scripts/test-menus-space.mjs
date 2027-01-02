@@ -16,7 +16,7 @@ await p.evaluate(async () => {
   await (await import('/src/ui/comic.js')).fontsReady;
   const c = window.__vrstar, M = await import('/src/ui/menuPanel.js'), T = await import('/node_modules/three/build/three.module.js'), V = T.Vector3;
   c.CONFIG.audio.enabled = false; const draw = c.renderer.render.bind(c.renderer); c.renderer.render = () => {}; window.__step(60);
-  const menu = () => { let m = null; c.scene.traverseVisible((o) => { if (o.isMesh && o.renderOrder >= 5000 && o.geometry.type === 'PlaneGeometry' && String(o.material.onBeforeCompile).includes('uBehind')) m = o; }); return m; };
+  const menu = () => { let m = null; c.ship.traverseVisible((o) => { if (o.isMesh && o.renderOrder >= 5000 && o.geometry.type === 'PlaneGeometry' && String(o.material.onBeforeCompile).includes('uBehind')) m = o; }); return m; };
   // How many of 14 x 14 spots on the menu that is up are hidden from the eye by something solid (vr: as the headset's seat sees it)
   window.__look = (vr, pic) => {
     const cam = c.camera, s = c.CONFIG.seat, m = menu(); if (!m) return null;
@@ -26,7 +26,7 @@ await p.evaluate(async () => {
       M.placeOutside(m, { H: im.height, W: im.width, widthDeg: 2 * Math.atan(m.scale.x / 2 / d) * 180 / Math.PI, camera: cam, inVR: true });
       cam.position.set(s.x, s.y, s.z); cam.rotation.set(0.1, 0, 0); if (s.q) cam.quaternion.premultiply(s.q); cam.fov = 90; cam.updateProjectionMatrix();
     }
-    c.scene.updateMatrixWorld(true);
+    const root = c.ship.parent; root.updateMatrixWorld(true);   // (the hangar, or the arena)
     const eye = cam.getWorldPosition(new V()), ray = new T.Raycaster(), solid = []; let hidden = 0;
     c.ship.traverseVisible((o) => { if (o.isMesh && o !== m && o.renderOrder < 900 && o.material.depthWrite && !o.material.transparent) solid.push(o); });
     if (m.material.depthTest) for (let i = 0; i < 196; i++) {
@@ -34,7 +34,7 @@ await p.evaluate(async () => {
       if (ray.intersectObjects(solid, false).length) hidden++;
     }
     const r = { hidden, solid: solid.length, inside: !m.material.depthTest, pic: null };
-    if (pic) { draw(c.scene, cam); r.pic = c.renderer.domElement.toDataURL('image/jpeg', 0.85); }
+    if (pic) { draw(root, cam); r.pic = c.renderer.domElement.toDataURL('image/jpeg', 0.85); }
     cam.position.copy(P); cam.quaternion.copy(Q); cam.fov = fov; cam.updateProjectionMatrix(); return r;
   };
 });

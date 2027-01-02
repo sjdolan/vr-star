@@ -268,7 +268,8 @@ export function createLaunchScreen({ ship, camera, element, ctx, audio, modes, m
   // The way in for a player: load in small steps with the cockpit live round you (loading.js), then launch. go = the launch, if there is more to it.
   function loadThenLaunch(spec, go = () => launch(spec)) {
     audio.start(); panel.visible = false; mapTimer = 0; takeSides(spec);
-    ctx.loading.start({ map: spec ? spec.map : game.map, lobby: spec ? spec.lobby : lobby, label: spec ? spec.label : 'SKIRMISH', music: spec || game.rhythm ? songOf(spec, mixModeOf(spec)) : null, songs: game.rhythm ? carrierSongs(spec) : null, hyper: mixModeOf(spec) === 'campaign' }, go);
+    const me = (spec ? spec.lobby : lobby).slots[0];
+    ctx.flightDeck.launch(me, (flown) => ctx.loading.start({ map: spec ? spec.map : game.map, lobby: spec ? spec.lobby : lobby, label: spec ? spec.label : 'SKIRMISH', music: spec || game.rhythm ? songOf(spec, mixModeOf(spec)) : null, songs: game.rhythm ? carrierSongs(spec) : null, hyper: flown || mixModeOf(spec) === 'campaign' }, go));   // (flown: out of the hangar and into hyperspace)
   }
   ctx.loadMission = loadThenLaunch;
   function launch(spec) {

@@ -44,7 +44,7 @@ export function createPerf({ renderer, ship, ctx }) {
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
   panel.position.set(-0.43, -0.13, -0.62); panel.rotation.y = 0.35; panel.rotation.x = -0.15;
   panel.renderOrder = 4000; panel.frustumCulled = false; panel.visible = false;
-  ship.add(panel);
+  ship.add(panel); panel.userData.overlay = true;   // (shown in the hangar too)
 
   // --- stats ---
   let last = performance.now(), shown = 0;

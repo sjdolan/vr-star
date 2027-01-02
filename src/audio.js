@@ -47,6 +47,7 @@ export function createAudio() {
   // --- Engine hum: two slightly detuned low oscillators plus a soft rumble of noise,
   // all through a low-pass filter. update() raises pitch, brightness and volume with speed.
   let engine = null, engineT = -1, engineKey = '';
+  let hall = false, air = null;   // the hangar's air
   let hum = null;   // THE DROP charging: { g, os, ac }
   function buildEngine() {
     const out = ac.createGain(); out.gain.value = 0;
@@ -355,6 +356,19 @@ export function createAudio() {
         o.connect(g).connect(master); o.start(t0); o.stop(t0 + 0.75);
       }
     },
+    // The hangar (deck/flightDeck.js): the air of a big hall, and far off the hum of the carrier's engines
+    hangar(on) {
+      hall = on; if (!ac || ac.state !== 'running') return;   // (update from hangarAir() once sound is allowed)
+      const t = ac.currentTime;
+      if (on && !air) {
+        const n = ac.createBufferSource(), f = ac.createBiquadFilter(), o = ac.createOscillator(), og = ac.createGain(), g = ac.createGain(), slow = ac.createOscillator(), sg = ac.createGain();
+        n.buffer = noise; n.loop = true; f.type = 'lowpass'; f.frequency.value = 260; o.type = 'triangle'; o.frequency.value = 49; og.gain.value = 0.35;
+        slow.frequency.value = 0.11; sg.gain.value = 70; slow.connect(sg).connect(f.frequency); g.gain.value = 0;
+        n.connect(f).connect(g); o.connect(og).connect(g); g.connect(master); for (const x of [n, o, slow]) x.start(); air = { g };
+      }
+      if (air && air.on !== on) { air.on = on; air.g.gain.cancelScheduledValues(t); air.g.gain.setTargetAtTime(on ? CONFIG.audio.hangar : 0, t, on ? 0.8 : 0.3); }
+    },
+    hangarAir() { if (hall !== !!(air && air.on)) this.hangar(hall); },
     // Into hyperspace (a rush of air going up), or out of it (coming down, with a low thump at the end).
     hyperspace(into) {
       if (!ready()) return;

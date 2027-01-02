@@ -20,8 +20,12 @@ const DEG = Math.PI / 180;
 //   hangOutside(mesh, { fov })   once; fov: how far a PC's view closes in on it (degrees)
 //   placeOutside(mesh, { H, W, widthDeg, camera, inVR })   every frame while it is up
 //   menuFov()   the fov of the menu that is up, or 0 (main.js tilts a PC's view up to it)
+//   hungPanels()   every such mesh   hangAt({ distance, upDeg, fov } | null)   another place for all of them: in the hangar (deck/flightDeck.js)
 const hung = [];
-export function menuFov() { const p = hung.find((h) => h.mesh.visible); return p ? p.fov : 0; }
+let place = null;
+export const hungPanels = () => hung.map((h) => h.mesh);
+export function hangAt(p) { place = p; }
+export function menuFov() { const p = hung.find((h) => h.mesh.visible); return p ? p.fov * (place ? place.fov : 1) : 0; }
 export function outsideMaterial(mat) {
   mat.depthTest = true;
   // To the depth test the whole panel is `behind` metres away.
@@ -34,7 +38,7 @@ export function outsideMaterial(mat) {
 }
 export function hangOutside(mesh, { fov = CONFIG.launch.space.desktopFov } = {}) { outsideMaterial(mesh.material); hung.push({ mesh, fov }); }
 export function placeOutside(mesh, { H, W, widthDeg = CONFIG.launch.panelWidthDeg, camera, inVR }) {
-  const s = CONFIG.seat, gunner = !!s.q, d = gunner ? CONFIG.launch.space.gunnerDistance : CONFIG.launch.space.distance;
+  const s = CONFIG.seat, gunner = !!s.q, d = gunner ? CONFIG.launch.space.gunnerDistance : (place || CONFIG.launch.space).distance;
   let w = 2 * d * Math.tan(widthDeg * DEG / 2);
   if (!inVR) { const visH = 2 * d * Math.tan(camera.fov * DEG / 2); w = Math.min(w, visH * camera.aspect * 0.95, visH * 0.95 * W / H); }   // (a very narrow window)
   mesh.scale.set(w, w, 1);
@@ -44,7 +48,7 @@ export function placeOutside(mesh, { H, W, widthDeg = CONFIG.launch.panelWidthDe
     mesh.position.set(0, 0, -d).applyQuaternion(mesh.quaternion).add(inVR ? s : camera.position);
     return;
   }
-  const a = CONFIG.launch.space.upDeg * DEG;
+  const a = CONFIG.launch.space.upDeg * DEG; mesh.userData.tall = H / W;
   mesh.position.set(0, Math.sin(a) * d, -Math.cos(a) * d); mesh.rotation.set(a, 0, 0);
 }
 
