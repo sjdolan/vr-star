@@ -8,6 +8,7 @@
 //   aiBeatReady(ship)  fighter.js: true once per beat (just after it lands) if this ship may fire
 //   begin(on, track, tempo) / stop()  the launch screen starts / ends it (track: an index into TRACKS, or 'shuffle'; tempo 1.08 = 8% faster)
 //   change(track, tempo)   another song from the next bar line on, with a drum roll into it. The beats go on being counted: beat 100 is followed by beat 101
+//   nextDoor(on, fade)   every frame: a song of the campaign in the next room, dull but with its beat (the hangar: deck/flightDeck.js); roomClock() = its beat
 //   listen(i)   the Patchbay's jukebox: play track i with no game behind it (null = stop); `listening` = the one playing, or null
 //   track       the track playing now (name, bpm); each track sets its own BPM, so spb changes per sortie
 // }
@@ -38,6 +39,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
   const R = CONFIG.rhythm;
   let spb = 60 / R.bpm;
   let tempo = 1, jukebox = null, jukeboxOn = false;   // jukebox = the track asked for in the Patchbay
+  let room = null, quietAt = 0, lastRoom = -1;       // room = the song next door { track, job, on, t0 }; quietAt = when the last one has faded out
   const faster = new Map();                          // sped-up copies of the tracks (kept: music.js records each track's notes once)
   let trackChoice = 'shuffle', track = TRACKS[0], lastShuffled = -1;
 
@@ -202,6 +204,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     // The launch screen calls this when a sortie starts (on = the switch is on).
     begin(on, choice = 'shuffle', speed = 1) {
+      api.nextDoor(false);
       api.stop();
       if (!on) return;
       trackChoice = choice; tempo = speed;
@@ -216,16 +219,38 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
     },
     recordedMB() { return music ? music.recordedBytes() / 1e6 : 0; },
     change(choice, speed = 1) { if (api.enabled) wanted = [choice, speed]; },
+    nextDoor(on, fade = 0.8) {
+      if (!on || api.enabled || jukebox !== null) {
+        if (!room) return;
+        if (room.job) for (const _ of room.job);   // (all its notes, or a game with this song would have to make the rest)
+        if (room.on) { music.stop(fade); quietAt = audio.rig().ac.currentTime + fade + 0.1; }
+        room = null; return;
+      }
+      const rig = audio.rig(); if (!rig || rig.ac.state !== 'running') return;
+      const now = rig.ac.currentTime; if (now < quietAt) return;
+      if (!music) music = createMusic(rig);
+      if (!room) {
+        const list = CONFIG.run.songs.filter((i) => i !== lastRoom); lastRoom = list[Math.floor(Math.random() * list.length)];
+        room = { track: TRACKS[lastRoom], job: music.prepareSteps(TRACKS[lastRoom]), on: false, t0: 0 };
+      }
+      if (room.job) { const end = performance.now() + 1.5; do if (room.job.next().done) { room.job = null; break; } while (performance.now() < end); return; }
+      if (room.on) { music.pump(); return; }
+      room.on = true; room.t0 = now + 0.3; music.canopy(0, false); music.combo(null); music.start(room.t0, room.track, true);
+    },
+    roomClock() {
+      if (!room || !room.on) return null;
+      const a = audio.rig().ac; return { t0: room.t0, spb: 60 / room.track.bpm, m: a.currentTime - (a.outputLatency || a.baseLatency || 0) - latencyMs / 1000 };
+    },
     listen(i) {
       if (api.enabled) return;
-      if (jukeboxOn && music) music.stop();
+      if (jukeboxOn && music) { music.stop(); if (!TRACKS[i]) quietAt = audio.rig().ac.currentTime + 0.9; }
       jukebox = TRACKS[i] ? i : null; jukeboxOn = false;
     },
     stop() {
       jukebox = null; jukeboxOn = false;
       api.enabled = false; api.started = false; pending = false; held = false; muted = blind = false; startAt = null; turn = wanted = null; shot = null; extras.length = 0; chordRow = 0; endCharge();
       restorePace();
-      if (music) music.stop();
+      if (music && !room) music.stop();   // (the song next door has nothing to do with a game)
       hud.visible = false;
       glowMat.color.copy(baseGlow);
     },
@@ -298,6 +323,7 @@ export function createRhythm({ audio, reticle, glowMat, xrInput, desktopInput })
         if (!rig || rig.ac.state !== 'running') return;   // (the browser may take a moment to let sound start)
         if (!music) music = createMusic(rig);
         music.combo(null);
+        if (rig.ac.currentTime < quietAt) return;   // (the song next door has to fade out)
         if (!jukeboxOn) { jukeboxOn = true; music.start(rig.ac.currentTime + 0.3, TRACKS[jukebox]); } else music.pump();
         return;
       }

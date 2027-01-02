@@ -2,7 +2,7 @@
 // flightDeck.js - where the game starts: the hangar of your own carrier (deck/deckModel.js), with the title menu and every other menu hanging in it.
 //
 //   1. In VR it first asks you to sit down and get comfortable, and to press any button: that press sets your seat (the way you face, and your height).
-//   2. You look round the hangar from a chair on the deck, with the Collective's ships standing round you and the menus on a board over the runway.
+//   2. You look round the hangar from a chair (on the deck among the Collective's ships, or wherever SETTINGS puts it), with the menus on a board over the runway.
 //   3. Whatever you choose to fly, the picture fades out and in again in that ship's cockpit, on the runway. It lifts, runs out of the hangar into the
 //      open, and a flash takes it into hyperspace, where the mission loads (loading.js). You can look around all the way. Any button skips it.
 //
@@ -29,7 +29,17 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   const own = new THREE.Scene(); own.background = new THREE.Color(0x05030f);
   const on = D.enabled && !trial, model = on ? buildDeck() : null;
   let docked = false, sitting = null, flying = null, heading = null, wasPressed = true, pinched = false, late = 0;
-  if (on) { own.add(model.root); drain(ctx.ink.scanSteps(model.root)); }
+  if (on) for (const r of [model.root, model.lamps, ...Object.values(model.chairs)]) { own.add(r); drain(ctx.ink.scanSteps(r)); }
+
+  // ---- where you sit (remembered). You stay at (0, 0, 0): the hangar is put round you. ----
+  let place = D.seats[0], roof = R.roof;
+  try { place = D.seats.find((s) => s.id === localStorage.getItem('vrstar.hangarSeat')) || place; } catch (e) { /* fine */ }
+  function sit(s) {   // null: no chair, and the hangar where the flight out starts
+    const at = s ? s.at : [0, 0, 0], q = model.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s ? -s.turn * Math.PI / 180 : 0);
+    model.root.position.set(-at[0], -at[1], -at[2]).applyQuaternion(q); model.lamps.quaternion.copy(q); roof = R.roof - at[1];
+    for (const k in model.chairs) model.chairs[k].visible = !!s && s.under === k;
+    if (s) hangAt({ ...D.menu, upDeg: s.upDeg || D.menu.upDeg });
+  }
 
   // ---- the board the menus hang on: a frame round whichever is up, on two cables from the roof ----
   const board = new THREE.Group(); own.add(board); board.visible = false;
@@ -41,7 +51,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
     board.position.copy(panel.position); board.quaternion.copy(panel.quaternion);
     const put = (i, x, y, z, a, b, c) => { bars[i].position.set(x, y, z); bars[i].scale.set(a, b, c); };
     put(0, 0, h / 2 + t / 2, -0.15, w + 2 * t, t, 0.4); put(1, 0, -h / 2 - t / 2, -0.15, w + 2 * t, t, 0.4); put(2, -w / 2 - t / 2, 0, -0.15, t, h, 0.4); put(3, w / 2 + t / 2, 0, -0.15, t, h, 0.4);
-    const top = panel.position.y + up.y * h / 2, long = (R.roof - top) / Math.max(0.5, up.y);
+    const top = panel.position.y + up.y * h / 2, long = (roof - top) / Math.max(0.5, up.y);
     for (const k of [0, 1]) put(4 + k, (k ? 1 : -1) * w * 0.36, h / 2 + t + long / 2, -0.15, 0.18, long, 0.18);
     put(6, 0, -h / 2 - t - 0.08, 0.02, w * 0.9, 0.08, 0.1);
   }
@@ -73,7 +83,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
 
   // ---- where you are ----
   function dock(v) {
-    if (docked === v) return; docked = v; if (sitting && !v) { sitting = null; P.mesh.visible = false; } hangAt(v ? D.menu : null); audio.hangar(v);
+    if (docked === v) return; docked = v; if (!v && !flying && ctx.rhythm) ctx.rhythm.nextDoor(false); if (sitting && !v) { sitting = null; P.mesh.visible = false; } if (v) sit(place); else hangAt(null); audio.hangar(v);
     if (v) { ship.position.set(0, 0, 0); ship.quaternion.identity(); for (const s of model.ships) { s.root.visible = true; s.root.position.x = s.x; } }
   }
   const inside = () => docked || (flying && flying.phase !== 'off');
@@ -101,6 +111,7 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   // ---- flying out ----
   const box = new THREE.Box3();
   function* ready(me) {   // behind the black: your cockpit, and what it needs on the graphics card
+    sit(null);
     yield* ctx.classes.build(me.ship, me.faction);
     const C = ctx.classes, big = !!C.bridgeOf(me.ship, me.faction) && (me.ship === 'corvette' || (CONFIG.classes.list[me.ship] || {}).capital), hull = big ? C.exteriorOf(me.ship, me.faction) : C.wreckOf(me.ship, me.faction);
     flying.mine = big ? [C.bridgeOf(me.ship, me.faction).root, hull.root] : [];
@@ -126,11 +137,11 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
       if (r.done) { f.phase = 'rest'; f.t = 0; docked = false; hangAt(null); fade.go({ alpha: 0, seconds: F.fade * 1.4 }); audio.engine(0, false, false); }
     } else if (f.phase === 'rest') {   // the clamps let go and it lifts off its stand
       if (!f.lit && f.t > F.fade) { f.lit = true; audio.rockHit(1); xrInput.pulse('right', 0.5, 90); xrInput.pulse('left', 0.5, 90); desktopInput.rumble(0.5, 0.3, 120); }
-      f.lift = F.lift * ease((f.t - F.fade) / (F.rest - F.fade)); audio.engine(0.15 * ease(f.t / F.rest), false, false); pose();
+      f.lift = F.lift * ease((f.t - F.fade) / (F.rest - F.fade)); audio.engine(F.hum[0] * ease(f.t / F.rest), false, false); pose();
       if (f.t > F.rest) { f.phase = 'run'; f.t = 0; xrInput.pulse('right', 0.6, 400); xrInput.pulse('left', 0.6, 400); desktopInput.rumble(0.5, 0.5, 400); }
     } else if (f.phase === 'run' || f.phase === 'flash') {
       if (f.phase === 'run' || f.v) { f.v = Math.min(F.top, f.v + F.accel * ease((f.v ? f.run += dt : 0) / F.soft + 0.15) * dt); f.z -= f.v * dt; pose(); }
-      audio.engine(0.2 + 0.8 * f.v / F.top, f.v > F.top * 0.6, false);
+      audio.engine(F.hum[0] + (F.hum[1] - F.hum[0]) * f.v / F.top, false, false);   // (a hum, no boost)
       if (f.phase === 'run' && f.z < R.mouth + f.clear) flash();
       else if (f.phase === 'flash' && f.t > F.flash) { const go = f.go; flying = null; audio.hangar(false); ship.position.set(0, 0, 0); settle(); go(true); return; }
     }
@@ -139,6 +150,8 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
   const api = {
     scene: own, draw,
     get docked() { return docked; }, get sitting() { return !!sitting; }, get launching() { return flying ? flying.phase : null; }, get inside() { return !!inside(); },
+    get seat() { return on ? place : null; },   // (SETTINGS)
+    nextSeat() { if (!on) return; place = D.seats[(D.seats.indexOf(place) + 1) % D.seats.length]; try { localStorage.setItem('vrstar.hangarSeat', place.id); } catch (e) { /* fine */ } if (docked) sit(place); },
     lend(fn) { const was = ship.parent; if (was !== scene) scene.add(ship); try { return fn(); } finally { if (was !== scene) was.add(ship); } },
     launch(me, go) {
       if (!docked || AT_ONCE || !F.enabled || (ctx.duel && ctx.duel.on)) { dock(false); settle(); go(false); return; }
@@ -152,6 +165,8 @@ export function createFlightDeck(ctx, { scene, ship, rig, camera, body, cockpit,
       if (!flying) look();
       settle();
       if (!inside()) return false;
+      // music next door, until you are on your way out (and not over the clicks of SOUND TIMING)
+      const away = flying && ['run', 'flash'].includes(flying.phase); ctx.rhythm.nextDoor(!away && !(ctx.calibrate && ctx.calibrate.isOpen), away ? D.music.leave : 0.5);
       model.update(dt, beatNow(ctx).pulse || 0, !!flying && ['rest', 'run', 'flash'].includes(flying.phase));
       if (flying) { fly(dt); return true; }
       if (!sitting) return false;

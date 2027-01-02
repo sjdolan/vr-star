@@ -32,6 +32,19 @@ export function createMusic({ ac, master, noise }) {
   let heart = false;   // the canopy is gone: the kick is a heartbeat, and nothing else is heard
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -20; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
+  // Next door (the hangar: deck/flightDeck.js): all of it comes through a wall. What is left is dull, but the kick keeps more of itself. Only in the way while it is used.
+  let wall = null, walled = false;
+  function setWall(on) {
+    if (on === walled) return; walled = on;
+    if (!wall) {
+      const W = CONFIG.deck.music, lp = (hz, q) => { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = q; return f; };
+      const a = lp(W.hz, -5.3), b = lp(W.hz, 2.3), k = lp(W.beatHz, 0), body = ac.createBiquadFilter(), g = ac.createGain();
+      body.type = 'peaking'; body.frequency.value = W.bodyHz; body.Q.value = 0.9; body.gain.value = W.bodyDb; g.gain.value = W.beat;
+      a.connect(b).connect(mix); k.connect(body).connect(g).connect(mix); wall = { rest: a, beat: k };
+    }
+    muffle.output.disconnect(); beat.disconnect();
+    muffle.output.connect(on ? wall.rest : mix); beat.connect(on ? wall.beat : mix);
+  }
   const dip = ac.createGain();   // (dipped under a voice on the radio: duck())
   mix.connect(comp); comp.connect(dip); dip.connect(master);
 
@@ -379,15 +392,15 @@ export function createMusic({ ac, master, noise }) {
     duck(secs, level) { const t = ac.currentTime, g = dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(level, t, 0.06); g.setTargetAtTime(1, t + secs, 0.25); },
     recorded: () => [...baked.values()].filter((b) => b && typeof b === 'object').length,
     recordedBytes: () => bakedBytes,
-    // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`.
-    start(startTime, trk = TRACKS[0]) {
-      prepare(trk);
+    // Start `trk` (one of TRACKS) so that beat 0 lands exactly at AudioContext time `startTime`. nextDoor: as heard through a wall (let what played before fade out first).
+    start(startTime, trk = TRACKS[0], nextDoor = false) {
+      prepare(trk); setWall(nextDoor);
       track = trk; spb = 60 / track.bpm; sixteenth = spb / 4;
       echo.delayTime.setValueAtTime(sixteenth * (trk.echo || 3), ac.currentTime);
       t0 = startTime; nextStep = 0; next = null;
       mix.gain.cancelScheduledValues(ac.currentTime);
       mix.gain.setValueAtTime(mix.gain.value, ac.currentTime);
-      mix.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1), ac.currentTime + 0.4);
+      mix.gain.linearRampToValueAtTime(R.musicVolume * (trk.level || 1) * (nextDoor ? CONFIG.deck.music.level : 1), ac.currentTime + (nextDoor ? 2 : 0.4));
       if (!timer) timer = setInterval(pump, 40);
       pump();
     },
@@ -395,13 +408,13 @@ export function createMusic({ ac, master, noise }) {
     shift(secs) { t0 += secs; if (next) next.at += secs; },
     // Another song from audio time `at` on, a bar line of the one that plays now (at least 0.7 s ahead).
     follow(at, trk) { next = { at, trk }; },
-    stop() {
+    stop(fade = 0.8) {
       next = null;
       if (timer) { clearInterval(timer); timer = null; }
       const now = ac.currentTime;
       mix.gain.cancelScheduledValues(now);
       mix.gain.setValueAtTime(mix.gain.value, now);
-      mix.gain.linearRampToValueAtTime(0, now + 0.8);
+      mix.gain.linearRampToValueAtTime(0, now + fade);
     },
   };
 }

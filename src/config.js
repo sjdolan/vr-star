@@ -1164,6 +1164,13 @@ export const CONFIG = {
     // metres, from your eyes (you sit on the deck): half = half the width; back / mouth = the wall behind you and the open end; lane = half the runway
     room: { half: 48, floor: -1.2, roof: 31.3, back: 14, mouth: -190, lane: 8 },
     menu: { distance: 15, upDeg: 20, fov: 1.15 },   // the menus hang this far away in here, just clear of the deck; fov: a PC's view closes in a little less on them
+    // where you can sit (SETTINGS: HANGAR SEAT): at = your eyes, turn = degrees to the left, under = what the chair stands on (deckModel.js), upDeg = how high the menus hang there
+    seats: [
+      { id: 'deck', label: 'DECK', sub: 'Down among the ships', at: [0, 0, 0], turn: 0, under: 'ring' },
+      { id: 'balcony', label: 'BALCONY', sub: 'Above the end of the runway', at: [0, 4.3, 0], turn: 0, under: 'balcony', upDeg: 15 },
+      { id: 'walkway', label: 'WALKWAY', sub: 'High on the wall, over the ships', at: [-44.7, 11.7, -12], turn: -60, under: 'step', upDeg: 20 },
+      { id: 'edge', label: 'OPEN END', sub: 'At the edge of space', at: [4, 0, -174], turn: 22, under: 'ring' },
+    ],
     seatPanelDeg: 50, seatPause: 0.7,      // the "take a seat" panel; how long it says ALL SET (s)
     // parked: class, place, turn (degrees; 0 = nose to the open end), legs = how high the hull stands, feet = [x, z] of its legs, which reach this far up into it
     ships: [
@@ -1172,8 +1179,12 @@ export const CONFIG = {
       { cls: 'kestrel', x: -19, z: 1, turn: 262, legs: 2.2, reach: 0.8, leg: 0.8, feet: [[0, -4], [-1.5, 2.5], [1.5, 2.5]] },
       { cls: 'corvette', x: 31, z: -47, turn: 166, legs: 3, reach: 4, leg: 3, feet: [[0, -14], [-5, 8], [5, 8]] },
     ],
+    // a song of the campaign next door: hz = what comes through the wall, beatHz = the same for the kick, beat = how much louder it is, bodyHz / bodyDb = its
+    // thump on small speakers; level = beside the music of a fight; leave = it dies away over this long as you fly out (s)
+    music: { hz: 650, beatHz: 800, beat: 1.5, bodyHz: 120, bodyDb: 5, level: 0.5, leave: 3.5 },
     flight: {
       enabled: true,
+      hum: [0.15, 0.45],                   // the engine, standing and at full speed (1 = flat out in a fight)
       fade: 0.45, rest: 2.2, lift: 1.6,    // to black and back (s); then it lifts this far (m) off the floor until `rest` (s)
       accel: 17, soft: 1.2, top: 95,       // down the runway: m/s2 (building up over `soft` s), m/s at most. Straight ahead only, which is easy on the stomach
       room: 13,                            // the parked ships stand further out when the one you fly is wider than this to each side (m): a destroyer

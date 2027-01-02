@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // deckModel.js - the flight deck of the Loop Station, the Collective's carrier: the hangar the game starts in (deck/flightDeck.js).
 //
-//   const D = buildDeck()   { root, ships: [{ cls, root }], beat(pulse, t), launchLights(k) }
-// Your eyes are at (0, 0, 0), looking down the runway (-z) to the open end and the stars. Sizes in metres, CONFIG.deck.room.
+//   const D = buildDeck()   { root, ships: [{ cls, root, x, spare }], chairs: { ring, balcony, step }, lamps, update(dt, pulse, launching) }
+// With your eyes at (0, 0, 0) you sit on the deck at the end of the runway, looking down the runway (-z) to the open end and the stars. Sizes in metres, CONFIG.deck.room.
 // Everything that never moves is two meshes: one painted (lit, in the ink look), one that shines. The ships are the game's own models, at the size their
 // cockpits have round you (ship/collectiveCockpit.js), each on its stand, with a dark patch under it in place of a shadow.
 // Light: one sun and one sky light, as in the arena, so the ships and cockpits need no shaders of their own here.
@@ -91,10 +91,6 @@ export function buildDeck() {
   A(HULL, new THREE.ExtrudeGeometry(loop, { depth: 44, bevelEnabled: false, curveSegments: 40 }), 0, midY, Z0 - 60);
   SUNSET.slice(0, 3).forEach((c, k) => N(c, new THREE.RingGeometry(165 + k * 8, 169 + k * 8, 64), 0, midY, Z0 - 60.5, 0, PI));
 
-  // ---- your seat: a chair on the deck, at the end of the runway, in a ring of light ----
-  N(CYAN, new THREE.RingGeometry(1.5, 1.6, 40).rotateX(-PI / 2), 0, F + 0.14, 0.2); A(DARK, new THREE.CylinderGeometry(0.42, 0.5, 0.1, 16), 0, F + 0.17, 0.15);
-  A(DEEP, box(0.62, 0.14, 0.62), 0, -0.78, 0.12); A(DEEP, box(0.6, 0.85, 0.14), 0, -0.34, 0.5, 0.14); A(HULL, box(0.34, 0.2, 0.12), 0, 0.17, 0.57, 0.14); A(DARK, box(0.24, 0.4, 0.24), 0, -1.02, 0.15);
-
   // ---- clutter: crates, fuel tanks, a tug ----
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const [x, z, n] of [[-44, -6, 4], [43, -2, 3], [-43, -78, 6], [-38, -96, 4], [44, -112, 6], [-44, -130, 5], [40, -140, 4]]) {
@@ -149,11 +145,26 @@ export function buildDeck() {
   const world = new THREE.Mesh(planet, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })); world.position.set(2300, 300, -7200); world.rotation.z = 0.35; root.add(world);
 
   const sun = new THREE.DirectionalLight(0xfff0dd, 2.3); sun.position.set(-0.35, 1, 0.55);
-  root.add(sun, new THREE.HemisphereLight(0xbfd0ff, 0x6a4a9a, 1.1));
-  root.add(new THREE.PointLight(0xffffff, 0, 1));   // (dark: with as many lamps as Planet Orbit has, the map the game loads with, most shaders here are the ones it builds anyway)
+  const lamps = new THREE.Group(); lamps.add(sun, sun.target, new THREE.HemisphereLight(0xbfd0ff, 0x6a4a9a, 1.1));
+  lamps.add(new THREE.PointLight(0xffffff, 0, 1));   // (dark: with as many lamps as Planet Orbit has, the map the game loads with, most shaders here are the ones it builds anyway)
+
+  // ---- your chair, and what it stands on: one for every place you can sit (CONFIG.deck.seats). Your eyes are at its (0, 0, 0), 1.2 m over its floor. ----
+  const chairs = {};
+  for (const under of new Set(CONFIG.deck.seats.map((q) => q.under))) {
+    const h = paintBox(), l = paintBox(), B = h.add, M = l.add, g = new THREE.Group(), y = -1.2;
+    B(DEEP, box(0.62, 0.14, 0.62), 0, -0.78, 0.12); B(DEEP, box(0.6, 0.85, 0.14), 0, -0.34, 0.5, 0.14); B(HULL, box(0.34, 0.2, 0.12), 0, 0.17, 0.57, 0.14); B(DARK, box(0.24, 0.4, 0.24), 0, -1.02, 0.15);
+    B(DARK, new THREE.CylinderGeometry(0.42, 0.5, 0.1, 16), 0, y + 0.17, 0.15);
+    if (under === 'ring') M(CYAN, new THREE.RingGeometry(1.5, 1.6, 40).rotateX(-PI / 2), 0, y + 0.14, 0.2);
+    else {
+      const [w, d, hi] = under === 'balcony' ? [4.4, 3.6, 0.25] : [1.5, 1.7, 0.4], z = under === 'balcony' ? 0.35 : 0.1;
+      B(DARK, box(w, hi, d), 0, y - hi / 2, z); M(CYAN, box(w, 0.08, 0.08), 0, y, z - d / 2); for (const s of [-1, 1]) M(CYAN, box(0.08, 0.08, d), s * w / 2, y, z);
+      if (under === 'balcony') { const down = F - 4.3; B(HULL, box(1.6, y - 0.2 - down, 1.6), 0, (y - 0.2 + down) / 2, 0.8); B(DEEP, box(3, 0.5, 2.6), 0, -1.7, 0.4); }
+    }
+    const hm = h.build(); projectUV(hm, 9); g.add(new THREE.Mesh(hm, hullMat), new THREE.Mesh(l.build(), glowMat)); g.name = 'chair:' + under; g.visible = false; chairs[under] = g;
+  }
 
   return {
-    root, ships,
+    root, ships, chairs, lamps,
     update(dt, pulse, launching) { uRun.value += dt * (launching ? 9 : 0); uOn.value += ((launching ? 1 : 0) - uOn.value) * Math.min(1, dt * 3); glowMat.color.setScalar(0.86 + 0.14 * pulse); },
   };
 }

@@ -3,7 +3,7 @@
 //
 //   ctx.game.state is 'settings' while it is up. ctx.openSettings() shows it; TITLE MENU / Esc / B goes back to the title screen.
 //   Arrows / d-pad / stick move, Enter / A / trigger change the setting (or open its screen), or click / point.
-//   Nothing is stored here: each setting remembers itself (inkStyle.js, main.js ctx.vrDetail, perf.js, mix.js, rhythm.js, multiview.js, bindings.js).
+//   Nothing is stored here: each setting remembers itself (inkStyle.js, main.js ctx.vrDetail, perf.js, mix.js, rhythm.js, multiview.js, bindings.js, flightDeck.js).
 // ---------------------------------------------------------------------------
 import { CONFIG } from '../config.js';
 import { createMenuPanel } from './menuPanel.js';
@@ -22,7 +22,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
   const back = () => { P.mesh.visible = true; key = ''; P.rearm(); };   // (from the calibration or the mixing deck)
   const deck = (mode) => { P.mesh.visible = false; ctx.deck.open(mode, back); };
   function items() {
-    const ms = ctx.rhythm.latencyMs, V = ctx.vrDetail, trial = ctx.multiview;
+    const ms = ctx.rhythm.latencyMs, V = ctx.vrDetail, trial = ctx.multiview, seat = ctx.flightDeck && ctx.flightDeck.seat;
     return [
       { id: 'look', label: `LOOK: ${ctx.ink.on ? 'COMIC INK' : 'CLASSIC'}`, sub: trial ? 'Always classic with the test renderer' : ctx.ink.on ? 'Ink outlines and comic shading' : 'Plain shading, no ink outlines', col: PINK, usable: !trial, do: () => ctx.ink.toggle() },
       { id: 'detail', label: `VR DETAIL: ${V.label}`, sub: V.pending ? 'Starts fully the next time you enter VR' : DETAIL[V.level] || 'Resolution in the headset', col: PINK, do: () => V.next() },
@@ -34,6 +34,7 @@ export function createSettingsScreen({ ship, camera, element, ctx, audio }) {
       { id: 'perf', label: `PERF READOUT: ${ctx.perf.on ? 'ON' : 'OFF'}`, sub: 'Shows the frame rate while you play', col: CYAN, do: () => ctx.perf.toggle() },
       { id: 'body', label: `PILOT BODY: ${ctx.body.label}`, sub: { male: 'VR only. Next: female, gloves only, off', female: 'VR only. Next: gloves only, off, male', gloves: 'VR only: just your hands', off: 'VR only: no hands or body' }[ctx.body.mode], col: PINK, do: () => ctx.body.next() },
       { id: 'renderer', label: `RENDERER: ${trial ? 'BOTH EYES (TEST)' : 'STANDARD'}`, sub: 'A test for the Quest. Changing it reloads the game', col: DIM, do: () => { note = 'Reloading...'; setTimeout(() => setMultiview(!trial), 50); } },
+      { id: 'seat', label: `HANGAR SEAT: ${seat ? seat.label : 'NONE'}`, sub: seat ? seat.sub : 'No hangar with the test renderer', col: PINK, usable: !!seat, do: () => ctx.flightDeck.nextSeat() },
       { id: 'back', label: 'TITLE MENU', sub: 'Your settings are saved', col: GREEN, do: leave },
     ];
   }

@@ -43,9 +43,12 @@ const log = await p.evaluate(() => [window.__log, window.__far]);
 ok(log[0].filter(Boolean).join() === 'out,build,rest,run,flash' && log[1] < -190, `the whole flight: ${log[0].filter(Boolean).join()}, ${log[1].toFixed(0)} m`);
 ok(!s.home, 'the mission starts in the arena');
 await p.evaluate(() => { const c = window.__vrstar; c.openMenu(null); }); await p.waitForTimeout(400); s = await st(); ok(s.docked && s.home && s.state === 'title', 'quitting brings you back to the hangar');
+// another seat: the hangar moves round you, and the flight still starts on the runway
+const hall = () => p.evaluate(() => { const f = window.__vrstar.flightDeck, r = f.scene.getObjectByName('flightDeck'), q = []; f.scene.traverse((o) => { if (o.name.startsWith('chair:') && o.visible) q.push(o.name.slice(6)); }); return { seat: f.seat.id, at: r.position.length(), chairs: q.join(), kept: localStorage.getItem('vrstar.hangarSeat') }; });
+await p.evaluate(() => { const f = window.__vrstar.flightDeck; f.nextSeat(); f.nextSeat(); }); let h = await hall(); ok(h.seat === 'walkway' && h.kept === 'walkway' && h.chairs === 'step' && h.at > 40, `HANGAR SEAT: ${h.seat}, ${h.at.toFixed(0)} m from the runway's end`);
 // a second time, cut short by a button
 await p.evaluate(() => { const c = window.__vrstar; window.__log = []; c.openSingle(); c.loadMission(c.CONFIG.tutorial.mission); });
-await p.waitForFunction(() => window.__vrstar.flightDeck.launching === 'rest', null, { timeout: 30000 }); await p.waitForTimeout(150); const t0 = Date.now(); await button('trigger', 1); await p.waitForTimeout(100); await button('trigger', 0);
+await p.waitForFunction(() => window.__vrstar.flightDeck.launching === 'rest', null, { timeout: 30000 }); await p.waitForTimeout(150); h = await hall(); ok(h.at === 0 && !h.chairs, '...and from there the flight still starts on the runway'); const t0 = Date.now(); await button('trigger', 1); await p.waitForTimeout(100); await button('trigger', 0);
 await p.waitForFunction(() => !window.__vrstar.flightDeck.inside, null, { timeout: 20000 }); const far = await p.evaluate(() => window.__log.filter(Boolean).join()); ok(far === 'out,build,rest,flash', `a button skips the flight (${far}, ${Date.now() - t0} ms)`);
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
